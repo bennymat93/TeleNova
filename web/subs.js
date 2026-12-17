@@ -1278,7 +1278,32 @@
       try { timer = TN && typeof TN.every === 'function' ? TN.every(tick, o.recheck, {whilePlaying: true}) : null; } catch (e) { timer = null; }
       if (!timer) { const id = setInterval(tick, o.recheck); timer = () => clearInterval(id); }
     }
-    return {done, stop() { dead = true; if (ctl) { try { ctl.abort(); } catch (e) { /* done */ } } if (typeof timer === 'function') timer(); }};
+    // 11.6.0 (owner 17/12): after a big seek the stretch the viewer jumped to is checked at once (one sample there, at
+    // the rate already found): a shift of 0.3 s or more from the offset on screen is applied, unless the viewer set it
+    // by hand. -> Promise<{offset, rate} | null>
+    let nearBusy = false;
+    const near = async (pos) => {
+      if (dead || nearBusy || manual()) return null;
+      nearBusy = true;
+      try {
+        let cl = st.track && st.track.cues;
+        if ((!cl || cl.length < 5) && st.ready) { await st.ready; cl = st.track && st.track.cues; }
+        if (dead || !cl || cl.length < 5) return null;
+        const rt = st.rate || 1, off = st.offset || 0, len = o.len || 60;
+        const starts = st.cues ? st.cues.map((x) => x.start) : Array.from(cl, (c) => (c.__tnBase ? c.__tnBase[0] : (c.startTime - off) / rt));
+        const at = Math.max(0, Number(pos) || 0);
+        let heard = null;
+        try { heard = await o.asr(at, at + len, ctl && ctl.signal); } catch (e) { heard = null; }
+        if (dead || !heard || !heard.length || manual() || state.get(video) !== st) return null;
+        const win = starts.map((x) => x * rt).filter((x) => x >= at - 75 && x <= at + len + 75);
+        const lo = S.localOffset(win, heard.map((h) => h.s), {max: 60});
+        if (!lo) return null;
+        const sync = {offset: lo.off, rate: rt};
+        if (Math.abs(lo.off - (st.offset || 0)) >= 0.3) apply(sync);
+        return sync;
+      } finally { nearBusy = false; }
+    };
+    return {done, near, stop() { dead = true; if (ctl) { try { ctl.abort(); } catch (e) { /* done */ } } if (typeof timer === 'function') timer(); }};
   };
 
   // ------------------------------------------------------------ appearance (::cue)
@@ -1334,7 +1359,8 @@
     const lang = q.lang || prefLang();
     q.lang = lang;
     const say = opts.say || (() => {});
-    const emb = S.embedded(video, opts.hls).find((x) => x.lang === lang);
+    // 11.6.0: opts.skipEmbedded - the player found the file's own track empty (no line in 2 minutes): not taken again
+    const emb = opts.skipEmbedded ? null : S.embedded(video, opts.hls).find((x) => x.lang === lang);
     if (emb) { emb.select(); return {label: emb.label, lang, source: 'embedded', embedded: true}; }
     if (opts.embeddedOnly) return null;
     const list = opts.list || await S.find(q);
@@ -1351,15 +1377,71 @@
           return cand;
         }
         if (cand.source === 'subsrv') subsrv.onProgress = (p) => say(t('subs_srv_wait', p));
-        const vtt = await cand.fetchVtt();
-        const sc = T.scriptOf(T.parse(vtt));
+        let vtt = await cand.fetchVtt();
+        const parsed = T.parse(vtt);
+        const sc = T.scriptOf(parsed);
         if (sc && sc !== lang && cand.lang === lang && LANG3[lang]) continue;        // labelled wrong: not this one
+        // 11.6.0 (owner 17/12): a subtitle in the viewer's language is checked before it is shown: broken encoding, mostly
+        // untranslated lines, times out of order or a file covering too little of the video -> the next candidate; the
+        // fixes that need no translator (reversed punctuation, a cue running into the next, one left on screen far too
+        // long) are made here; the weak lines are improved after it is on screen (S.improve, called by the player)
+        if (T.audit && cand.lang === lang && cand.source !== 'subsrv') {
+          const au = T.audit(parsed, {lang, dur: opts.dur});
+          if (!au.ok) continue;
+          if (au.bad.some((b) => b.why === 'rev' || b.why === 'overlap' || b.why === 'long')) vtt = T.toVtt(T.fixLocal(parsed, au));
+        }
         if (opts.alive && !opts.alive()) return null;
         S.attach(video, vtt, {label: cand.label, lang: cand.lang, key: opts.key, source: cand.source, ref: cand, ai: cand.source === 'subsrv'});
+        // 11.6.0: translation memory - a human subtitle that passed the check above teaches the store (aligned by time with
+        // a free English subtitle of the list, in the background 20 s later; once per title; nothing when it is off)
+        if (G.TNTMem && G.TNTMem.harvestFrom && T.audit && cand.lang === lang && cand.source !== 'subsrv') {
+          try { G.TNTMem.harvestFrom({cues: parsed, lang, list, titleId: opts.key, dur: opts.dur}); } catch (e) { /* never in the way */ }
+        }
         return cand;
       } catch (e) { /* the next candidate */ }
     }
     return null;
+  };
+
+  // 11.6.0 (owner 17/12): one fast, cheap pass over the subtitle on screen in the viewer's language: reversed lines are
+  // turned back here, and only the weak lines (left untranslated / English words left in a translation) go to the
+  // translator in batches of 40 - the viewer's own AI key when there is one (the draft role: Flash-Lite / Haiku),
+  // else the free translators (freetr.js). The text of the cues changes in place; their times (and the offset / auto-sync
+  // on them) stay. o = {lang, signal, max (lines, 200), track (a built-in track when nothing was attached here)}
+  // -> Promise<{fixed, weak, rev} | null>
+  S.improve = async function (video, o) {
+    o = o || {};
+    const lang = String(o.lang || prefLang()).toLowerCase().slice(0, 2).replace('iw', 'he');
+    const st0 = state.get(video) || null;
+    const track = o.track || (st0 && !st0.ai && !st0.grow ? st0.track : null);
+    if (!track) return null;
+    const st = st0 && st0.track === track ? st0 : null;          // (a built-in track: no attached state of ours)
+    if (st && st.ready) await st.ready;
+    const live = () => !(o.signal && o.signal.aborted) && (st ? state.get(video) === st : true);
+    const T = await srt();
+    const cl = Array.from(track.cues || []);
+    if (cl.length < 5 || !live() || !T.audit) return null;
+    const au = T.audit(cl.map((c) => ({start: c.startTime, end: c.endTime, text: String(c.text || '')})), {lang});
+    let fixed = 0, rev = 0;
+    const loc = T.fixLocal(cl.map((c) => ({start: c.startTime, end: c.endTime, text: String(c.text || '')})), {bad: au.bad.filter((b) => b.why === 'rev')});
+    for (const b of au.bad) if (b.why === 'rev' && loc[b.i].text !== cl[b.i].text) { try { cl[b.i].text = loc[b.i].text; rev++; } catch (e) { /* read-only cue */ } }
+    const weak = au.bad.filter((b) => b.why === 'en' || b.why === 'mixed').slice(0, o.max || 200);
+    const A = AI(), FT = G.TNFreeTr || null;
+    const script = lang === 'he' ? /[\u05d0-\u05ea]/ : null;
+    for (let k = 0; k < weak.length && live(); k += 40) {
+      const part = weak.slice(k, k + 40), src = part.map((b) => String(cl[b.i].text || ''));
+      let out = null;
+      try {
+        if (A && typeof A.translateRole === 'function' && A.keys && A.keys().any) out = (await A.translateRole(src, lang, 'draft', {signal: o.signal, src: 'en'})).lines;
+        else if (FT && typeof FT.translateLines === 'function') out = (await FT.translateLines(src, lang, {src: 'en', signal: o.signal})).lines;
+      } catch (e) { out = null; }
+      if (!out || !live()) break;
+      part.forEach((b, j) => {
+        const x = out[j] == null ? '' : String(out[j]).trim();
+        if (x && x !== src[j].trim() && (!script || script.test(x))) { try { cl[b.i].text = x; fixed++; } catch (e) { /* read-only cue */ } }
+      });
+    }
+    return {fixed, weak: weak.length, rev};
   };
 
   // ------------------------------------------------------------ the in-player panel

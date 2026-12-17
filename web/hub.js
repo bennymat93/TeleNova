@@ -32,7 +32,9 @@
       hub_radio_tile: 'Радио', hub_movies: 'Фильмы', hub_series: 'Сериалы', hub_more: 'Где ещё искать', hub_all: 'Все', hub_recent: 'Недавние запросы',
       hub_grp_more: 'Показать ещё %s: %s', hub_grp_less: 'Показать меньше', hub_hidden_failed: 'Скрыто ссылок: %s (не работают)', hub_hidden_junk: 'Скрыто результатов: %s (не полный материал: трейлеры, отрывки, новости, обзоры)', hub_show_hidden: 'Показать скрытые (%s)', hub_retry: 'Искать снова', hub_paste: 'Вставленная ссылка открывается сразу (t.me, YouTube, archive.org).'},
   });
-  const PER_TIMEOUT = 20000;                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
+  const PER_TIMEOUT = 20000;
+  // 11.6.0: the sources whose rows are files / videos (one episode each); catalogue titles (tmdb, metaindex), channels and stations are not filtered
+  const EXACT = {tgsearch: 1, rd: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1};                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
 
   // ------------------------------------------------------------ pure logic (providers.py rank, epmatch.parse subset)
   // 6.7.1: niqqud / accents and Hebrew geresh do not split or change a word (the sources' normTitle rule)
@@ -56,10 +58,14 @@
     new RegExp('(?:^|[^\\p{L}\\p{N}])' + N + 'x' + N + '(?![\\p{N}])', 'iu'),
     new RegExp('season[\\s._-]*' + N + '[\\s,._-]*(?:episode|ep\\.?)[\\s._-]*' + N, 'iu'),
     new RegExp('(?:עונה|ע)[\\s\'"׳._-]*' + N + '[\\s,._-]*(?:פרק|פ)[\\s\'"׳._-]*' + N, 'u'),
-    new RegExp(N + '\\s*сезон[\\s,._-]*' + N + '\\s*сери', 'iu'),
+    // 11.6.0: "2 сезон 3 серия" left "я" in the show name; "сезон 2 серия 3", "1 сезон", "серия 3" were not read
+    new RegExp(N + '[\\s-]*(?:й|ой)?[\\s-]*сезон[\\s,._-]*' + N + '[\\s-]*(?:я|ая)?[\\s-]*(?:сери[яийю]|эпизод)', 'iu'),
+    new RegExp('сезон[\\s._-]*' + N + '[\\s,._-]*(?:сери[яийю]|эпизод)[\\s._-]*' + N, 'iu'),
   ];
-  const S_ONLY = [new RegExp('(?:^|[^\\p{L}\\p{N}])s' + N + '(?![\\p{N}e])', 'iu'), new RegExp('season[\\s._-]*' + N, 'iu'), new RegExp('עונה[\\s\'"׳._-]*' + N, 'u')];
-  const E_ONLY = [new RegExp('(?:episode|ep\\.?)[\\s._-]*' + N, 'iu'), new RegExp('פרק[\\s\'"׳._-]*' + N, 'u')];
+  const S_ONLY = [new RegExp('(?:^|[^\\p{L}\\p{N}])s' + N + '(?![\\p{N}e])', 'iu'), new RegExp('season[\\s._-]*' + N, 'iu'), new RegExp('עונה[\\s\'"׳._-]*' + N, 'u'),
+    new RegExp('сезон[\\s._-]*' + N, 'iu'), new RegExp(N + '[\\s-]*(?:й|ой)?[\\s-]*сезон[а-яё]*', 'iu')];
+  const E_ONLY = [new RegExp('(?:episode|ep\\.?)[\\s._-]*' + N, 'iu'), new RegExp('פרק[\\s\'"׳._-]*' + N, 'u'),
+    new RegExp('(?:сери[яийю]|эпизод)[\\s._-]*' + N, 'iu'), new RegExp(N + '[\\s-]*(?:я|ая)?[\\s-]*(?:сери[яийю]|эпизод)', 'iu')];
   function parseQuery(q) {                       // -> {show, season, episode}  (null when not given)
     q = String(q || '');
     for (const rx of SE) {
@@ -73,16 +79,30 @@
   }
   const tidy = (s) => s.replace(/[\s,._-]+/g, ' ').trim();
   const seLabel = (w) => [w.season != null ? 'S' + String(w.season).padStart(2, '0') : '', w.episode != null ? 'E' + String(w.episode).padStart(2, '0') : ''].join('');
-  function bestOf(groups, q, limit = 12) {     // the whole-query hits of every provider, interleaved
+  // 11.6.0 (owner): the open catalogue's results (#/browse, metaindex.js) come first in every search list
+  const TOP_SRC = 'metaindex';
+  // 11.6.0: a stable partition - the open catalogue's rows (isTop), then the rows with Hebrew subtitles inside the file
+  // (isHe, sources.heEmbedded), then the rest in the order they had; nothing is dropped
+  function pinFirst(items, isTop, isHe) {
+    const a = [], b = [], c = [];
+    (items || []).forEach((it) => ((isTop && isTop(it)) ? a : (isHe && isHe(it)) ? b : c).push(it));
+    return a.concat(b, c);
+  }
+  // the whole-query hits of every provider, interleaved. 11.6.0: groups = [{items, name}]; the open catalogue's hits
+  // lead (on top of `limit`, so no other hit leaves the row), then the hits with Hebrew subtitles inside (isHe)
+  function bestOf(groups, q, limit = 12, isHe) {
     const lists = groups.map((g) => g.items.filter((it) => itemScore(it, q) === 0));
-    const out = [], seen = new Set();
-    for (let i = 0; out.length < limit && lists.some((l) => i < l.length); i++) {
-      for (const l of lists) {
+    const out = [], seen = new Set(), lead = [];
+    const add = (it, to) => { const k = (it.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); to.push(it); } };
+    groups.forEach((g, n) => { if (g.name === TOP_SRC) lists[n].slice(0, limit).forEach((it) => add(it, lead)); });
+    const rest = lists.filter((l, n) => groups[n].name !== TOP_SRC);
+    for (let i = 0; out.length < limit && rest.some((l) => i < l.length); i++) {
+      for (const l of rest) {
         const it = l[i];
-        if (it && out.length < limit) { const k = (it.title || '').toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(it); } }
+        if (it && out.length < limit) add(it, out);
       }
     }
-    return out;
+    return lead.concat(pinFirst(out, null, isHe));
   }
 
   // a result's `kind` -> the card shape. Providers say what the thing IS (live / radio / tg / yt ...); the grid knows only
@@ -199,7 +219,7 @@
       const qs = new URLSearchParams({search: q, fields: 'id,title,thumbnail_360_url,duration,owner.screenname,allow_embed', limit: Math.min(limit, 50),
         sort: 'relevance', family_filter: 'true'});
       const r = await fetch('https://api.dailymotion.com/videos?' + qs, {signal});
-      if (!r.ok) return [];
+      if (!r.ok) throw new Error('Dailymotion HTTP ' + r.status);      // 11.6.0: a failed answer is "no answer", not "nothing found"
       const list = parseDm(await r.json());
       return list.map((v) => ({title: v.title, sub: [v.owner, fmt(v.secs)].filter(Boolean).join(' · '), img: v.img, kind: 'wide', open: () => playDm(v, {list}),
         embed: {kind: 'dailymotion', id: v.id}}));
@@ -346,9 +366,11 @@
   const SRC_KEY = {dailymotion: 'dm', archive: 'ia'};
   const keyOf = (name) => SRC_KEY[name] || name;
   function srcOrder(S, names) {                // -> the hub names in the sources' fixed order
-    if (!S || typeof S.sourceOrder !== 'function') return names.slice();
+    // 11.6.0 (owner): the open catalogue's section first, whatever the sources' order says
+    const top = (l) => l.filter((x) => x === TOP_SRC).concat(l.filter((x) => x !== TOP_SRC));
+    if (!S || typeof S.sourceOrder !== 'function') return top(names.slice());
     const keys = S.sourceOrder(names.map(keyOf));
-    return names.slice().sort((a, b) => keys.indexOf(keyOf(a)) - keys.indexOf(keyOf(b)));
+    return top(names.slice().sort((a, b) => keys.indexOf(keyOf(a)) - keys.indexOf(keyOf(b))));
   }
   function cutOf(S, name, items, open) {       // -> {rows, total, more, open} (sources.cutGroups for one group)
     const keep = (S && S.GROUP_TOP) || 2;
@@ -378,6 +400,7 @@
       more.setAttribute('aria-expanded', c.open ? 'true' : 'false');
     };
     paint();
+    more.showAll = () => { open = true; paint(); };      // 11.6.0: rows that join later (shown hidden ones) keep their place through "show more / less"
     slot.append(more);
     return more;
   }
@@ -443,9 +466,24 @@
     // Dailymotion last) and three results per source, the rest behind the source's own button (sources.js rules)
     let SRC = null;
     try { SRC = await TN.provider('sources'); } catch (e) { SRC = null; }
+    // 11.6.0 (owner): a file / video row with Hebrew subtitles inside (its name or Telegram caption says so) comes first
+    const heSub = SRC && typeof SRC.heEmbedded === 'function' ? (it) => { try { return SRC.heEmbedded(it); } catch (e) { return false; } } : null;
     // 9.4.9: the name cleaner (matcher.js) for every source's titles
     let MT = self.TNMatcher || null;
     if (!MT) { try { await TN.load('matcher'); } catch (e) {} MT = self.TNMatcher || null; }
+    // 11.6.0: an episode search keeps only that episode (the build's providers.exact): files / videos of other episodes
+    // ("S01E01" for "S01E10", a whole-show answer of the second, wider query) were listed as results
+    let EP = null;
+    if (want.season != null || want.episode != null) { EP = self.TNEpmatch || null; if (!EP) { try { await TN.load('epmatch'); } catch (e) {} EP = self.TNEpmatch || null; } }
+    // (a video named "פרק 10" with no season is kept for "עונה 1 פרק 10": many channels name episodes that way)
+    const epOk = (it, name) => {
+      if (!EP || !EXACT[name] || typeof EP.parse !== 'function') return true;
+      let p = EP.parse(String(it.raw || it.title));
+      if (p[0] == null && p[1] == null) p = EP.parse(String(it.sub || ''));
+      if (want.episode != null && p[1] !== want.episode) return false;
+      if (want.season == null) return true;
+      return p[0] === want.season || (p[0] == null && want.episode != null);
+    };
     if (!ctx.current()) return;
     const order = srcOrder(SRC, jobs.map((j) => j.name));
     jobs.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
@@ -492,6 +530,8 @@
       try {
         if (name === 'tgsearch') { const TG = await TN.tg(); return !(TG && TG.state && TG.state() === 'on'); }
         if (name === 'yt') return !!(yt && yt.ready && !yt.ready());
+        // 11.6.0: Real-Debrid with no account answered "none" - its chip now says "not connected" and links to it
+        if (name === 'rd') { const rp = list.find((p) => p.name === 'rd'); return !!(rp && typeof rp.hasToken === 'function' && !rp.hasToken()); }
       } catch (e) { return name === 'tgsearch'; }
       return false;
     };
@@ -517,27 +557,29 @@
       let items = [], late = false, failed = false;
       // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
       const soft = setTimeout(() => { if (ctx.current()) mark(i, 'late', 0); }, PER_TIMEOUT);
-      const timer = new Promise((res) => setTimeout(() => { late = true; res([]); }, PER_TIMEOUT * 2.5));
+      let hardT = 0;                                           // 11.6.0: cleared below (a 50 s timer was left behind per source)
+      const timer = new Promise((res) => { hardT = setTimeout(() => { late = true; res([]); }, PER_TIMEOUT * 2.5); });
       try {
         items = await Promise.race([j.run({query: q, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || [];
       } catch (e) { items = []; failed = true; }
-      if (failed) nFailed++;                                   // 11.5.2: every source failed -> say so, not 'nothing found'
+      if (failed || late) nFailed++;                           // 11.5.2: every source failed -> say so, not 'nothing found' (11.6.0: a source past its hard deadline did not answer either)
       // 11.2: nothing under the typed words -> once more under the understood names (typo fixed, original / other title)
       if (SIQ && !late && (!items || !items.length) && ctx.current()) {
         const alt = SIQ.expand((await qiqAi) || qiq, j.name).filter((x) => x !== q)[0];
         if (alt) { try { items = await Promise.race([j.run({query: alt, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || []; } catch (e) { items = []; } }
       }
-      clearTimeout(soft);
+      clearTimeout(soft); clearTimeout(hardT);
       left--;
       if (!ctx.current()) return;
       status.textContent = left ? TN.t('hub_wait', left) : '';
       const hid = items && items.hidden && items.hidden.n ? items.hidden : null;   // 7.1: rows a provider hid (My sources: broken links)
-      items = rank(cleanItems(items.filter((it) => it && it.title && typeof it.open === 'function'), MT, j.name), q);
+      items = rank(cleanItems(items.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name)), MT, j.name), q);
       let junkN = 0, junkRows = [];
       if (SIQ && items.length) {
         const vid = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/.test(j.name);
         try { const r = SIQ.refine(items, qiq, {video: vid, dropOff: vid}); junkN = r.hidden ? r.hidden.n : 0; junkRows = r.hidden && r.hidden.rows ? r.hidden.rows : []; items = r; } catch (e) { void e; }
       }
+      if (EXACT[j.name] && heSub) items = pinFirst(items, null, heSub);      // 11.6.0 (owner): Hebrew subtitles inside the file first
       if (!items.length) {
         slots[i].remove(); slots[i] = null;
         mark(i, (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none', 0);
@@ -545,24 +587,32 @@
       }
       mark(i, 'ok', items.length);
       total += items.length;
-      groups[i] = {items};
+      groups[i] = {items, name: j.name};             // 11.6.0: the name: the open catalogue's hits lead the best row
       const h = document.createElement('h2');
       h.innerHTML = TN.esc(j.label) + ` <small>${items.length}</small>`;
       const g = document.createElement('div');
       g.className = 'grid';
       dropSk();
       slots[i].append(h, g);
-      groupCards(SRC, j, items, g, slots[i]);
+      const mb = groupCards(SRC, j, items, g, slots[i]);
       if (hid) { const hn = document.createElement('p'); hn.className = 'hint'; hn.textContent = TN.t('hub_hidden_failed', hid.n); slots[i].append(hn); }
       if (junkN) {
         const hn = document.createElement('p'); hn.className = 'hint'; hn.textContent = TN.t('hub_hidden_junk', junkN); slots[i].append(hn);
         if (junkRows.length) {                                       // 11.4.x: the filter can be wrong - one tap shows what it hid
           const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'chip'; sb.textContent = TN.t('hub_show_hidden', junkRows.length);
-          sb.onclick = () => { junkRows.forEach((it) => g.append(hubCard(it))); sb.remove(); hn.remove(); };
+          // 11.6.0: the shown rows join the group's list (they were added beside it: "show more / less" redrew the grid
+          // without them, and the count stayed the old one)
+          sb.onclick = () => {
+            junkRows.forEach((it) => items.push(it));
+            if (mb && mb.showAll) mb.showAll(); else junkRows.forEach((it) => g.append(hubCard(it, shapeOf(it.kind))));
+            h.innerHTML = TN.esc(j.label) + ` <small>${items.length}</small>`;
+            mark(i, 'ok', items.length);
+            sb.remove(); hn.remove();
+          };
           slots[i].append(sb);
         }
       }
-      const best = bestOf(groups.filter(Boolean), q);
+      const best = bestOf(groups.filter(Boolean), q, 12, heSub);
       if (best.length >= 2 && groups.filter(Boolean).length > 1) {
         // 6.5.1: one shape for the whole "best matches" grid (posters next to 16:9 cards gave ragged rows): the cards'
         // own shape when they agree, else wide for all (a poster is letterboxed in it); the ranking order is kept
@@ -580,8 +630,11 @@
     offRoute();
     // 11.2: the "best matches" row, checked by the AI (one cheap cached call; no key = the heuristic order stays)
     if (SIQ && ctx.current() && !bestG.hidden) {
-      const best = bestOf(groups.filter(Boolean), q);
-      SIQ.rerankAi(best, (await qiqAi) || qiq, {timeout: 6000}).then((r) => {
+      const best = bestOf(groups.filter(Boolean), q, 12, heSub);
+      // 11.6.0: the AI's order never moves the open catalogue's hits (then the Hebrew-subtitled ones) off the top
+      const cat = new Set(((groups.find((g) => g && g.name === TOP_SRC) || {}).items) || []);
+      SIQ.rerankAi(best, (await qiqAi) || qiq, {timeout: 6000}).then((r0) => {
+        const r = r0 && r0 !== best && r0.length ? pinFirst(r0, (it) => cat.has(it), heSub) : r0;
         if (!ctx.current() || !r || r === best || !r.length) return;
         const one = bestG.getAttribute('data-shape') || '';
         bestG.textContent = '';
@@ -598,5 +651,5 @@
     }
   });
 
-  self.TNHub = {mountAi, rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards, cleanItem, cleanItems};     // for the tests
+  self.TNHub = {mountAi, rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards, cleanItem, cleanItems, pinFirst, TOP_SRC};     // for the tests
 })(self.TN);

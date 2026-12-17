@@ -238,6 +238,16 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
   { const pb = host.children.filter((c) => c.className === 'tnsl_prompt').pop(); pb.querySelector('.tnsl_other').onclick({stopPropagation() {}}); }
   ok(!h.state().prompt && Number(store.tnsleep_ignore) > Date.now(), 'ignore tonight is stored (survives a reload)');
   h.close(); jump = 0; Z._E.ignoreUntil = 0; delete store.tnsleep_ignore;
+  // 11.6.0: the player hands each key to the watch (its window listener stops them before the document one): a remote key
+  // answers the prompt and does nothing else; without a prompt it only counts as input
+  night(); h = startPlay(); push(120, 62);
+  ok(until(() => h.state().prompt, 70 * 60), 'prompt shown (player key test)');
+  { let pd = 0; const kev = {type: 'keydown', key: 'ArrowLeft', preventDefault() { pd++; }, stopPropagation() {}};
+    ok(typeof h.input === 'function' && h.input(kev) === true && pd === 1, 'h.input: the open prompt takes the key');
+    ok(!h.state().prompt && !video.paused, 'a remote key answered the prompt: no pause');
+    ok(h.input(kev) === false, 'h.input: no prompt -> false (the player goes on with the key)'); }
+  h.close(); ok(h.input({type: 'keydown'}) === false, 'h.input after close: false');
+  store['tnsleep_learn:main'] = JSON.stringify({offset: 0});
   // a stream found to be live after attach (Live TV off) never prompts or pauses
   night(); let liveNow = false;
   h = Z.attach({video, host, o: {title: 'Ch', meta: {}}, key: () => 'ch:1', live: () => liveNow, alive: () => true, keep: () => {}});

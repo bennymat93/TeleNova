@@ -16,10 +16,12 @@ const res = (status, body) => ({status, ok: status >= 200 && status < 300, json:
   FT._fetch = async (u) => (/googleapis/.test(u) ? res(500, null) : /mymemory/.test(u) ? res(200, {responseData: {translatedText: 'mm:' + new URL(u).searchParams.get('q')}}) : res(500, null));
   r = await FT.translateLines(['a1', 'b1'], 'ru', {src: 'en'});
   assert.deepStrictEqual(r.lines, ['mm:a1', 'mm:b1']); assert.strictEqual(r.provider, 'mymemory');
-  // all fail -> original lines, not cached
+  // 11.6.0: all fail -> an error (code free_none), not the original lines shown as if translated; nothing cached
   FT._fetch = async () => res(500, null);
-  r = await FT.translateLines(['zz'], 'he');
-  assert.deepStrictEqual(r.lines, ['zz']); assert.strictEqual(r.partial, true);
+  await assert.rejects(FT.translateLines(['zz'], 'he'), (e) => e.code === 'free_none');
+  await assert.rejects(FT.translateVtt('WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nzz\n', 'he'), (e) => e.code === 'free_none');
+  r = await FT.translateLines(['', ' '], 'he');
+  assert.deepStrictEqual(r.lines, ['', ' ']);
   // batches respect the size
   assert.strictEqual(FT.batches(new Array(10).fill('x'.repeat(1000)), 4500).length, 3);
   // pickSource: another language, English first

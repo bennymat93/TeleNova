@@ -41,7 +41,15 @@
   const tx = (k) => (TX[(TN && TN.lang && TN.lang()) || 'he'] || TX.en)[k];
   const LANG_NAME = {he: 'Hebrew', en: 'English', ru: 'Russian', ar: 'Arabic', fr: 'French', es: 'Spanish', de: 'German'};
   const synced = () => { try { return (TN.settings.synced && TN.settings.synced()) || {}; } catch (e) { return {}; } };
-  const geminiKey = () => String(synced().gemini_key || G.__tnAiTestKey || '').trim();   // __tnAiTestKey: the CI test only
+  // 11.6.0: the key as ai.js finds it - this browser's own setting and the key list (TNAiKeys) first, then the synced
+  // one; before, only the synced key counted, so a key entered on this device alone said "needs a Gemini key"
+  const geminiKey = () => {
+    const A = G.TNAI;
+    try { const k = A && A.keyFor && A.keyFor('gemini'); if (k && k.key) return String(k.key).trim(); } catch (e) { /* below */ }
+    let own = '';
+    try { own = TN.settings.get ? TN.settings.get('gemini_key', '') : ''; } catch (e) { own = ''; }
+    return String(own || synced().gemini_key || G.__tnAiTestKey || '').trim();   // __tnAiTestKey: the CI test only
+  };
   // quality first: Flash (best speech + translation of the fast models, ~9 cents per hour of audio), Flash-Lite as fallback
   const models = () => [...new Set([synced().gemini_model, 'gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'].filter(Boolean))];
 

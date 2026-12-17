@@ -92,7 +92,24 @@
     try { const c = ls && JSON.parse(ls.getItem(key) || 'null'); if (c && c.length === lines.length) { mem.set(key, c); return {lines: c.slice(), provider: 'cache'}; } } catch (e) { /* none */ }
     const res = lines.slice(), done = new Array(lines.length).fill(false);
     let used = '', n = 0;
-    const groups = FT.batches(lines.map((x) => x.replace(/\n/g, ' ')));
+    // 11.6.0: the translation memory (tmem.js) first: a line the store holds a safe translation for (made by the AI or
+    // by a human translator) is better than a free machine translation and costs no request. Nothing a free translator
+    // makes goes into the store.
+    const TM = G.TNTMem;
+    let todo = lines.map((x, i) => i);
+    if (TM && o.tm !== false && typeof TM.prepare === 'function') {
+      try {
+        if (TM.enabled()) {
+          const p = await TM.prepare(lines, to, {src: o.src, probe: false});
+          p.direct.forEach((d, i) => { res[i] = TM.retag(lines[i], d.text); done[i] = true; });
+          if (p.direct.size) { used = 'tm'; todo = todo.filter((i) => !done[i]); }
+          if (typeof TM.done === 'function') TM.done(p, [], {learn: false});
+        }
+      } catch (e) { /* the free translators below */ }
+      n = lines.length - todo.length;
+      if (n && o.onProgress) { try { o.onProgress(Math.round(n / lines.length * 100)); } catch (e) { /* display */ } }
+    }
+    const groups = FT.batches(todo.map((i) => lines[i].replace(/\n/g, ' '))).map((g) => g.map((k) => todo[k]));
     // two batches in flight: the first lines come back fast, the rest follow
     let next = 0;
     const worker = async () => {
@@ -103,7 +120,7 @@
           try {
             const tr = await P[name](texts, to, o.src || '', o.signal);
             g.forEach((i, k) => { if (tr[k]) { res[i] = tr[k]; done[i] = true; } });
-            used = used || name; break;
+            used = used && used !== 'tm' ? used : name; break;
           } catch (e) { /* the next provider */ }
         }
         n += g.length;
@@ -114,6 +131,11 @@
     if (done.every(Boolean) && lines.length) {
       mem.set(key, res.slice());
       try { if (ls) ls.setItem(key, JSON.stringify(res)); } catch (e) { /* full */ }
+    }
+    // 11.6.0: when every translator failed, nothing was translated - say so (throw) instead of returning the original
+    // lines: the player then showed the untranslated English as "automatic subtitles are on" and stopped looking
+    if (!(o.signal && o.signal.aborted) && !done.some((d, i) => d && lines[i].trim()) && lines.some((x) => x.trim())) {
+      throw Object.assign(new Error('free translation failed'), {code: 'free_none'});
     }
     return {lines: res, provider: used || 'none', partial: !done.every(Boolean)};
   };

@@ -98,8 +98,11 @@
       const k = (it.download || it.id || name);
       if (seen.has(k)) continue;
       seen.add(k);
+      // 11.6.0: a ready one-file torrent keeps its one RD link (the hub plays it); a pack has no single file to play
+      const links = Array.isArray(it.links) ? it.links.filter((l) => /^https:\/\//i.test(String(l || ''))) : [];
       out.push(it.download ? {title: String(name), url: String(it.download), size: Number(it.filesize) || 0, source: 'Real-Debrid', kind: 'download'}
-        : {title: String(name), id: String(it.id || ''), size: Number(it.bytes) || 0, source: 'Real-Debrid', kind: 'torrent', ready: it.status === 'downloaded'});
+        : Object.assign({title: String(name), id: String(it.id || ''), size: Number(it.bytes) || 0, source: 'Real-Debrid', kind: 'torrent', ready: it.status === 'downloaded'},
+          it.status === 'downloaded' && links.length === 1 ? {link: String(links[0])} : {}));
       if (out.length >= 30) break;
     }
     return out;
@@ -672,15 +675,32 @@
     }
   }
   let ownCache = null;
+  // 11.6.0: a hub row plays (the hub draws only rows with open(): the Real-Debrid group was always empty)
+  async function openOwn(x) {
+    let url = x.url || '';
+    if (!url && x.link) { const u = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: x.link})}); url = /^https:\/\//i.test(u.download || '') ? String(u.download) : ''; }
+    if (!url) throw fail('no_link', t('rd_none'));
+    const S = await Promise.resolve(TN.provider('sources')).catch(() => null);
+    if (!S || typeof S.play !== 'function') throw fail('no_link');
+    return S.play({label: x.title, url, quality: 0, lang: '', size: x.size || 0, status: 'direct', from: 'Real-Debrid', group: 'rd'}, {title: x.title});
+  }
   async function search(q, o) {
     if (!hasToken()) return [];
     o = o || {};
     if (!ownCache || Date.now() - ownCache.at > 600000) {
-      const [tor, dl] = await Promise.all([rdFetch('/torrents?limit=100', {signal: o.signal}).catch(() => []), rdFetch('/downloads?limit=100', {signal: o.signal}).catch(() => [])]);
-      ownCache = {at: Date.now(), items: [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : [])};
+      let bad = 0;
+      const got = (p) => p.catch(() => { bad++; return []; });
+      const [tor, dl] = await Promise.all([got(rdFetch('/torrents?limit=100', {signal: o.signal})), got(rdFetch('/downloads?limit=100', {signal: o.signal}))]);
+      const items = [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : []);
+      // 11.6.0: a failed or cut-short read (the viewer left the search) is not kept: it made every search for 10 minutes empty
+      if (bad === 2) throw fail('rd_search', 'Real-Debrid');
+      if (!bad && !(o.signal && o.signal.aborted)) ownCache = {at: Date.now(), items};
+      else return attachOpen(matchOwn(items, q));
     }
-    return matchOwn(ownCache.items, q);
+    return attachOpen(matchOwn(ownCache.items, q));
   }
+  const attachOpen = (rows) => rows.map((x) => (x.url || x.link ? Object.assign({}, x, {sub: x.size ? sizeOf(x.size) : '', open: () => openOwn(x).catch((e) => { if (TN.toast) TN.toast(e.message || t('rd_none'), {kind: 'error'}); })}) : x));
+  const sizeOf = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB');
   // for the Services page: {on, text}
   const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode(), torrentio: torrentioOn()});
 

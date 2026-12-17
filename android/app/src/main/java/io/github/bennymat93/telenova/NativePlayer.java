@@ -333,7 +333,8 @@ final class NativePlayer {
                     else if (c.text != null && c.text.length() > 0) l.put(c.text.toString());
                 }
                 if (subs != null) subs.setCues(pics);
-                send(me, "cues", "lines", l);
+                // 11.6.0: + how many picture cues are on now (the page's check that a chosen track of the file is not empty)
+                try { dispatch(new JSONObject().put("id", me).put("ev", "cues").put("lines", l).put("pics", pics.size())); } catch (Exception e) { /* no page */ }
             }
             @Override public void onPositionDiscontinuity(Player.PositionInfo o1, Player.PositionInfo o2, int reason) {
                 if (me == id && reason == Player.DISCONTINUITY_REASON_SEEK) ev(me, "state", "state", "seeked");
@@ -518,8 +519,9 @@ final class NativePlayer {
             long d = p.getDuration();
             VideoSize vs = p.getVideoSize();
             if (vs.width > 0) { w = vs.width; h = vs.height; }
+            // 11.6.0: pics = its 'cues' events count the picture subtitles too (the page may then call a silent track empty)
             dispatch(new JSONObject().put("id", me).put("ev", "ready").put("dur", d == C.TIME_UNSET ? 0 : d / 1000.0)
-                    .put("w", w).put("h", h).put("tracks", tr));
+                    .put("w", w).put("h", h).put("tracks", tr).put("pics", true));
         } catch (Exception e) { /* no page */ }
     }
 

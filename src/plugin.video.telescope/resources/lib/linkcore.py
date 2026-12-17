@@ -56,6 +56,14 @@ def _first(a, b):
     return a if a is not None else b
 
 
+def _grp(m):
+    """11.6.0: the number of a match = its first group that matched (season / epOnly: one group per form)"""
+    for g in m.groups():
+        if g is not None:
+            return g
+    return None
+
+
 def flag(name, override=None):
     if override is True or override in ('true', 1, '1'):
         return True
@@ -93,7 +101,7 @@ def _seasons(text):
     """the seasons a folder / file name states, each once"""
     out = []
     for m in RX['season'].finditer(text):
-        n = _int(_first(m.group(1), _first(m.group(2), m.group(3))))
+        n = _int(_grp(m))                   # 11.6.0: any form's group (Hebrew / Russian)
         if n not in out:
             out.append(n)
     return out
@@ -156,7 +164,7 @@ def parse_name(path):
         elif spm and not (epm and epm.start() < spm.start()):       # 'OVA 2', 'Special 05'
             out['s'], out['dirS'], out['eps'] = 0, 0, [_int(spm.group(1))]
         elif epm:
-            out['s'], out['eps'] = out['dirS'], [_int(epm.group(1))]
+            out['s'], out['eps'] = out['dirS'], [_int(_grp(epm))]    # 11.6.0: 'פרק 3' / '3 серия' give their group
             out['head'] = _head(folder + '/' + stem[:epm.start()])
         else:
             bare = RX['season'].sub(' ', stem)

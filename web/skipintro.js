@@ -213,7 +213,8 @@
       // 8.0.2: chapters read from the file (MKV Chapters / MP4 chpl or chapter track) arrive after the start
       addSegments(list) { if (dead || !Array.isArray(list)) return; extSegs = list.slice(0, 20); rebuild(); },
       addChapters(list) { if (dead || !Array.isArray(list) || !list.length) return; fileCh = list.slice(0, 200); rebuild(); },
-      close() { dead = true; v.removeEventListener('timeupdate', tick); v.removeEventListener('seeked', seeking); v.removeEventListener('loadedmetadata', rebuild); v.removeEventListener('emptied', reload); v.removeEventListener('loadstart', reload); try { btn.remove(); } catch (e) { /* gone */ } }
+      // 11.6.0: close() also takes off the 'seeking' listener (it stayed on the element)
+      close() { dead = true; v.removeEventListener('timeupdate', tick); v.removeEventListener('seeking', seekStart); v.removeEventListener('seeked', seeking); v.removeEventListener('loadedmetadata', rebuild); v.removeEventListener('emptied', reload); v.removeEventListener('loadstart', reload); try { btn.remove(); } catch (e) { /* gone */ } }
     };
   }
 

@@ -300,6 +300,48 @@ function mkEngine(ai, af, extra) {
     ok(!E.state().ready && E._run().p0 === 1800, 'seek during the pre-roll: p0 follows (' + E._run().p0 + ')');
     E.stop();
   }
+  // ---- 13. 11.6.0: a sound format the device cannot decode -> the codec reason (not "needs a Gemini key"), then text
+  for (const withText of [false, true]) {
+    cache.clear();
+    const ai = mkAI(), af = mkAF();
+    af.WHY = {codec: {}}; af.explain = () => ({text: 'CODEC-TEXT', act: 'text'});
+    af.reader.read = async () => ({mime: '', bytes: null, why: 'codec', codec: 'dts'});
+    const {E, clock} = mkEngine(ai, af);
+    const v = mkVideo();
+    const ctx = {video: v, src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't13' + withText, hold: {maxMs: 15000}};
+    if (withText) ctx.textFallback = async () => [{start: 1, end: 3, text: 'Hello'}];
+    await E.start(ctx);
+    for (let i = 0; i < 70; i++) { clock.adv(250); E._tick(); await flush(); }
+    const s = E.state();
+    if (withText) ok(v.textTracks[0].cues.length > 0 && !s.err, '11.6.0 codec (text): the text path takes over');
+    else ok(s.err && s.err.code === 'codec' && s.err.text === 'CODEC-TEXT', '11.6.0 codec: the codec reason, not noear (' + JSON.stringify(s.err) + ')');
+    E.stop();
+  }
+  // ---- 14. 11.6.0: stop() (or a new link) while start() awaits -> no timer, no listener, no lines from the old run
+  {
+    cache.clear();
+    let live = 0;
+    const every = () => { live++; let on = true; return () => { if (on) { on = false; live--; } }; };
+    let release = null;
+    const ai = mkAI();
+    ai.loadPrompts = () => new Promise((res) => { release = res; });
+    const {E} = mkEngine(ai, mkAF(), {every});
+    const v = mkVideo();
+    const p = E.start({video: v, src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't14', hold: {maxMs: 15000}});
+    await flush();
+    E.stop();
+    release({}); await p; await flush();
+    ok(live === 0 && v.textTracks.length === 0, '11.6.0: stopped during loadPrompts -> no tick timer, no track (' + live + ')');
+    const af2 = mkAF();
+    let open = null;
+    af2.open = () => new Promise((res) => { open = res; });
+    const {E: E2} = mkEngine(mkAI(), af2, {every});
+    const p2 = E2.start({video: mkVideo(), src: 'u', kind: 'file', lang: {dst: 'he'}, titleId: 't14b', hold: {maxMs: 15000}});
+    await flush();
+    E2.stop();
+    open(af2.reader); await p2; await flush();
+    ok(live === 0, '11.6.0: stopped while the sound reader opened -> no leaked tick timer (' + live + ')');
+  }
   console.log('t_subengine OK (' + n + ' checks)');
   process.exit(0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

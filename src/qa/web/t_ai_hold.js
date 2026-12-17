@@ -129,6 +129,22 @@ const A = globalThis.TNAISubs;
     ok(near(tr.cues[3].startTime, 42), 'a line without base times is not shifted twice');
     S.detach(v);
   }
+  // ---- 3. 11.6.0: the Gemini key of this browser's own setting counts (before: only the synced key -> "nokey")
+  {
+    const keep = globalThis.__tnAiTestKey, get = TN.settings.get;
+    delete globalThis.__tnAiTestKey;
+    let code = '';
+    try { await A.start({video: mkVideo(true), url: 'blob:k0', lang: 'en', onAi() {}}); } catch (e) { code = e.code; }
+    eq(code, 'nokey', 'no key anywhere -> nokey');
+    TN.settings.get = (k, d) => (k === 'gemini_key' ? 'own-test-value' : d);
+    code = '';
+    let run = null;
+    try { run = await A.start({video: mkVideo(true), url: 'blob:k1', lang: 'en', onAi() {}}); } catch (e) { code = e.code || 'x'; }
+    ok(code !== 'nokey' && code !== 'noaudio', '11.6.0: a key in this browser\'s own setting starts the run (' + code + ')');
+    if (run) run.stop();
+    TN.settings.get = get; globalThis.__tnAiTestKey = keep;
+    await sleep(5);
+  }
   console.log('t_ai_hold OK (' + n + ' checks)');
   process.exit(0);                                            // (the 25 s safety timers of the holds are still pending)
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,348 @@
+'use strict';
+// 11.6.0 (owner's ask, 17/12): Continue watching (#/continue) - marking a video where viewing stopped.
+//   * The player's "Mark" button (left of "Links") marks the video now: a stop at the current time, and the video
+//     joins Continue watching. From then on the video is TRACKED: every later stop moves the lock to that stop.
+//   * A stop: the player is closed before the end credits (and did not close by itself at the end), or playback stays
+//     paused for exactly 15 minutes (a timer that starts at the pause, is cancelled by play, fires once). A press of
+//     Mark is a stop too.
+//   * The lock = the place the NEXT playback starts from (from Continue watching or from the normal page). It is used
+//     once: when that playback really starts it is consumed, and the next stop sets a new one.
+//   * The end: the player closes (by the viewer or by itself) once the end credits started, or the video ended -> the
+//     video leaves Continue watching and its mark is cleared. It stays in History with its stops and a "finished" line.
+//   * End credits: the credits segment the player already knows (skipintro.js: chapters / intro DB) when it lies in the
+//     second half; else the app's own "watched" rule (shell_core continueWatching: under 3 minutes left or 95 % in),
+//     never earlier than 80 % of the video.
+//   * Only marked videos are tracked (a question for the owner: track every video by itself?).
+// Kept per user in this browser (TN.put('marks'): {v: 1, u: {<user id>: {items: {key: item}, hist: {key: entry}}}}).
+// The player (player.js) asks self.TNMarks.event(name, info, get) at: start (-> {t, d} the place to start at),
+// playing, play, pause, ended, close, mark. info = {sid, key, pos, dur, ended, paused, started, segs, title, sub,
+// poster, history, meta}.
+// Plain logic (creditsAt, finished, addStop, finish, ...) and the event controller (make) run in node: t_marks.js.
+// Syntax: ES2019 only (TV browsers).
+(function (root) {
+  const PAUSE_MS = 15 * 60 * 1000, PEND_MS = 10 * 60 * 1000, MAX_HIST = 200, MAX_STOPS = 50, SAME = 2;
+  const WHY = ['mark', 'close', 'pause'];
+
+  // ---------------------------------------------------------------- plain logic
+  const num = (x) => (Number(x) > 0 && isFinite(Number(x)) ? Number(x) : 0);
+  const isDict = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  // the second at which the end credits start
+  function creditsAt(dur, segs) {
+    const d = num(dur);
+    if (!d) return 0;
+    const c = (Array.isArray(segs) ? segs : []).filter((g) => g && g.kind === 'credits' && num(g.start) >= d * 0.5 && num(g.start) < d)
+      .sort((a, b) => a.start - b.start)[0];
+    if (c) return Number(c.start);
+    return Math.max(d * 0.8, Math.min(d - 180, d * 0.95));
+  }
+  // the viewing reached its end: the video ended by itself, or it stopped inside the end credits
+  const finished = (pos, dur, segs, ended) => !!ended || (num(dur) > 0 && Number(pos) >= creditsAt(dur, segs));
+  function blank() { return {items: {}, hist: {}}; }
+  function norm(st) {
+    const o = isDict(st) ? st : {};
+    return {items: isDict(o.items) ? o.items : {}, hist: isDict(o.hist) ? o.hist : {}};
+  }
+  // what is kept to draw and reopen a video (nothing else of the player's request)
+  function facts(info) {
+    const m = isDict(info.meta) ? info.meta : {}, h = isDict(info.history) ? info.history : {};
+    const meta = {};
+    ['type', 'id', 'imdb', 'season', 'episode', 'year', 'title', 'original'].forEach((k) => { if (m[k] != null && typeof m[k] !== 'object') meta[k] = m[k]; });
+    const entry = {key: String(info.key)};
+    ['label', 'thumb', 'play', 'fanart'].forEach((k) => { if (typeof h[k] === 'string' && h[k]) entry[k] = h[k]; });
+    return {title: String(info.title || entry.label || info.key), sub: String(info.sub || ''), poster: String(info.poster || entry.thumb || ''),
+      release: typeof m.release === 'string' ? m.release.slice(0, 200) : '', meta, entry};
+  }
+  function trimHist(st) {
+    const ks = Object.keys(st.hist);
+    if (ks.length > MAX_HIST) ks.sort((a, b) => (st.hist[a].last || 0) - (st.hist[b].last || 0)).slice(0, ks.length - MAX_HIST).forEach((k) => { delete st.hist[k]; });
+  }
+  // a stop at info.pos: the video is (or stays) in Continue watching, its lock moves here, History gets the stop.
+  // The same place as the last stop (within 2 s) is not written twice. Returns st.
+  function addStop(st, info, why, now) {
+    const key = String(info.key), pos = Math.max(0, Math.round(Number(info.pos) || 0)), d = Math.round(num(info.dur));
+    const f = facts(info), old = st.items[key] || {};
+    st.items[key] = Object.assign({}, old, {key, title: f.title, sub: f.sub, poster: f.poster || old.poster || '', release: f.release || old.release || '',
+      meta: f.meta, entry: f.entry, lock: pos, t: pos, d: d || old.d || 0, at: now, added: old.added || now});
+    const h = st.hist[key] || {key, stops: [], done: 0, first: now};
+    Object.assign(h, {title: f.title, sub: f.sub, poster: f.poster || h.poster || '', meta: f.meta, entry: f.entry, last: now, done: 0});
+    const stops = Array.isArray(h.stops) ? h.stops : [], prev = stops[stops.length - 1];
+    if (!(prev && !prev.end && Math.abs(prev.t - pos) <= SAME)) stops.push({t: pos, d, why: WHY.indexOf(why) >= 0 ? why : 'close', at: now});
+    h.stops = stops.slice(-MAX_STOPS);
+    st.hist[key] = h;
+    trimHist(st);
+    return st;
+  }
+  // the end of the viewing: out of Continue watching, the mark cleared, History says "finished"
+  function finish(st, key, now) {
+    key = String(key);
+    const it = st.items[key];
+    delete st.items[key];
+    const h = st.hist[key];
+    if (h) {
+      h.done = now; h.last = now;
+      h.stops = (Array.isArray(h.stops) ? h.stops : []).concat([{t: it ? it.d || 0 : 0, d: it ? it.d || 0 : 0, why: 'end', end: true, at: now}]).slice(-MAX_STOPS);
+    }
+    return st;
+  }
+  function remove(st, key) { delete st.items[String(key)]; return st; }
+  const lockOf = (st, key) => { const it = st.items[String(key)]; return it && it.lock > 0 ? {t: it.lock, d: it.d || 0} : null; };
+  const items = (st) => Object.keys(st.items).map((k) => st.items[k]).filter(isDict).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const past = (st) => Object.keys(st.hist).map((k) => st.hist[k]).filter(isDict).sort((a, b) => (b.last || 0) - (a.last || 0));
+
+  // ---------------------------------------------------------------- the player's events
+  // env = {read() -> st, write(st), now() -> ms, setTimeout, clearTimeout}
+  function make(env) {
+    let timer = 0, usedSid = null, pend = null;
+    const stopPause = () => { if (timer) { env.clearTimeout(timer); timer = 0; } };
+    function event(ev, info, get) {
+      if (!info || !info.key) return null;
+      const key = String(info.key), now = env.now();
+      let st = env.read();
+      const tracked = !!st.items[key];
+      switch (ev) {
+        case 'start':                               // the place this playback starts at (a History row, else the lock)
+          if (pend && pend.key === key && now - pend.at < PEND_MS) return {t: pend.t, d: pend.d || 0};
+          return lockOf(st, key);
+        case 'playing':                             // the playback really started: the lock was for this playback only
+          stopPause();
+          if (usedSid === info.sid && info.sid != null) return null;
+          usedSid = info.sid;
+          if (pend && pend.key === key) pend = null;
+          if (tracked && st.items[key].lock != null) { st.items[key].lock = null; env.write(st); }
+          return null;
+        case 'play': stopPause(); return null;
+        case 'pause':
+          stopPause();
+          if (!tracked || info.ended || !info.started) return null;
+          timer = env.setTimeout(() => {
+            timer = 0;
+            const x = typeof get === 'function' ? get() : null;
+            if (!x || String(x.key) !== key || x.sid !== info.sid || !x.paused || x.ended) return;
+            const s2 = env.read();
+            if (!s2.items[key]) return;
+            env.write(addStop(s2, x, 'pause', env.now()));
+          }, PAUSE_MS);
+          return null;
+        case 'ended':
+          stopPause();
+          if (tracked) env.write(finish(st, key, now));
+          return null;
+        case 'close':
+          stopPause();
+          if (!tracked || !info.started) return null;
+          st = finished(info.pos, info.dur, info.segs, info.ended) ? finish(st, key, now) : addStop(st, info, 'close', now);
+          env.write(st);
+          return null;
+        case 'mark': {
+          if (!(Number(info.pos) >= 0)) return null;
+          const fin = num(info.dur) > 0 && finished(info.pos, info.dur, info.segs, false);
+          env.write(addStop(st, info, 'mark', now));
+          return {t: Math.round(Number(info.pos) || 0), credits: fin};
+        }
+        default: return null;
+      }
+    }
+    // a History row: the next playback of key starts at t (once, within 10 minutes: the link list may come first)
+    function playFrom(key, t, d) { pend = {key: String(key), t: Math.max(0, Number(t) || 0), d: num(d), at: env.now()}; }
+    return {event, playFrom, pending: () => pend, busy: () => !!timer};
+  }
+
+  const core = {PAUSE_MS, MAX_HIST, MAX_STOPS, creditsAt, finished, blank, norm, facts, addStop, finish, remove, lockOf, items, past, make};
+  if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
+  const TN = root.TN;
+  if (!TN || !TN.i18n || !TN.registerPage) { root.TNMarks = core; return; }
+
+  // ---------------------------------------------------------------- texts
+  TN.i18n.add({
+    he: {mk_btn: 'סימון', mk_btn_l: 'סמן כדי להמשיך לצפות מכאן אחר כך', mk_done: 'סומן ב-%s', mk_credits: 'סומן ב-%s (כבר בכתוביות הסיום)',
+      mk_hist: 'היסטוריה', mk_hist_t: 'היסטוריית המשך צפייה', mk_none: 'אין כאן כלום. בזמן צפייה לחצו "סימון" בנגן, והסרט או הפרק יחכו כאן מהמקום שעצרתם.',
+      mk_hist_none: 'עוד לא סומן אף סרטון.', mk_at: 'ממשיך מ-%s', mk_of: '%1 מתוך %2', mk_rm: 'הסר', mk_rm_l: 'הסר את %s מהמשך צפייה', mk_removed: 'הוסר מהמשך צפייה',
+      mk_undo: 'בטל', mk_stops: 'מקומות שבהם נעצרה הצפייה', mk_play_at: 'נגן מ-%s', mk_why_mark: 'סימון', mk_why_close: 'הנגן נסגר', mk_why_pause: 'השהיה של 15 דקות',
+      mk_why_end: 'נצפה עד הסוף', mk_in_cw: 'בהמשך צפייה', mk_gone: 'הסרטון הזה כבר לא בהיסטוריה.', mk_open: 'פתח'},
+    en: {mk_btn: 'Mark', mk_btn_l: 'Mark to continue watching from here later', mk_done: 'Marked at %s', mk_credits: 'Marked at %s (the end credits already started)',
+      mk_hist: 'History', mk_hist_t: 'Continue watching history', mk_none: 'Nothing here yet. While watching, press "Mark" in the player and the film or episode waits here from where you stopped.',
+      mk_hist_none: 'No video was marked yet.', mk_at: 'Continues from %s', mk_of: '%1 of %2', mk_rm: 'Remove', mk_rm_l: 'Remove %s from Continue watching', mk_removed: 'Removed from Continue watching',
+      mk_undo: 'Undo', mk_stops: 'Where viewing stopped', mk_play_at: 'Play from %s', mk_why_mark: 'Marked', mk_why_close: 'Player closed', mk_why_pause: 'Paused for 15 minutes',
+      mk_why_end: 'Watched to the end', mk_in_cw: 'In Continue watching', mk_gone: 'This video is no longer in the history.', mk_open: 'Open'},
+    ru: {mk_btn: 'Отметка', mk_btn_l: 'Отметить, чтобы потом продолжить отсюда', mk_done: 'Отмечено на %s', mk_credits: 'Отмечено на %s (уже идут финальные титры)',
+      mk_hist: 'История', mk_hist_t: 'История «Продолжить просмотр»', mk_none: 'Здесь пока пусто. Во время просмотра нажмите «Отметка» в плеере, и фильм или серия будут ждать здесь с места остановки.',
+      mk_hist_none: 'Пока ничего не отмечено.', mk_at: 'Продолжить с %s', mk_of: '%1 из %2', mk_rm: 'Убрать', mk_rm_l: 'Убрать «%s» из «Продолжить просмотр»', mk_removed: 'Убрано из «Продолжить просмотр»',
+      mk_undo: 'Отменить', mk_stops: 'Где просмотр остановился', mk_play_at: 'Смотреть с %s', mk_why_mark: 'Отметка', mk_why_close: 'Плеер закрыт', mk_why_pause: 'Пауза 15 минут',
+      mk_why_end: 'Досмотрено до конца', mk_in_cw: 'В «Продолжить просмотр»', mk_gone: 'Этого видео уже нет в истории.', mk_open: 'Открыть'},
+  });
+  const t = TN.t;
+  const tx2 = (k, a, b) => String(t(k)).replace('%1', a).replace('%2', b);
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function clock(s) {
+    s = Math.max(0, Math.floor(Number(s) || 0));
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s % 60);
+  }
+
+  // ---------------------------------------------------------------- storage (per user)
+  const KEY = 'marks';
+  const uid = () => { try { return String(TN.store && TN.store.current ? TN.store.current() : 'u1'); } catch (e) { return 'u1'; } };
+  function readAll() { const a = TN.get(KEY, null); return isDict(a) && isDict(a.u) ? a : {v: 1, u: {}}; }
+  const env = {
+    read: () => norm(readAll().u[uid()]),
+    write: (st) => { const a = readAll(); a.u[uid()] = norm(st); TN.put(KEY, a); TN.emit('marks', null); },
+    now: () => Date.now(),
+    setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (x) => clearTimeout(x),
+  };
+  const ctl = make(env);
+
+  // ---------------------------------------------------------------- playing a video again
+  async function reopen(rec, at) {
+    const key = String(rec.key), m0 = rec.meta || {};
+    if (at != null) ctl.playFrom(key, at, rec.d);
+    let m = /^tv:(\d+):(\d+):(\d+)$/.exec(key);
+    const S = m || /^movie:\d+$/.test(key) ? await TN.provider('sources').catch(() => null) : null;
+    if (S && typeof S.pick === 'function') {
+      if (m) return S.pick({type: 'tv', id: m[1], season: +m[2], episode: +m[3], title: m0.title || '', original: m0.original || '', imdb: m0.imdb || '', poster: rec.poster || ''});
+      m = /^movie:(\d+)$/.exec(key);
+      return S.pick({type: 'movie', id: m[1], title: m0.title || rec.title || '', original: m0.original || '', year: m0.year || '', imdb: m0.imdb || '', poster: rec.poster || ''});
+    }
+    const e = Object.assign({key, label: rec.title || key}, rec.entry || {});
+    if (!e.thumb && rec.poster) e.thumb = rec.poster;
+    return TN.openHistory(e);
+  }
+  const posterOf = (rec) => {
+    const m = /^(movie|tv):(\d+)/.exec(String(rec.key || ''));
+    let a = '';
+    try { a = m && TN.store.art ? TN.store.art(m[1] === 'movie' ? 'movie' : 'series', m[2]) : ''; } catch (e) { a = ''; }
+    return TN.httpsOnly(rec.poster || '') || a || '';
+  };
+
+  // ---------------------------------------------------------------- the page: #/continue, #/continue/history, #/continue/history/<key>
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function linkBtn(cls, ic, text, href) {
+    const a = el('a', cls);
+    a.href = href;
+    a.innerHTML = TN.icon(ic) + '<span>' + TN.esc(text) + '</span>';
+    return a;
+  }
+  function emptyBox(root, text, action) {
+    const b = el('div');
+    root.append(b);
+    TN.state(b, {kind: 'empty', title: t('m_continue'), text, action});
+  }
+  function drawList() {
+    const st = env.read(), list = items(st);
+    TN.page('continue', t('m_continue'), {actions: [linkBtn('btn ghost', 'history', t('mk_hist'), '#/continue/history')]});
+    const view = TN.view();
+    if (!list.length) { emptyBox(view, t('mk_none'), null); return; }
+    const g = el('div', 'grid mk-grid');
+    list.forEach((it) => {
+      const cell = el('div', 'mk-cell'), lock = it.lock > 0 ? it.lock : it.t || 0;
+      const sub = [it.sub, tx2('mk_of', clock(lock), it.d ? clock(it.d) : '?')].filter(Boolean).join(' · ');
+      const c = TN.card(posterOf(it), it.title || it.key, sub, () => reopen(it), '', '', {progress: it.d ? lock / it.d : 0.02, key: 'mk:' + it.key,
+        menu: [{label: t('mk_rm'), icon: 'trash', danger: true, onClick: () => drop(it)}]});
+      c.setAttribute('aria-label', (it.title || it.key) + (it.sub ? ' ' + it.sub : '') + ', ' + String(t('mk_at')).replace('%s', clock(lock)));
+      const rm = el('button', 'btn ghost mk-rm');
+      rm.type = 'button';
+      rm.setAttribute('data-key', 'mkr:' + it.key);
+      rm.innerHTML = TN.icon('trash') + '<span>' + TN.esc(t('mk_rm')) + '</span>';
+      rm.setAttribute('aria-label', String(t('mk_rm_l')).replace('%s', it.title || it.key));
+      rm.addEventListener('click', () => drop(it));
+      cell.append(c, rm);
+      g.append(cell);
+    });
+    view.append(g);
+  }
+  // removed from Continue watching (History keeps it); the toast can put it back. The page is drawn again by the
+  // 'marks' event (below); the focus goes to the next card
+  function drop(it) {
+    const st = env.read(), back = st.items[it.key], ks = items(st).map((x) => x.key), i = ks.indexOf(it.key);
+    focusNext = ks[i + 1] || ks[i - 1] || '';
+    env.write(remove(st, it.key));
+    TN.toast(t('mk_removed'), {kind: 'ok', action: {label: t('mk_undo'), onClick: () => {
+      const s2 = env.read();
+      if (back && !s2.items[it.key]) { s2.items[it.key] = back; focusNext = it.key; env.write(s2); }
+    }}});
+  }
+  const whyText = (w) => t('mk_why_' + (['mark', 'close', 'pause', 'end'].indexOf(w) >= 0 ? w : 'close'));
+  function drawHistory() {
+    const st = env.read(), list = past(st);
+    TN.page('continue', t('mk_hist_t'), {back: '#/continue'});
+    const view = TN.view();
+    if (!list.length) { emptyBox(view, t('mk_hist_none'), {label: t('m_continue'), href: '#/continue'}); return; }
+    const box = el('div', 'hlist mk-hist');
+    list.forEach((h) => {
+      const a = el('a', 'hrow');
+      a.href = '#/continue/history/' + encodeURIComponent(h.key);
+      a.setAttribute('data-key', 'mkh:' + h.key);
+      const stops = (h.stops || []).filter((x) => !x.end), last = stops[stops.length - 1];
+      const state = h.done ? t('mk_why_end') : st.items[h.key] ? t('mk_in_cw') : '';
+      a.innerHTML = '<span class="himg"></span><span class="htxt"><b dir="auto">' + TN.esc(h.title || h.key) + '</b><span>' +
+        TN.bdi([h.sub || '', last ? clock(last.t) : '', state, h.last ? TN.fmtDate(h.last) : '']) + '</span></span>';
+      TN.paint(a.firstChild, posterOf(h));
+      box.append(a);
+    });
+    view.append(box);
+  }
+  function drawStops(key) {
+    const st = env.read(), h = st.hist[key];
+    TN.page('continue', h ? h.title || key : t('mk_hist_t'), {back: '#/continue/history'});
+    const view = TN.view();
+    if (!h) { emptyBox(view, t('mk_gone'), {label: t('mk_hist'), href: '#/continue/history'}); return; }
+    const head = el('p', 'hint', [h.sub, h.done ? t('mk_why_end') : st.items[key] ? t('mk_in_cw') : ''].filter(Boolean).join(' · '));
+    head.dir = 'auto';
+    const h2 = el('h2', '', t('mk_stops'));
+    const box = el('div', 'hlist mk-stops');
+    (h.stops || []).slice().reverse().forEach((x) => {
+      const what = [whyText(x.why), x.at ? TN.fmtDate(x.at) : ''];
+      if (x.end) {
+        const row = el('div', 'hrow dim');
+        row.innerHTML = '<span class="htxt"><b>' + TN.esc(whyText('end')) + '</b><span>' + TN.bdi([x.at ? TN.fmtDate(x.at) : '']) + '</span></span>';
+        box.append(row);
+        return;
+      }
+      const b = el('button', 'hrow');
+      b.type = 'button';
+      b.setAttribute('data-key', 'mks:' + x.at);
+      b.innerHTML = '<span class="htxt"><b dir="ltr">' + TN.esc(clock(x.t) + (x.d ? ' / ' + clock(x.d) : '')) + '</b><span>' + TN.bdi(what) + '</span></span>' +
+        '<span class="mk-go">' + TN.icon('play') + '<span>' + TN.esc(String(t('mk_play_at')).replace('%s', clock(x.t))) + '</span></span>';
+      b.addEventListener('click', () => reopen(Object.assign({}, h, {d: x.d || (st.items[key] && st.items[key].d) || 0}), x.t));
+      box.append(b);
+    });
+    if (head.textContent) view.append(head);
+    view.append(h2, box);
+    const first = box.querySelector('button');
+    if (first) first.setAttribute('data-autofocus', '');
+  }
+  let cur = null, focusNext = '', redrawT = 0;
+  function render(arg) {
+    const parts = String(arg || '').split('/'), key = parts.slice(1).join('/');
+    if (parts[0] === 'history' && key) return drawStops(key);
+    if (parts[0] === 'history') return drawHistory();
+    return drawList();
+  }
+  TN.registerPage('continue', (arg, ctx) => { cur = {arg, ctx}; focusNext = ''; return render(arg); });
+  // a mark written while this page is open (the player closed over it, a removal, Undo): drawn again, the focus kept
+  // on the same item (by its data-key), else the next one, else the first control of the page
+  TN.on('marks', () => {
+    clearTimeout(redrawT);
+    redrawT = setTimeout(() => {
+      if (!cur || !cur.ctx.current() || document.getElementById('pl-root')) return;
+      const a = document.activeElement, view = TN.view();
+      const had = a && view.contains(a) ? a.getAttribute('data-key') || '' : '';
+      render(cur.arg);
+      const want = focusNext ? 'mk:' + focusNext : had;
+      focusNext = '';
+      let f = null;
+      try { f = want ? view.querySelector('[data-key="' + want.replace(/["\\]/g, '\\$&') + '"]') : null; } catch (e) { f = null; }
+      if (!f && a && !document.body.contains(a)) f = view.querySelector('.card, .hrow, .pageacts a, .btn');
+      if (f && TN.focus) TN.focus(f);
+    }, 0);
+  });
+
+  // ---------------------------------------------------------------- the player's side
+  function event(ev, info, get) {
+    try {
+      const r = ctl.event(ev, info, get);
+      if (ev === 'mark' && r) return {t: r.t, text: String(t(r.credits ? 'mk_credits' : 'mk_done')).replace('%s', clock(r.t))};
+      return r;
+    } catch (e) { return null; }
+  }
+  root.TNMarks = Object.assign({}, core, {event, label: () => t('mk_btn'), title: () => t('mk_btn_l'), reopen, clock});
+})(typeof self !== 'undefined' ? self : globalThis);

@@ -159,4 +159,25 @@ for (const c of ['.pl-embed{', '.pl-root.pl-embedded .pl-video{visibility:hidden
   ok(css.includes('html.nplay body>main'), 'player.css hides the page under the native picture');
   ok(css.includes('html.nplay ::backdrop'), 'player.css: no black backdrop over the native picture in full screen');
 }
+// 11.6.0: a TV box in the Android app (or the viewer's choice "App player"): the app's Media3 player first for every stream
+{
+  const nat = {containers: ['mp4', 'mkv', 'avi', 'hls', 'dash']};
+  eq(P.enginePrefOf('auto', {type: 'tv'}, true), 'app', 'auto on a TV device in the app: the app player');
+  eq(P.enginePrefOf('auto', {type: 'phone'}, true), 'web', 'auto on a phone: the browser player as before');
+  eq(P.enginePrefOf('app', null, false), 'web', 'no bridge: always the browser');
+  eq([P.enginePrefOf('web', {type: 'tv'}, true), P.enginePrefOf('app', {type: 'phone'}, true)], ['web', 'app'], 'an explicit setting wins');
+  eq(P.pickEngine({url: 'https://h/x.m3u8', native: nat, pref: 'app'}), ['nshell', 'hls'], 'HLS: the app player, hls.js after it');
+  eq(P.pickEngine({url: 'https://h/x.m3u8', native: {containers: ['mp4']}, pref: 'app'}), ['hls'], 'HLS without the app\'s HLS: hls.js');
+  eq(P.pickEngine({url: 'https://h/x.mpd', native: nat, pref: 'app', compat: true, cors: true}), ['nshell', 'compat'], 'DASH: the app player first');
+  eq(P.pickEngine({url: 'https://h/a.mp4', native: nat, pref: 'app', compat: true}), ['nshell', 'video', 'compat'], 'mp4: the app player, then the <video>');
+  eq(P.pickEngine({url: 'https://h/a', native: nat, pref: 'app'}), ['nshell', 'video'], 'unknown type: the app player says at once');
+  eq(P.pickEngine({url: 'https://h/a.mp4', native: nat, pref: 'web', compat: true}), ['video', 'compat'], 'pref web: unchanged');
+  eq(P.pickEngine({url: 'https://h/x.m3u8', native: nat}), ['hls'], 'no pref: HLS unchanged');
+  const src = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
+  ok(/swapAudioCodec\(\)/.test(src), 'hls.js: a second media error swaps the audio codec before giving up');
+  ok(/Promise\.all\(\[TN\.provider\('compat'\)/.test(src), 'the engine and the app bridge are awaited together');
+  ok(/video_after_app/.test(src), 'the app player failing falls back to the <video> once');
+  const st = fs.readFileSync(path.join(WEB, 'style.css'), 'utf8');
+  ok(/11\.6\.0: a compact player bar on a TV/.test(st) && /html\[data-shell="tv"\] body \.pl-root/.test(st), 'style.css: the compact TV bar');
+}
 console.log('t_engine_pick OK (' + n + ' checks)');

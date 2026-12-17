@@ -22,8 +22,18 @@ ok(canon(require(path.join(WEB, 'linkspec.js'))) === canon(spec), 'web/linkspec.
 ok(canon(JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'plugin.video.telescope', 'resources', 'lib', 'linkspec.json'), 'utf8'))) === canon(spec), 'the telescope linkspec.json is a current copy');
 Object.keys(spec.rx).forEach((k) => {
   const s = spec.rx[k];
-  ok(!/\(\?<|\(\?P|\(\?[a-zA-Z]+[):]|\\[pPkKAZzGhHRXuUxN]|\[\[:|[*+?}]\+|\(\?>|\\[1-9]/.test(s), 'rx.' + k + ' uses only syntax JS and Python share');
+  // 11.6.0: \uXXXX (4 hex digits) is shared (Python re since 3.3): the Hebrew / Russian forms are written with it
+  ok(!/\(\?<|\(\?P|\(\?[a-zA-Z]+[):]|\\[pPkKAZzGhHRXUxN]|\\u(?![0-9a-fA-F]{4})|\[\[:|[*+?}]\+|\(\?>|\\[1-9]/.test(s), 'rx.' + k + ' uses only syntax JS and Python share');
   ok(!/[^\x00-\x7f]/.test(s), 'rx.' + k + ' is ASCII');
+  // 11.6.0: Python (re.I | re.A) ignores case only for ASCII letters: a Russian letter must stand in a class with its other case
+  const cyr = (x) => { const c = parseInt(x, 16); return c >= 0x410 && c <= 0x44f; };
+  const pair = (x) => { const c = parseInt(x, 16); return (c < 0x430 ? c + 0x20 : c - 0x20).toString(16).padStart(4, '0'); };
+  const classes = s.match(/\[(?:\\.|[^\]\\])*\]/g) || [];
+  const outside = s.replace(/\[(?:\\.|[^\]\\])*\]/g, '');
+  const lone = (outside.match(/\\u([0-9a-fA-F]{4})/g) || []).map((x) => x.slice(2)).filter(cyr);
+  const unpaired = classes.some((c) => { const L = (c.replace(/\\u[0-9a-fA-F]{4}-\\u[0-9a-fA-F]{4}/g, '').match(/\\u([0-9a-fA-F]{4})/g) || []).map((x) => x.slice(2).toLowerCase());
+    return L.some((x) => cyr(x) && L.indexOf(pair(x)) < 0); });
+  ok(!lone.length && !unpaired, 'rx.' + k + ': every Russian letter is a class of both cases');
   let fine = true; try { new RegExp(s, 'i'); } catch (e) { fine = false; }
   ok(fine, 'rx.' + k + ' compiles');
 });

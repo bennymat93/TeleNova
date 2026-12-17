@@ -383,6 +383,18 @@
     throw last || aiErr('gemini', 'server', 'Gemini');
   };
 
+  // 11.6.0: a wait that ends at once when the caller aborts (a seek, another link, stop); before, an aborted unit slept
+  // up to 60 s on a paused provider and kept its slot in the engine
+  function nap(ms, signal) {
+    const w = AI._sleep(ms);
+    if (!signal) return w;
+    return new Promise((res, rej) => {
+      const ab = () => rej(Object.assign(new Error('aborted'), {name: 'AbortError', code: 'aborted'}));
+      if (signal.aborted) { ab(); return; }
+      signal.addEventListener('abort', ab, {once: true});
+      w.then(() => { signal.removeEventListener('abort', ab); res(); }, rej);
+    });
+  }
   // ------------------------------------------------------------ one provider with retries, then the providers in order
   async function withRetry(p, o) {
     const call = p === 'claude' ? AI.claudeCall : AI.geminiCall;
@@ -392,7 +404,7 @@
         // V7.0: Claude 429 / quota with another key in the list -> at once on that key (Gemini rotates inside geminiCall)
         if (p === 'claude' && (e.code === 'rate' || e.code === 'quota_day' || BADKEY.has(e.code)) && i < 8 && AI.rotateKey('claude', e.keyId, e)) continue;
         if (!RETRY.has(e.code) || i >= AI._backoff.length) throw e;
-        await AI._sleep(AI._backoff[i]);
+        await nap(AI._backoff[i], o.signal);   // 11.6.0: abortable
       }
     }
   }
@@ -420,7 +432,7 @@
     }
     let last = null;
     for (const p of order) {
-      if (paused[p] > Date.now() && order.length === 1) await AI._sleep(Math.min(paused[p] - Date.now(), 60000));   // the only provider: wait it out
+      if (paused[p] > Date.now() && order.length === 1) await nap(Math.min(paused[p] - Date.now(), 60000), o.signal);   // the only provider: wait it out (11.6.0: abortable)
       try { const text = await withRetry(p, o); return {text, provider: p, model: AI.lastModel}; } catch (e) {
         if (o.signal && o.signal.aborted) throw e;
         if (e.code === 'max_tokens' && o.splitOnMax) throw e;           // the caller keeps the partial lines
@@ -470,7 +482,11 @@
     tags.forEach((t, i) => { if (!seen.has(i)) { if (t.startsWith('</')) tail += t; else head += t; } });
     return head + out + tail;
   };
+  // 11.6.0: lines may carry a translation-memory hint (tmem.js, " {TM: ...}" at the end): the hint rules go in first
+  const TM_RULES = 'TRANSLATION MEMORY\nSome lines carry a hint like {TM: ...}: a translation of the same or a similar line from an earlier title. Use it only when it fits this line and its speaker and listener (gender, number, register); otherwise translate freely. Never write the hint in the answer.';
+  AI.tmHint = (line, hint) => String(line) + ' {TM: ' + String(hint).replace(/[\r\n|{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) + '}';
   AI.userMessage = (lines, lang, context, src) => 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' + (srcName(src) ? 'Source language: ' + srcName(src) + '\n' : '') +
+    (lines.some((l) => String(l).indexOf(' {TM: ') >= 0) ? (P('hints') || TM_RULES) + '\n\n' : '') +
     (context ? String(context).replace(/\s+$/, '') + '\n' : '') + 'Lines:\n' + AI.numbered(lines, 0);
   AI.numbered = (lines, base) => lines.map((l, i) => (base + i + 1) + '|' + String(l).replace(/\r?\n/g, ' ¶ ').replace(/\|/g, '/')).join('\n');
   AI.parseNumbered = function (text, n, base) {
@@ -499,7 +515,8 @@
   // one numbered batch -> {lines (null = not translated), provider, model}. max_tokens: the lines that came back are
   // kept and only the rest asked again; refusal: the batch is split (depth 2) so only the refused line falls back
   async function batch(lines, lang, o, depth) {
-    const ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
+    let ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
+    if (o.tmNote) ctx = (ctx ? ctx + '\n' : '') + o.tmNote;   // 11.6.0: name spellings from the translation memory
     let partial = null;
     const res = await AI.text({system: TRANSLATOR_RULES, user: AI.userMessage(lines, lang, ctx, o.src), maxTokens: Math.min(8192, 200 + lines.length * (o.perLine || 90)),
       fast: o.fast, urgent: o.urgent && depth === 0, whole: o.whole, signal: o.signal, splitOnMax: depth < 4, splitOnRefusal: lines.length > 1 && depth < 2,
@@ -547,18 +564,61 @@
     const a = await one(lines.slice(0, h)), b = await one(lines.slice(h));
     return {lines: a.lines.concat(b.lines), provider: a.provider || b.provider, model: a.model || b.model};
   }
+  // 11.6.0: the translation memory (tmem.js) - on unless the viewer turned it off. o.tm === false: the caller looks the
+  // store up itself (the engine, with the speakers' genders); o.hints given: the same
+  const tmem = (o) => { const T = G.TNTMem; try { return T && o.tm !== false && !o.hints && typeof T.prepare === 'function' && T.enabled() ? T : null; } catch (e) { return null; } };
+  // 11.6.0: tmem.js is not a start-up script: the first translation loads it (TN.loadScript, one promise; waits 1.5 s
+  // at most, the batch goes without the store when it is late). Not loaded while the viewer has it off.
+  let tmemP = null;
+  const tmemLoad = (o) => {
+    const T = G.TN;
+    if (G.TNTMem || o.tm === false || o.hints || !T || typeof T.loadScript !== 'function') return Promise.resolve();
+    try { if (T.settings && String(T.settings.get('tm_on', '')) === '0') return Promise.resolve(); } catch (e) { /* settings */ }
+    if (!tmemP) tmemP = Promise.resolve(T.loadScript('tmem.js')).catch(() => { tmemP = null; });
+    return Promise.race([tmemP, new Promise((r) => setTimeout(r, 1500))]);
+  };
+  // level 1: the lines the store can give; level 2: the rest to the AI (with hints), their answers into the store
   AI.translateLines = async function (lines, lang, o) {
+    o = o || {};
+    await tmemLoad(o);                                        // 11.6.0
+    const TM = tmem(o);
+    if (!TM) return translateCore(lines, lang, o);
+    const orig = (lines || []).map((x) => String(x == null ? '' : x));
+    if (!orig.length) return [];
+    let plan = null;
+    try { plan = await TM.prepare(orig, lang, {src: o.src, context: o.context, titleId: o.titleId, level: o.whole ? 2 : 1}); } catch (e) { plan = null; }
+    if (!plan) return translateCore(orig, lang, o);
+    const out = new Array(orig.length).fill(null), ai = new Array(orig.length).fill(null);
+    const dsrc = [], dout = [];
+    plan.direct.forEach((d, i) => { out[i] = TM.retag(orig[i], d.text); dsrc.push(orig[i]); dout.push(out[i]); });
+    if (typeof o.onLine === 'function') plan.direct.forEach((d, i) => { try { o.onLine(i, out[i]); } catch (e) { /* the caller's display */ } });
+    const rest = orig.map((x, i) => (plan.direct.has(i) ? -1 : i)).filter((i) => i >= 0);
+    let provider = 'tm', model = '', full = true;
+    if (dsrc.length && o.context && typeof o.context.add === 'function') { try { o.context.add(dsrc, dout); } catch (e) { /* context */ } }
+    if (rest.length) {
+      const got = await translateCore(rest.map((i) => orig[i]), lang, Object.assign({}, o, {hints: rest.map((i) => plan.hint[i] || ''), tmNote: plan.note,
+        onLine: typeof o.onLine === 'function' ? (k, x) => o.onLine(rest[k], x) : undefined,
+        onProvider: (p, m, f) => { provider = p; model = m; full = f; }, aiOut: (k, x) => { ai[rest[k]] = x; }}));
+      rest.forEach((i, k) => { out[i] = got[k]; });
+    }
+    try { TM.done(plan, ai, {level: o.whole ? 2 : 1}); } catch (e) { /* the store */ }
+    if (o.onProvider) o.onProvider(provider, model, full);
+    return out;
+  };
+  async function translateCore(lines, lang, o) {
     o = o || {};
     const orig = (lines || []).map((x) => String(x == null ? '' : x));
     if (!orig.length) return [];
     const marked = orig.map(AI.stripTags);
     lines = marked.map((m) => m.text);
+    // 11.6.0: the translation-memory hints ride on the lines sent (never on the lines kept for a fallback)
+    const send = Array.isArray(o.hints) ? lines.map((l, i) => (o.hints[i] ? AI.tmHint(l, o.hints[i]) : l)) : lines;
     if (typeof o.onLine === 'function') {
       const cb = o.onLine;
       o = Object.assign({}, o, {onLine: (i, x) => { try { cb(i, AI.restoreTags(x, marked[i].tags)); } catch (e) { /* the caller's display */ } }});
     }
     let got;
-    try { got = await batch(lines, lang, o, 0); } catch (e) {
+    try { got = await batch(send, lang, o, 0); } catch (e) {
       if ((o.signal && o.signal.aborted) || e.code === 'nokey' || o.strict) throw e;
       if (o.onError) { try { o.onError(e); } catch (e2) { /* the caller's display */ } }
       got = {lines: new Array(lines.length).fill(null), provider: 'gtx', failed: true};   // every AI refused: gtx below
@@ -567,22 +627,24 @@
     let miss = out.map((x, i) => (x == null && lines[i].trim() ? i : -1)).filter((i) => i >= 0);
     if (!got.failed && miss.length && miss.length < lines.length) {              // once more, only the lines that did not come back
       try {
-        const again = (await batch(miss.map((i) => lines[i]), lang, o.onLine ? Object.assign({}, o, {onLine: (k, x) => o.onLine(miss[k], x)}) : o, 0)).lines;
+        const again = (await batch(miss.map((i) => send[i]), lang, o.onLine ? Object.assign({}, o, {onLine: (k, x) => o.onLine(miss[k], x)}) : o, 0)).lines;
         miss.forEach((i, k) => { if (again[k] != null) out[i] = again[k]; });
       } catch (e) { if (o.signal && o.signal.aborted) throw e; }
       miss = out.map((x, i) => (x == null && lines[i].trim() ? i : -1)).filter((i) => i >= 0);
     }
+    const byAi = out.map((x) => !got.failed && x != null);   // 11.6.0: the lines the AI itself gave (the store learns only these)
     if (miss.length) {
       const g = await AI.gtx(miss.map((i) => lines[i].replace(/\n/g, ' ')), lang, o.signal).catch(() => []);
       miss.forEach((i, k) => { out[i] = (g && g[k]) || lines[i]; });
     }
     out = out.map((x, i) => AI.restoreTags(x == null ? lines[i] : x, marked[i].tags));
     if (o.context && typeof o.context.add === 'function' && !got.failed) o.context.add(orig, out);
+    if (typeof o.aiOut === 'function') out.forEach((x, i) => { if (byAi[i]) o.aiOut(i, x); });
     // third argument: true only when the AI itself gave every line (no gtx, no original line kept) - the only answer
     // that may go into the shared cache (the mtrans rule: ai == len(norm))
     if (o.onProvider) o.onProvider(got.provider, got.model, !got.failed && !miss.length);
     return out;
-  };
+  }
 
   // ================================================================ V7.0: roles, hedging, free fallback, hearing
   // (design700 D2-A / D5, addendum M + Q). API added to TNAI:
@@ -754,10 +816,39 @@
     return 'Target language: ' + (LANG_NAME[lang] || lang || 'Hebrew') + '\n' + (srcName(src) ? 'Source language: ' + srcName(src) + '\n' : '') + (extra ? extra + '\n\n' : '') +
       (context ? String(context).replace(/\s+$/, '') + '\n' : '') + 'Lines:\n' + body;
   };
+  // 11.6.0: the translation memory first (tmem.js; S.improve and other callers - the engine passes hints / tm: false)
   AI.translateRole = async function (lines, lang, role, o) {
     o = o || {};
+    await tmemLoad(o);                                        // 11.6.0
+    const TM = tmem(o);
+    if (!TM || !lines || !lines.length) return roleCore(lines, lang, role, o);
+    const orig = lines.map((x) => String(x == null ? '' : x));
+    let plan = null;
+    try { plan = await TM.prepare(orig, lang, {src: o.src, context: o.context, titleId: o.titleId, level: LEVEL[role] || 1}); } catch (e) { plan = null; }
+    if (!plan || !plan.direct.size) {
+      const r0 = await roleCore(orig, lang, role, Object.assign({}, o, plan ? {hints: orig.map((x, i) => plan.hint[i] || ''), tmNote: plan.note} : {}));
+      if (plan) { try { TM.done(plan, r0.level > 0 && !r0.partialFree ? r0.lines : [], {level: r0.level}); } catch (e) { /* the store */ } }
+      return r0;
+    }
+    const out = new Array(orig.length).fill(null), ai = new Array(orig.length).fill(null);
+    let lvl = 3;
+    plan.direct.forEach((d, i) => { out[i] = TM.retag(orig[i], d.text); lvl = Math.min(lvl, Math.max(1, d.level || 1)); });
+    const rest = orig.map((x, i) => (plan.direct.has(i) ? -1 : i)).filter((i) => i >= 0);
+    if (o.context && typeof o.context.add === 'function') { try { o.context.add(orig.filter((x, i) => plan.direct.has(i)), out.filter((x) => x != null)); } catch (e) { /* context */ } }
+    let res = {provider: 'tm', model: '', level: lvl, partialFree: 0};
+    if (rest.length) {
+      res = await roleCore(rest.map((i) => orig[i]), lang, role, Object.assign({}, o, {hints: rest.map((i) => plan.hint[i] || ''), tmNote: plan.note,
+        tags: Array.isArray(o.tags) ? rest.map((i) => o.tags[i]) : o.tags}));
+      rest.forEach((i, k) => { out[i] = res.lines[k]; if (res.level > 0 && !res.partialFree) ai[i] = res.lines[k]; });
+    }
+    try { TM.done(plan, ai, {level: res.level}); } catch (e) { /* the store */ }
+    return {lines: out, provider: res.provider, model: res.model, level: rest.length ? Math.min(res.level, lvl) : lvl, partialFree: res.partialFree || 0};
+  };
+  async function roleCore(lines, lang, role, o) {
+    o = o || {};
     const marked = lines.map(AI.stripTags), plain = marked.map((m) => m.text);
-    const ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
+    let ctx = o.context && typeof o.context.block === 'function' ? o.context.block() : (typeof o.context === 'string' ? o.context : '');
+    if (o.tmNote) ctx = (ctx ? ctx + '\n' : '') + o.tmNote;   // 11.6.0: name spellings from the translation memory
     const cands = AI.route(role, {producer: o.producer, producerModel: o.producerModel});
     const user = AI.userMessageTagged(plain, lang, ctx, o.tags, o.hints, o.src);
     let res = null, got = null;
@@ -781,7 +872,7 @@
     const out = got.map((x, i) => AI.restoreTags(x == null ? plain[i] : x, marked[i].tags));
     if (o.context && typeof o.context.add === 'function' && level > 0) o.context.add(lines, out);
     return {lines: out, provider, model, level, partialFree: miss.length};
-  };
+  }
   // polish / cross-check: only the lines that change come back ("N|text" or NONE)
   AI.polishLines = async function (items, lang, role, o) {
     o = o || {};

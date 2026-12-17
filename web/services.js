@@ -465,6 +465,10 @@
       use.textContent = s.tokens ? t('sv_usage', s.tokens.toLocaleString(), s.usd.toFixed(2), Math.round(s.cacheHit * 100)) : t('sv_usage_none');
       r.body.append(use);
     }
+    // 11.6.0: the translation memory (tmem.js): on/off, review, this month's numbers, clear - loaded on demand
+    const tmBox = el('div', 'tm_box');
+    r.body.append(tmBox);
+    if (TN.loadScript) TN.loadScript('tmem.js').then(() => { if (root.TNTMem && root.TNTMem.mountUi) root.TNTMem.mountUi(tmBox, {lang: TN.lang()}); }).catch(() => {});
     const paint = () => {
       const g = !!(sval('gemini_key') || (synced || {}).gemini_key), c = !!(sval('claude_key') || (synced || {}).claude_key);
       r.setState(g || c ? 'on' : 'off', [g && 'Gemini', c && 'Claude'].filter(Boolean).join(' + ') || t('sv_unset'));

@@ -398,9 +398,94 @@
     const A = [[/A_AAC|mp4a/, 'aac'], [/A_OPUS|Opus/, 'opus'], [/A_VORBIS|\x01vorbis/, 'vorbis'], [/A_MPEG\/L3|\.mp3/, 'mp3'], [/A_FLAC|fLaC/, 'flac'],
       [/A_EAC3|ec-3/, 'eac3'], [/A_AC3|ac-3/, 'ac3'], [/A_DTS|dtsc|dtsh|dtsl/, 'dts'], [/A_TRUEHD|mlpa/, 'truehd']];
     for (const [re, v] of A) if (re.test(s)) out.audio.push(v);
-    out.subs = /S_TEXT|S_ASS|S_SSA|S_HDMV|S_VOBSUB|tx3g/.test(s);
+    out.subs = /S_TEXT|S_ASS|S_SSA|S_HDMV|S_VOBSUB|tx3g|wvtt|stpp|c608/.test(s);      // 11.6.0: + the MP4 WebVTT / TTML / CEA-608 tracks
     out.he = /\x22\xb5\x9c\x83heb|\x22\xb5\x9d\x82he|Hebrew|×¢×\u0091×¨×\u0099×ª/.test(s);
+    // 11.6.0: the track list itself, for the row's subtitles mark: trk = the header's track list was read (so "no
+    // subtitle track" is known), slang = the languages of the subtitle tracks ('' = not stated)
+    const mk = mkvSubs(b);
+    if (mk) { out.trk = true; out.slang = mk; } else if (/^(?:mp4|mov)$/.test(out.container) && /moov[\s\S]*trak/.test(s)) out.trk = true;
     return out;
+  }
+  // 11.6.0: a Matroska header -> the language codes of its subtitle tracks (TrackType 0x11), '' for a track without one;
+  // null = no track list in these bytes (the same reader as matcher.mkvAudio)
+  const SUB_ISO = {eng: 'en', heb: 'he', rus: 'ru', ukr: 'uk', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', pol: 'pl', tur: 'tr', ara: 'ar', hin: 'hi', kor: 'ko', jpn: 'ja', chi: 'zh', zho: 'zh', und: ''};
+  function mkvSubs(b) {
+    if (!b || b.length < 64 || b[0] !== 0x1a || b[1] !== 0x45 || b[2] !== 0xdf || b[3] !== 0xa3) return null;
+    const id = (p) => { const f = b[p], n = f >= 0x80 ? 1 : f >= 0x40 ? 2 : f >= 0x20 ? 3 : f >= 0x10 ? 4 : 0; let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[p + i]; return n && p + n <= b.length ? [v, p + n] : null; };
+    const size = (p) => { const f = b[p]; let n = 1, k = 0x80; while (n <= 8 && !(f & k)) { k >>= 1; n++; } if (n > 8 || p + n > b.length) return null; let v = f & (k - 1); for (let i = 1; i < n; i++) v = v * 256 + b[p + i]; return [v, p + n]; };
+    const each = (p, end, fn) => { while (p < end) { const i = id(p), z = i && size(i[1]); if (!z) return; const e = z[1] + z[0]; if (e > b.length) return; fn(i[0], z[1], e); p = e; } };
+    const n = Math.min(b.length, 262144);
+    for (let p = 0; p + 8 < n; p++) {
+      if (b[p] !== 0x16 || b[p + 1] !== 0x54 || b[p + 2] !== 0xae || b[p + 3] !== 0x6b) continue;
+      const z = size(p + 4);
+      if (!z || z[0] < 8 || z[0] > 4194304 || z[1] + z[0] > b.length) continue;      // the whole track list must be in the bytes
+      let seen = false;
+      const out = [];
+      each(z[1], z[1] + z[0], (k, x, y) => {
+        if (k !== 0xae) return;
+        seen = true;
+        let type = 0, lang = '', bcp = '';
+        each(x, y, (k2, u, v) => {
+          if (k2 === 0x83) type = b[u];
+          else if (k2 === 0x22b59c || k2 === 0x22b59d) {
+            const l = String.fromCharCode.apply(null, b.subarray(u, Math.min(v, u + 12))).replace(/\0/g, '').toLowerCase().split('-')[0];
+            if (k2 === 0x22b59d) bcp = l; else lang = l;
+          }
+        });
+        const l = bcp || lang, c = Object.prototype.hasOwnProperty.call(SUB_ISO, l) ? SUB_ISO[l] : /^[a-z]{2}$/.test(l) ? l : '';
+        if (type === 0x11) out.push(c);
+      });
+      if (seen) return out;
+    }
+    return null;
+  }
+  // 11.6.0: subtitles INSIDE the file (soft tracks or burned in), for the row's mark and the order of the lists:
+  // -> {st: 'yes' | 'no' | '' (not known), langs: [codes, Hebrew first], multi}. What says so: the file's own track list
+  // (a tested link), the file name / Telegram caption ("מתורגם", "תרגום מובנה", HebSub, HE-sub, MULTISUB, "рус. суб"),
+  // the languages the matcher read (he_sub, ru_sub). "No" only when it is known: the name says "ללא תרגום" / "no subs",
+  // or the file's track list was read and holds no subtitle track and nothing in the name says otherwise.
+  // Not this: a separate subtitle file an add-on offers (r.subs) - that is the "Hebrew subtitles" chip of the row.
+  const SB_NO = /ללא (?:תרגום|כתוביות)|בלי (?:תרגום|כתוביות)|לא מתורגם|(?:^|[^a-z])no[ ._-]?subs?(?![a-z])|без субтитр/i;
+  const SB_LANG = [
+    ['he', /תרגום מובנה|תרגום צרוב|כתוביות מובנות|מתורגם|תרגום (?:ל)?עברית|כתוביות (?:ב)?עברית|(?:^|[^a-z])(?:heb(?:rew)?|he)[ ._-]?subs?(?![a-z])|(?:^|[^a-z])subs?[ ._-]?heb(?:rew)?(?![a-z])/i],
+    ['ru', /рус[а-яё.]*[ ._-]*суб|суб[а-яё.]*[ ._-]*рус|(?:^|[^a-z])(?:rus|russian)[ ._-]?subs?(?![a-z])/i],
+    ['en', /англ[а-яё.]*[ ._-]*суб|(?:^|[^a-z])(?:eng|english)[ ._-]?subs?(?![a-z])|(?:^|[^a-z])subs?[ ._-]?eng(?:lish)?(?![a-z])/i],
+  ];
+  const SB_MULTI = /(?:^|[^a-z])multi[ ._-]?subs?(?![a-z])|мульти[ ._-]*суб/i;
+  const SB_ANY = /כתוביות מובנות|תרגום מובנה|субтитр|(?:^|[^a-z])(?:subs|subbed|soft[ ._-]?subs?|hard[ ._-]?subs?)(?![a-z])/i;
+  function embSubs(r) {
+    r = r || {};
+    const tg = r.tg && typeof r.tg === 'object' ? r.tg : {};
+    const text = [r.full, r.label, r.atext, r.raw, r.title, r.file, r.caption, tg.caption, tg.file, tg.text].filter((x) => typeof x === 'string' && x).join('\n');
+    const codes = [].concat(r.lang || [], r.langs || [], tg.langs || []).join(',').split(',').map((x) => x.trim()).filter(Boolean);
+    const sn = (r.probe && r.probe.sniff) || {};
+    const got = [];
+    const add = (c) => { if (c && got.indexOf(c) < 0) got.push(c); };
+    let multi = SB_MULTI.test(text), any = SB_ANY.test(text) || multi;
+    if (Array.isArray(sn.slang)) sn.slang.forEach(add);                  // the file's own subtitle tracks
+    else if (sn.subs && sn.he) add('he');                                // (an older test: a Hebrew tag beside a subtitle track)
+    const fileSays = !!sn.subs || (Array.isArray(sn.slang) && sn.slang.length > 0);
+    const no = SB_NO.test(text);
+    if (no && !fileSays) return {st: 'no', langs: [], multi: false};
+    codes.forEach((c) => { const m = /^([a-z]{2})_sub$/.exec(c); if (m) add(m[1]); });
+    SB_LANG.forEach((x) => { if (x[1].test(text)) add(x[0]); });
+    const langs = got.filter(Boolean).sort((a, b) => (a === 'he' ? -1 : b === 'he' ? 1 : 0));
+    if (langs.length || multi || any || fileSays) return {st: 'yes', langs, multi};
+    if (sn.trk && !sn.subs && /^(?:mkv|webm|mp4|mov)$/.test(String(sn.container || ''))) return {st: 'no', langs: [], multi: false};
+    return {st: '', langs: [], multi: false};
+  }
+  const heEmbedded = (r) => { const x = embSubs(r); return x.st === 'yes' && x.langs.indexOf('he') >= 0; };
+  // 11.6.0: a row's html of linklist.js + a mark -> the mark at the start of its size cell (.lk_z), then a separator and
+  // the size; an empty size cell gets the mark alone. Not that row (no .lk_z) -> unchanged
+  function putMark(h, m) {
+    if (!m) return h;
+    return String(h).replace(/<span class="lk_z">(<bdi[^>]*>)([\s\S]*?)(<\/bdi>)<\/span>/, (all, a, txt, c) => '<span class="lk_z">' + m + (txt ? '<i class="lk_sep" aria-hidden="true"></i>' + a + txt + c : '') + '</span>');
+  }
+  // 11.6.0 (owner): rows with Hebrew subtitles inside the file come first, everything else keeps its order
+  function heFirst(rows, isHe) {
+    const f = isHe || heEmbedded, a = [], b = [];
+    (rows || []).forEach((r) => (f(r) ? a : b).push(r));
+    return a.length ? a.concat(b) : (rows || []).slice();
   }
   // what a browser will do with such a file. can(mimeWithCodecs) -> boolean (video.canPlayType, injected for tests)
   // -> {play: 'yes'|'maybe'|'no', why: ''|'container'|'video'|'audio', web}
@@ -893,6 +978,28 @@
   const DUR_GROUPS = {ia: 1, dm: 1, yt: 1, freevid: 1};
   // why a row is hidden by default ("only good links"); [] = a good row. q = the request (title, original, alts, year,
   // season, episode, runtime in minutes); o = {rdOn, p2pOn (7.2: torrent playback on for this device), bad: (row) -> reason | ''}
+  // 11.6.0: the season / episode a link's name states -> {s (null = not said), e, end (a range / double episode)} | null
+  // 11.6.0: no look-behind (iOS 15 / macOS 12 WebKit does not parse it: the whole file failed) - a consumed prefix instead;
+  // "S2 серия 3" read as episode 2 (no left edge), "2.сезон.03.серия" was not read (dots), "פרק 720p" read as episode 720
+  const EP_MARKS = [
+    [/(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:(?:[ ._]?-[ ._]?e?|[ ._]?e)(\d{1,3}))?(?![0-9])/i, 1, 2, 3],
+    [/(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?![0-9])/i, 1, 2, 0],
+    [/season[ ._-]*(\d{1,2})[ ,._-]*(?:episode|ep\.?)[ ._-]*(\d{1,3})(?![0-9])/i, 1, 2, 0],
+    [/(?:^|[^א-ת])(?:עונה|ע)[ '"׳._-]*(\d{1,2})[ ,._-]*(?:פרק|פ)[ '"׳._-]*(\d{1,3})(?![0-9a-z])/i, 1, 2, 0],
+    [/(?:^|[^0-9a-z])(\d{1,2})[ ._-]{0,2}(?:-?[йяоыа]{1,2})?[ ._-]{0,2}сезон[ ,._-]*(\d{1,3})[ ._-]{0,2}(?:-?[йяоыа]{1,2})?[ ._-]{0,2}(?:сери[яийю]|эпизод)/i, 1, 2, 0],
+    [/сезон[ ._-]*(\d{1,2})[ ,._-]*(?:сери[яийю]|эпизод)[ ._-]*(\d{1,3})(?![0-9])/i, 1, 2, 0],
+    [/(?:^|[^a-z])(?:episode|ep\.?)[ ._-]*(\d{1,3})(?![0-9a-z])|פרק[ '"׳._-]*(\d{1,3})(?![0-9a-z])|(?:сери[яийю]|эпизод)[ ._-]*(\d{1,3})(?![0-9a-z])|(?:^|[^0-9a-z])(\d{1,3})[ ._-]{0,2}(?:-?[йяоыа]{1,2})?[ ._-]{0,2}(?:сери[яийю]|эпизод)/i, 0, -1, 0],
+  ];
+  function episodeMark(label) {
+    const t = String(label || '');
+    for (const [re, si, ei, ri] of EP_MARKS) {
+      const m = re.exec(t);
+      if (!m) continue;
+      const e = ei < 0 ? +(m[1] || m[2] || m[3] || m[4]) : +m[ei], end = ri && m[ri] ? +m[ri] : null;
+      return {s: si ? +m[si] : null, e, end: end != null && end > e && end - e <= 30 ? end : null};
+    }
+    return null;
+  }
   function judge(r, q, o) {
     q = q || {}; o = o || {};
     // 7.0.3: reasons given before judge (the matcher, the IA year range) stay with the row: nothing vanishes
@@ -916,8 +1023,10 @@
       if (ys.length && !ys.some((v) => Math.abs(v - y) <= 1) && !why.includes('year')) why.push('year');
     }
     if (tv && q.season != null && q.episode != null) {
-      const m = /\bs(\d{1,2})[ ._-]?e(\d{1,3})\b|\b(\d{1,2})x(\d{2,3})\b/i.exec(label);
-      if (m) { const s = +(m[1] || m[3]), e = +(m[2] || m[4]); if (s !== +q.season || e !== +q.episode) why.push('episode'); }
+      // 11.6.0: episodeMark - "S01E01_720p", "S01E01E02", "S01E01-E08", "עונה 1 פרק 5", "2 сезон 3 серия", "פרק 5"
+      // were not read: a wrong episode passed as a good link, and a range holding the episode was hidden
+      const m = episodeMark(label);
+      if (m) { if ((m.s != null && m.s !== +q.season) || !(m.e === +q.episode || (m.end != null && m.e <= +q.episode && +q.episode <= m.end))) why.push('episode'); }
       else if (!(r.fileIdx >= 0) && (/\b(s\d{1,2}(?!\s*e\d)|season[ ._-]?\d+|complete)\b/i.test(label) || /(?:^|[^א-ת])עונה\s*\d+(?!.*פרק)/.test(label)) && !/פרק\s*\d+/.test(label)) why.push('pack');
     }
     // 7.2 (4יב): needrd / notcached are the RD route's reasons, given only when there is no P2P route either
@@ -1299,9 +1408,9 @@
     const w = x.text || tr(x.key);
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
-  const pure = {addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
-    LINK_OK_MS, LINK_FAIL_MS, dmPidOf,
+    LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -1341,7 +1450,7 @@
       src_loading: '%s מתוך %s מקורות ענו', src_ep: 'פרק %s', src_back: 'חזרה לרשימה',
       src_best: '▶ נגן את הטוב ביותר', src_test: 'בדוק קישורים', src_testing: 'בודק קישורים... %s/%s', src_ok: 'תקין', src_dead: 'לא עונה',
       src_rec: 'דירוג המלצה לפי הבדיקות', src_rec_top: 'מומלץ מאוד', src_rec_good: 'מומלץ', src_rec_fair: 'סביר', src_rec_low: 'פחות מומלץ',
-      src_untest: 'אי אפשר לבדוק מהדפדפן', src_speed: '%s מגה-ביט', src_nocodec: 'קידוד שהדפדפן לא מנגן', src_hesub: 'כתוביות עברית בפנים (כנראה)',
+      src_untest: 'אי אפשר לבדוק מהדפדפן', src_speed: '%s מגה-ביט', src_nocodec: 'קידוד שהדפדפן לא מנגן', src_hesub: 'כתוביות עברית בפנים (כנראה)', src_sb_p: 'כתוביות:', src_sb_multi: 'כמה שפות', src_sb_in: 'יש', src_sb_unk: 'שפה לא ידועה', src_sb_no: 'ללא כתוביות', src_sb_tip: 'כתוביות מובנות בקובץ: %s', src_sb_tip_no: 'ידוע שאין בקובץ כתוביות מובנות',
       src_dup: '+%s עותקים', src_hidden: '%s קישורים הוסתרו לפי ההגדרות.', src_show_all: 'הצג הכול', src_need_rd: 'קישור טורנט מתנגן דרך Real-Debrid. התחברו כאן:',
       src_filters: 'סינון וסדר', src_minq: 'איכות מינימלית', src_any: 'הכול', src_hidecam: 'הסתר צילומי קולנוע (CAM)', src_al_multi: 'כמה שפות', src_al_none: 'שפה לא ידועה', src_al_file: 'שפת הסאונד - נקראה מהקובץ עצמו', src_al_name: 'שפת הסאונד - לפי שם הקובץ', src_al_guess: 'משוער: שפת המקור של הכותר', src_al_sub: 'כתוביות %s', src_lang: 'שפה מועדפת',
       src_lang_only: 'הצג רק את השפה המועדפת (כשהיא ידועה)', src_tgfirst: 'טלגרם ראשון ברשימה', src_auto: 'נגן אוטומטית את הקישור הטוב ביותר',
@@ -1379,7 +1488,7 @@
       src_loading: '%s of %s sources answered', src_ep: 'Episode %s', src_back: 'Back to the list',
       src_best: '▶ Play the best one', src_test: 'Test links', src_testing: 'Testing links... %s/%s', src_ok: 'Works', src_dead: 'No answer',
       src_rec: 'Recommendation from the checks', src_rec_top: 'Highly recommended', src_rec_good: 'Recommended', src_rec_fair: 'Fair', src_rec_low: 'Less recommended',
-      src_untest: 'Cannot be tested from a browser', src_speed: '%s Mbit', src_nocodec: 'A codec this browser does not play', src_hesub: 'Hebrew subtitles inside (probably)',
+      src_untest: 'Cannot be tested from a browser', src_speed: '%s Mbit', src_nocodec: 'A codec this browser does not play', src_hesub: 'Hebrew subtitles inside (probably)', src_sb_p: 'Subtitles:', src_sb_multi: 'several languages', src_sb_in: 'yes', src_sb_unk: 'language unknown', src_sb_no: 'No subtitles', src_sb_tip: 'Subtitles built into the file: %s', src_sb_tip_no: 'The file is known to have no built-in subtitles',
       src_dup: '+%s copies', src_hidden: '%s links are hidden by the settings.', src_show_all: 'Show all', src_need_rd: 'A torrent link plays through Real-Debrid. Sign in here:',
       src_filters: 'Filter and order', src_minq: 'Minimum quality', src_any: 'Any', src_hidecam: 'Hide cinema recordings (CAM)', src_al_multi: 'Several languages', src_al_none: 'Language unknown', src_al_file: 'Sound language - read from the file itself', src_al_name: 'Sound language - by the file name', src_al_guess: 'A guess: the original language of the title', src_al_sub: '%s subtitles', src_lang: 'Preferred language',
       src_lang_only: 'Show only the preferred language (when it is known)', src_tgfirst: 'Telegram first in the list', src_auto: 'Play the best link automatically',
@@ -1417,7 +1526,7 @@
       src_loading: 'Ответили %s из %s источников', src_ep: 'Серия %s', src_back: 'Назад к списку',
       src_best: '▶ Включить лучший', src_test: 'Проверить ссылки', src_testing: 'Проверяем ссылки... %s/%s', src_ok: 'Работает', src_dead: 'Не отвечает',
       src_rec: 'Рейтинг по результатам проверок', src_rec_top: 'Очень рекомендуем', src_rec_good: 'Рекомендуем', src_rec_fair: 'Нормально', src_rec_low: 'Менее рекомендуем',
-      src_untest: 'Из браузера проверить нельзя', src_speed: '%s Мбит', src_nocodec: 'Кодек, который браузер не играет', src_hesub: 'Внутри субтитры на иврите (вероятно)',
+      src_untest: 'Из браузера проверить нельзя', src_speed: '%s Мбит', src_nocodec: 'Кодек, который браузер не играет', src_hesub: 'Внутри субтитры на иврите (вероятно)', src_sb_p: 'Субтитры:', src_sb_multi: 'несколько языков', src_sb_in: 'есть', src_sb_unk: 'язык неизвестен', src_sb_no: 'Без субтитров', src_sb_tip: 'Встроенные в файл субтитры: %s', src_sb_tip_no: 'Известно, что встроенных субтитров в файле нет',
       src_dup: '+%s копий', src_hidden: 'Скрыто настройками: %s ссылок.', src_show_all: 'Показать все', src_need_rd: 'Торрент-ссылка играет через Real-Debrid. Войдите здесь:',
       src_filters: 'Фильтр и порядок', src_minq: 'Минимальное качество', src_any: 'Любое', src_hidecam: 'Скрыть экранные копии (CAM)', src_al_multi: 'Несколько языков', src_al_none: 'Язык неизвестен', src_al_file: 'Язык звука - прочитан из файла', src_al_name: 'Язык звука - по имени файла', src_al_guess: 'Предположение: язык оригинала', src_al_sub: 'Субтитры: %s', src_lang: 'Предпочитаемый язык',
       src_lang_only: 'Показывать только предпочитаемый язык (когда он известен)', src_tgfirst: 'Telegram первым в списке', src_auto: 'Автоматически включать лучшую ссылку',
@@ -1631,6 +1740,7 @@
   const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', freevid: 'src_fv', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
+      if (signal && signal.aborted) { Promise.resolve(p).catch(() => {}); rej(new Error('aborted')); return; }   // 11.6.0: an abort before the call never fired its event: the wait ran its whole time
       const to = setTimeout(() => rej(new Error('timeout')), ms);
       if (signal) signal.addEventListener('abort', () => { clearTimeout(to); rej(new Error('aborted')); }, {once: true});
       p.then((v) => { clearTimeout(to); res(v); }, (e) => { clearTimeout(to); rej(e); });
@@ -1902,7 +2012,8 @@
     } else skip('torbox', 'TorBox', 'tb_no_key');
     // 7.0.3 (My sources hook 3): direct links from the owner's own sources (their index, Jellyfin / Emby) for this title
     // 11.5.2: through the provider's own source search (own index, Jellyfin / Emby / Plex, Google Drive, drives), else the older title search
-    if (q.title && TN.provider) start('mysrc', (mysrcP && mysrcP.label) || 'My sources', mysrcP && mysrcP.sources ? (onPartial, onLate) => mysrcP.sources(q, {signal, onPartial, onLate}) : () => mysrcRows(q, signal));
+    // 11.6.0: My sources switched off (Library / Edit sources) takes no part here either: mysrcRows asked it anyway
+    if (q.title && TN.provider && onP('mysrc')) start('mysrc', (mysrcP && mysrcP.label) || 'My sources', mysrcP && mysrcP.sources ? (onPartial, onLate) => mysrcP.sources(q, {signal, onPartial, onLate}) : () => mysrcRows(q, signal));
     if (q.title && !early.has('ia') && onP('archive')) start('ia', 'Internet Archive', () => iaRows(q));
     if (q.title && !early.has('dm') && onP('dailymotion')) start('dm', 'Dailymotion', () => dmRows(q, signal));
     for (const [n, fn] of extra) start(n, n, (onPartial) => fn(q, {signal, onPartial}));
@@ -1960,6 +2071,7 @@
     else all.forEach((r) => { r.rk = null; });
     const d = dedup(all);
     if (G.TNLinkList) { const n = d[0].length; d[0] = G.TNLinkList.mergeSame(d[0], tags); d[1] += n - d[0].length; }      // V10 LINKS: the same file under another name
+    d[0] = heFirst(d[0]);                          // 11.6.0 (owner): Hebrew subtitles inside the file first, in every group and for the card
     const by = {};
     for (const r of d[0]) { const b = bucketOf(r); (by[b] = by[b] || []).push(r); }
     // 7.0.3: the group cap is counted (reason 'cap'), never silent; "show hidden" lifts it
@@ -2413,8 +2525,24 @@
   }
   const v10ui = () => G.TNV10 && typeof G.TNV10.ladderRow === 'function' && document.documentElement.getAttribute('data-ui') === 'v10' ? G.TNV10 : null;
   let listUi = null;                              // V10 LINKS: the open list's drawing (linklist.js)
+  // 11.6.0 (owner): beside the size, a thin separator and what subtitles the file carries inside (embSubs): the
+  // language(s), or a muted "no subtitles" only when that is known; nothing when it is not known
+  const SB_ICO = '<svg class="lk_sbi" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/>' +
+    '<path d="M6.5 15h4M13 15h4.5M6.5 11h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  function subsMark(r) {
+    const x = embSubs(r);
+    if (!x.st) return '';
+    if (x.st === 'no') return `<span class="lk_sb no" title="${esc(t('src_sb_tip_no'))}">${SB_ICO}<span>${esc(t('src_sb_no'))}</span></span>`;
+    const all = x.langs.map(langWord), many = x.langs.length > 3;
+    const names = all.length ? all.slice(0, 3).join(', ') + (many ? ' +' + (all.length - 3) : x.multi ? ' +' : '') : x.multi ? t('src_sb_multi') : t('src_sb_in');
+    const tip = t('src_sb_tip', all.length ? all.join(', ') + (x.multi ? ', ' + t('src_sb_multi') : '') : x.multi ? t('src_sb_multi') : t('src_sb_unk'));
+    return `<span class="lk_sb${x.langs[0] === 'he' ? ' he' : ''}" title="${esc(tip)}">${SB_ICO}<span class="lk_sbp">${esc(t('src_sb_p'))}&nbsp;</span><span dir="auto">${esc(names)}</span></span>`;
+  }
+  // (the row of linklist.js: the mark goes into its size cell, before the size, so in a right-to-left list it stands
+  // right of the size, towards the row's text; no size = the mark alone, no separator)
+  const withSubs = (h, r) => putMark(h, subsMark(r));
   function rowHtml(r) {
-    if (listUi) return listUi.html(r);
+    if (listUi) return withSubs(listUi.html(r), r);
     const P = rowParts(r), V = v10ui();
     if (V) { try { return V.ladderRow(P, r, readyOf(r, r.rq || {})); } catch (e) { /* the 9.4.9 row below */ } }
     return P.name + P.st + `<span class="src_meta">${PARTS.map((k) => P[k]).filter(Boolean).join('')}</span>`;
@@ -3147,8 +3275,11 @@
       if (!LL || !el) return play(r, q, ctx);
       const ac = new AbortController(), was = last;
       triedKeys.add(rowKey(r));
+      // 11.6.0: LL.busy redraws the row with linklist's own words - the subtitles mark (withSubs) is put back after it
+      const again = () => { if (el._r && el.isConnected) { const h = rowHtml(el._r); if (el._h !== h) { el.innerHTML = h; el._h = h; } } };
       LL.busy(el, () => { ac.abort(); if (picked) picked.no = true; pick(q, {noAuto: true, seed: was && was.done >= was.total ? was : null}); });
-      return play(r, q, Object.assign({}, ctx, {signal: ac.signal})).finally(() => LL.busy(el, null));
+      again();
+      return play(r, q, Object.assign({}, ctx, {signal: ac.signal})).finally(() => { LL.busy(el, null); again(); });
     }
     const kOf = (el) => (el && el.getAttribute ? el.getAttribute('data-k') : '') || '';
     const byK = (k) => { const all = box.querySelectorAll('[data-k]'); for (let i = 0; i < all.length; i++) if (all[i].getAttribute('data-k') === k) return all[i]; return null; };

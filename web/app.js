@@ -307,7 +307,8 @@ let shellName = HTML.getAttribute('data-shell') || 'desktop';
 // V10 U2: the new shell behind the flag ui_v10. theme.js sets <html data-ui="v10"> and loads v10.js (self.TNV10) only
 // when the flag is on; V10 is null otherwise and every "V10" branch below is skipped (the 9.4.9 behaviour).
 const V10 = self.TNV10 && HTML.getAttribute('data-ui') === 'v10' ? self.TNV10 : null;
-const RAIL_ITEMS = V10 ? V10.NAV : SC.RAIL, TAB_ITEMS = V10 ? V10.NAV : SC.TABS;
+// 11.6.0: the phone bar has its own list (V10.TABS: the side menu without Favourites)
+const RAIL_ITEMS = V10 ? V10.NAV : SC.RAIL, TAB_ITEMS = V10 ? (V10.TABS || V10.NAV) : SC.TABS;
 const backHash = (key, arg) => (V10 ? V10.backHash(key, arg, SC) : SC.backHash(key, arg));
 const isTvShell = () => shellName === 'tv';
 // 11.4.2: a remote is in use even when the shell is not the TV one (a TV box seen as a tablet): the device profile says
@@ -852,6 +853,8 @@ function hero(o) {
 // opens menu() (keyboard / TV remote: the menu takes focus, Escape / Back returns to "⋯"). The moved buttons stay in the
 // DOM (hidden), so their own listeners (e.g. the favourite toggle) keep working and the menu shows their current label.
 I18N.add({he: {core_more_acts: 'פעולות נוספות'}, en: {core_more_acts: 'More actions'}, ru: {core_more_acts: 'Другие действия'}});
+// 11.6.0: Continue watching (web/marks.js): the menu entry's name is needed before the module loads
+I18N.add({he: {m_continue: 'המשך צפייה', ms_continue: 'מה שסימנתם בנגן'}, en: {m_continue: 'Continue watching', ms_continue: 'What you marked in the player'}, ru: {m_continue: 'Продолжить просмотр', ms_continue: 'Отмеченное в плеере'}});
 function tidyActs(acts, keep) {
   const rest = [...acts.children].filter((b) => b.matches('.btn,button,a') && !keep(b));
   if (rest.length < 2) return;                                           // one extra button is not worth a menu
@@ -1008,6 +1011,9 @@ window.addEventListener('blur', () => {
     if (!remoteNav() || !a || a.tagName !== 'IFRAME') return;
     if (sheetOpen && sheetEl.contains(a)) { try { window.focus(); } catch (e) {} focusEl(closeBtn, true); }
     else if (view.contains(a)) { try { window.focus(); } catch (e) {} a.blur(); guard(); }   // 11.4.2: a frame in the page (a trailer) too
+    // 11.6.0: a frame anywhere else (the player's embedded YouTube / Dailymotion layer, a pop-up) kept every key of the
+    // remote: only Back (sent by the app) still worked. The focus goes back to the player's layer / the page
+    else { try { window.focus(); } catch (e) {} a.blur(); const pl = a.closest('.pl-root'); if (pl) focusEl(pl, true); else guard(); }
   }, 400);
 });
 // swipe the bottom sheet down (phone) to close it
@@ -1291,7 +1297,8 @@ let aiLoading = null;
 function loadAi() {
   if (liveEngine()) return Promise.resolve(liveEngine());
   if (!aiLoading) {
-    const need = [['TNAiKeys', 'aikeys.js'], ['TNAiCache', 'aicache.js'], ['TNLib', 'tmlib.js'], ['TNAudioFetch', 'audiofetch.js'], ['TNSubEngine', 'subengine.js']];
+    // 11.6.0: tmem.js (the translation memory) before the engine
+    const need = [['TNAiKeys', 'aikeys.js'], ['TNAiCache', 'aicache.js'], ['TNLib', 'tmlib.js'], ['TNTMem', 'tmem.js'], ['TNAudioFetch', 'audiofetch.js'], ['TNSubEngine', 'subengine.js']];
     aiLoading = need.reduce((p, x) => p.then(() => (window[x[0]] ? null : loadAny(x[1]).catch(() => null))), Promise.resolve())
       .then(() => { const E = liveEngine(); if (!E) aiLoading = null; return E; });
   }
@@ -2319,7 +2326,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.5.2.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.6.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3164,6 +3171,7 @@ const MODULES = {
   // of '<module>.js' is the same load, so a second caller never adds a second <script> tag
   startctl: {pages: [], kinds: []}, transfer: {pages: [], kinds: []}, users_ui: {pages: [], kinds: []},
   aicache: {pages: [], kinds: []}, tmlib: {pages: [], kinds: []}, audiofetch: {pages: [], kinds: []}, subengine: {pages: [], kinds: []},
+  tmem: {pages: [], kinds: []},                                                 // 11.6.0: translation memory (window.TNTMem; with the AI, on demand)
   rdv: {pages: [], kinds: []},
   p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
@@ -3176,6 +3184,7 @@ const MODULES = {
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
   freevid: {pages: [], kinds: ['source', 'search']},                            // 11.5.0: PeerTube + Wikimedia Commons (free, no key)
   remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)
+  marks: {pages: ['continue'], kinds: []},                                     // 11.6.0: Continue watching (#/continue, window.TNMarks; loaded 1.5 s after start)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -3653,7 +3662,9 @@ function shell() {
 }
 function markNav(p, a) {
   const mark = (sel, items) => {
-    const own = V10 ? V10.owner(p, a, SC) : SC.navOwner(p, a, items);
+    let own = V10 ? V10.owner(p, a, SC) : SC.navOwner(p, a, items);
+    // 11.6.0: a side-menu entry the phone bar does not have (Favourites) lights More there, where the page is listed
+    if (V10 && own && !items.some((it) => it && it[0] === own)) own = 'menu';
     document.querySelectorAll(sel).forEach((el) => {
       const onIt = el.getAttribute('data-p') === own && !(sel === '#rail .rail-i' && el.classList.contains('rail-me') && own !== 'users');
       el.classList.toggle('on', onIt);
@@ -4285,6 +4296,8 @@ setTimeout(() => { if (self.TNSafe && TNSafe.booted) TNSafe.booted(); }, 8000);
 setTimeout(() => { loadModule('faultlog').catch(() => {}); }, 9000);
 // 11.4.4: the remote log (remotelog.js) records keys from early on - a module, so the start-up script budget holds
 setTimeout(() => { loadModule('remotelog').catch(() => {}); }, 1200);
+// 11.6.0: the marks (Continue watching) answer the player at its start (the place to start at): loaded early, not on the first visit of #/continue
+setTimeout(() => { loadModule('marks').catch(() => {}); }, 1500);
 if (!SAFE && self.TNSafe && TNSafe.repairStorage) (window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(() => { try { TNSafe.repairStorage(); } catch (e) { /* best effort */ } });
 if (!SAFE) {   // 7.0.3 R: background preloads skipped in safe mode
 // the module that adds Play to a title and resumes history rows is fetched in the background, so both are there

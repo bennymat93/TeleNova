@@ -1673,9 +1673,14 @@
     rows.sort((a, b) => b.score - a.score);
     return M.unionDedup(rows)[0];
   }
+  // 11.6.0: no look-behind (iOS 15 / macOS 12 WebKit throws on it: this file did not load) - the edge before is group 1, kept
+  const SE_WORDS = new RegExp('(^|[^\\p{L}\\p{N}])(?:s\\d{1,2}[\\s._-]*e(?:p(?:isode)?)?[\\s._-]*\\d{1,3}|\\d{1,2}x\\d{1,3}|(?:season|episode|ep\\.?)[\\s._-]*\\d{1,3}|[se]\\d{1,3}' +
+    '|(?:עונה|פרק|ע|פ)[\\s\'"׳._-]*\\d{1,3}|(?:сезон|сери[яийю]|эпизод)[\\s._-]*\\d{1,3}|\\d{1,3}[\\s-]*(?:й|ой|я|ая)?[\\s-]*(?:сезон[а-яё]*|сери[яийю]|эпизод))(?![\\p{L}\\p{N}])', 'giu');
   function freeStart(q, apart) {
     const want = E.wanted(q);
-    const show = q.replace(/\bS\d{1,2}\s*E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b|עונה\s*\d+|פרק\s*\d+|\d+\s*сезон|\d+\s*серия/giu, ' ').replace(/\s+/g, ' ').trim();
+    // 11.6.0: every season / episode wording E.wanted reads leaves the show name ("Season 2 Episode 4", "ep 3",
+    // "ע2 פ3", "сезон 2 серия 3" stayed in it, and the files had to carry those words to pass E.mentions)
+    const show = want[0] !== null || want[1] !== null ? q.replace(SE_WORDS, '$1 ').replace(/\s+/g, ' ').trim() : q.trim();
     const qs = [q];
     if (show && show !== q) qs.push(show);
     const st = {qs, states: qs.map(() => ({cur: null, more: true})), seen: new Set(), want, show, rest: []};

@@ -6,6 +6,9 @@
 // http: cors_allowed_origins (configuration.yaml); the page says so when the connection fails.
 // Look (owner's pictures, 14/12): a dark navy blueprint grid, every device a line drawing standing on a glowing
 // isometric platform, its value in a neon badge at the end of a thin callout line, name + unit + entity on the side.
+// 11.6.0: design upgrade - a header with the home at a glance, sections by kind (favourites first), cards in the app's
+// own colours (tokens) whose line drawing glows per kind when on, controls (brightness, target temperature, cover,
+// media) reachable with a remote, skeleton / empty / sign-in states. The blueprint grid stays as the header's texture.
 // 11.5: sign-in with the Home Assistant user name + password only (HA's own auth API: login_flow -> code -> tokens; the
 // password is never kept, the refresh token is). The address is found by itself over Tailscale / the home network
 // (candidates()); in the apps every call goes through the built-in relay (HelperRelay homeTarget), so nothing has to be
@@ -26,9 +29,9 @@
     weather: {glyph: 'weather', act: ''}, person: {glyph: 'person', act: ''}, camera: {glyph: 'camera', act: ''},
   };
   const ORDER = Object.keys(DOMAINS);
-  const GROUPS = [['lights', ['light']], ['power', ['switch', 'input_boolean', 'fan', 'water_heater']], ['climate', ['climate', 'weather']],
-    ['covers', ['cover', 'lock']], ['media', ['media_player', 'vacuum', 'camera']], ['scenes', ['scene', 'script', 'automation']],
-    ['sensors', ['sensor', 'binary_sensor', 'person']]];
+  // 11.6.0: the sections in the order the page shows them (design upgrade: climate and covers next to the lights)
+  const GROUPS = [['lights', ['light']], ['climate', ['climate', 'weather']], ['covers', ['cover', 'lock']], ['media', ['media_player', 'vacuum', 'camera']],
+    ['power', ['switch', 'input_boolean', 'fan', 'water_heater']], ['sensors', ['sensor', 'binary_sensor', 'person']], ['scenes', ['scene', 'script', 'automation']]];
   const domainOf = (id) => str(id).split('.')[0];
   // 11.5: a home address - Tailscale (100.64/10, *.ts.net, a one-word MagicDNS name), the LAN (10/8, 172.16/12,
   // 192.168/16, *.local). The apps relay Home Assistant's /auth/ and /api/ to these only (HelperRelay homeHost).
@@ -109,7 +112,12 @@
       try {
         if (relay) {
           const h = Object.assign({}, opt.headers || {}, {'X-TN-Target': url});
-          return await f(relay.replace(/\/+$/, '') + '/p', Object.assign({}, opt, {headers: h}));
+          const r = await f(relay.replace(/\/+$/, '') + '/p', Object.assign({}, opt, {headers: h}));
+          // 11.6.0: the app relay answers an upstream redirect itself (200 + x-tn-status + {"redirect"}); that 200 made
+          // probe() take any http address that redirects (e.g. a proxy sending http to https) for Home Assistant
+          const rs = r && r.headers && typeof r.headers.get === 'function' ? Number(r.headers.get('x-tn-status')) || 0 : 0;
+          if (rs) return {status: rs, ok: false, headers: r.headers, json: () => r.json(), clone() { return this; }};
+          return r;
         }
         return await f(url, opt);
       } catch (e) { throw fail('network'); }
@@ -121,7 +129,7 @@
   // 11.5.0: an answer made by the app's relay itself ({"error": "upstream" | "host" | ...}, status 403 / 413 / 502)
   // means the address was not reached at all; it is not "answered, not Home Assistant"
   async function relayFail(r) {
-    if (!r || [403, 405, 413, 502].indexOf(r.status) < 0) return false;
+    if (!r || [403, 405, 413, 499, 502, 504].indexOf(r.status) < 0) return false;   // 11.6.0: + 499 aborted / 504 timeout (Android relay)
     const j = await r.clone().json().catch(() => null);
     return !!(j && typeof j.error === 'string' && Object.keys(j).length === 1);
   }
@@ -147,6 +155,9 @@
     if (log) { if (!hit) await Promise.all(jobs); for (const l of rows) for (const x of l) log.push(x); }
     return hit;
   }
+  // 11.6.0: does Home Assistant answer at the saved address (or the same host under the other scheme / port 8123)?
+  // -> the address that answers, '' = none. Used before the full interface opens, so a dead address is not opened.
+  const reach = (base, xf, ms) => discover(variants(base), xf, ms || 4000);
   // 11.4.4: ask the owner's PC server (GET /ha/find, src/tools/pc_server/hafind.py) where Home Assistant answers on the
   // tailnet. servers = [{url, token}]; direct fetch first, then through the app relay. -> [urls], MagicDNS name first.
   async function pcFind(servers, fetchFn, relay, ms) {
@@ -174,16 +185,25 @@
   }
   const jpost = (xf, url, body) => xf(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 15000);
   async function readFlow(r) {
+    if (await relayFail(r)) throw fail('network');          // 11.6.0: the app relay's own 403 / 502 is not "banned" / "error 502"
     if (r.status === 429 || r.status === 403) throw fail('banned');
     if (!r.ok) throw fail('http', {status: r.status});
     return r.json();
+  }
+  // 11.6.0: the module ids of the "select_mfa_module" form. Home Assistant (voluptuous_serialize of vol.In(dict)) sends
+  // options as [[id, label], ...]; Object.keys of that list gave '0', '1' and the step failed for every such account
+  function mfaModules(schema) {
+    const f = (Array.isArray(schema) ? schema : []).filter((x) => x && x.options)[0];
+    const o = f ? f.options : null;
+    if (Array.isArray(o)) return o.map((x) => str(Array.isArray(x) ? x[0] : x)).filter(Boolean);
+    return o && typeof o === 'object' ? Object.keys(o) : [];
   }
   // a flow answer -> {code} | {mfa: flowId} | throws
   function flowStep(j) {
     if (j && j.type === 'create_entry' && j.result) return {code: str(j.result)};
     if (j && j.type === 'form' && j.errors && j.errors.base) throw fail(j.errors.base === 'invalid_code' ? 'bad_code' : 'bad_login', {flowId: j.flow_id});
     if (j && j.type === 'form' && j.step_id === 'mfa') return {mfa: str(j.flow_id)};
-    if (j && j.type === 'form' && j.step_id === 'select_mfa_module') return {select: str(j.flow_id), modules: Object.keys((j.data_schema && j.data_schema[0] && j.data_schema[0].options) || {})};
+    if (j && j.type === 'form' && j.step_id === 'select_mfa_module') return {select: str(j.flow_id), modules: mfaModules(j.data_schema)};
     throw fail(j && j.type === 'abort' ? 'abort' : 'flow');
   }
   // user + password -> {code} or {mfa: flowId}; the password is used once and never kept
@@ -200,6 +220,7 @@
   async function grant(base, form, xf) {
     const body = Object.keys(form).map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(form[k])).join('&');
     const r = await xf(base + '/auth/token', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body}, 15000);
+    if (await relayFail(r)) throw fail('network');          // 11.6.0: not reached (relay's own answer), keep the refresh token
     if (r.status === 400 || r.status === 401 || r.status === 403) throw fail('token');
     if (!r.ok) throw fail('http', {status: r.status});
     const j = await r.json();
@@ -232,8 +253,104 @@
     else if (domain === 'media_player' && a.media_title) value = str(a.media_title);
     if (/^-?\d+\.\d{3,}$/.test(value)) value = String(Math.round(Number(value) * 100) / 100);
     const on = OFF.indexOf(st) < 0 && !(domain === 'sensor' && st === '');
+    // 11.6.0: the extra facts the richer tiles show and their controls need (brightness, target temperature, cover
+    // position, media title, supported features)
+    const light = domain === 'light', heat = domain === 'climate' || domain === 'water_heater';
+    const modes = Array.isArray(a.supported_color_modes) ? a.supported_color_modes : [];
+    const tu = str(a.temperature_unit) || (heat ? '°C' : '');
     return {id, domain, name: str(a.friendly_name) || id, on, state: st, value, unit, sub: str(a.device_class), act: d.act, glyph: d.glyph,
-            dead: st === 'unavailable' || st === 'unknown'};
+            dead: st === 'unavailable' || st === 'unknown',
+            bri: light ? (st === 'on' ? (num(a.brightness) != null ? Math.round(num(a.brightness) / 2.55) : null) : 0) : null,
+            dim: light && (num(a.brightness) != null || modes.some((m) => m && m !== 'onoff') || !!(Number(a.supported_features) & 1)),
+            cur: heat ? num(a.current_temperature) : null, tgt: heat ? num(a.temperature) : null, tunit: tu,
+            step: num(a.target_temp_step) || (/F/.test(tu) ? 1 : 0.5), tmin: num(a.min_temp), tmax: num(a.max_temp),
+            mode: domain === 'climate' ? str(a.hvac_action) : '', pos: domain === 'cover' ? num(a.current_position) : null,
+            feat: Number(a.supported_features) || 0, hasFeat: a.supported_features != null,
+            title: str(a.media_title), artist: str(a.media_artist || a.media_series_title || a.app_name),
+            hum: domain === 'weather' ? num(a.humidity) : null};
+  }
+  // 11.6.0: a number from a Home Assistant attribute or state, null when it is not one
+  function num(x) { if (x == null || x === '' || typeof x === 'boolean') return null; const n = Number(x); return isFinite(n) ? n : null; }
+  // 11.6.0: the drawing of a device, by its device class where one fits better than the domain's
+  function glyphOf(v) {
+    const dc = v.sub;
+    if (v.domain === 'switch' && dc === 'outlet') return 'plug';
+    if (v.domain === 'binary_sensor') {
+      if (/^(door|garage_door|opening)$/.test(dc)) return 'door';
+      if (dc === 'window') return 'window';
+      if (/^(motion|occupancy|presence)$/.test(dc)) return 'motion';
+      if (dc === 'moisture') return 'drop';
+    }
+    if (v.domain === 'sensor') {
+      if (dc === 'temperature') return 'thermo';
+      if (dc === 'humidity' || dc === 'moisture') return 'drop';
+      if (/^(power|energy|current|voltage)$/.test(dc)) return 'bolt';
+    }
+    return v.glyph;
+  }
+  // 11.6.0: the controls a tile offers besides its own OK (each one a button a remote reaches):
+  // a dimmable light: down / level / up; a thermostat with a target: down / temp / up; a cover: open / stop / close
+  // (as its supported_features allow); a media player that is not off: prev / play / next
+  function controls(v) {
+    if (!v || v.dead) return [];
+    const has = (bit) => !v.hasFeat || !!(v.feat & bit);
+    if (v.domain === 'light' && v.dim) return ['down', 'level', 'up'];
+    if (v.domain === 'climate' && v.tgt != null) return ['down', 'temp', 'up'];
+    if (v.domain === 'cover') return [['open', 1], ['stop', 8], ['close', 2]].filter((x) => has(x[1])).map((x) => x[0]);
+    if (v.domain === 'media_player' && v.state !== 'off' && v.state !== 'standby') {
+      const out = [];
+      if (has(16)) out.push('prev');
+      if (has(1 | 16384)) out.push('play');
+      if (has(32)) out.push('next');
+      return out;
+    }
+    return [];
+  }
+  // 11.6.0: what a control sends: [domain, service, data] or null. n = the new brightness % / target temperature
+  function ctlAction(v, k, n) {
+    if (!v || v.dead) return null;
+    const e = {entity_id: v.id};
+    if (v.domain === 'light') return n > 0 ? ['light', 'turn_on', {entity_id: v.id, brightness_pct: Math.min(100, Math.round(n))}] : ['light', 'turn_off', e];
+    if (v.domain === 'climate') return n == null ? null : ['climate', 'set_temperature', {entity_id: v.id, temperature: n}];
+    const svc = {cover: {open: 'open_cover', stop: 'stop_cover', close: 'close_cover'},
+      media_player: {prev: 'media_previous_track', play: 'media_play_pause', next: 'media_next_track'}}[v.domain];
+    return svc && svc[k] ? [v.domain, svc[k], e] : null;
+  }
+  // 11.6.0: brightness steps of 10 % (an odd value snaps to the next step); 0 = off
+  function stepBri(b, dir) {
+    b = Number(b) || 0;
+    return dir > 0 ? Math.min(100, Math.floor(b / 10) * 10 + 10) : Math.max(0, Math.ceil(b / 10) * 10 - 10);
+  }
+  // 11.6.0: one step of the thermostat's own size, inside its min / max
+  function stepTemp(v, from, dir) {
+    const s = v.step > 0 ? v.step : 0.5, dec = (String(s).split('.')[1] || '').length;
+    let x = (from != null ? from : v.tgt != null ? v.tgt : v.cur != null ? v.cur : 20) + (dir > 0 ? s : -s);
+    x = Math.round(x / s) * s;
+    if (v.tmin != null) x = Math.max(v.tmin, x);
+    if (v.tmax != null) x = Math.min(v.tmax, x);
+    return Number(x.toFixed(dec));
+  }
+  // 11.6.0: the home at a glance: lights / devices on, open doors / windows / covers, the main temperature and humidity
+  // (a pinned sensor first). null = no device of that kind
+  function summary(list, pinIds) {
+    const live = (list || []).filter((v) => !v.dead), p = pinIds || [];
+    const count = (ds) => { const xs = live.filter((v) => ds.indexOf(v.domain) >= 0); return xs.length ? xs.filter((v) => v.on).length : null; };
+    const opens = live.filter((v) => v.domain === 'cover' || (v.domain === 'binary_sensor' && /^(door|window|garage_door|opening)$/.test(v.sub)));
+    const best = (dc) => {
+      const xs = live.filter((v) => v.domain === 'sensor' && v.sub === dc && num(v.state) != null);
+      xs.sort((a, b) => (p.indexOf(a.id) < 0 ? 1e3 : p.indexOf(a.id)) - (p.indexOf(b.id) < 0 ? 1e3 : p.indexOf(b.id)));
+      return xs[0] ? {value: xs[0].value, unit: xs[0].unit, name: xs[0].name, id: xs[0].id} : null;
+    };
+    let temp = best('temperature');
+    if (!temp) { const c = live.filter((v) => v.domain === 'climate' && v.cur != null)[0]; if (c) temp = {value: String(c.cur), unit: c.tunit, name: c.name, id: c.id}; }
+    return {lights: count(['light']), power: count(['switch', 'input_boolean', 'fan']),
+      open: opens.length ? opens.filter((v) => v.domain === 'cover' ? /^(open|opening)$/.test(v.state) : v.state === 'on').length : null,
+      temp, hum: best('humidity')};
+  }
+  // 11.6.0: the page's sections: the pinned devices first (in pin order), then by kind
+  function sections(list, pinIds) {
+    const fav = (pinIds || []).map((id) => list.filter((v) => v.id === id)[0]).filter(Boolean);
+    return (fav.length ? [['fav', fav]] : []).concat(groups(list));
   }
   // the states worth showing: known domains, no hidden ones, grouped and sorted by name
   function pick(states) {
@@ -272,6 +389,9 @@
       const t = await tok(!!again);
       if (!base || !tokenOk(t)) throw fail('setup');
       const r = await xf(base + path, Object.assign({headers: {Authorization: 'Bearer ' + t, 'Content-Type': 'application/json'}}, opt || {}), 20000);
+      // 11.6.0: Home Assistant not reached through the app relay (its own {"error": "upstream"} 502 etc.) = no answer;
+      // it was shown as "Home Assistant answered with an error (502)" and a relay 403 as a refused token
+      if (await relayFail(r)) throw fail('network');
       if ((r.status === 401 || r.status === 403) && typeof token === 'function' && !again) return req(path, opt, true);
       if (r.status === 401 || r.status === 403) throw fail('token');
       if (!r.ok) throw fail('http', {status: r.status});
@@ -284,7 +404,8 @@
     };
   }
   const core = {DOMAINS, GROUPS, normUrl, tokenOk, view, pick, groups, action, client, domainOf,
-    homeHost, tailnetOf, variants, candidates, transport, probe, discover, pcFind, login, mfaStep, fromCode, renew, uiUrl, CLIENT_ID};
+    homeHost, tailnetOf, variants, candidates, transport, probe, discover, reach, mfaModules, pcFind, login, mfaStep, fromCode, renew, uiUrl, CLIENT_ID,
+    glyphOf, controls, ctlAction, stepBri, stepTemp, summary, sections};   // 11.6.0: + the design upgrade's pure parts
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
   root.TNHa = core;
   const TN = root.TN;
@@ -326,6 +447,7 @@
     ha_signin: ['כניסה', 'Sign in', 'Войти'],
     ha_find: ['מחפש את Home Assistant ברשת הביתית וב-Tailscale...', 'Looking for Home Assistant on the home network and Tailscale...', 'Ищу Home Assistant в домашней сети и Tailscale...'],
     ha_found: ['נמצא: %s', 'Found: %s', 'Найден: %s'],
+    ha_e_offnet: ['המחשב מצא את Home Assistant, אבל המכשיר הזה לא מגיע אליו: Tailscale לא מחובר כאן. פתחו את אפליקציית Tailscale, ודאו שהיא מראה Connected, ונסו שוב.', 'Your PC found Home Assistant, but this device cannot reach it: Tailscale is not connected here. Open the Tailscale app, make sure it shows Connected, and try again.', 'ПК нашёл Home Assistant, но это устройство до него не достаёт: Tailscale здесь не подключён. Откройте приложение Tailscale, убедитесь, что оно показывает Connected, и повторите.'],
     ha_notfound: ['Home Assistant לא נמצא. בדקו ש-Tailscale מחובר בטלפון/במכשיר הזה, או רשמו את הכתובת בשדה "כתובת" למטה.', 'Home Assistant was not found. Check that Tailscale is connected on this device, or type the address in "Address" below.', 'Home Assistant не найден. Проверьте, что Tailscale подключён на этом устройстве, или введите адрес в поле «Адрес» ниже.'],
     ha_adv: ['מתקדם: כתובת', 'Advanced: address', 'Дополнительно: адрес'],
     ha_addr: ['כתובת Home Assistant (למשל http://100.x.x.x:8123)', 'Home Assistant address (for example http://100.x.x.x:8123)', 'Адрес Home Assistant (например http://100.x.x.x:8123)'],
@@ -343,6 +465,29 @@
     ha_e_web: ['בדפדפן רגיל האתר לא יכול לדבר עם Home Assistant שבבית. באפליקציה זה עובד ישירות; כאן אפשר לפתוח את Home Assistant בלשונית חדשה.', 'In a plain browser this site cannot talk to the Home Assistant at home. In the app it works directly; here Home Assistant can open in a new tab.', 'В обычном браузере сайт не может связаться с домашним Home Assistant. В приложении это работает напрямую; здесь Home Assistant можно открыть в новой вкладке.'],
     ha_openui: ['פתיחת Home Assistant', 'Open Home Assistant', 'Открыть Home Assistant'],
     ha_unlock_q: ['לפתוח את המנעול "%s"?', 'Unlock "%s"?', 'Открыть замок «%s»?'],
+    // 11.6.0: the saved address does not answer from this device (checked before the full interface opens)
+    ha_e_unreach: ['Home Assistant לא עונה מהמכשיר הזה (%s). אם מגיעים אליו דרך Tailscale: פתחו כאן את אפליקציית Tailscale וודאו שהיא מראה Connected. אם הוא ברשת הביתית: חברו את המכשיר ל-Wi-Fi של הבית. ואז נסו שוב.', 'Home Assistant does not answer from this device (%s). If you reach it over Tailscale, open the Tailscale app here and make sure it shows Connected; if it is on the home network, connect this device to the home Wi-Fi. Then try again.', 'Home Assistant не отвечает с этого устройства (%s). Если он доступен через Tailscale, откройте здесь приложение Tailscale и убедитесь, что оно показывает Connected; если он в домашней сети, подключите устройство к домашнему Wi-Fi. Затем повторите.'],
+    ha_open_anyway: ['לפתוח בכל זאת', 'Open anyway', 'Всё равно открыть'],
+    // 11.6.0: the design upgrade (greeting, the home at a glance, sections, controls, empty / sign-in states)
+    ha_hi_m: ['בוקר טוב', 'Good morning', 'Доброе утро'], ha_hi_a: ['צהריים טובים', 'Good afternoon', 'Добрый день'],
+    ha_hi_e: ['ערב טוב', 'Good evening', 'Добрый вечер'], ha_hi_n: ['לילה טוב', 'Good night', 'Доброй ночи'],
+    ha_s_lights: ['אורות דולקים: %s', 'Lights on: %s', 'Включено ламп: %s'],
+    ha_s_power: ['מכשירים פועלים: %s', 'Devices on: %s', 'Включено устройств: %s'],
+    ha_s_open: ['פתוחים: %s', 'Open: %s', 'Открыто: %s'], ha_s_closed: ['הכול סגור', 'All closed', 'Всё закрыто'],
+    ha_temp: ['טמפרטורה', 'Temperature', 'Температура'], ha_hum: ['לחות', 'Humidity', 'Влажность'],
+    ha_status_err: ['אין חיבור', 'Not connected', 'Нет подключения'],
+    ha_g_fav: ['מועדפים', 'Favourites', 'Избранное'],
+    ha_bri_down: ['פחות אור', 'Dimmer', 'Темнее'], ha_bri_up: ['יותר אור', 'Brighter', 'Ярче'],
+    ha_t_down: ['להוריד טמפרטורה', 'Lower the temperature', 'Понизить температуру'], ha_t_up: ['להעלות טמפרטורה', 'Raise the temperature', 'Повысить температуру'],
+    ha_target: ['יעד %s', 'Target %s', 'Цель %s'],
+    ha_c_open: ['פתיחה', 'Open', 'Открыть'], ha_c_stop: ['עצירה', 'Stop', 'Стоп'], ha_c_close: ['סגירה', 'Close', 'Закрыть'],
+    ha_m_prev: ['הקודם', 'Previous', 'Предыдущий'], ha_m_play: ['ניגון / השהיה', 'Play / pause', 'Воспроизведение / пауза'], ha_m_next: ['הבא', 'Next', 'Следующий'],
+    ha_paused: ['מושהה', 'Paused', 'Пауза'], ha_idle: ['ממתין', 'Idle', 'Ожидание'], ha_detected: ['זוהה', 'Detected', 'Обнаружено'],
+    ha_clear: ['אין זיהוי', 'Clear', 'Не обнаружено'], ha_cleaning: ['מנקה', 'Cleaning', 'Уборка'], ha_docked: ['בעמדה', 'Docked', 'На базе'],
+    ha_heat: ['חימום', 'Heating', 'Нагрев'], ha_cool: ['קירור', 'Cooling', 'Охлаждение'], ha_auto: ['אוטומטי', 'Auto', 'Авто'],
+    ha_dry: ['ייבוש', 'Drying', 'Осушение'], ha_fan: ['אוורור', 'Fan', 'Вентиляция'],
+    ha_empty_tip: ['מכשירים שמוגדרים ב-Home Assistant יופיעו כאן.', 'Devices set up in Home Assistant show up here.', 'Здесь появятся устройства, настроенные в Home Assistant.'],
+    ha_setup_tip: ['נכנסים עם המשתמש של Home Assistant. הכתובת נמצאת לבד.', 'Sign in with your Home Assistant user. The address is found by itself.', 'Войдите с пользователем Home Assistant. Адрес найдётся сам.'],
   };
   const texts = (i) => Object.keys(T).reduce((o, k) => { o[k] = T[k][i]; return o; }, {});
   TN.i18n.add({he: texts(0), en: texts(1), ru: texts(2)});
@@ -369,10 +514,8 @@
   const ha = () => (signedIn() ? client(sget('ha_url'), access, null, {xf: xf()}) : client(sget('ha_url'), sget('ha_token'), null, {xf: xf()}));
   const ready = () => !!(normUrl(sget('ha_url')) && (signedIn() || tokenOk(sget('ha_token'))));
   // the whole Home Assistant interface: inside the apps in the full-screen in-app view, else a new tab
-  function openUi(code) {
-    const base = normUrl(sget('ha_url'));
-    if (!base) { TN.go('#/ha/setup'); return; }
-    const url = uiUrl(base, code), w = root, n = w.TeleNovaNative, sh = w.TNShell, a = w.TNAndroid;
+  function openUrl(url) {
+    const w = root, n = w.TeleNovaNative, sh = w.TNShell, a = w.TNAndroid;
     const o = {url, title: t('ha_title'), service: 'ha'};
     try {
       if (n && typeof n.official === 'function') { n.official(o); return; }
@@ -381,13 +524,35 @@
     } catch (e) { /* the tab below */ }
     try { w.open(url, '_blank', 'noopener'); } catch (e) { location.href = url; }
   }
+  // 11.6.0: in the apps the saved address is probed first (through the app relay, as at sign-in). It was opened
+  // unchecked: off the tailnet the view showed Home Assistant's own cached page "Unable to connect to Home Assistant.
+  // Retrying". When it does not answer, onDead(base) tells the page and nothing opens (force = open anyway). When the
+  // same host answers under the other scheme / port (http <-> https) that address is kept. Right after a sign-in (code)
+  // the address has just answered. The plain web cannot probe (CORS / mixed content) and must open within the tap
+  // (pop-up blockers): it opens at once, with no await before it. -> true = opened.
+  async function openUi(code, onDead, force) {
+    let base = normUrl(sget('ha_url'));
+    if (!base) { TN.go('#/ha/setup'); return false; }
+    if (relayUrl() && !code && !force) {
+      const hit = await reach(base, xf(), 4000);
+      if (!hit) { if (onDead) onDead(base); return false; }
+      if (hit !== base) { if (normUrl(sget('ha_url')) === base) S.set('ha_url', hit); base = hit; }
+    }
+    openUrl(uiUrl(base, code));
+    return true;
+  }
   core.openUi = openUi;
   const pins = () => sget('ha_pins').split(',').filter(Boolean);
   const ERR = {token: 'ha_e_token', bad_login: 'ha_e_login', bad_code: 'ha_e_code', banned: 'ha_e_banned', flow: 'ha_e_flow', abort: 'ha_e_flow', expired: 'ha_e_expired'};
   const errText = (e) => (e && e.code === 'http' ? t('ha_e_http', e.status) : e && ERR[e.code] ? t(ERR[e.code]) : relayUrl() ? t('ha_notfound') : t('ha_e_web'));
   const STATE_TX = {on: 'ha_on', off: 'ha_off', open: 'ha_open', closed: 'ha_closed', locked: 'ha_locked', unlocked: 'ha_unlocked', home: 'ha_home', not_home: 'ha_away',
-    playing: 'ha_playing', unavailable: 'ha_na', unknown: 'ha_na'};
-  const valueText = (v) => (v.unit ? v.value : STATE_TX[v.value] ? t(STATE_TX[v.value]) : v.domain === 'scene' || v.domain === 'script' ? t('ha_run') : v.value);
+    playing: 'ha_playing', unavailable: 'ha_na', unknown: 'ha_na',
+    paused: 'ha_paused', idle: 'ha_idle', cleaning: 'ha_cleaning', docked: 'ha_docked', opening: 'ha_open', closing: 'ha_closed'};   // 11.6.0: + the usual media / vacuum / cover words
+  // 11.6.0: the words of a state ("not_home" -> Away, an unknown word stays as Home Assistant sends it, without "_")
+  const stateWord = (s) => (STATE_TX[s] ? t(STATE_TX[s]) : str(s).replace(/_/g, ' '));
+  const HVAC = {heat: 'ha_heat', heating: 'ha_heat', cool: 'ha_cool', cooling: 'ha_cool', heat_cool: 'ha_auto', auto: 'ha_auto', dry: 'ha_dry', drying: 'ha_dry',
+    fan_only: 'ha_fan', fan: 'ha_fan', off: 'ha_off', idle: 'ha_idle'};
+  const fmtT = (n) => String(Math.round(Number(n) * 10) / 10);
 
   // ------------------------------------------------------------ the drawings (line art, 64 x 64, currentColor)
   const P = {
@@ -408,128 +573,385 @@
     weather: '<circle cx="24" cy="24" r="9"/><path d="M24 8v4M10 24h4M13 13l3 3M35 13l-3 3"/><path d="M22 50h26a9 9 0 0 0 0-18 12 12 0 0 0-23 3 8 8 0 0 0-3 15z"/>',
     person: '<circle cx="32" cy="22" r="10"/><path d="M14 54c2-11 9-17 18-17s16 6 18 17"/>',
     camera: '<rect x="8" y="18" width="38" height="28" rx="4"/><path d="M46 28l10-6v20l-10-6"/><circle cx="27" cy="32" r="7"/>',
+    // 11.6.0: drawings by device class (an outlet, a door / window / motion sensor, temperature, humidity, power)
+    plug: '<path d="M24 8v12M40 8v12"/><path d="M16 20h32v10a16 16 0 0 1-32 0z"/><path d="M32 46v12"/>',
+    door: '<path d="M16 58V8h32v50"/><path d="M10 58h44"/><circle cx="40" cy="34" r="2.5" class="fill"/>',
+    window: '<rect x="12" y="8" width="40" height="48" rx="3"/><path d="M32 8v48M12 32h40"/>',
+    motion: '<circle cx="37" cy="10" r="5"/><path d="M31 22l-9 9M31 22l8 7 9 2M31 22l-3 17 9 9 2 11M28 39l-8 7-6 11"/>',
+    thermo: '<path d="M26 12a6 6 0 0 1 12 0v26a12 12 0 1 1-12 0z"/><path d="M32 24v22"/><circle cx="32" cy="46" r="5" class="fill"/>',
+    drop: '<path d="M32 6c10 13 18 23 18 33a18 18 0 0 1-36 0c0-10 8-20 18-33z"/><path d="M24 40a8 8 0 0 0 8 8"/>',
+    bolt: '<path d="M36 4L14 36h16l-4 24 22-32H32z"/>',
   };
-  const svg = (g) => '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (P[g] || P.sensor) + '</svg>';
+  // 11.6.0: stroke 4 (was 2.4): the drawings now sit in a 42 px chip, where 2.4 drew a 1 px hairline
+  const svg = (g) => '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (P[g] || P.sensor) + '</svg>';
+  // 11.6.0: the page's own small icons (24 x 24): actions, controls, the summary line
+  const U = {
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+    minus: '<path d="M6 12h12"/>', plus: '<path d="M12 6v12M6 12h12"/>',
+    up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
+    prev: '<path d="M7 6v12M18 6l-8 6 8 6z"/>', next: '<path d="M17 6v12M6 6l8 6-8 6z"/>', play: '<path d="M5 6l7 6-7 6zM15 6v12M19 6v12"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+    tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>',
+    plug: '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/>',
+    door: '<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><path d="M14.5 12h.01"/>',
+    thermo: '<path d="M10 4.5a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0z"/>',
+    drop: '<path d="M12 3.5c3.5 4.2 6 7.4 6 10.5a6 6 0 0 1-12 0c0-3.1 2.5-6.3 6-10.5z"/>',
+    warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  };
+  const ui = (g) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (U[g] || '') + '</svg>';
+  // 11.6.0: the empty / signed-out picture: a house drawn in the same line art, its window lit
+  const HOUSE = '<svg viewBox="0 0 120 96" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M14 46L60 10l46 36"/><path d="M24 38v48h72V38"/><path d="M50 86V62h20v24"/><path d="M84 22V12h8v16"/>' +
+    '<rect x="32" y="48" width="12" height="12" rx="2" class="lit"/><rect x="76" y="48" width="12" height="12" rx="2"/><path d="M6 86h108"/></svg>';
+  const GROUP_ICON = {lights: 'light', climate: 'climate', covers: 'cover', media: 'media', power: 'switch', sensors: 'sensor', scenes: 'scene'};
 
   // ------------------------------------------------------------ style (inline: one module, no extra file)
+  // 11.6.0: the design upgrade. Built on the app's own variables (style.css / tokens.css: --s1 --s2 --text --text2 --line
+  // --accent --focus --r --sp-* --fs-* --t --ease --focus-w --ctl), so dark / light / a theme pack all paint it. The
+  // colours per kind of device (the "on" glow) have no token: they are set here, with a darker ink for light themes.
+  // Old engines (style.css baseline): no :has(), no inset shorthand, no flex gap (margins), grid gaps as grid-gap + gap.
+  // Motion: transform / opacity only; prefers-reduced-motion (style.css) and html.reduce-motion stop it.
   const CSS = `
-.ha{--ha-bg:#0a1424;--ha-line:rgba(120,170,230,.09);--ha-line2:rgba(120,170,230,.18);--ha-txt:#e8eef8;--ha-mute:#8aa0bd;--ha-on:#ffb547;--ha-cool:#43d3ff;--ha-off:#5f7491;
-  position:relative;margin:0 calc(-1*var(--gut,16px));padding:18px var(--gut,16px) 40px;color:var(--ha-txt);min-height:70vh;border-radius:0;
-  background:radial-gradient(120% 70% at 50% 0%,#132642 0%,rgba(10,20,36,0) 70%),
-    linear-gradient(var(--ha-line) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--ha-line) 1px,transparent 1px) 0 0/24px 24px,
-    linear-gradient(var(--ha-line2) 1px,transparent 1px) 0 0/120px 120px,linear-gradient(90deg,var(--ha-line2) 1px,transparent 1px) 0 0/120px 120px,var(--ha-bg)}
-.ha-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
-.ha-head h1{margin:0;font-size:clamp(22px,5.5vw,34px);font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#fff}
-.ha-head small{display:block;color:var(--ha-mute);font-size:13px;letter-spacing:.06em}
-.ha-acts{display:flex;gap:8px}.ha .btn{background:rgba(67,211,255,.08);border:1px solid rgba(67,211,255,.45);color:#cdefff}
-.ha .btn.ghost{background:transparent;border-color:rgba(138,160,189,.4);color:var(--ha-mute)}
-.ha h2.ha-g{margin:26px 0 4px;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ha-mute);display:flex;align-items:center;gap:10px}
-.ha h2.ha-g:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--ha-line2),transparent)}
-[dir=rtl] .ha h2.ha-g:after{background:linear-gradient(270deg,var(--ha-line2),transparent)}
-.ha-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px 18px}
-.ha-tile{position:relative;height:214px;border:0;background:none;color:inherit;font:inherit;text-align:start;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:14px}
-.ha-tile:focus-visible{outline:2px solid var(--ha-cool);outline-offset:2px}
-.ha-tile .lab{position:absolute;inset-inline-start:4px;top:12px;max-width:52%;z-index:3}
-.ha-tile .lab b{display:block;font-size:15px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;line-height:1.15;color:#fff;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.ha-tile .lab span{display:block;font-size:12px;color:var(--ha-mute);margin-top:3px;unicode-bidi:plaintext;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ha-stage{position:absolute;inset:34px 0 0;display:flex;align-items:flex-end;justify-content:center}
-.ha-plat{position:absolute;bottom:26px;left:50%;width:150px;height:150px;margin-left:-75px;transform:rotateX(60deg) rotateZ(45deg);border-radius:14px;
-  background:linear-gradient(135deg,#3a4a60,#1a2536 55%,#121b29);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,6px 6px 0 #0d1520,9px 9px 22px rgba(0,0,0,.6);transition:box-shadow .35s}
-.ha-plat:before,.ha-plat:after{content:"";position:absolute;border-radius:3px;background:var(--glow,var(--ha-off));opacity:.55;transition:opacity .35s,background .35s}
-.ha-plat:before{left:14%;right:14%;bottom:-3px;height:4px}.ha-plat:after{top:14%;bottom:14%;right:-3px;width:4px}
-.ha-tile.on .ha-plat{box-shadow:0 0 0 1px rgba(255,255,255,.1) inset,6px 6px 0 #0d1520,0 0 34px -4px var(--glow)}
-.ha-tile.on .ha-plat:before,.ha-tile.on .ha-plat:after{opacity:1;box-shadow:0 0 14px var(--glow)}
-.ha-dev{position:relative;z-index:2;width:96px;height:96px;margin-bottom:58px;color:#c9d5e6;filter:drop-shadow(0 8px 6px rgba(0,0,0,.55));transition:color .35s,filter .35s,transform .2s}
-.ha-dev svg{width:100%;height:100%}.ha-dev .fill{fill:currentColor}.ha-dev .dim{opacity:.45}
-.ha-tile.on .ha-dev{color:var(--glow);filter:drop-shadow(0 0 10px var(--glow)) drop-shadow(0 8px 6px rgba(0,0,0,.5))}
-.ha-tile:active .ha-dev{transform:scale(.94)}
-.ha-tile.on .ha-dev .spin{transform-origin:32px 32px;animation:haspin 1.6s linear infinite}
+.ha,.ha-mini{--ha-hit:44px;--ha-chip:42px;--ha-w:228px}
+html[data-shell="tablet"] .ha{--ha-w:200px}
+html[data-shell="tv"] .ha,html[data-shell="tv"] .ha-mini{--ha-hit:3.75rem;--ha-chip:3.5rem;--ha-w:21rem}
+html[data-shell="phone"] .ha-mini{--ha-chip:36px}
+.ha-card,.ha-mini,.ha-pill{--k:var(--text3);--ki:var(--text2)}
+.hk-warm{--k:var(--accent);--ki:var(--accent-text)}
+.hk-power{--k:#3ddbb0;--ki:#3ddbb0}.hk-cool{--k:#43d3ff;--ki:#43d3ff}.hk-heat{--k:#ff8a3d;--ki:#ff8a3d}
+.hk-green{--k:var(--ok);--ki:var(--ok)}.hk-purple{--k:#b48cff;--ki:#b48cff}.hk-gold{--k:#ffd447;--ki:#ffd447}.hk-alert{--k:var(--danger);--ki:var(--danger)}
+:root[data-theme="light"] .hk-power{--ki:#00775a}:root[data-theme="light"] .hk-cool{--ki:#00708f}:root[data-theme="light"] .hk-heat{--ki:#a84400}
+:root[data-theme="light"] .hk-purple{--ki:#6b3fc2}:root[data-theme="light"] .hk-gold{--ki:#7a5f00}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .hk-power{--ki:#00775a}:root:not([data-theme="dark"]) .hk-cool{--ki:#00708f}
+  :root:not([data-theme="dark"]) .hk-heat{--ki:#a84400}:root:not([data-theme="dark"]) .hk-purple{--ki:#6b3fc2}:root:not([data-theme="dark"]) .hk-gold{--ki:#7a5f00}}
+.ha{position:relative;padding-bottom:var(--sp-7)}
+.ha svg{display:block}
+/* the header: the home at a glance */
+.ha-hero{position:relative;overflow:hidden;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;
+  margin:var(--sp-2) 0 var(--sp-4);padding:var(--sp-5);border-radius:var(--r-l);background:var(--s1)}
+.ha-hero:before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;opacity:.35;
+  background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/24px 24px}
+html.lite .ha-hero:before{display:none}
+.ha-hero>*{position:relative}
+.ha-ht{flex:1 1 18em;min-width:0}
+.ha-hi{display:block;margin:0;font-size:var(--fs-5);font-weight:700;line-height:1.2;color:var(--text)}
+.ha-conn{display:flex;align-items:center;margin-top:var(--sp-1);color:var(--text2);font-size:var(--fs-2)}
+.ha-dot{flex:none;width:.6em;height:.6em;border-radius:50%;background:var(--text3);margin-inline-end:.5em}
+.ha-conn.ok .ha-dot{background:var(--ok)}
+.ha-conn.err .ha-dot{background:var(--danger)}
+.ha-conn.wait .ha-dot{background:var(--accent);animation:hapulse 1.2s ease-in-out infinite}
+.ha-sum{display:flex;flex-wrap:wrap;margin-top:var(--sp-3)}
+.ha-pill{display:inline-flex;align-items:center;margin:var(--sp-2) var(--sp-2) 0 0;padding:.3em .85em .3em .65em;border-radius:var(--r-pill,999px);background:var(--s2);color:var(--text);font-size:var(--fs-2);font-weight:500;white-space:nowrap;unicode-bidi:isolate}
+[dir=rtl] .ha-pill{margin:var(--sp-2) 0 0 var(--sp-2);padding:.3em .65em .3em .85em}
+.ha-pill svg{width:1.15em;height:1.15em;margin-inline-end:.4em;color:var(--text3)}
+.ha-pill.on svg{color:var(--ki)}
+.ha-acts{display:flex;flex-wrap:wrap;align-items:center}
+.ha-hero .ha-acts{flex:none;margin-top:var(--sp-3)}
+.ha-acts>*+*{margin-inline-start:var(--sp-2)}
+.ha-ib{display:inline-flex;align-items:center;justify-content:center;min-width:var(--ha-hit);min-height:var(--ha-hit);padding:0 1em;border:0;border-radius:var(--r-pill,999px);
+  background:var(--s2);color:var(--text);font:inherit;font-size:var(--fs-2);font-weight:600;cursor:pointer;transition:transform var(--t-fast) var(--ease)}
+.ha-ib svg{flex:none;width:1.35em;height:1.35em}
+.ha-ib span{margin-inline-start:.5em;white-space:nowrap}
+.ha-ib.pri{background:var(--accent);color:var(--on-accent)}
+.ha-ib[aria-busy="true"]{opacity:.6}
+.ha-ib:active{transform:scale(.95)}
+html[data-shell="phone"] .ha-ib{padding:0}
+html[data-shell="phone"] .ha-ib span{display:none}
+/* a message (no answer, sign-in expired) with its actions */
+.ha-note{display:flex;align-items:flex-start;margin:0 0 var(--sp-4);padding:var(--sp-3) var(--sp-4);border-radius:var(--r);background:var(--s1);box-shadow:inset var(--bn-kav,3px) 0 0 var(--danger)}
+[dir=rtl] .ha-note{box-shadow:inset calc(-1 * var(--bn-kav,3px)) 0 0 var(--danger)}
+.ha-note>svg{flex:none;width:1.5em;height:1.5em;color:var(--danger);margin-inline-end:var(--sp-3);margin-top:.1em}
+.ha-nb{flex:1;min-width:0}
+.ha .ha-note .ha-msg{margin:0;color:var(--text);line-height:1.45}
+.ha-note .ha-acts{margin-top:var(--sp-2)}
+.ha-note .ha-acts:empty{display:none}
+/* sections */
+.ha h2.ha-g{display:flex;align-items:center;justify-content:flex-start;margin:var(--sp-5) 0 var(--sp-3);font-size:var(--fs-3);font-weight:700;color:var(--text)}
+.ha-g svg{width:1.3em;height:1.3em;margin-inline-end:.5em;color:var(--text3)}
+.ha h2.ha-g small{margin-inline-start:.6em;min-width:1.7em;padding:0 .5em;border-radius:var(--r-pill,999px);background:var(--s2);color:var(--text2);font-size:var(--fs-1);font-weight:600;line-height:1.7;text-align:center}
+.ha-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--ha-w),1fr));grid-gap:var(--sp-3);gap:var(--sp-3);align-items:start}
+html[data-shell="phone"] .ha-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:10px;gap:10px}
+@media (max-width:339px){html[data-shell="phone"] .ha-grid{grid-template-columns:minmax(0,1fr)}}
+html[data-shell="tv"] .ha-grid{grid-gap:1.5rem;gap:1.5rem}
+html[data-shell="phone"] .ha-ctl{padding:0 8px 8px}
+html[data-shell="phone"] .ha-ctl>*+*{margin-inline-start:6px}
+/* a device: the tile (OK = its action), the pin, and a line of controls - side by side, never on top of each other,
+   so the remote's arrows reach each one */
+.ha-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;border-radius:var(--r);background:var(--s1);color:var(--text);
+  transition:transform var(--t) var(--ease)}
+.ha-card:before,.ha-card:after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease)}
+.ha-card:before{background:var(--k)}
+.ha-card:after{box-shadow:inset 0 0 0 1px var(--k)}
+.ha-card.on:before{opacity:.13}
+.ha-card.on:after{opacity:.55}
+html:not(.lite) .ha-card.on{box-shadow:0 10px 28px -18px var(--k)}
+.ha-card.dead{opacity:.5}
+.ha-tile{grid-column:1;grid-row:1;position:relative;z-index:1;display:block;min-width:0;min-height:var(--ha-hit);padding:var(--sp-3);padding-inline-end:var(--sp-1);
+  border-radius:var(--r);color:inherit;cursor:pointer;text-align:start;-webkit-tap-highlight-color:transparent;transition:transform var(--t-fast) var(--ease)}
+.ha-tile[role="group"]{cursor:default}
+.ha-tile[role="button"]:active{transform:scale(.97)}
+.ha-ic{position:relative;display:flex;align-items:center;justify-content:center;width:var(--ha-chip);height:var(--ha-chip);margin-bottom:var(--sp-2);border-radius:50%;background:var(--s2);color:var(--text2)}
+.ha-ic:before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:50%;background:var(--k);opacity:0;transition:opacity var(--t) var(--ease)}
+.ha-ic svg{position:relative;width:60%;height:60%}
+.on>.ha-tile .ha-ic,.on>.ha-ic,.live>.ha-tile .ha-ic,.live>.ha-ic{color:var(--ki)}
+.on>.ha-tile .ha-ic:before,.on>.ha-ic:before{opacity:.24}
+html:not(.lite) .on>.ha-tile .ha-ic,html:not(.lite) .on>.ha-ic{box-shadow:0 0 18px -3px var(--k)}
+.ha-ic .fill{fill:currentColor}.ha-ic .dim{opacity:.45}
+.ha-card:not(.on) .ray,.ha-mini:not(.on) .ray{opacity:0}
+.on .ha-ic .spin{transform-origin:32px 32px;animation:haspin 1.6s linear infinite}
+.ha-tx{display:block;min-width:0}
+.ha-n{display:block;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;line-height:1.25;overflow-wrap:anywhere;text-align:start}
+.ha-big{display:block;margin-top:.15em;font-size:var(--fs-4);font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ha-big small{margin-inline-start:.2em;font-size:.6em;font-weight:600;color:var(--text2)}
+.ha-st{display:block;margin-top:.15em;color:var(--text2);font-size:var(--fs-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start}
+.on>.ha-tile .ha-st{color:var(--text)}
+.ha-pin{grid-column:2;grid-row:1;position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:var(--ha-hit);height:var(--ha-hit);margin:var(--sp-1);padding:0;
+  border:0;border-radius:50%;background:transparent;color:var(--text3);cursor:pointer;transition:transform var(--t-fast) var(--ease)}
+.ha-pin svg{width:48%;height:48%}
+.ha-pin.on{color:var(--accent-text)}.ha-pin.on svg{fill:currentColor}
+.ha-pin:active{transform:scale(.9)}
+.ha-ctl{grid-column:1 / -1;grid-row:2;position:relative;z-index:1;display:flex;align-items:center;padding:0 var(--sp-3) var(--sp-3)}
+.ha-ctl>*+*{margin-inline-start:var(--sp-2)}
+.ha-b{flex:none;display:flex;align-items:center;justify-content:center;width:var(--ha-hit);height:var(--ha-hit);padding:0;border:0;border-radius:var(--r-s);
+  background:var(--s2);color:var(--text);cursor:pointer;transition:transform var(--t-fast) var(--ease)}
+.ha-b svg{width:50%;height:50%}
+.ha-b:active{transform:scale(.9)}
+.ha-ctl.spread .ha-b{flex:1 1 0;width:auto;min-width:0}
+.ha-lv{position:relative;flex:1 1 auto;min-width:0;height:var(--ha-hit);border-radius:var(--r-s);background:var(--s2);overflow:hidden;cursor:pointer}
+.ha-lv i{position:absolute;top:0;bottom:0;left:0;width:100%;background:var(--k);opacity:.5;transform-origin:0 50%;transition:transform var(--t) var(--ease)}
+[dir=rtl] .ha-lv i{left:auto;right:0;transform-origin:100% 50%}
+.ha-lv b{position:relative;display:flex;align-items:center;justify-content:center;height:100%;font-size:var(--fs-2);font-weight:700;unicode-bidi:isolate}
+.ha-lv.t{cursor:default}
+/* focus: a thick ring on what has it, and on a television the whole device comes forward */
+.ha-tile:focus,.ha-pin:focus,.ha-b:focus,.ha-ib:focus,.ha-mini:focus{outline:calc(var(--focus-w) + 1px) solid var(--focus);outline-offset:2px}
+html:not([data-shell="tv"]) .ha-tile:focus:not(:focus-visible),html:not([data-shell="tv"]) .ha-pin:focus:not(:focus-visible),
+html:not([data-shell="tv"]) .ha-b:focus:not(:focus-visible),html:not([data-shell="tv"]) .ha-ib:focus:not(:focus-visible),html:not([data-shell="tv"]) .ha-mini:focus:not(:focus-visible){outline:none}
+html[data-shell="tv"] .ha-card:focus-within{transform:scale(1.04);z-index:2}
+html[data-shell="tv"] .ha-b:focus,html[data-shell="tv"] .ha-pin:focus,html[data-shell="tv"] .ha-ib:focus{transform:scale(1.1)}
+html[data-shell="tv"] .ha .ha-tile:focus,html[data-shell="tv"] .ha .ha-b:focus,html[data-shell="tv"] .ha .ha-pin:focus,html[data-shell="tv"] .ha .ha-ib:focus,
+html[data-shell="tv"] .row>.ha-mini:focus{outline:calc(var(--focus-w) + 2px) solid var(--focus);outline-offset:3px}
+html[data-ui="v10"]:not([data-theme-pack]) .ha-tile:focus,html[data-ui="v10"]:not([data-theme-pack]) .ha-b:focus,html[data-ui="v10"]:not([data-theme-pack]) .ha-pin:focus,
+html[data-ui="v10"]:not([data-theme-pack]) .ha-ib:focus,html[data-ui="v10"]:not([data-theme-pack]) .ha-mini:focus{background:var(--focus);color:var(--v-on-focus)}
+html[data-ui="v10"]:not([data-theme-pack]) .ha-tile:focus .ha-st,html[data-ui="v10"]:not([data-theme-pack]) .ha-tile:focus .ha-big small,
+html[data-ui="v10"]:not([data-theme-pack]) .ha-mini:focus .ha-st{color:inherit}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .ha-tile:focus:not(:focus-visible),html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .ha-pin:focus:not(:focus-visible){background:transparent;color:inherit}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .ha-b:focus:not(:focus-visible),html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .ha-ib:focus:not(:focus-visible){background:var(--s2);color:var(--text)}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .ha-ib.pri:focus:not(:focus-visible){background:var(--accent);color:var(--on-accent)}
+html[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .ha-mini:focus:not(:focus-visible){background:var(--s1);color:var(--text)}
+html[data-input="pointer"] .ha-b:hover,html[data-input="pointer"] .ha-ib:not(.pri):hover,html[data-input="pointer"] .ha-pin:hover{background:var(--s3)}
+/* loading: the shape of the tiles, breathing */
+.ha-sk{min-height:7.5em;animation:hapulse 1.4s ease-in-out infinite;pointer-events:none}
+.ha-sk .ha-n,.ha-sk .ha-st{height:.9em;border-radius:var(--r-xs);background:var(--s2)}
+.ha-sk .ha-n{width:70%}.ha-sk .ha-st{width:45%;margin-top:.6em}
+.ha-skh{width:9em;height:1.1em;margin:var(--sp-5) 0 var(--sp-3);border-radius:var(--r-xs);background:var(--s1);animation:hapulse 1.4s ease-in-out infinite}
+/* empty and signed-out */
+.ha-state{max-width:520px;margin:var(--sp-6) auto 0;padding:var(--sp-5);text-align:center;color:var(--text2)}
+.ha-art{width:132px;margin:0 auto var(--sp-3);color:var(--text3)}
+html[data-shell="tv"] .ha-art{width:11rem}
+.ha-art svg{width:100%;height:auto}
+.ha-art .lit{fill:var(--accent);stroke:var(--accent)}
+html:not(.lite) .ha-art .lit{filter:drop-shadow(0 0 6px var(--accent))}
+.ha-state h2,.ha-setup h2{display:block;margin:0 0 var(--sp-2);font-size:var(--fs-4);color:var(--text)}
+.ha-state p,.ha-setup-h p{margin:0;color:var(--text2)}
+.ha-setup{max-width:560px;margin:var(--sp-4) auto 0;padding:var(--sp-5);border-radius:var(--r-l);background:var(--s1)}
+.ha-setup-h{text-align:center;margin-bottom:var(--sp-4)}
+.ha-setup>.ha-acts{justify-content:center;margin-top:var(--sp-4)}
+.ha-form{display:grid;grid-gap:10px;gap:10px}
+.ha-form input{min-height:var(--ha-hit);padding:10px 12px;border:1px solid var(--line-strong);border-radius:var(--r-s);background:var(--bg);color:var(--text);font-size:16px;direction:ltr;text-align:left}
+html[data-shell="tv"] .ha-form input{font-size:var(--fs-3)}
+.ha-form .btn{min-height:var(--ha-hit)}
+.ha-form .hint{color:var(--text2);font-size:var(--fs-2)}
+.ha-msg{min-height:1.2em;margin:var(--sp-2) 0;color:var(--accent-text)}.ha-msg.ok{color:var(--ok)}
+.ha-how{margin-top:var(--sp-4);color:var(--text2);font-size:var(--fs-2);line-height:1.55}
+.ha-how summary{cursor:pointer;color:var(--text);font-weight:600;min-height:var(--ha-hit);display:flex;align-items:center}
+.ha-how input{width:100%;margin-top:6px;min-height:var(--ha-hit);padding:10px 12px;border:1px solid var(--line-strong);border-radius:var(--r-s);background:var(--bg);color:var(--text);font-size:16px;direction:ltr;text-align:left}
+.ha_tried{margin-top:var(--sp-2);color:var(--text2);font-size:var(--fs-1);direction:ltr;text-align:left}
+/* the Home screen's strip (the app's own row; one button per device) */
+.ha-mini{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;min-height:calc(var(--ha-chip) + 2 * var(--sp-3));padding:var(--sp-3);
+  border:0;border-radius:var(--r);background:var(--s1);color:var(--text);font:inherit;text-align:start;cursor:pointer;overflow:hidden;transition:transform var(--t) var(--ease)}
+.ha-mini:before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;background:var(--k);opacity:0;pointer-events:none;transition:opacity var(--t) var(--ease)}
+.ha-mini.on:before{opacity:.14}
+.ha-mini .ha-ic{margin:0;margin-inline-end:var(--sp-2)}
+.ha-mini .ha-tx{position:relative}
+.ha-mini .ha-n{-webkit-line-clamp:1;font-size:var(--fs-2)}
+.ha-mini .ha-st{font-size:var(--fs-1)}
+.ha-mini .ha-big{font-size:var(--fs-3)}
+.ha-mini.on .ha-st{color:var(--text)}
+.ha-mini.dead{opacity:.5}
+.ha-mini:active{transform:scale(.97)}
 @keyframes haspin{to{transform:rotate(360deg)}}
-.ha-tile:not(.on) .ha-dev .ray{opacity:0}
-.ha-badge{position:absolute;inset-inline-end:6px;top:46px;z-index:3;padding:4px 10px;border-radius:7px;border:1.5px solid var(--glow,var(--ha-off));color:var(--glow,var(--ha-mute));
-  background:rgba(8,14,26,.85);font:700 15px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis;
-  box-shadow:0 0 12px -2px var(--glow,transparent),inset 0 0 10px -4px var(--glow,transparent);unicode-bidi:plaintext}
-.ha-badge small{font-size:12px;font-weight:600;opacity:.85;margin-inline-start:3px}
-.ha-call{position:absolute;z-index:1;top:60px;left:56%;right:100px;height:40px;border-top:1px solid rgba(201,213,230,.5);border-left:1px solid rgba(201,213,230,.5)}
-.ha-call:after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:#c9d5e6;bottom:-3px;left:-3px}
-[dir=rtl] .ha-call{left:100px;right:56%;border-left:0;border-right:1px solid rgba(201,213,230,.5)}
-[dir=rtl] .ha-call:after{left:auto;right:-3px}
-.ha-pin{position:absolute;inset-inline-end:4px;bottom:6px;z-index:4;width:34px;height:34px;border-radius:50%;border:1px solid rgba(138,160,189,.35);background:rgba(8,14,26,.7);color:var(--ha-mute);display:grid;place-items:center;font-size:16px;cursor:pointer}
-.ha-pin.on{color:var(--ha-on);border-color:var(--ha-on)}
-.ha-tile.dead{opacity:.45}
-.ha-form{max-width:560px;margin-top:10px;display:grid;gap:10px}
-.ha-form input{background:rgba(8,14,26,.8);border:1px solid rgba(138,160,189,.4);color:#fff;border-radius:10px;padding:12px;font-size:16px;direction:ltr}
-.ha-msg{color:#ffd28a;min-height:1.2em;margin:8px 0}.ha-msg.ok{color:var(--ha-cool)}
-.ha-how{max-width:640px;margin-top:18px;color:var(--ha-mute);font-size:14px;line-height:1.55}
-.ha-how summary{cursor:pointer;color:#cdefff;font-weight:700}
-.ha-how pre{direction:ltr;text-align:left;background:rgba(8,14,26,.9);border:1px solid var(--ha-line2);border-radius:8px;padding:10px;color:#cdefff;overflow:auto;font-size:13px}
-.ha-empty{color:var(--ha-mute);margin-top:24px}
-.ha-row{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}
-.ha-row::-webkit-scrollbar{display:none}
-.ha-mini{--glow:var(--ha-off);flex:0 0 auto;width:132px;height:112px;border-radius:16px;border:1px solid rgba(120,170,230,.22);color:#c9d5e6;cursor:pointer;position:relative;padding:10px;text-align:start;font:inherit;
-  background:linear-gradient(var(--ha-line) 1px,transparent 1px) 0 0/16px 16px,linear-gradient(90deg,var(--ha-line) 1px,transparent 1px) 0 0/16px 16px,linear-gradient(160deg,#16294a,#0a1424);--ha-line:rgba(120,170,230,.1);--ha-off:#5f7491}
-.ha-mini .ic{width:40px;height:40px;display:block;transition:color .3s,filter .3s}.ha-mini .ic svg{width:100%;height:100%}
-.ha-mini b{position:absolute;bottom:26px;inset-inline:10px;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ha-mini small{position:absolute;bottom:9px;inset-inline:10px;font:700 12px ui-monospace,Menlo,monospace;color:var(--glow);direction:ltr;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[dir=rtl] .ha-mini small{text-align:right}
-.ha-mini.on{border-color:var(--glow);box-shadow:0 0 18px -6px var(--glow)}.ha-mini.on .ic{color:var(--glow);filter:drop-shadow(0 0 6px var(--glow))}
-@media (prefers-reduced-motion:reduce){.ha-tile.on .ha-dev .spin{animation:none}}
+@keyframes hapulse{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.ha *,.ha-mini,.ha-mini *{animation:none!important;transition:none!important}}
+html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini *{animation:none!important;transition:none!important}
 `;
   function style() {
     if (document.getElementById('ha-css')) return;
     const s = el('style'); s.id = 'ha-css'; s.textContent = CSS; document.head.append(s);
   }
-  const GLOW = {light: '#ffb547', switch: '#ffb547', fan: '#43d3ff', input_boolean: '#ffb547', water_heater: '#ff6b4a', climate: '#43d3ff', cover: '#7cf0b5', lock: '#7cf0b5',
-    media_player: '#b48cff', vacuum: '#43d3ff', scene: '#ffd447', script: '#ffd447', automation: '#43d3ff', sensor: '#43d3ff', binary_sensor: '#ff6b4a', weather: '#43d3ff', person: '#7cf0b5', camera: '#b48cff'};
-  const glowOf = (v) => (v.domain === 'climate' && /heat/.test(v.state) ? '#ff6b4a' : GLOW[v.domain] || '#43d3ff');
-  // sensors and climate always "glow" (they show a live value), the rest only when on
-  const lit = (v) => !v.dead && (v.on || v.domain === 'sensor' || v.domain === 'climate' || v.domain === 'weather');
+  // 11.6.0: the colour family of a device (lights warm, climate cyan / orange when heating, covers green, media
+  // purple, scenes gold, an open door or an unlocked lock red)
+  const KIND = {light: 'warm', switch: 'power', input_boolean: 'power', fan: 'cool', cover: 'green', media_player: 'purple', vacuum: 'cool', scene: 'gold',
+    script: 'gold', automation: 'cool', sensor: 'cool', binary_sensor: 'alert', weather: 'cool', person: 'green', camera: 'purple'};
+  function kindOf(v) {
+    if (v.domain === 'water_heater') return 'heat';
+    if (v.domain === 'climate') return /^heat(ing)?$/.test(v.mode || v.state) ? 'heat' : 'cool';
+    if (v.domain === 'lock') return v.state === 'locked' ? 'green' : 'alert';
+    return KIND[v.domain] || 'cool';
+  }
+  // "on": the tile glows (the device is on / open / playing); "live": a value, only the drawing takes the colour
+  const TINT = ['light', 'switch', 'input_boolean', 'fan', 'water_heater', 'climate', 'cover', 'lock', 'media_player', 'vacuum', 'automation', 'binary_sensor', 'person'];
+  const tinted = (v) => !v.dead && TINT.indexOf(v.domain) >= 0 && (v.domain === 'climate' ? v.state !== 'off' : v.on);
+  const LIVE = ['sensor', 'weather', 'scene', 'script', 'camera', 'lock'];
+  const look = (v) => 'hk-' + kindOf(v) + (tinted(v) ? ' on' : !v.dead && LIVE.indexOf(v.domain) >= 0 ? ' live' : '') + (v.dead ? ' dead' : '');
+  // 11.6.0: what a tile says: {big: a large value (sensors, climate, weather), unit, line: [text | [number]]}
+  // ([x] = a number or a name that keeps its own direction inside Hebrew)
+  function describe(v) {
+    const sw = stateWord(v.state);
+    if (v.dead) return {line: [t('ha_na')]};
+    switch (v.domain) {
+      case 'light': return {line: v.on && v.bri != null ? [t('ha_on'), ' · ', [v.bri + '%']] : [v.on ? t('ha_on') : t('ha_off')]};
+      case 'climate': case 'water_heater': {
+        const md = HVAC[v.state] ? t(HVAC[v.state]) : sw;
+        const big = v.cur != null ? fmtT(v.cur) : v.tgt != null ? fmtT(v.tgt) : '';
+        return {big, unit: big ? v.tunit : '', line: v.tgt != null && v.cur != null ? [md, ' · ', [t('ha_target', fmtT(v.tgt) + v.tunit)]] : [md]};
+      }
+      case 'cover': return {line: v.pos != null && v.state !== 'closed' ? [sw, ' · ', [v.pos + '%']] : [sw]};
+      case 'media_player': return {line: v.title ? [[v.title + (v.artist ? ' · ' + v.artist : '')]] : [sw]};
+      case 'sensor': return v.unit || /^-?\d/.test(v.value) ? {big: v.value, unit: v.unit} : {line: [[v.value]]};
+      case 'weather': return {big: v.unit ? v.value : '', unit: v.unit, line: [[sw + (v.hum != null ? ' · ' + v.hum + '%' : '')]]};
+      case 'binary_sensor': {
+        const dc = v.sub, on = v.state === 'on';
+        if (/^(door|window|garage_door|opening)$/.test(dc)) return {line: [t(on ? 'ha_open' : 'ha_closed')]};
+        if (/^(motion|occupancy|presence)$/.test(dc)) return {line: [t(on ? 'ha_detected' : 'ha_clear')]};
+        return {line: [t(on ? 'ha_on' : 'ha_off')]};
+      }
+      case 'scene': case 'script': return {line: [t('ha_run')]};
+      case 'person': return {line: STATE_TX[v.state] ? [sw] : [[sw]]};
+      default: return {line: [sw]};
+    }
+  }
+  const plain = (d) => (d.big ? d.big + (d.unit ? ' ' + d.unit : '') + (d.line ? ', ' : '') : '') + (d.line || []).map((x) => (Array.isArray(x) ? x[0] : x)).join('');
+  function lineEl(parts, cls) {
+    const s = el('span', cls || 'ha-st');
+    for (const x of parts) s.append(Array.isArray(x) ? el('bdi', '', x[0]) : x);
+    return s;
+  }
+  // 11.6.0: the text block of a tile / a Home-strip button: name, a large value, the state line
+  function tileText(v) {
+    const tx = el('span', 'ha-tx'), n = el('b', 'ha-n', v.name), d = describe(v);
+    n.dir = 'auto';
+    tx.append(n);
+    if (d.big) { const g = el('span', 'ha-big'); g.append(el('bdi', '', d.big)); if (d.unit) g.append(el('small', '', d.unit)); tx.append(g); }
+    if (d.line) tx.append(lineEl(d.line));
+    return {tx, label: v.name + ': ' + plain(d)};
+  }
 
-  async function press(v, after) {
-    const a = action(v);
+  // 11.6.0: one service call, shared by a tile's OK, the controls and the Home strip. done() runs right before the redraw
+  async function run(a, v, after, done) {
     if (!a) return;
     if (a[0] === 'lock' && a[1] === 'unlock') {
       const ok = TN.confirm ? await TN.confirm({title: t('ha_unlock_q', v.name), ok: t('ha_open')}) : true;
       if (!ok) return;
     }
-    try { await ha().call(a[0], a[1], a[2]); if (TN.toast && (v.act === 'scene')) TN.toast(t('ha_done'), {kind: 'ok'}); }
-    catch (e) { if (TN.toast) TN.toast(t('ha_fail') + ': ' + errText(e), {kind: 'error'}); }
-    setTimeout(after, 600);
+    try { await ha().call(a[0], a[1], a[2]); if (TN.toast && v.act === 'scene' && a[1] === 'turn_on') TN.toast(t('ha_done'), {kind: 'ok'}); }
+    catch (e) {
+      // 11.6.0: in the apps "no answer" is "not reachable from this device", not "not found ... type the address below"
+      const why = e && e.code === 'network' && relayUrl() ? t('ha_e_unreach', normUrl(sget('ha_url'))) : errText(e);
+      if (TN.toast) TN.toast(t('ha_fail') + ': ' + why, {kind: 'error'});
+    }
+    setTimeout(() => { if (done) done(); after(); }, 600);
   }
-  function tile(v, redraw) {
-    const b = el('div', 'ha-tile' + (lit(v) ? ' on' : '') + (v.dead ? ' dead' : ''));
-    b.setAttribute('role', action(v) ? 'button' : 'group');
+  const press = (v, after) => run(action(v), v, after);
+  // 11.6.0: brightness / temperature steps: shown at once, sent once the presses stop (one call for five presses)
+  function later(v, cx, val, a) {
+    let p = cx.pend[v.id];
+    if (!p || p.sent) p = cx.pend[v.id] = {val: 0, t: 0, a: null, sent: false};   // a press after the send: a new call
+    p.val = val; p.a = a;
+    clearTimeout(p.t);
+    p.t = setTimeout(() => { p.sent = true; run(p.a, v, cx.redraw, () => { if (cx.pend[v.id] === p) delete cx.pend[v.id]; }); }, 450);
+  }
+  const CTL = {down: 'minus', up: 'plus', open: 'up', stop: 'stop', close: 'down', prev: 'prev', play: 'play', next: 'next'};
+  const CTL_TX = {open: 'ha_c_open', stop: 'ha_c_stop', close: 'ha_c_close', prev: 'ha_m_prev', play: 'ha_m_play', next: 'ha_m_next'};
+  function ctlRow(v, ids, key, cx) {
+    const level = ids.indexOf('level') >= 0, temp = ids.indexOf('temp') >= 0;
+    const row = el('div', 'ha-ctl' + (level || temp ? '' : ' spread'));
+    const btn = (id, label, fn) => {
+      const x = el('button', 'ha-b'); x.type = 'button'; x.innerHTML = ui(CTL[id]);
+      x.setAttribute('aria-label', label); x.title = label; x.setAttribute('data-key', key + ':' + id);
+      x.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); fn(); };
+      return x;
+    };
+    if (level || temp) {
+      const lv = el('span', 'ha-lv' + (temp ? ' t' : '')), bar = el('i'), n = el('b');
+      lv.setAttribute('aria-hidden', 'true');
+      const cur = () => (cx.pend[v.id] ? cx.pend[v.id].val : level ? v.bri || 0 : v.tgt);
+      const show = (x) => {
+        if (level) { bar.style.transform = 'scaleX(' + Math.max(0, Math.min(100, x)) / 100 + ')'; n.textContent = x + '%'; }
+        else n.textContent = fmtT(x) + v.tunit;
+      };
+      const set = (x) => { if (x == null || x === cur()) return; show(x); later(v, cx, x, ctlAction(v, 'level', x)); };
+      if (level) lv.append(bar);
+      lv.append(n);
+      show(cur());
+      // a pointer / finger can also tap a point of the bar (the remote has Dimmer / Brighter)
+      if (level) lv.onclick = (e) => {
+        const r = lv.getBoundingClientRect && lv.getBoundingClientRect();
+        if (!r || !r.width || !e || e.clientX == null) return;
+        let f = (e.clientX - r.left) / r.width;
+        if (document.documentElement && document.documentElement.dir === 'rtl') f = 1 - f;
+        set(Math.max(0, Math.min(100, Math.round(f * 20) * 5)));
+      };
+      const dn = level ? () => set(stepBri(cur(), -1)) : () => set(stepTemp(v, cur(), -1));
+      const up = level ? () => set(stepBri(cur(), 1)) : () => set(stepTemp(v, cur(), 1));
+      row.append(btn('down', t(level ? 'ha_bri_down' : 'ha_t_down'), dn), lv, btn('up', t(level ? 'ha_bri_up' : 'ha_t_up'), up));
+      return row;
+    }
+    for (const id of ids) row.append(btn(id, t(CTL_TX[id]), () => run(ctlAction(v, id), v, cx.redraw)));
+    return row;
+  }
+  // 11.6.0: a device = a card holding three kinds of focusable parts side by side: the tile (OK = toggle / run / open
+  // the cover ...), the pin, and the controls. Each has its own data-key, so a redraw (and the app's TV focus guard)
+  // puts the focus back on the very same part. pre = 'f:' for the copy in Favourites.
+  function card(v, cx, pre) {
+    const key = 'ha:' + (pre || '') + v.id, act = action(v);
+    const c = el('div', 'ha-card ' + look(v));
+    const b = el('div', 'ha-tile');
+    b.setAttribute('role', act ? 'button' : 'group');
     b.tabIndex = 0;
-    b.setAttribute('data-key', 'ha:' + v.id);
-    b.style.setProperty('--glow', glowOf(v));
-    const lab = el('div', 'lab');
-    lab.append(el('b', '', v.name), el('span', '', v.sub ? (v.unit ? v.unit + ' · ' : '') + v.sub : v.id));
-    const stage = el('div', 'ha-stage');
-    const plat = el('div', 'ha-plat'), dev = el('div', 'ha-dev');
-    dev.innerHTML = svg(v.glyph);
-    stage.append(plat, dev);
-    const badge = el('div', 'ha-badge');
-    badge.textContent = valueText(v);
-    if (v.unit) badge.append(el('small', '', v.unit));
-    badge.title = v.value + (v.unit ? ' ' + v.unit : '');
+    b.setAttribute('data-key', key);
+    const ic = el('span', 'ha-ic'); ic.innerHTML = svg(glyphOf(v));
+    const tx = tileText(v);
+    b.append(ic, tx.tx);
+    b.setAttribute('aria-label', tx.label);
     const isPin = pins().indexOf(v.id) >= 0;
-    const pin = el('button', 'ha-pin' + (isPin ? ' on' : ''), isPin ? '★' : '☆');
+    const pin = el('button', 'ha-pin' + (isPin ? ' on' : ''));
     pin.type = 'button';
+    pin.innerHTML = ui('star');
     pin.setAttribute('aria-label', isPin ? t('ha_unpin') : t('ha_pin'));
+    pin.title = isPin ? t('ha_unpin') : t('ha_pin');
+    pin.setAttribute('aria-pressed', isPin ? 'true' : 'false');
+    pin.setAttribute('data-key', key + ':pin');
     pin.onclick = (e) => {
-      e.stopPropagation();
+      if (e && e.stopPropagation) e.stopPropagation();
       const p = pins().filter((x) => x !== v.id);
       if (!isPin) p.unshift(v.id);
       S.set('ha_pins', p.slice(0, 24).join(','));
       if (!isPin && TN.toast) TN.toast(t('ha_pinned'), {kind: 'ok'});
-      redraw();
+      cx.redraw();
     };
-    b.append(lab, el('div', 'ha-call'), badge, stage, pin);
-    b.setAttribute('aria-label', v.name + ': ' + valueText(v) + (v.unit ? ' ' + v.unit : ''));
-    const go = () => press(v, redraw);
-    if (action(v)) { b.onclick = go; b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
-    return b;
+    c.append(b, pin);
+    const ids = controls(v);
+    if (ids.length) c.append(ctlRow(v, ids, key, cx));
+    const go = () => press(v, cx.redraw);
+    // 11.6.0: only a key on the tile itself. OK on the pin (a child) bubbled here: it toggled the device and the
+    // preventDefault cancelled the pin's own click, so the remote could never pin
+    if (act) { b.onclick = go; b.onkeydown = (e) => { if (e.target !== b) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; }
+    return c;
   }
+  // 11.6.0: what a device's display depends on (a change of any of these redraws the page)
+  const sigOf = (list) => JSON.stringify(list.map((v) => [v.id, v.state, v.value, v.tgt, v.pos, v.title, v.dim]));
 
   // 11.5: user name + password only. The address is found by itself (remembered, then Tailscale / home names);
   // the "Advanced: address" field is the only fallback. The password is sent once and never kept.
@@ -548,8 +970,15 @@
     const go = el('button', 'btn', t('ha_signin')); go.type = 'submit';
     f.noValidate = true;
     f.append(el('label', 'hint', t('ha_user')), u, el('label', 'hint', t('ha_pass')), p, codeLab, code, go, el('p', 'hint', t('ha_pass_note')));
-    let base = '', flowId = '';
+    let base = '', flowId = '', webOpen = null;
     const say = (k, ok) => { msg.className = 'ha-msg' + (ok ? ' ok' : ''); msg.textContent = k; };
+    // 11.6.0: the plain web's "Open Home Assistant" after a failed search. It was added only when !msg.nextSibling, but
+    // msg is always followed by the "Advanced" box, so it never showed
+    const offerOpen = () => {
+      if (relayUrl() || webOpen || !(normUrl(addr.value) || normUrl(sget('ha_url')))) return;
+      webOpen = TN.button('btn ghost', t('ha_openui'), () => { const x = normUrl(addr.value) || normUrl(sget('ha_url')); if (x) { S.set('ha_url', x); openUi(''); } });
+      msg.after(webOpen);
+    };
     const done = async (step, user, pass) => {
       const tk = await fromCode(base, step.code, xf());
       S.set('ha_url', base); S.set('ha_user', user); S.set('ha_refresh_token', tk.refresh); S.set('ha_access_token', tk.access);
@@ -583,10 +1012,14 @@
           if (!base) tried.pcFound = found;
         }
         if (!base) {
-          const relayDown = relayUrl() && tried.length && tried.every((x) => x.r === 'net') && !(tried.pcFound || []).length;
-          say(relayDown ? t('ha_e_relay') : errText(relayUrl() ? null : {code: 'web'})); adv.open = true; addr.focus();
+          const allNet = tried.length && tried.every((x) => x.r === 'net'), pcSaw = (tried.pcFound || []).length;
+          const relayDown = relayUrl() && allNet && !pcSaw;
+          // 11.5.3: the PC (on the tailnet) sees Home Assistant but this device reaches none of its addresses: this
+          // device is not on the tailnet (Tailscale off here) - say that, not "not found"
+          // 11.6.0: off-tailnet only in the apps: on the plain web every probe fails anyway (CORS / mixed content)
+          say(relayDown ? t('ha_e_relay') : relayUrl() && allNet && pcSaw ? t('ha_e_offnet') : errText(relayUrl() ? null : {code: 'web'})); adv.open = true; addr.focus();
           if (tried.length) msg.append(triedList(tried));
-          if (!relayUrl() && typed && !msg.nextSibling) msg.after(TN.button('btn ghost', t('ha_openui'), () => { S.set('ha_url', typed); openUi(''); }));
+          if (typed) offerOpen();
           return;
         }
         say(t('ha_found', base));
@@ -596,10 +1029,7 @@
       } catch (er) {
         if (er && er.code === 'bad_code') { say(errText(er)); code.value = ''; code.focus(); }
         else { flowId = ''; codeLab.hidden = true; code.hidden = true; say(errText(er)); if (er && er.code === 'bad_login') { p.value = ''; p.focus(); } }
-        if (!relayUrl() && normUrl(addr.value || sget('ha_url')) && (!er || er.code === 'network') && !msg.nextSibling) {
-          const b = TN.button('btn ghost', t('ha_openui'), () => { S.set('ha_url', normUrl(addr.value || sget('ha_url'))); openUi(''); });
-          msg.after(b);
-        }
+        if (!er || er.code === 'network') offerOpen();
       } finally { go.disabled = false; }
     };
     box.append(f, msg, adv);
@@ -624,62 +1054,182 @@
     for (const x of tried) d.append(el('div', '', x.url + ' - ' + (x.r === 'no' ? t('ha_tried_no') : t('ha_tried_net'))));
     return d;
   }
+  // 11.6.0: a button of the page header: an icon with its word beside it (a phone shows the icon only; the word stays
+  // its name for a screen reader and its tooltip)
+  function iconBtn(ic, label, fn, pri) {
+    const b = el('button', 'ha-ib' + (pri ? ' pri' : ''));
+    b.type = 'button';
+    b.innerHTML = ui(ic);
+    b.append(el('span', '', label));
+    b.setAttribute('aria-label', label); b.title = label;
+    b.onclick = fn;
+    return b;
+  }
+  const greeting = () => { const hr = new Date().getHours(); return t(hr >= 5 && hr < 12 ? 'ha_hi_m' : hr >= 12 && hr < 17 ? 'ha_hi_a' : hr >= 17 && hr < 22 ? 'ha_hi_e' : 'ha_hi_n'); };
+  // 11.6.0: the home at a glance, as pills (information, not stops for the remote)
+  function paintSum(box, list) {
+    const s = summary(list, pins());
+    box.textContent = '';
+    const pill = (ic, text, cls, label) => {
+      const p = el('span', 'ha-pill' + (cls ? ' ' + cls : ''));
+      p.innerHTML = ui(ic);
+      p.append(el('bdi', '', text));
+      if (label) { p.setAttribute('aria-label', label); p.title = label; }
+      box.append(p);
+    };
+    if (s.lights != null) pill('bulb', t('ha_s_lights', s.lights), s.lights ? 'hk-warm on' : '');
+    if (s.power != null) pill('plug', t('ha_s_power', s.power), s.power ? 'hk-power on' : '');
+    if (s.open != null) pill('door', s.open ? t('ha_s_open', s.open) : t('ha_s_closed'), s.open ? 'hk-alert on' : 'hk-green on');
+    if (s.temp) pill('thermo', s.temp.value + (s.temp.unit ? ' ' + s.temp.unit : ''), 'hk-cool on', t('ha_temp') + ' · ' + s.temp.name);
+    if (s.hum) pill('drop', s.hum.value + (s.hum.unit || '%'), 'hk-cool on', t('ha_hum') + ' · ' + s.hum.name);
+  }
+  // 11.6.0: the loading shape: two section titles and six tiles, breathing (no bare "Connecting...")
+  function skeletonInto(grid) {
+    grid.textContent = '';
+    for (let s = 0; s < 2; s++) {
+      grid.append(el('div', 'ha-skh'));
+      const g = el('div', 'ha-grid');
+      g.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 3; i++) {
+        const c = el('div', 'ha-card ha-sk');
+        c.innerHTML = '<span class="ha-tile"><span class="ha-ic"></span><span class="ha-tx"><span class="ha-n"></span><span class="ha-st"></span></span></span>';
+        g.append(c);
+      }
+      grid.append(g);
+    }
+  }
+  function stateBox(title, text) {
+    const b = el('div', 'ha-state'), art = el('div', 'ha-art');
+    art.innerHTML = HOUSE;
+    b.append(art, el('h2', '', title));
+    if (text) b.append(el('p', '', text));
+    return b;
+  }
   async function pageHa(arg, ctx) {
     style();
     TN.page('ha', t('ha_title'));
     const view = TN.view();
     const wrap = el('div', 'ha');
-    const head = el('div', 'ha-head'), h = el('div');
-    h.append(el('h1', '', t('ha_title')), el('small', '', t('ha_sub')));
-    const acts = el('div', 'ha-acts');
-    head.append(h, acts);
-    const body = el('div');
-    wrap.append(head, body);
     view.append(wrap);
     const live = () => ctx.current() && wrap.isConnected;
     if (arg === 'setup' || !ready()) {
-      h.firstChild.textContent = t('ha_setup');
+      // 11.6.0: the sign-in as one card: the house picture, a title, one line on what happens, the form
+      const box = el('div', 'ha-setup'), art = el('div', 'ha-art'), hd = el('div', 'ha-setup-h'), body = el('div');
+      art.innerHTML = HOUSE;
+      hd.append(el('h2', '', t('ha_setup')), el('p', '', t('ha_setup_tip')));
+      box.append(art, hd, body);
+      wrap.append(box);
       setupForm(body, (uiCode) => { TN.go('#/ha'); if (uiCode) openUi(uiCode); });
-      if (ready()) acts.append(TN.button('btn ghost', t('ha_forget'), () => { ['ha_url', 'ha_token', 'ha_pins', 'ha_refresh_token', 'ha_access_token', 'ha_access_exp'].forEach((x) => S.set(x, '')); TN.go('#/ha'); }));
+      if (ready()) {
+        const acts = el('div', 'ha-acts');
+        acts.append(TN.button('btn ghost', t('ha_forget'), () => { ['ha_url', 'ha_token', 'ha_pins', 'ha_refresh_token', 'ha_access_token', 'ha_access_exp'].forEach((x) => S.set(x, '')); TN.go('#/ha'); }));
+        box.append(acts);
+      }
       return;
     }
-    const openB = TN.button('btn', t('ha_openui'), () => openUi(''));
-    acts.append(openB, TN.button('btn ghost', t('ha_refresh'), () => draw()), TN.button('btn ghost', t('ha_change'), () => TN.go('#/ha/setup')));
+    // 11.6.0: the header - greeting, connection, the home at a glance, and the three actions as icon buttons
+    const hero = el('div', 'ha-hero'), ht = el('div', 'ha-ht'), conn = el('div', 'ha-conn wait'), connTx = el('span', '', t('ha_wait')), sum = el('div', 'ha-sum');
+    conn.append(el('span', 'ha-dot'), connTx);
+    conn.setAttribute('role', 'status');
+    ht.append(el('h2', 'ha-hi', greeting()), conn, sum);
+    const acts = el('div', 'ha-acts');
+    hero.append(ht, acts);
+    const setConn = (k) => { conn.className = 'ha-conn ' + k; connTx.textContent = t(k === 'ok' ? 'ha_ok' : k === 'err' ? 'ha_status_err' : 'ha_wait'); };
+    // the message line (no answer, sign-in expired) with its buttons, hidden while there is nothing to say
+    const note = el('div', 'ha-note'), nb = el('div', 'ha-nb');
+    note.innerHTML = ui('warn');
     const msg = el('p', 'ha-msg'); msg.setAttribute('role', 'status');
-    body.append(msg);
-    const grid = el('div');
-    body.append(grid);
+    const more = el('div', 'ha-acts');
+    nb.append(msg, more); note.append(nb);
+    note.hidden = true;
+    const say = (s) => { msg.textContent = s; note.hidden = !s; };
+    let my = 0, busy = false, retried = false, dead = null, again = null;
+    // 11.6.0: the saved address does not answer here: say so (not "type the address below", there is no such field
+    // on this page) and keep a way to open the interface anyway
+    const unreach = (b) => {
+      say(t('ha_e_unreach', b)); setConn('err');
+      if (!dead) { dead = TN.button('btn ghost', t('ha_open_anyway'), () => openUi('', null, true)); more.append(dead); }
+    };
+    const clearMore = () => { if (dead) { const had = document.activeElement === dead; dead.remove(); dead = null; if (had) openB.focus(); } };
+    const openB = iconBtn('open', t('ha_openui'), async () => {
+      if (busy) return;                                     // not disabled: a disabled focused button drops remote focus
+      busy = true; openB.setAttribute('aria-busy', 'true');
+      try { if (await openUi('', (b) => { if (live()) unreach(b); }) && dead) { say(''); clearMore(); } }
+      finally { busy = false; openB.removeAttribute('aria-busy'); }
+    }, true);
+    acts.append(openB, iconBtn('refresh', t('ha_refresh'), () => draw()), iconBtn('tune', t('ha_change'), () => TN.go('#/ha/setup')));
+    const grid = el('div', 'ha-body');
+    wrap.append(hero, note, grid);
     let keyNow = '';
+    const cx = {pend: {}, redraw: () => { draw.force = true; draw(); }};
     async function draw() {
-      if (!live()) { clearInterval(timer); return; }
+      if (!live()) { clearInterval(my); return; }             // 11.6.0: this page's own timer (was the shared one)
       let list;
       try { list = pick(await ha().states()); }
-      catch (e) { if (!live()) return; msg.textContent = errText(e); return; }
+      catch (e) {
+        if (!live()) return;
+        setConn('err');
+        if (!keyNow) grid.textContent = '';                   // 11.6.0: no skeleton left under a message
+        // 11.6.0: the sign-in expired (refresh token refused and cleared): stop polling and offer the sign-in. The next
+        // tick used to replace "sign-in expired" with "not found" (the client fell back to an empty long-lived token)
+        if ((e && e.code === 'expired') || !ready()) {
+          clearInterval(my); say(t('ha_e_expired'));
+          if (!again) { again = TN.button('btn', t('ha_signin'), () => TN.go('#/ha/setup')); more.append(again); }
+          return;
+        }
+        if (e && e.code === 'network' && relayUrl()) {
+          const b = normUrl(sget('ha_url'));
+          if (!retried) {                                     // once per page: the same host under the other scheme
+            retried = true;
+            const hit = await reach(b, xf(), 4000);
+            if (!live()) return;
+            if (hit && hit !== b && normUrl(sget('ha_url')) === b) { S.set('ha_url', hit); draw.force = true; return draw(); }
+          }
+          unreach(b);
+          return;
+        }
+        say(errText(e));
+        return;
+      }
       if (!live()) return;
-      msg.textContent = '';
-      const focusKey = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-key');
-      const sig = JSON.stringify(list.map((v) => [v.id, v.state, v.value]));
+      say('');
+      setConn('ok');
+      clearMore();
+      // 11.6.0: every focusable part of a device has its own data-key (tile, pin, each control): the focus goes back
+      // to the same part after the redraw (a pin press redraws the grid and the focus fell to the page: the remote
+      // lost its place)
+      const ae = document.activeElement;
+      const focusKey = ae && ae.getAttribute && grid.contains(ae) ? ae.getAttribute('data-key') || '' : '';
+      const sig = sigOf(list) + '|' + sget('ha_pins');
       if (sig === keyNow && !draw.force) return;
       keyNow = sig; draw.force = false;
+      paintSum(sum, list);
       grid.innerHTML = '';
-      if (!list.length) { grid.append(el('p', 'ha-empty', t('ha_empty'))); return; }
-      for (const [g, items] of groups(list)) {
-        grid.append(el('h2', 'ha-g', t('ha_g_' + g)));
+      if (!list.length) { grid.append(stateBox(t('ha_empty'), t('ha_empty_tip'))); return; }
+      for (const [g, items] of sections(list, pins())) {
+        const h = el('h2', 'ha-g');
+        h.innerHTML = g === 'fav' ? ui('star') : svg(GROUP_ICON[g]);
+        h.append(el('span', '', t('ha_g_' + g)), el('small', '', String(items.length)));
         const box = el('div', 'ha-grid');
-        items.forEach((v) => box.append(tile(v, () => { draw.force = true; draw(); })));
-        grid.append(box);
+        items.forEach((v) => box.append(card(v, cx, g === 'fav' ? 'f:' : '')));
+        grid.append(h, box);
       }
-      if (focusKey) { const f = grid.querySelector('[data-key="' + focusKey.replace(/"/g, '') + '"]'); if (f) f.focus({preventScroll: true}); }
+      if (focusKey) {
+        const f = grid.querySelector('[data-key="' + focusKey.replace(/"/g, '') + '"]');
+        if (f) f.focus({preventScroll: true});
+      }
     }
+    skeletonInto(grid);
     draw.force = true;
-    msg.textContent = t('ha_wait');
     await draw();
+    if (!live() || !ready()) return;
     clearInterval(timer);
-    timer = setInterval(() => { if (!document.hidden) draw(); }, 8000);
+    my = timer = setInterval(() => { if (!document.hidden) draw(); }, 8000);
   }
   TN.registerPage('ha', pageHa);
 
   // the Home row: the pinned devices (none pinned: the first lights / switches), tap = toggle
+  // 11.6.0: the same look as the page's tiles (icon chip that glows per kind, name, state line)
   async function homeRow(rootEl, rowFn) {
     if (!ready()) return;
     style();
@@ -688,13 +1238,12 @@
       const p = pins();
       let mine = p.length ? p.map((id) => list.find((v) => v.id === id)).filter(Boolean) : list.filter((v) => v.act === 'toggle' && v.domain !== 'automation').slice(0, 10);
       if (!mine.length) mine = list.slice(0, 10);
-      const strip = el('div', 'ha-row');
       const paint = (b, v) => {
-        b.className = 'ha-mini' + (lit(v) ? ' on' : '');
-        b.style.setProperty('--glow', glowOf(v));
-        b.innerHTML = '<span class="ic">' + svg(v.glyph) + '</span>';
-        b.append(el('b', '', v.name), el('small', '', valueText(v) + (v.unit ? ' ' + v.unit : '')));
-        b.setAttribute('aria-label', v.name + ': ' + valueText(v));
+        b.className = 'ha-mini card ' + look(v);
+        b.innerHTML = '<span class="ha-ic">' + svg(glyphOf(v)) + '</span>';
+        const tx = tileText(v);
+        b.append(tx.tx);
+        b.setAttribute('aria-label', tx.label);
       };
       mine.forEach((v) => {
         const b = el('button', 'ha-mini card');

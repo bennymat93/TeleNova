@@ -405,6 +405,22 @@ public class MainActivity extends Activity {
         if (web != null && customView == null && !(official != null && official.isOpen()) && !web.hasFocus()) web.requestFocus();   // 11.4.3: every device (a box seen as a tablet too)
     }
 
+    // 11.6.0: the window gets the keys back (a dialog closed, the system's volume / notification panel, a TV box's
+    // settings overlay, back from picture-in-picture) without onResume: the focus is put back where the keys are
+    // read - the page, or the full-screen video's view - so the remote never presses into a view that cannot answer
+    @Override public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) ui.post(this::refocusKeys);
+    }
+
+    /** 11.6.0: the view that should hear the remote has the focus (the page, the full-screen view, the official player). */
+    private void refocusKeys() {
+        if (isFinishing() || web == null) return;
+        if (official != null && official.isOpen() && !officialFs) return;            // the official player keeps its own focus
+        if (customView != null) { if (!customView.hasFocus()) { customView.setFocusable(true); customView.requestFocus(); } return; }
+        if (!web.hasFocus()) web.requestFocus();
+    }
+
     /** V10: rotation, fold / unfold, a new display, DeX, desk / car mode: the profile again, the page hears it. */
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
@@ -855,6 +871,8 @@ public class MainActivity extends Activity {
             if (customView != null) { cb.onCustomViewHidden(); return; }
             customView = view; customCb = cb;
             rootView.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            // 11.6.0: the remote's keys go to the full-screen view (it carries the page now; the WebView behind it answers none)
+            if (!view.hasFocus()) { view.setFocusable(true); view.requestFocus(); }
             syncUnder();
             if (profile.immersivePlayback()) immersive(true);         // head units keep their OEM bars
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -1081,6 +1099,12 @@ public class MainActivity extends Activity {
         // puts the focus back into the page instead of being lost
         // 11.1.2: on every device (a TV box seen as a tablet / touch device had dpadFirst false: a physical remote's
         // keys found no focus and the page heard nothing); a remote's Select / numpad Enter is OK too
+        // 11.6.0: the page's full-screen video (customView): a key that finds the focus outside that view (the WebView
+        // keeps it, and in full screen the WebView answers no key - the page then heard nothing until Back) moves it there
+        if (navKey(k) && customView != null && !officialFs && !customView.hasFocus()) {
+            customView.setFocusable(true);
+            customView.requestFocus();
+        }
         if (navKey(k) && web != null && customView == null && !(official != null && official.isOpen())) {
             if (!web.hasFocus()) web.requestFocus();
             if (k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_NUMPAD_ENTER)

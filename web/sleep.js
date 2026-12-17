@@ -1446,6 +1446,10 @@
       return holdsNext(st, !!sess.prompt || !!(r && !r.wake && (!r.action || r.action.type !== 'learning' || st !== 'AWAKE')));
     };
     h.heldText = () => t('next_held');
+    // 11.6.0: the player's own key listener (window, capture) stops every key it takes, so the document listener above
+    // never heard a remote: its presses did not count as "awake" and an awake viewer was paused when the prompt ran out.
+    // The player hands each key here first; true = the open prompt took it (the key does nothing else)
+    h.input = (e) => { if (!alive()) return false; const had = !!sess.prompt; input(e); return had; };
     h._tick = tick;
     h.close = () => {
       if (h.closed) return;

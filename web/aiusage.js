@@ -6,6 +6,9 @@
 //   month(ym?) -> {provider: {model: {input, output, cache_read, cache_write, calls}}}
 //   summary(ym?) -> {tokens, usd, cacheHit (0..1), calls, byProvider: {claude: {tokens, usd}, gemini: {tokens}}}
 //   setPrices(json) / reset(ym?) / budgetState(capUsd, ym?) -> 'ok' | 'fast' | 'free'  (6.7.2)
+//   11.6.0: tm({direct, hint, api, probe, saved}) - the translation memory's month (localStorage "ai_tm:YYYY-MM"): lines
+//   served from the store, lines sent with a hint, lines sent to the AI, probes, estimated tokens saved; tmMonth(ym?);
+//   summary().tm
 (function (G) {
   if (G.TNAIUSAGE) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNAIUSAGE; return; }
   let PRICE = {
@@ -36,6 +39,13 @@
     write(k, all);
   };
   U.month = (when) => read('ai_usage:' + (when || ym()));
+  U.tm = function (d) {
+    if (!d) return;
+    const k = 'ai_tm:' + ym(), all = read(k);
+    for (const f of ['direct', 'hint', 'api', 'probe', 'saved']) all[f] = (Number(all[f]) || 0) + Math.max(0, Number(d[f]) || 0);
+    write(k, all);
+  };
+  U.tmMonth = (when) => Object.assign({direct: 0, hint: 0, api: 0, probe: 0, saved: 0}, read('ai_tm:' + (when || ym())));
   U.cost = function (model, m) {
     const pr = PRICE[model];
     if (!pr) return 0;
@@ -55,6 +65,7 @@
       }
     }
     s.cacheHit = inTok ? cached / inTok : 0;
+    s.tm = U.tmMonth(when);                                   // 11.6.0: the translation memory's share
     return s;
   };
   // 6.7.2: the optional monthly cap (USD; 0 / empty = off): 'ok' below 80%, 'fast' from 80% (the fast model only),

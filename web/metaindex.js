@@ -671,9 +671,12 @@
     async search(q, o) {
       o = o || {};
       if (!act().any) return [];
-      const rows = await IX.search(q, lang(), o.limit || 20).catch(() => []);
+      // 11.6.0: an episode search ("Fauda S01E10", "פאודה עונה 2 פרק 3") asks the index for the show's name (the hub's
+      // parsed want.show, as the TMDb provider does): the SxxEyy word matched no title, so the series was never found
+      const text = (o.want && o.want.show) || q;
+      const rows = await IX.search(text, lang(), o.limit || 20).catch(() => []);
       return rows.slice(0, o.limit || 20).map((r) => ({title: r.name, sub: [r.year || '', typeName(r.type), t('mi_label')].filter(Boolean).join(' · '), img: r.img || '', kind: '',
-        score: norm(r.name).join(' ') === norm(q).join(' ') ? 0.9 : 0.4, open: () => details(r), ids: r.ids}));
+        score: norm(r.name).join(' ') === norm(text).join(' ') ? 0.9 : 0.4, open: () => details(r), ids: r.ids}));
     },
     manifest: IX.manifest, part: IX.part, cursor: IX.cursor, filter: IX.filter, count: IX.count, find: IX.search, aliases: IX.aliases, details, imgUrl, norm, base, genreLabel, countryLabel, langLabel, link: linkOf,
     active: act, parts: GC_PARTS.slice(), openParts: OPEN_PARTS.slice(), autoMore: (marker, step, alive, label) => autoMore(G, marker, step, alive, label), lang, typeName, cardOf,

@@ -22,8 +22,8 @@ const MODULES = ['remote/index.html', 'remote/remote.css', 'remote/remote.js', '
                  'tokens.css',
                  // V10 U2: the new shell (fetched only when the flag ui_v10 is on) and the three Rubik faces it uses
                  'v10.css', 'v10.js', 'fonts/Rubik-Regular.woff2', 'fonts/Rubik-Medium.woff2', 'fonts/Rubik-Bold.woff2',
-                 // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts
-                 'aikeys.js', 'aicache.js', 'tmlib.js', 'audiofetch.js', 'subengine.js', 'freetr.js', 'subpos.js', 'airesolve.js', 'data/ai_prompts.json',
+                 // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts (11.6.0: + tmem.js)
+                 'aikeys.js', 'aicache.js', 'tmlib.js', 'tmem.js', 'audiofetch.js', 'subengine.js', 'freetr.js', 'subpos.js', 'airesolve.js', 'data/ai_prompts.json',
                  // 7.1: the start controller (start within 5 s), Transfer & Sync, the Users owner lock UI
                  'startctl.js', 'skipintro.js', 'introfp.js',
                  // 9.0.x (4טז): the certain-only skip layers (shared store, intro DB, neighbour fingerprint)
@@ -46,7 +46,8 @@ const MODULES = ['remote/index.html', 'remote/remote.css', 'remote/remote.js', '
                  // 9.4.9: Device check and the local fault log (both on demand; cached so they open offline too)
                  'devcheck.js', 'faultlog.js', 'archscan.js',
                  'ha.js', 'freevid.js',          // 11.5.0: free video (PeerTube, Wikimedia Commons)
-                 'srcpages.js'];   // 11.0.2: premium / free sources   // 11.0: Home Assistant
+                 'srcpages.js',   // 11.0.2: premium / free sources   // 11.0: Home Assistant
+                 'marks.js'];     // 11.6.0: Continue watching (#/continue)
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
 // own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.
 // A vendored file replaced under the same name needs this number raised.

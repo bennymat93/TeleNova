@@ -5,6 +5,8 @@
 //
 // ---------------------------------------------------------------- PUBLIC API (self.TNSubEngine; require()-able)
 //   start(ctx) -> Promise<state>   ctx = {video | clock() -> s, src, kind: 'file'|'hls'|'live'|'embed',
+//                                         (11.6.0: hold.full = the whole video before playback, hold.fullMaxMs its cap;
+//                                         state.full says the hold waits for that, state.eta counts down to it)
 //                                         lang: {src: 'auto'|'en'..., dst: 'he'...}, titleId, hold: {maxMs: 15000, strict},
 //                                         hls?, duration?, title?, meta? {title, year, genre, cast}, textCues? [{start, end, text}]
 //                                         (a text source: found / built-in foreign subtitle - no hearing needed),
@@ -18,6 +20,10 @@
 //   setLang(dst)                   change target mid-play: starts at the current position, the previous language stays cached
 //   backToLive()                   T: the player drops the time-shift; state.liveLead -> 0 (lines then lag slightly)
 //   cuesAt(t) -> [{s, e, t}]       for a clock-only overlay (embedded players)
+//   useText(cues, {lang}) -> Promise<false | {off, hits}>   11.6.0: a found subtitle becomes the source (checked and shifted)
+//   11.6.0: the cache entry of the title may come from another link: its lines are checked against this video (hearAt +
+//   TNAiCache.match) and shifted, or dropped; a run with no finished unit for 90 s while work was asked is reset from
+//   what it has (twice per video), then state.err {code: 'stalled'} with the viewer's choice
 //   create(deps) -> a separate engine (tests): deps = {ai, af, cache, lib, keys, now() ms, every(fn, ms) -> stop, VTTCue}
 // Consumes defensively: TNAI (ai.js route/hedge/asr/translateRole/polishLines/freeTranslate), TNAudioFetch, TNAiCache,
 // TNLib.lookup/put (builder L; missing -> no library), TNAICTX.Context, TNSubs.own.
@@ -48,6 +54,17 @@
     rev_net: 'Connection back - going on from the last chunk', rev_vis: 'Back in front - going on from the last chunk', dry: 'Subtitles nearly ran out - pausing until there is enough', d_flood: 'Telegram asked to wait', d_queue: 'playback holds the line', d_read: 'slow line', d_error: 'read error: %e', to_text: 'Using text subtitles meanwhile', catchup: 'Translation catching up…'});
   Object.assign(TX.ru, {stuck_read: 'Звук не пришёл 20 с - меняю стратегию и читаю снова', stuck_asr: 'Расшифровка не продвигается - отправляю снова (другая модель / ключ)',
     rev_net: 'Связь вернулась - продолжаю с последнего куска', rev_vis: 'Снова на экране - продолжаю с последнего куска', dry: 'Субтитры почти закончились - пауза, пока не наберётся запас', d_flood: 'Telegram попросил подождать', d_queue: 'воспроизведение занимает канал', d_read: 'медленный канал', d_error: 'ошибка чтения: %e', to_text: 'Пока беру текстовые субтитры', catchup: 'Перевод догоняет…'});
+  // 11.6.0 (owner 17/12): reuse of the lines already made for this title (another link of the same episode, a stuck
+  // run) after checking them against this video, the automatic reset of a stuck engine, a found subtitle as the source
+  Object.assign(TX.he, {resume: 'ממשיך תרגום קיים מ-%t', verify: 'בודק שהתרגום השמור תואם לסרטון…', cache_bad: 'התרגום השמור לא תואם לסרטון הזה - מתרגם מחדש',
+    cache_shift: 'התרגום השמור הותאם לסרטון (%o שנ׳)', autoreset: 'התרגום נתקע - מופעל מחדש אוטומטית (%n/2)',
+    stalled: 'התרגום נתקע גם אחרי הפעלה מחדש. אפשר לנסות שוב, לנגן עכשיו או בלי AI.', text_src: 'מתרגם מכתובית שנמצאה (מהיר ומדויק יותר מהקול)'});
+  Object.assign(TX.en, {resume: 'Continuing the saved translation from %t', verify: 'Checking that the saved translation fits this video…', cache_bad: 'The saved translation does not fit this video - translating again',
+    cache_shift: 'The saved translation was fitted to this video (%o s)', autoreset: 'The translation got stuck - restarting by itself (%n/2)',
+    stalled: 'The translation is still stuck after restarting. You can try again, play now or go without AI.', text_src: 'Translating from a subtitle found for it (faster and more exact than the sound)'});
+  Object.assign(TX.ru, {resume: 'Продолжаю сохранённый перевод с %t', verify: 'Проверяю, что сохранённый перевод подходит к видео…', cache_bad: 'Сохранённый перевод не подходит к этому видео - перевожу заново',
+    cache_shift: 'Сохранённый перевод подогнан к этому видео (%o с)', autoreset: 'Перевод завис - перезапускаю автоматически (%n/2)',
+    stalled: 'Перевод завис и после перезапуска. Можно повторить, смотреть сейчас или без ИИ.', text_src: 'Перевожу по найденным субтитрам (быстрее и точнее, чем по звуку)'});
   // B2: the text tools of srt.js (Asian scripts): a long Chinese / Japanese / Korean cue is cut at its marks before it is
   // translated, a right-to-left line that starts with a Latin letter or a number gets U+200F, the script of a text names its language
   const SRT = () => G.TNSrt || (typeof require === 'function' ? (() => { try { return require('./srt.js'); } catch (e) { return null; } })() : null);
@@ -74,6 +91,16 @@
   const KMIN = 1, KMAX = 3, K0 = 3, FIRST = 20, UNIT = 150, LIVE_UNIT = 20, OVERLAP = 2, HORIZON = 1200;
   const IDLE_BACKOFF = 30000;                     // 7.0: a paused refine pass that raised nothing waits this long
   const PROTECT_BEFORE = 1, PROTECT_AFTER = 30;
+  // 11.6.0: the automatic reset: no unit finished for STALL_MS while work was in flight or failing (network up, no quota
+  // wait, no final reason) -> the run starts again from what it has; AUTO_MAX times per video (the n-th after
+  // AUTO_GAP * (n - 1) more), then the error with the viewer's choice
+  const STALL_MS = 90000, AUTO_MAX = 2, AUTO_GAP = 30000;
+  const mmss = (x) => { x = Math.max(0, Math.floor(x)); const h = Math.floor(x / 3600), m = Math.floor(x / 60) % 60, z = (n) => (n < 10 ? '0' : '') + n; return (h ? h + ':' + z(m) : m) + ':' + z(x % 60); };
+  // 11.6.0: the whole-video hold (ctx.hold.full, the player's pre-roll; owner 16/12): playback starts by itself only when
+  // the lines are ready from the start point to the last second. FULL_RATE0 = the throughput assumed (media s per wall s)
+  // before this page measured one; FULL_MS = the hold's own cap when the player gives none
+  const FULL_RATE0 = 8, FULL_MS = 4 * 3600000;
+  let fullRate0 = 0;                              // learned at the end of the last whole-video hold of this page
 
   // 7.0.2: Gemini on a YouTube clip (video_metadata start/end offset) may answer in the clip's clock (0..len) or in
   // the video's clock (from..to). cues -> the same cues in the CLIP clock. The form most lines fit decides; a tie
@@ -94,6 +121,9 @@
       af: () => deps.af || G.TNAudioFetch || null,
       cache: () => deps.cache || G.TNAiCache || null,
       lib: () => { const L = deps.lib || G.TNLib; return L && typeof L.lookup === 'function' ? L : null; },
+      // 11.6.0: the translation memory (tmem.js); when it is there it replaces the 7.0 library lookup (gender-safe reuse,
+      // probes, the learned plan); switched off by the viewer -> no store at all
+      tm: () => { const T = deps.tm || G.TNTMem; return T && typeof T.prepare === 'function' ? T : null; },
       now: deps.now || (() => Date.now()),
       every: deps.every || ((fn, ms) => { const t = setInterval(fn, ms); return () => clearInterval(t); }),
       Cue: () => deps.VTTCue || G.VTTCue || G.TextTrackCue,
@@ -103,6 +133,8 @@
     let run = null;                          // the current run
     let pf = null;                           // 11.4.x: the head start of warm() (link pick / pre-roll), taken by the next start()
     const stats = {};                        // model -> {n, fail, lat: []}  (W: persisted)
+    const auto = {key: '', n: 0, at: 0};     // 11.6.0: the automatic resets of the current video
+    let quietStop = false;                   // 11.6.0: a reset replaces the run without the 'off' state (the player's hold stays)
     let statsLoaded = false, statsDirty = 0;
 
     // ---------------------------------------------------------- learned speed / reliability (W, C4)
@@ -170,6 +202,8 @@
           } catch (e) { /* a cue the browser refuses */ }
         },
         clear() { if (!track) return; try { for (const q of byId.values()) track.removeCue(q); } catch (e) { /* gone */ } byId.clear(); },
+        // 11.6.0: one line leaves the track (cached lines that turned out not to fit this video)
+        drop(id) { const q = byId.get(id); if (!q) return; byId.delete(id); try { if (q.remove) q.remove(); else if (track) track.removeCue(q); } catch (e) { /* gone */ } },
         show() { if (track && ctx.show !== false && track.mode !== 'showing') { try { track.mode = 'showing'; } catch (e) { /* gone */ } } },
         attached() { if (!track || !v || !v.textTracks) return true; return Array.from(v.textTracks).indexOf(track) >= 0; },
         count: () => byId.size,
@@ -179,6 +213,8 @@
     // ---------------------------------------------------------- one run
     async function start(ctx) {
       stop();
+      quietStop = false;                       // 11.6.0: (set only for the reset's own stop)
+      if (!(ctx && ctx.__carry)) { auto.key = ''; auto.n = 0; auto.at = 0; }   // 11.6.0: a new start (or "Try again") counts afresh
       ctx = Object.assign({}, ctx || {});
       const lang = Object.assign({src: 'auto', dst: 'he'}, ctx.lang || {});
       const r = {ctx, lang, stopped: false, ctl: new AbortController(), units: [], cues: new Map(), inflight: 0, K: K0,
@@ -195,6 +231,9 @@
       await loadStats();
       const A = D.ai();
       if (A && A.loadPrompts) { try { await A.loadPrompts(); } catch (e) { /* built-in */ } }
+      // 11.6.0: a newer start() or stop() during the awaits above: this run must not open a writer (it clears and reuses
+      // the shared AI track of the newer run) nor go on
+      if (r.stopped) return snapshot();
       r.kind = ctx.kind || (ctx.textCues ? 'file' : 'file');
       r.live = r.kind === 'live';
       if (Array.isArray(ctx.textCues)) ctx.textCues = prepCues(ctx.textCues);
@@ -210,19 +249,41 @@
       if (!keys.any) {
         if (!r.text) return fail(r, 'nokey');
       }
+      // 11.6.0: the link this run reads (the cache entry says which link its lines came from)
+      { const C0 = D.cache(); r.fp = C0 && typeof C0.fp === 'function' ? C0.fp(ctx.src) : String(ctx.src || '').split('?')[0]; }
+      const carry = ctx.__carry || null;
+      delete ctx.__carry;
+      if (carry) {
+        // 11.6.0: an automatic reset: the lines and finished stretches of the run it replaces go on (nothing heard again)
+        for (const c of carry.cues) { r.cues.set(c.id, Object.assign({}, c)); r.w.put(c); }
+        r.units = carry.units.map((u) => Object.assign({}, u));
+        r.cached = carry.cached; r.recover = carry.recover.slice(-12); r.autoN = carry.n;
+        if (carry.srcLang && !r.srcLang) r.srcLang = carry.srcLang;
+        r.msg = tx('autoreset', {n: carry.n});
+      }
       // the cache: a title already done starts at once at its best level
-      if (!r.live && ctx.titleId) {
+      else if (!r.live && ctx.titleId) {
         try {
           const C = D.cache();
           const got = C ? await C.getTitle(ctx.titleId, lang.dst) : null;
-          if (got && got.cues.length) {
-            for (const c of got.cues) { r.cues.set(c.id, Object.assign({}, c)); r.w.put(c); }
-            r.cached = got;
-            r.units = (got.ranges || []).map((x) => ({a: x[0], b: x[1], st: 'done', q: got.level, cached: true}));
+          // 11.6.0: not after a stop during getTitle (the old title's lines went into the newer run's track)
+          if (got && got.cues.length && !r.stopped) {
+            // 11.6.0 (owner 17/12): the entry is keyed by the title, so it may come from another link of the same
+            // episode: a length that does not fit drops it; lines of another link are checked against this video first
+            // (verifyCache, once the sound or the text is open) and moved by the measured shift; the same link, or an
+            // entry made before 11.6.0 (no meta), is used at once as before
+            const m = got.meta;
+            if (m && m.dur > 0 && r.duration > 0 && typeof C.durOk === 'function' && !C.durOk(m.dur, r.duration)) dropCache(r, got, 'dur');
+            else if (!m || !m.fp || m.fp === r.fp || typeof C.match !== 'function') adoptCache(r, got, 0, '');
+            else {
+              r.cachePend = got;
+              r.units = (got.ranges || []).map((x) => ({a: x[0], b: x[1], st: 'vfy', q: got.level, cached: true}));
+            }
           }
         } catch (e) { /* no cache */ }
         // 7.0 (live check): a cached title ends the pre-roll now, not after the audio reader opened (~3 s saved)
-        if (r.cached && !r.stopped) { try { prerollCheck(r, r.p0, coveredTo(r, r.p0) - r.p0); } catch (e) { /* the tick decides */ } }
+        // 11.6.0: not for a whole-video hold before the length is known (the 2-minute cache rule started the film at once)
+        if (r.cached && !r.stopped && !(r.ctx.hold && r.ctx.hold.full && !r.duration)) { try { prerollCheck(r, r.p0, coveredTo(r, r.p0) - r.p0); } catch (e) { /* the tick decides */ } }
       }
       if (r.stopped) return snapshot();
       // the source
@@ -253,6 +314,12 @@
           if (r.reader && r.reader.duration && !r.duration) r.duration = r.reader.duration;
         }
       }
+      // 11.6.0: stopped while the sound reader opened -> no listeners and no tick timer after stop() already ran
+      // (they were never removed: a leaked 250 ms tick per switched link)
+      if (r.stopped) return snapshot();
+      // 11.6.0: the cached lines of another link are checked against this video now (in the background; the scheduler
+      // meanwhile works after them, so nothing is done twice)
+      if (r.cachePend) verifyCache(r);
       // network drop / change (W)
       if (G.addEventListener) {
         const off = () => { r.offline = true; log(r, 'net', 'wait', tx('offline')); };
@@ -375,6 +442,9 @@
           } else if (!(await textInstead(r))) { gap = Math.min(180000, gap * 2); next = D.now() + gap; if (rd && rd.why && r.err && r.err.code !== rd.why && !r.units.length) { r.err = errOf(rd.why); emitState(r, true); } return; }
           stopG();
           r.err = null; r.phase = 'on'; r.ready = true;
+          // 11.6.0: the player still holds for the whole video (it never passed): the hold goes on from here, it is not
+          // ended by the sound coming back (before, ready = true started the film with nothing translated)
+          if (r.ctx.hold && r.ctx.hold.full && !r.holdEnded && !r.live && !playing(r)) { r.phase = 'preroll'; r.ready = false; r.t0 = D.now(); r.p0 = clock(r); r.fEtaAt = null; }
           log(r, 'source', 'resume', '');
           if (!r.ticking) { r.ticking = true; r.stopFns.push(D.every(() => tick(r), 250)); }
           tick(r);
@@ -396,8 +466,183 @@
       for (const f of r.stopFns) { try { f(); } catch (e) { /* gone */ } }
       try { r.w.clear(); } catch (e) { /* gone */ }
       saveStats();
+      // 11.6.0: one video done for the translation memory's schedule (its optional AI check counts videos)
+      if (!quietStop && r.allLines) { const T = D.tm(); if (T && typeof T.videoDone === 'function') { try { T.videoDone(); } catch (e) { /* the store */ } } }
       run = null;
+      // 11.6.0: an automatic reset replaces the run at once: no 'off' (it read as "ready" and ended the player's hold)
+      if (quietStop) { quietStop = false; return; }
       emit('state', {phase: 'off', ready: true, err: null});
+    }
+    // ---------------------------------------------------------- 11.6.0: reuse of cached lines, checked against this video
+    const linkKey = (r) => r.fp + '|' + r.lang.dst + '|' + String(r.ctx.titleId || '');
+    const ownRanges = (r) => r.units.filter((u) => u.st === 'done' && !u.cached).map((u) => [u.a, u.b]);
+    function reId(id, s) {
+      const x = String(id || '');
+      if (/^a\d+$/.test(x)) return 'a' + Math.round(s * 10);
+      if (/^x\d+$/.test(x)) return 'x' + Math.round(s * 1000);
+      return x.replace(/@\d+$/, '') + '@' + Math.round(s * 10);
+    }
+    // the first second from the start point that is not done yet, said on the card ("continuing from 23:10")
+    function sayResume(r) {
+      // 11.6.0: a moved entry may start a few seconds after the start point (a longer intro): its stretch still counts
+      const near = ((r.cached && r.cached.ranges) || []).find((x) => x[0] <= r.p0 + 30 && x[1] > r.p0);
+      const p = near ? Math.max(r.p0, near[0]) : r.p0, to = coveredTo(r, p);
+      if (to > p + 5 && (!r.duration || to < r.duration - 5)) { r.msg = tx('resume', {t: mmss(to)}); log(r, 'cache', 'resume', r.msg); }
+    }
+    function saveMeta(r) {
+      const C = D.cache();
+      if (!C || typeof C.setMeta !== 'function' || !r.ctx.titleId || r.live || r.cachePend) return;
+      if (r.metaDur === r.duration && r.metaFp === r.fp) return;
+      r.metaDur = r.duration; r.metaFp = r.fp;
+      try { C.setMeta(r.ctx.titleId, r.lang.dst, {fp: r.fp, dur: r.duration || 0}); } catch (e) { /* storage */ }
+    }
+    // got = the cache entry; off = seconds added to its times (the measured shift of this link); how = '' (trusted: the
+    // same link or an old entry), 'ok' (checked), 'unknown' (nothing to check it with: kept, as before 11.6.0)
+    function adoptCache(r, got, off, how) {
+      const sh = Math.abs(off) >= 0.3 ? off : 0;
+      const cues = got.cues.map((c) => (sh ? Object.assign({}, c, {s: c.s + sh, e: c.e + sh, id: reId(c.id, c.s + sh)}) : Object.assign({}, c))).filter((c) => c.e > 0);
+      const ranges = (got.ranges || []).map((x) => [Math.max(0, x[0] + sh), Math.max(0, x[1] + sh)]).filter((x) => x[1] > x[0]);
+      r.units = r.units.filter((u) => u.st !== 'vfy');
+      // 11.6.0: work this run already asked for (past the old cached end while the check ran) owns its stretch: a
+      // moved line whose middle falls there is not added (no line twice)
+      const own = r.units.filter((u) => !u.cached && (u.st === 'run' || u.st === 'done'));
+      for (const c of cues) { const mid = (c.s + c.e) / 2; if (!r.cues.has(c.id) && !own.some((u) => mid >= u.a && mid < u.b)) { r.cues.set(c.id, c); r.w.put(c); } }
+      r.cached = Object.assign({}, got, {cues, ranges});
+      r.units = ranges.map((x) => ({a: x[0], b: x[1], st: 'done', q: got.level, cached: true})).concat(r.units);
+      // a different link: these lines now belong to its clock (and its length) in the cache too
+      r.adoptFrom = how && got.meta ? got.meta : null;
+      if (how && !r.duration && got.meta && got.meta.dur > 0) r.durCheck = {dur: got.meta.dur, ids: cues.map((c) => c.id)};
+      const C = D.cache();
+      if (how && C && r.ctx.titleId) {
+        if (sh && typeof C.rewrite === 'function') {
+          const old = new Map(got.cues.map((c) => [c.id, c]));
+          try {
+            C.rewrite(r.ctx.titleId, r.lang.dst, (v) => ({cues: v.cues.filter((c) => { const o = old.get(c.id); return !(o && o.s === c.s && o.t === c.t); }).concat(cues),
+              ranges: ranges.concat(ownRanges(r)), meta: {fp: r.fp, dur: r.duration || (got.meta && got.meta.dur) || 0}}));
+          } catch (e) { /* storage */ }
+          r.metaFp = r.fp; r.metaDur = r.duration;
+          r.msg = tx('cache_shift', {o: (sh > 0 ? '+' : '') + sh.toFixed(1)}); log(r, 'cache', 'shift', r.msg);
+        } else saveMeta(r);
+      }
+      if (!r.ready && fullOn(r)) fullEst(r);
+      sayResume(r);
+    }
+    function dropCache(r, got, why) {
+      r.cachePend = null;
+      r.units = r.units.filter((u) => u.st !== 'vfy');
+      const C = D.cache();
+      if (C && r.ctx.titleId && typeof C.rewrite === 'function') {
+        const old = new Map(got.cues.map((c) => [c.id, c]));
+        try {
+          C.rewrite(r.ctx.titleId, r.lang.dst, (v) => ({cues: v.cues.filter((c) => { const o = old.get(c.id); return !(o && o.s === c.s && o.t === c.t); }),
+            ranges: ownRanges(r), meta: {fp: r.fp, dur: r.duration || 0}}));
+        } catch (e) { /* storage */ }
+        r.metaFp = r.fp; r.metaDur = r.duration;
+      }
+      r.msg = tx('cache_bad'); log(r, 'cache', 'drop:' + why, r.msg);
+      if (!r.ready && fullOn(r)) fullEst(r);
+    }
+    // what this video says in [a, b]: its text source, else the sound heard (transcription only, the fastest model)
+    async function hearAt(r, a, b) {
+      if (r.text) return (r.ctx.textCues || []).filter((c) => c.start >= a && c.start < b).map((c) => ({s: c.start, e: c.end, text: String(c.text || '')}));
+      const A = D.ai();
+      if (!r.reader || typeof r.reader.read !== 'function' || !A || typeof A.asr !== 'function' || (r.noEar && !r.noEarUntil)) return null;
+      try { if (A.keys && !A.keys().gemini) return null; } catch (e) { return null; }
+      const audio = await r.reader.read(Math.max(0, a), b, r.ctl.signal);
+      if (r.stopped || !audio || (!audio.bytes && !audio.fileUri)) return null;
+      const asr = await A.asr(audio, {combined: false, fast: true, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: [], signal: r.ctl.signal, onAttempt: (x) => attempt(r, x)});
+      if (asr && asr.lang && !r.srcLang) r.srcLang = asr.lang;
+      const base = audio.start != null ? audio.start : a;
+      return (audio.fileUri && audio.from != null ? clipTimes(asr.cues || [], audio.from, audio.to) : (asr.cues || [])).map((c) => ({s: c.s + base, e: c.e + base, text: String(c.text || '')}));
+    }
+    // two 45 s windows inside the cached stretches, the one at the start point first
+    function vfyWindows(r, got) {
+      const cs = got.cues;
+      let rs = (got.ranges && got.ranges.length ? got.ranges : [[cs[0].s, cs[cs.length - 1].e]]).filter((x) => x[1] - x[0] >= 10);
+      rs = rs.slice().sort((x, y) => (x[0] <= r.p0 && r.p0 < x[1] ? -1e9 : Math.abs(x[0] - r.p0)) - (y[0] <= r.p0 && r.p0 < y[1] ? -1e9 : Math.abs(y[0] - r.p0)));
+      const out = [];
+      for (const x of rs) {
+        const a = Math.max(x[0], Math.min(x[0] <= r.p0 && r.p0 < x[1] ? r.p0 : x[0], x[1] - 45));
+        out.push({a, b: Math.min(x[1], a + 45)});
+        if (x[1] - a > 200) out.push({a: a + 120, b: Math.min(x[1], a + 165)});
+        if (out.length >= 2) break;
+      }
+      return out.slice(0, 2);
+    }
+    async function verifyCache(r) {
+      const got = r.cachePend, C = D.cache();
+      if (!got || r.vfyBusy || !C) return;
+      r.vfyBusy = true;
+      r.msg = tx('verify'); emitState(r, true);
+      let res = {verdict: 'unknown', off: 0};
+      try {
+        for (const w of vfyWindows(r, got)) {
+          const heard = await hearAt(r, w.a, w.b);
+          if (r.stopped || r.cachePend !== got) return;
+          if (!heard) break;                              // nothing to check with (no sound reader, no ear)
+          res = C.match(got.cues.filter((c) => c.s >= w.a - 75 && c.s <= w.b + 75), heard, {max: 60});
+          if (res.verdict !== 'unknown') break;
+        }
+      } catch (e) { res = {verdict: 'unknown', off: 0}; }
+      finally { r.vfyBusy = false; }
+      if (r.stopped || r.cachePend !== got) return;
+      r.cachePend = null;
+      if (r.msg === tx('verify')) r.msg = '';
+      if (res.verdict === 'no') dropCache(r, got, 'match');
+      else adoptCache(r, got, res.verdict === 'ok' ? res.off : 0, res.verdict);
+      emitState(r, true);
+    }
+    // the length became known after the lines of another link were taken without it: a length that does not fit takes them back
+    function durCheck(r) {
+      const x = r.durCheck, C = D.cache();
+      if (!x || !r.duration) return;
+      r.durCheck = null;
+      if (!C || typeof C.durOk !== 'function' || C.durOk(x.dur, r.duration)) { saveMeta(r); return; }
+      const ids = new Set(x.ids);
+      for (const id of ids) { r.cues.delete(id); try { r.w.drop(id); } catch (e) { /* gone */ } }
+      r.units = r.units.filter((u) => !u.cached);
+      dropCache(r, {cues: (r.cached && r.cached.cues) || []}, 'dur');
+      r.cached = null;
+      emitState(r, true);
+    }
+    // ---------------------------------------------------------- 11.6.0: the automatic reset of a stuck run
+    function stallCheck(r) {
+      if (r.stopped || r.live || !r.ticking) return;
+      // playing after the hold: the guardian owns it (restart in place, "catching up", no error card over the film)
+      if (r.ready && playing(r)) return;
+      if (r.offline || (G.navigator && G.navigator.onLine === false)) return;
+      if (!r.reader && !r.text) return;                                   // the sound guard owns a missing source
+      if (r.noEar || r.rdCap || r.codecBad) return;                        // a reason of its own, said on the chip
+      if (/^(rate|quota_day|quota_all|nokey|badkey)$/.test(String(r.lastFail || ''))) return;   // a reset brings no quota back
+      const now = D.now();
+      const quiet = now - Math.max(r.lastDone || 0, r.t0 || 0, r.busySince || 0);
+      if (quiet < Math.max(STALL_MS, 4 * p95(r.unitMs, 12000))) return;
+      if (!(r.inflight > 0 || (r.lastFailAt || 0) > (r.lastDone || 0))) return;   // nothing asked: the scheduler waits by choice
+      const key = linkKey(r);
+      if (auto.key !== key) { auto.key = key; auto.n = 0; auto.at = 0; }
+      if (auto.n >= AUTO_MAX) {
+        if (!r.stallErr) {
+          r.stallErr = true; r.err = {code: 'stalled', text: tx('stalled'), act: 'retry'}; r.phase = 'error';
+          log(r, 'stall', 'give_up', r.err.text);
+          emitState(r, true);
+        }
+        return;
+      }
+      if (auto.n && now - auto.at < AUTO_GAP * auto.n) return;
+      auto.n++; auto.at = now;
+      relaunch(r);
+    }
+    function relaunch(r) {
+      log(r, 'stall', 'reset', tx('autoreset', {n: auto.n}));   // (first: the new run carries this log)
+      const carry = {cues: Array.from(r.cues.values()).map((c) => Object.assign({}, c)),
+        units: r.units.filter((u) => u.st === 'done').map((u) => ({a: u.a, b: u.b, st: 'done', q: u.q, cached: !!u.cached})),
+        cached: r.cached || null, recover: r.recover.slice(), srcLang: r.srcLang, n: auto.n};
+      // after playback started the new run is ready at once (no second hold); a hold that still waits goes on
+      const hold = r.ready || r.holdEnded ? Object.assign({}, r.ctx.hold || {}, {full: false, maxMs: 1}) : r.ctx.hold;
+      const ctx = Object.assign({}, r.ctx, {hold, __carry: carry});
+      if (r.text) ctx.textCues = r.ctx.textCues;
+      quietStop = true;
+      Promise.resolve(start(ctx)).catch(() => { /* the next tick of the new run decides */ });
     }
     const clock = (r) => {
       const c = r.ctx;
@@ -449,9 +694,47 @@
       return Math.min(R, worst) / SAFETY;
     }
 
+    // ---------------------------------------------------------- 11.6.0: the whole-video hold
+    // on while the player holds for the whole video (ctx.hold.full), the length is known, not live, not a seek hold and the
+    // hold has not ended yet; otherwise the 9.4.8 lead rule (an unknown length / live keep the behaviour of before)
+    const fullOn = (r) => !!(r.ctx.hold && r.ctx.hold.full) && !r.live && r.duration > 0 && !r.seekHold && !r.holdEnded;
+    // media seconds in [a, b] that done units cover (overlaps counted once; parallel units finish out of order)
+    function doneIn(r, a, b) {
+      const xs = r.units.filter((u) => u.st === 'done' && u.b > a && u.a < b).map((u) => [Math.max(a, u.a), Math.min(b, u.b)]).sort((x, y) => x[0] - y[0]);
+      let sum = 0, end = a;
+      for (const x of xs) { const s0 = Math.max(x[0], end); if (x[1] > s0) { sum += x[1] - s0; end = x[1]; } }
+      return sum;
+    }
+    const fullPrior = () => { let x = 0; try { x = G.TN && typeof G.TN.get === 'function' ? Number(G.TN.get('ai_tput', 0)) : 0; } catch (e) { x = 0; } return fullRate0 || (x > 0.5 && x < 200 ? x : FULL_RATE0); };
+    // the measured throughput of the work this run did itself (cached / library stretches left out): media s per wall s.
+    // At first from the units' own speed times the units in flight; once the pipeline is full (two to four unit times
+    // after the first unit finished), what really came out since then (the steady pipeline); a blend between
+    function fullRate(r) {
+      const sp = r.spdW || [];
+      if (!sp.length) return fullPrior();
+      const use = sp.length > 1 ? sp.slice(1) : sp;                  // the first unit also paid for opening the sound
+      const avg = use.reduce((a, x) => a + x, 0) / use.length;        // wall ms per media s, one unit
+      const model = (Math.max(1, Math.min(r.K, KMAX)) * 1000) / Math.max(5, avg);
+      const span = (D.now() - (r.wFirstAt || D.now())) / 1000, n = sp.length;
+      // (the pipeline fills first: what came out is trusted from two unit times on, alone from four)
+      const uw = r.unitMs.slice(-4).reduce((a, x) => a + x, 0) / Math.max(1, Math.min(4, r.unitMs.length)) / 1000;
+      const from = Math.max(30, 2 * uw), full = Math.max(90, 4 * uw);
+      if (span < from || n < 3) return model;
+      const meas = Math.max(0.05, (r.workSec - r.wFirstSec) / span);
+      const w = Math.min(1, (span - from) / Math.max(1, full - from));
+      return model * (1 - w) + meas * w;
+    }
+    // a new estimate (s until the whole video is ready): at the start of the hold, after each finished unit, after a seek
+    function fullEst(r) {
+      const tot = Math.max(0, r.duration - r.p0), left = Math.max(0, tot - doneIn(r, r.p0, r.duration));
+      r.fEta = Math.ceil(left / Math.max(0.2, fullRate(r))); r.fEtaAt = D.now();
+    }
+
     // ---------------------------------------------------------- the scheduler tick (4 Hz; also the watchdog)
     function tick(r) {
       if (r.stopped || r !== run) return;
+      // 11.6.0: the length may come only with the picture's metadata (HLS, a reader with no duration)
+      if (!r.duration && !r.live && r.ctx.video) { const d = Number(r.ctx.video.duration); if (isFinite(d) && d > 0) r.duration = d; }
       const now = D.now(), p = clock(r);
       const wall = (now - r.lastTick) / 1000;
       r.lastTick = now;
@@ -463,6 +746,9 @@
       watchdog(r, p);
       stuckCheck(r);
       guardian(r, p, lead);
+      if (r.durCheck) durCheck(r);                     // 11.6.0
+      stallCheck(r);                                   // 11.6.0: may replace this run (it then returns stopped)
+      if (r.stopped || r !== run) return;
       schedule(r, p, lead);
       if (!r.ready) prerollCheck(r, p, lead);
       else {
@@ -477,7 +763,10 @@
     function onSeek(r, p) {
       if (!r.ready) r.p0 = p;                          // the pre-roll measures its window from the new position
       // units away from the new position are cancelled (their AbortControllers); done work stays
-      for (const u of r.units) if (u.st === 'run' && (u.b < p - 5 || u.a > p + 2 * UNIT)) { try { u.ctl.abort(); } catch (e) { /* gone */ } }
+      // 11.6.0: a whole-video hold needs every unit after the new point: only those behind it go; a new estimate
+      const full = !r.ready && fullOn(r);
+      for (const u of r.units) if (u.st === 'run' && (u.b < p - 5 || (!full && u.a > p + 2 * UNIT))) { try { u.ctl.abort(); } catch (e) { /* gone */ } }
+      if (full) fullEst(r);
       // 9.4.8: a seek into a stretch with nothing ready: one short hold for that point's first chunk only
       if (r.ready && !r.live && !r.text && r.reader && r.phase !== 'error' && !r.noEar && !r.err && r.ctx.rehold !== false
         && coveredTo(r, p) - p < 3 && (!r.duration || p < r.duration - 10)) {
@@ -512,7 +801,8 @@
       // Gemini key ('noear') stays for the playback
       if (r.noEar && r.noEarUntil && D.now() >= r.noEarUntil) { r.noEar = false; r.noEarUntil = 0; r.msg = ''; log(r, 'quota', 'retry', 'ear back'); }
       if (r.offline || (!r.reader && !r.text) || r.noEar && !r.text) return;
-      const end = r.live ? (r.reader && r.reader.edge ? r.reader.edge() : p + 60) : (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON);
+      // 11.6.0: a whole-video hold plans every unit to the last second (the 20-minute horizon is for playback)
+      const end = r.live ? (r.reader && r.reader.edge ? r.reader.edge() : p + 60) : !r.ready && fullOn(r) ? r.duration : (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON);
       // 7.0.2 (harmony 5): 0 governor slots (rebuffer, lead > 20 s) stay 0 - the next tick (250 ms) asks again
       const gs = r.gov && !r.text ? r.gov.slots(r.lead) : KMAX;
       const slots = Math.min(r.K, gs === 0 ? 0 : r.gov && !r.text ? gs + (playing(r) ? 0 : KMAX) : KMAX);
@@ -525,6 +815,8 @@
         const len = r.live ? LIVE_UNIT : ahead < 1 ? FIRST : ahead < 30 ? 40 : ahead < 60 ? 60 : ahead < 200 ? 120 : UNIT;   // 11.2.1: 20 -> 40 -> 60: the 2nd unit is due before the 1st runs out
         const u = {a, b: Math.min(end, a + len), st: 'run', tries: 0, ctl: new AbortController(), t0: D.now()};
         if (u.b - u.a < 1) break;
+        // 11.6.0: the stall clock starts when work is asked again after an idle wait (not at the last finished unit)
+        if (r.inflight === 0 && !((r.lastFailAt || 0) > (r.lastDone || 0))) r.busySince = D.now();
         r.units.push(u);
         r.inflight++;
         work(r, u, lead).then(() => { u.st = 'done'; }, (e) => { u.st = e && e.code === 'aborted' ? 'fail' : 'fail'; u.err = e; })
@@ -536,8 +828,18 @@
       r.unitMs.push(ms); if (r.unitMs.length > 30) r.unitMs.shift();
       r.prod.push({t: D.now(), sec: u.b - u.a});
       r.spd.push(ms / Math.max(1, u.b - u.a)); if (r.spd.length > 12) r.spd.shift();   // 9.4.8: wall ms per media s, one unit
+      // 11.6.0: the whole-video hold measures this run's own work (from the hold's start) and estimates again
+      if (!r.ready && fullOn(r)) {
+        (r.spdW = r.spdW || []).push(ms / Math.max(1, u.b - u.a)); if (r.spdW.length > 8) r.spdW.splice(1, 1);   // (the first one stays: fullRate skips it)
+        r.workSec = (r.workSec || 0) + (u.b - u.a);
+        if (!r.wFirstAt) { r.wFirstAt = D.now(); r.wFirstSec = u.b - u.a; }
+        fullEst(r);
+      }
       r.lastDone = D.now();
       r.failRow = 0; r.stuckN = 0;
+      // 11.6.0: work moves again after the reset gave up: the error goes, the hold / playback go on
+      if (r.stallErr) { r.stallErr = false; if (r.err && r.err.code === 'stalled') r.err = null; r.phase = r.ready ? 'on' : 'preroll'; }
+      saveMeta(r);                                      // 11.6.0: which link and length the cached lines come from
       if (/^stuck_/.test((r.err && r.err.code) || '')) r.err = null;
       if (r.stallMsg && r.msg === r.stallMsg) { r.msg = ''; r.stallMsg = ''; }
       if (r.err && r.phase !== 'error') r.err = null;
@@ -554,6 +856,7 @@
       // 7.0: a unit the stall restart already dropped is not in the table: indexOf -1 must not remove the last unit
       const drop = () => { const i = r.units.indexOf(u); if (i >= 0) r.units.splice(i, 1); };
       if (e.code === 'aborted' || (e.name === 'AbortError')) { drop(); return; }
+      r.lastFail = e.code || e.why || 'error'; r.lastFailAt = D.now();     // 11.6.0: the automatic reset reads them
       if (e.code === 'noear' || e.code === 'quota_all') {
         if (!r.noEar) { r.noEar = true; r.msg = tx(e.code === 'quota_all' ? 'earwait' : 'noear'); log(r, 'quota', e.code, r.msg); }
         r.noEarUntil = e.code === 'quota_all' ? D.now() + Math.max(15000, Math.min(120000, Number(e.wait) || 60000)) : 0;
@@ -567,6 +870,18 @@
         r.rdCap = true; r.noEar = true; r.noEarUntil = 0; r.msg = tx('rdcap');
         log(r, 'source', 'rdcap', r.msg);
         textInstead(r).then((ok) => { if (!ok && !r.stopped) { r.err = {code: 'rdcap', text: tx('rdcap'), act: 'app'}; emitState(r, true); } });
+        return;
+      }
+      // 11.6.0: the sound of this file cannot be decoded here: final like rdcap - the reason in the UI language, then
+      // the text path; before, it showed the "needs a Gemini key" message and never tried text subtitles
+      if (e.code === 'codec') {
+        drop();
+        if (r.codecBad) return;
+        r.codecBad = true; r.noEar = true; r.noEarUntil = 0;
+        const why = errOf('codec');
+        r.msg = why.text;
+        log(r, 'source', 'codec', r.msg);
+        textInstead(r).then((ok) => { if (!ok && !r.stopped) { r.err = why; emitState(r, true); } });
         return;
       }
       if (e.code === 'rate' || e.code === 'quota_day') aimd429(r);
@@ -590,8 +905,10 @@
     function pctOf(r) {
       const a = r.ready ? r.lastP : r.p0;
       const need = r.live ? liveTarget(r) : r.ready ? Math.max(1, Math.min(HORIZON, (r.duration || a + HORIZON) - a)) : requiredLead(r, a);
-      const pc = Math.max(0, Math.min(100, Math.floor(((coveredTo(r, a) - a) / Math.max(1, need)) * 100)));
+      let pc = Math.max(0, Math.min(100, Math.floor(((coveredTo(r, a) - a) / Math.max(1, need)) * 100)));
       if (r.ready || r.live) return pc;
+      // 11.6.0: a whole-video hold: the share of the start point .. the last second that is done (any order)
+      if (fullOn(r)) pc = Math.floor((doneIn(r, r.p0, r.duration) / Math.max(1, r.duration - r.p0)) * 100);
       // during a hold the figure only grows (a new throughput measure may raise the target), 100 = the hold ends
       const key = r.t0;
       if (r.pctKey !== key) { r.pctKey = key; r.pctShow = 0; }
@@ -603,11 +920,28 @@
 
     // ---------------------------------------------------------- the pre-roll start test (D4; 15 s is a cap)
     function prerollCheck(r, p, lead) {
-      const maxMs = (r.ctx.hold && r.ctx.hold.maxMs) || 15000;
+      const F = fullOn(r);
+      const maxMs = F ? (r.ctx.hold.fullMaxMs || FULL_MS) : (r.ctx.hold && r.ctx.hold.maxMs) || 15000;
       const elapsed = D.now() - r.t0;
       const C = D.cache();
       const target = r.duration ? Math.min(r.p0 + HORIZON, r.duration) : r.p0 + HORIZON;
       let why = '';
+      // 11.6.0: the whole-video hold ends only when the start point .. the last second is done (the cached part
+      // counts), when the viewer played anyway ("Play now": the work goes on behind, as before) or at its cap. The
+      // 9.4.8 shortcuts below (the next 2 minutes cached, a lead enough at the measured speed) started the film at once.
+      // A temporary Gemini park waits; a missing ear is a failure the player shows with the choice to play
+      if (F) {
+        if (r.duration && coveredTo(r, r.p0) >= r.duration - 0.5) why = 'covered';
+        else if (playing(r)) why = 'play';
+        else if (elapsed >= maxMs) why = 'cap';
+        else if (r.noEar && !r.text && !r.noEarUntil && !r.err) { r.err = {code: r.rdCap ? 'rdcap' : r.codecBad ? 'codec' : 'noear', text: r.msg || tx('noear')}; emitState(r, true); }
+        if (why) {
+          if (why === 'covered' && (r.workSec || 0) >= 120) { const x = fullRate(r); if (x > 0.5 && x < 200) { fullRate0 = x; try { if (G.TN && typeof G.TN.put === 'function') G.TN.put('ai_tput', Math.round(x * 10) / 10); } catch (e) { /* not kept */ } } }
+          r.holdEnded = true; r.ready = true; r.readyWhy = why; r.phase = 'on'; r.dry = false; r.w.show();
+          emitState(r, true);
+        }
+        return;
+      }
       if (r.cached && C && C.covered(r.cached, r.p0, target) >= 0.98 && r.cached.level >= 2) why = 'cache';
       // integration: a title seen before (draft level too) whose next 2 minutes are already done starts at once as
       // well; the units after that keep the usual lead and the idle passes upgrade the draft lines (second-run start)
@@ -618,6 +952,7 @@
       if (!why && elapsed >= (r.seekHold ? Math.min(maxMs, SEEK_MS) : maxMs)) why = 'cap';
       if (!why && (r.noEar && !r.text)) why = 'noear';
       if (why) {
+        r.holdEnded = true;                            // 11.6.0: (a later seek hold is the 9.4.8 short one)
         r.ready = true; r.readyWhy = why; r.phase = 'on'; r.dry = false; r.seekHold = false; r.w.show();
         emitState(r, true);
       }
@@ -657,10 +992,18 @@
     // finished, the learned unit time; never past the cap
     function etaSec(r) {
       if (r.ready) return 0;
+      // 11.6.0: the whole-video hold: the last estimate (made at its start and after each finished unit from the
+      // measured throughput) counting down by the wall clock; 0 while work remains = "almost ready" for the player
+      if (fullOn(r)) {
+        if (r.fEtaAt == null || r.fEtaKey !== r.t0) { r.fEtaKey = r.t0; fullEst(r); }
+        const capF = Math.max(0, (r.ctx.hold.fullMaxMs || FULL_MS) / 1000 - (D.now() - r.t0) / 1000);
+        return Math.max(0, Math.ceil(Math.min(capF, r.fEta - (D.now() - r.fEtaAt) / 1000)));
+      }
       const maxMs = (r.ctx.hold && r.ctx.hold.maxMs) || 15000, el = (D.now() - r.t0) / 1000, capLeft = Math.max(0, maxMs / 1000 - el);
       const pu = unitP95(r), L = Math.max(0, coveredTo(r, r.p0) - r.p0);
       let eta;
-      if (!r.unitMs.length || !r.prod.length) eta = Math.max(1, Math.min(pu, FIRST) * 0.6 - el);
+      // 11.6.0: no floor of 1 s (the number stood on "1" through the whole first chunk): 0 = "almost ready" for the player
+      if (!r.unitMs.length || !r.prod.length) eta = Math.max(0, Math.min(pu, FIRST) * 0.6 - el);
       else eta = Math.max(Math.max(0, requiredLead(r, r.p0) - L) / Math.max(0.05, rate(r) * SAFETY), lateBy(r, r.p0));
       eta = Math.max(0, Math.ceil(Math.min(eta, capLeft)));
       // 9.4.8: a countdown that counts down: a higher new estimate is shown only once the shown one ran out
@@ -690,7 +1033,8 @@
         const audio = got && got.audio ? got.audio : await r.reader.read(Math.max(0, u.a - OVERLAP), u.b + OVERLAP, signal);
         u.stage = 'asr'; u.stageAt = D.now();
         if (!audio || (!audio.bytes && !audio.fileUri)) {
-          if (audio && audio.why === 'codec') throw Object.assign(new Error('codec'), {code: 'noear'});
+          // 11.6.0: a sound format this device cannot decode is not "hearing needs a Gemini key" (code noear said so)
+          if (audio && audio.why === 'codec') throw Object.assign(new Error('codec'), {code: 'codec'});
           return;                                            // nothing in that stretch (silence / end)
         }
         const keys = A.keys();
@@ -731,7 +1075,19 @@
       if (r.stopped) return;
       // L: the library first - an exact match with identical context is used directly, a near match is a hint
       const hints = new Array(lines.length).fill('');
-      const L = D.lib();
+      const TM = D.tm(), tmOn = !!(TM && TM.enabled());
+      const L = TM ? null : D.lib();
+      let tmPlan = null;
+      if (tmOn) {
+        // 11.6.0: the translation memory: a stored line is used directly only when its translation fits this speaker and
+        // listener (Gemini's sg / tg); otherwise it is a hint for the model
+        try {
+          tmPlan = await TM.prepare(lines.map((l) => l.src), r.lang.dst, {src: r.srcLang || r.lang.src, titleId: r.ctx.titleId || '', context: r.context,
+            tags: lines.map((l) => ({sg: l.sg, ag: l.tg})), level: 1});
+          tmPlan.direct.forEach((d, i) => { const l = lines[i]; l.t = d.text; l.q = Math.max(1, Number(d.level) || 1); l.fromLib = true; });
+          tmPlan.hint.forEach((h, i) => { if (h) hints[i] = h; });
+        } catch (e) { tmPlan = null; }
+      }
       if (L) {
         try {
           const ctxTags = {src: r.srcLang || r.lang.src, dst: r.lang.dst, titleId: r.ctx.titleId || '', genre: (r.ctx.meta && r.ctx.meta.genre) || '',
@@ -749,6 +1105,7 @@
       // the draft: lines without a translation yet (hedged: both providers' fastest model in parallel, M)
       const todo = lines.map((l, i) => (l.t ? -1 : i)).filter((i) => i >= 0);
       if (combinedDone) lines.forEach((l) => { if (l.t && !l.fromLib) l.q = 1; });
+      let trFree = false;
       if (todo.length) {
         u.stage = 'tr'; u.stageAt = D.now();
         const urgent = !r.ready || r.live || lead < 45 || r.tier === 'fast' || r.ctx.quality === 'fast';   // the guardian's fast tier too   // preset Fast: the draft tier only
@@ -757,8 +1114,13 @@
           hints: todo.map((i) => hints[i]), signal, src: r.srcLang, producer, after: role === 'draft' ? 0 : hedgeAfter(r, 'claude'),
           onAttempt: (x) => attempt(r, x), onError: (e) => { if (e && (e.code === 'rate' || e.code === 'quota_day')) aimd429(r); }});
         todo.forEach((i, k) => { lines[i].t = res.lines[k]; lines[i].q = res.level; });
+        trFree = res.level === 0 || !!res.partialFree;
         if (res.level === 0) { r.free += todo.length; if (r.free === todo.length) log(r, 'quota', 'free', tx('free')); }
         else { r.model = res.model || r.model; r.provider = res.provider || r.provider; producer = res.provider; }
+      }
+      // 11.6.0: what the AI gave (the lines sent with hints, and the probes - also when the hearing call translated them)
+      if (tmPlan) {
+        try { TM.done(tmPlan, lines.map((l, i) => (l.fromLib || !l.t || !(l.q > 0) || (todo.indexOf(i) >= 0 ? trFree : !tmPlan.probe.has(i)) ? null : l.t)), {learn: false}); } catch (e) { /* the store */ }
       }
       if (r.stopped) return;
       for (const l of lines) put(r, l);
@@ -790,12 +1152,15 @@
       saveStats();
     }
     function put(r, l) {
+      if (r.stopped) return;      // 11.6.0: a late answer (cross-check, idle upgrade) after stop() wrote into the track
       const p = clock(r);
       const old = r.cues.get(l.id);
       if (old && (old.q || 0) > (l.q || 0)) return;
       // D1: a line within [p - 1, p + 30] is never rewritten (a draft is only replaced away from the playhead)
       if (old && old.t && old.t !== l.t && l.s >= p - PROTECT_BEFORE && l.s <= p + PROTECT_AFTER && r.ready && playing(r)) { old.pendingT = l.t; old.pendingQ = l.q; return; }
       const c = Object.assign({}, old || {}, {id: l.id, s: l.s, e: l.e, src: l.src, t: l.t, q: l.q || 0, tags: l.tags || ''});
+      if (l.sg) c.sg = l.sg;                     // 11.6.0: the genders stay with the cue (the idle pass teaches the store with them)
+      if (l.tg) c.tg = l.tg;
       r.cues.set(l.id, c);
       r.w.put(c);
       emit('cue', {id: c.id, s: c.s, e: c.e, t: c.t, q: c.q});
@@ -803,7 +1168,16 @@
     function persist(r, lines) {
       const C = D.cache();
       if (C && r.ctx.titleId && !r.live) { try { C.putCues(r.ctx.titleId, r.lang.dst, lines.map((l) => ({id: l.id, s: l.s, e: l.e, src: l.src, t: l.t, q: l.q, tags: l.tags}))); } catch (e) { /* storage */ } }
-      const L = D.lib();
+      // 11.6.0: the translation memory learns the AI's lines (with the speakers' genders); the 7.0 library keeps getting
+      // them too (its Drive sync) unless the viewer switched the memory off
+      const TM = D.tm();
+      if (TM && TM.enabled()) {
+        try {
+          TM.learn(lines.filter((l) => l && !l.fromLib && l.q > 0 && l.src && l.t).map((l) => ({s: l.src, t: l.t, src: r.srcLang || r.lang.src, dst: r.lang.dst,
+            ti: r.ctx.titleId || '', sg: l.sg, ag: l.tg, level: l.q, kind: 'ai'})), {context: r.context}).catch(() => 0);
+        } catch (e) { /* the store */ }
+      }
+      const L = TM && !TM.enabled() ? null : D.lib();
       if (L && typeof L.put === 'function') {
         try {
           L.put(lines.filter((l) => !l.fromLib && l.q > 0 && l.src && l.t).map((l) => {
@@ -877,7 +1251,7 @@
       if (playing(r) && lead < 1 && now - r.lastDone > 90000 && (r.reader || r.text)) {
         r.lastDone = now;
         for (const u of r.units) if (u.st === 'run') { try { u.ctl.abort(); } catch (e) { /* gone */ } }
-        r.units = r.units.filter((u) => u.st === 'done');
+        r.units = r.units.filter((u) => u.st === 'done' || u.st === 'vfy');   // 11.6.0: a cache check under way stays
         r.K = K0;
         log(r, 'stall', 'restart', tx('restart'));
       }
@@ -920,6 +1294,7 @@
         if (now - (u.stageAt || u.t0) < lim) continue;
         u.stuck = true;
         r.stuckN = (r.stuckN || 0) + 1;
+        r.lastFail = 'stuck'; r.lastFailAt = now;        // 11.6.0: a stuck unit is a failure for the automatic reset
         const code = u.stage === 'read' ? 'stuck_read' : 'stuck_asr';
         let why = '';
         if (code === 'stuck_read' && st) why = st.phase === 'flood' ? tx('d_flood') : st.phase === 'queue' ? tx('d_queue') : st.phase === 'error' ? tx('d_error', {e: st.last || '?'}) : tx('d_read');
@@ -963,12 +1338,13 @@
         model: r.model, provider: r.provider, libShare: r.allLines ? Math.round((r.libLines / r.allLines) * 100) : 0,
         k: r.K, kind: r.kind, src: r.srcLang || r.lang.src, dst: r.lang.dst, srcLang: r.srcLang, live: r.live,
         liveLead: r.live ? liveTarget(r) : 0, msg: r.msg, err: r.err, recover: r.recover.slice(), miss: r.miss, track: r.w ? r.w.track : null,
-        readyWhy: r.readyWhy || '', tier: r.tier, free: r.free, kindText: !!r.text, via: (r.reader && r.reader.via) || ''};
+        readyWhy: r.readyWhy || '', tier: r.tier, free: r.free, kindText: !!r.text, via: (r.reader && r.reader.via) || '',
+        full: !r.ready && fullOn(r)};   // 11.6.0: the hold waits for the whole video (the player shows the error + choice instead of playing)
     }
     let lastSig = '';
     function emitState(r, force) {
       const s = snapshot();
-      const sig = [s.phase, s.ready, s.pct, Math.round(s.lead), s.level, s.model, s.libShare, s.k, s.eta, s.err && s.err.code, s.recover.length, s.miss, s.liveLead, s.catchup].join('|');
+      const sig = [s.phase, s.ready, s.pct, Math.round(s.lead), s.level, s.model, s.libShare, s.k, s.eta, s.err && s.err.code, s.recover.length, s.miss, s.liveLead, s.catchup, s.full].join('|');
       if (!force && sig === lastSig) return;
       lastSig = sig;
       emit('state', s);
@@ -989,6 +1365,35 @@
         if (!r || !dst || dst === r.lang.dst) return snapshot();
         const ctx = Object.assign({}, r.ctx, {lang: Object.assign({}, r.lang, {dst}), hold: {maxMs: 1}});
         return start(ctx);
+      },
+      // 11.6.0 (owner 17/12): a subtitle in another language was found while the SOUND is translated: it becomes the
+      // source of the rest (seconds per chunk instead of hearing it, and the exact words). Its clock is checked against
+      // what this video says (the lines heard so far, else a 45 s sample) - by the words when it is in the spoken
+      // language, else by the start times - and moved by the measured shift. No match -> false: the sound stays.
+      // cues = [{start, end, text}], o = {lang: the subtitle's language}. -> Promise<false | {off, hits}>
+      async useText(cues, o) {
+        o = o || {};
+        const r = run, C = D.cache();
+        if (!r || r.stopped || r.text || r.live || !C || typeof C.match !== 'function' || !Array.isArray(cues)) return false;
+        const list = prepCues(cues.map((c) => ({start: Number(c.start), end: Number(c.end), text: String((c && c.text) || '')}))
+          .filter((c) => isFinite(c.start) && c.end > c.start && c.text.trim()));
+        if (!list || list.length < 10) return false;
+        const subLang = String(o.lang || '').toLowerCase().slice(0, 2).replace('iw', 'he') || scriptOfCues(list);
+        if (subLang && subLang === r.lang.dst) return false;               // already the target language: not a source
+        let heard = Array.from(r.cues.values()).filter((c) => c.src && /^a\d/.test(String(c.id))).sort((x, y) => x.s - y.s).map((c) => ({s: c.s, e: c.e, text: c.src}));
+        if (heard.length < 6) { const p = clock(r); try { const h = await hearAt(r, p, p + 45); if (h) heard = heard.concat(h); } catch (e) { /* below */ } }
+        if (run !== r || r.stopped || r.text || heard.length < 3) return false;
+        const a = heard[0].s - 90, b = heard[heard.length - 1].s + 90;
+        const T = SRT(), sameScript = !!(T && T.scriptOf && T.scriptOf(heard.map((h) => ({text: h.text}))) === scriptOfCues(list));
+        const res = C.match(list.filter((c) => c.start >= a && c.start <= b).map((c) => ({s: c.start, e: c.end, src: sameScript ? c.text : ''})), heard, {max: 60});
+        if (res.verdict !== 'ok') { log(r, 'source', 'text_nomatch', ''); return false; }
+        const off = Math.abs(res.off) >= 0.2 ? res.off : 0;
+        r.ctx.textCues = list.map((c) => ({start: c.start + off, end: c.end + off, text: c.text})).filter((c) => c.end > 0);
+        r.text = true; r.textOff = off;
+        if (subLang) r.srcLang = subLang;
+        r.msg = tx('text_src'); log(r, 'source', 'text', r.msg);
+        emitState(r, true);
+        return {off, hits: res.hits};
       },
       // the Fast / Balanced / Best preset of the player panel (ai_quality): applies to the next unit / idle pass
       setQuality(q) { const r = run; if (r && /^(fast|balanced|best)$/.test(String(q))) { r.ctx.quality = String(q); emitState(r, true); } return snapshot(); },

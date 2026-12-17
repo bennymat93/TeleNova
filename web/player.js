@@ -200,22 +200,37 @@
   function pickEngine(x) {
     x = x || {};
     if (x.embed) return ['embed'];
-    if (isHlsUrl(x.url, x.mime)) return ['hls'];
+    const caps = x.native && x.native.containers;
+    // 11.6.0: x.pref 'app' (enginePrefOf: a TV box in the Android app, or the viewer's choice): the app's own Media3
+    // player decodes every stream it takes (HLS, DASH, MP4, MKV...) and the WebView's <video> is the fallback. The
+    // WebView of cheap boxes (H96 Max / RK3566, Android 11) showed blocks, smears and wrong colours on every source.
+    const app = x.pref === 'app' && !!caps;
+    if (isHlsUrl(x.url, x.mime)) return app && caps.indexOf('hls') >= 0 ? ['nshell', 'hls'] : ['hls'];
     const sn = x.sn || null, vd = x.vd || null, ct = (sn && sn.container) || '';
     const no = !!(vd && vd.play === 'no');
     // B1: x.bad = the built-in engine already failed on this kind of file on this device (engBad): no second wait, the next link
     const engine = !!x.compat && x.cors !== false && !x.bad && !(vd && vd.web === false);
-    if (isDashUrl(x.url, x.mime)) return engine ? ['compat'] : ['video'];
-    const caps = x.native && x.native.containers;
+    if (isDashUrl(x.url, x.mime)) return app && caps.indexOf('dash') >= 0 ? ['nshell'].concat(engine ? ['compat'] : ['video']) : engine ? ['compat'] : ['video'];
     const out = [];
     // 10.0.2: a link nobody tested yet (no sniff) that is an MKV / AVI by its name or type: the app's player first too.
     // Without this the WebView failed on it and only the built-in (software) engine was tried, never the app's own.
     const nct = ct || (caps && (/matroska/i.test(String(x.mime || '')) || /\.mkv(?:[?#]|$)/i.test(String(x.url || '').split('?')[0])) ? 'mkv'
       : caps && (/x-msvideo/i.test(String(x.mime || '')) || /\.avi(?:[?#]|$)/i.test(String(x.url || '').split('?')[0])) ? 'avi' : '');
     if (caps && nct && caps.indexOf(nct) >= 0 && (no || NSHELL_CT.indexOf(nct) >= 0)) out.push('nshell');
+    // 11.6.0: app first: any container the app's player lists (or one not known yet: it says so at once), the <video> after it
+    else if (app && (!nct || caps.indexOf(nct) >= 0)) out.push('nshell');
     if (!no || x.tv) out.push('video');                 // smart TVs: their own player first, always
     if (engine) out.push('compat');
     return out.length ? out : ['none'];
+  }
+  // 11.6.0: which player starts a stream in the app: 'app' (its own Media3 / VLC player first, the WebView after it) or
+  // 'web' (the WebView first, as before). setting = Settings 'player_engine' ('auto' | 'app' | 'web'); dev = the app's
+  // device profile (TeleNovaNative.device). Auto: a TV device (Android TV, Google TV, Fire TV, a TV box) gets the app's
+  // player - their WebViews decode badly (blocks, smears after a cut) where Media3 drives the same chip correctly.
+  function enginePrefOf(setting, dev, bridge) {
+    if (!bridge) return 'web';
+    if (setting === 'app' || setting === 'web') return setting;
+    return dev && dev.type === 'tv' ? 'app' : 'web';
   }
   // B1 (iPhone, an MKV / HEVC / AC3 file): what the built-in engine could not do on this device is remembered for the
   // session, per kind of file (container + picture + sound), so the next link of the same kind goes straight on to the
@@ -301,7 +316,85 @@
     if (L === 'failed' || L === 'error' || (a.err && L !== 'on' && L !== 'done')) return 'err';
     return L === 'on' || L === 'done' ? 'on' : 'prep';
   }
-  const pure = {aiLookOf, stallStep, pickEngine, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
+  // 11.6.0: the countdown of the AI pre-roll card (owner 16/12: "it sticks on 1, then updates after a while, or the film
+  // starts at once"). Its own 1 s clock, not the engine's events: tick(now) takes one second off the shown number (the
+  // wall time since the last tick, at most 5 s); feed(eta, now) gives the engine's estimate. A lower estimate is reached
+  // by gliding (a quarter of the gap per second, at least one extra second); a much higher one (more than 8 s and 25 %)
+  // is taken once, with `note` (the card says "updating the estimate") for 4 s; a slightly higher one is absorbed. When
+  // the shown time runs out while work remains: mode 'almost' (the card shows the percentage), never a frozen 0 / 1.
+  // view: {mode: 'wait' | 'sec' | 'almost', sec, note}
+  function preCount() {
+    let shown = null, last = 0, noteUntil = 0, tgt = null, tgtAt = 0;
+    const view = (now) => {
+      if (shown == null) return {mode: 'wait', sec: 0, note: false};
+      if (shown < 0.5) return {mode: 'almost', sec: 0, note: now < noteUntil};
+      return {mode: 'sec', sec: Math.max(1, Math.round(shown)), note: now < noteUntil};
+    };
+    return {
+      feed(eta, now) { const x = Number(eta); if (eta != null && isFinite(x) && x >= 0) { tgt = x; tgtAt = now; } },
+      tick(now) {
+        const want = tgt == null ? null : Math.max(0, tgt - (now - tgtAt) / 1000);
+        if (shown == null) { if (want != null) shown = want; last = now; return view(now); }
+        const dt = Math.max(0, Math.min(5, (now - last) / 1000));
+        last = now;
+        shown = Math.max(0, shown - dt);
+        if (want != null) {
+          if (want > shown + Math.max(8, shown * 0.25)) { shown = want; noteUntil = now + 4000; }
+          else if (want < shown - 1) shown = Math.max(want, shown - Math.max(1, (shown - want) / 4));
+        }
+        return view(now);
+      },
+      view,
+    };
+  }
+  // 11.6.0: the shown time: seconds up to 60, else m:ss (the card writes the unit under it)
+  const preTime = (sec) => (sec > 60 ? Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0') : String(Math.max(0, Math.round(sec))));
+  // 11.6.0 (owner 17/12): "if there are embedded Hebrew subtitles, the translation tools stay completely off". The
+  // language of a subtitle track of the file as a 2-letter code: its tag ('heb', 'iw', 'he-IL'), else its name (libVLC
+  // in the app's player gives names only: "Hebrew", "Track 2 - [עברית]")
+  const EMB_ISO = {heb: 'he', iw: 'he', eng: 'en', rus: 'ru', ara: 'ar', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ukr: 'uk'};
+  const EMB_NAME = [['he', /hebrew|עברית|(?:^|[^a-z])heb(?![a-z])/i], ['en', /english|(?:^|[^a-z])eng(?![a-z])/i], ['ru', /russian|русск|(?:^|[^a-z])rus(?![a-z])/i],
+    ['ar', /arabic|العربية/i]];
+  function embLangOf(lang, name) {
+    const l = String(lang || '').trim().toLowerCase().split(/[-_]/)[0];
+    if (l && l !== 'und') return EMB_ISO[l] || l.slice(0, 2);
+    for (const x of EMB_NAME) if (x[1].test(String(name || ''))) return x[0];
+    return '';
+  }
+  // 11.6.0: what was known of the link before the player could read its track list: does the file carry a subtitle
+  // track in `dst`? x = {dst, meta (o.meta.embeddedHe), sniff (the link test: slang = the track list it read; subs + he),
+  // row (sources.js embSubs of the row: its name / caption)}. The file's own track list, when it was read, decides alone.
+  function embHint(x) {
+    x = x || {};
+    const d = String(x.dst || ''), sn = x.sniff || {}, m = x.meta || {}, r = x.row || {};
+    if (!d) return false;
+    if (Array.isArray(sn.slang)) return sn.slang.some((c) => embLangOf(c) === d);
+    if (d === 'he' && (m.embeddedHe || (sn.subs && sn.he))) return true;
+    return r.st === 'yes' && Array.isArray(r.langs) && r.langs.indexOf(d) >= 0;
+  }
+  // 11.6.0: one look at the file's subtitle tracks. x = {track (the one in the viewer's language, or null), hint (embHint),
+  // readable (the player can read the track list now), since (ms since it could), grace (ms a list may still grow: a
+  // <video>'s in-band tracks; 0 for hls.js / the app's player, whose list comes whole)}
+  // -> 'on' (show it; nothing translates by itself) | 'wait' (no AI yet) | 'none' (the row said so, the list holds none:
+  // today's flow, the reason logged) | '' (not this case)
+  const EMB_GRACE_MS = 2500;
+  function embDecide(x) {
+    x = x || {};
+    if (x.track) return 'on';
+    if (!x.hint) return '';
+    if (!x.readable || (Number(x.since) || 0) < (x.grace == null ? EMB_GRACE_MS : Number(x.grace) || 0)) return 'wait';
+    return 'none';
+  }
+  // 11.6.0: the file's track that was put on screen, empty or unreadable? x = {played (seconds of playback since),
+  // cues (lines it holds / showed so far; null = cannot be told)} -> 'ok' | 'wait' | 'empty' (none in 2 minutes)
+  const EMB_CHECK_S = 120;
+  function embEmpty(x) {
+    x = x || {};
+    if (x.cues == null) return Number(x.played) >= EMB_CHECK_S ? 'ok' : 'wait';
+    if (x.cues > 0) return 'ok';
+    return Number(x.played) >= EMB_CHECK_S ? 'empty' : 'wait';
+  }
+  const pure = {embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -319,7 +412,7 @@
       pl_nopicture: 'רק הקול מתנגן: הדפדפן לא תומך בקידוד התמונה הזה (%s).', pl_nosound: 'אין קול: הדפדפן לא תומך בקידוד הקול הזה (%s).',
       pl_compat: 'הדפדפן לא מנגן את הקובץ הזה – עובר לנגן המובנה…', pl_compat_on: 'מתנגן בנגן המובנה (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'הקש כאן להפעלת הקול',
       pl_slow_down: 'החיבור איטי – עוברים לאיכות נמוכה יותר כדי שהניגון לא ייעצר',
-      pl_free_auto: 'כתוביות אוטומטיות (בלי AI)', pl_free_run: 'מתרגם כתוביות בלי AI…', pl_free_none: 'לסרטון הזה אין כתוביות טקסט בשום שפה, ויש בו רק קול - אין ממה לתרגם בלי AI.', pl_free_fail: 'התרגום בלי AI לא הצליח כרגע, נסו שוב בעוד רגע.', pl_free_ok: 'כתוביות אוטומטיות פועלות · %s', pl_free_key: 'לא נמצאה כתובית: מפתח OpenSubtitles לא תקין או שפג תוקפו. אפשר לבדוק אותו בהגדרות הכתוביות, או לחפש כתובית שוב.', pl_free_err: 'לא נמצאה כתובית לתרגום. מקורות שלא ענו: %s', pl_free_fb: 'ה-AI לא זמין - עברנו לכתוביות אוטומטיות בלי AI', pl_subpos: 'מיקום הכתוביות', pl_subpos_low: 'נמוך', pl_subpos_mid: 'אמצע', pl_subpos_high: 'גבוה', pl_subpos_up: 'למעלה', pl_subpos_down: 'למטה', pl_subpos_drag: 'גררו כדי להזיז את הכתוביות', pl_submask: 'פס שחור מעל כתוביות צרובות', pl_submask_detect: 'זיהוי הפס', pl_submask_found: 'הפס של הכתוביות הצרובות זוהה', pl_submask_def: 'לא ניתן לזהות - פס ברירת מחדל בתחתית, אפשר לכוונן', pl_submask_taller: 'גבוה יותר', pl_submask_shorter: 'נמוך יותר', pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
+      pl_free_auto: 'כתוביות אוטומטיות (בלי AI)', pl_free_run: 'מתרגם כתוביות בלי AI…', pl_free_none: 'לסרטון הזה אין כתוביות טקסט בשום שפה, ויש בו רק קול - אין ממה לתרגם בלי AI.', pl_free_fail: 'התרגום בלי AI לא הצליח כרגע, נסו שוב בעוד רגע.', pl_free_ok: 'כתוביות אוטומטיות פועלות · %s', pl_free_key: 'לא נמצאה כתובית: מפתח OpenSubtitles לא תקין או שפג תוקפו. אפשר לבדוק אותו בהגדרות הכתוביות, או לחפש כתובית שוב.', pl_free_err: 'לא נמצאה כתובית לתרגום. מקורות שלא ענו: %s', pl_free_fb: 'ה-AI לא זמין - עברנו לכתוביות אוטומטיות בלי AI', pl_emb_keep: 'כתוביות מתוך הקובץ: %s · התרגום האוטומטי כבוי', pl_emb_fb_none: 'אין בקובץ כתובית בשפה שלך שאפשר להציג - התרגום האוטומטי פועל כרגיל', pl_emb_fb_empty: 'הכתובית שבתוך הקובץ ריקה (אין שורות ב-2 הדקות הראשונות) - התרגום האוטומטי פועל כרגיל', pl_subpos: 'מיקום הכתוביות', pl_subpos_low: 'נמוך', pl_subpos_mid: 'אמצע', pl_subpos_high: 'גבוה', pl_subpos_up: 'למעלה', pl_subpos_down: 'למטה', pl_subpos_drag: 'גררו כדי להזיז את הכתוביות', pl_submask: 'פס שחור מעל כתוביות צרובות', pl_submask_detect: 'זיהוי הפס', pl_submask_found: 'הפס של הכתוביות הצרובות זוהה', pl_submask_def: 'לא ניתן לזהות - פס ברירת מחדל בתחתית, אפשר לכוונן', pl_submask_taller: 'גבוה יותר', pl_submask_shorter: 'נמוך יותר', pl_ai_now: 'תרגום AI עכשיו', pl_ai_wait: 'מכין תרגום AI…', pl_ai_none: 'תרגום AI לא זמין לסרטון הזה: אין כתובית מקור לתרגם ממנה, ואי אפשר לקרוא את הקול שלו. אפשר לחפש כתובית ולנסות שוב.', pl_ai_find: 'מחפש כתובית מקור…', pl_ai_listen: 'אין כתובית מקור - מאזין לקול…', pl_ai_tr: 'מתרגם · %s · %s/%s שורות · %s קדימה', pl_ai_srv: 'שרת AI: %s%', pl_ai_quota: 'ממתין למכסה של %s · %s שנ׳', pl_ai_fb: '%s לא זמין - ממשיך עם %s', pl_ai_cached: 'תרגום AI שמור במכשיר', pl_tm_src: 'מאגר התרגומים', pl_ai_done: 'תרגום AI הושלם', pl_ai_fail: 'תרגום AI נכשל: %s', pl_ai_back: 'חזרנו לכתובית הקודמת',
       pl_keep: 'להמשיך לצפות', pl_retry: 'נסה שוב', pl_next_link: 'הקישור הבא', pl_next_try: 'הקישור לא עבד, מנסה את הבא...',
       pl_er_cors: 'האתר של הקובץ לא מאפשר לנגן המובנה לקרוא אותו', pl_er_net: 'הנגן המובנה לא הצליח לקרוא את הקובץ (חיבור או שרת)', pl_er_timeout: 'הנגן המובנה לא הצליח להתחיל בזמן (המכשיר איטי מדי לקובץ הזה?)', pl_er_decode: 'הנגן המובנה לא מצליח לפענח את הקובץ במכשיר הזה', pl_er_start: 'הנגן המובנה לא הצליח להתחיל', pl_st_find: 'מחפש קישור…', pl_cant_here: 'המכשיר הזה לא יכול לנגן את הקובץ', pl_st_again: 'השרת לא ענה, מתחבר שוב לאותו קישור…', pl_next_go: 'עובר לקישור הבא…', pl_st_conn: 'מתחבר ל-%s…', pl_st_load: 'טוען את ההתחלה · %s MB', pl_st_engine: 'מכין את הנגן המובנה…', pl_st_alt: 'הקישור איטי, מכין חלופה (%s/%s)', pl_st_low: 'מתחיל ב-%s', pl_st_wait: 'עוד רגע… %s שניות', pl_st_heavy: 'הקישור כבד לחיבור הזה – ממשיכים לטעון', pl_st_stuck: 'הקישור לא עונה – ממשיכים לנסות',
       pl_switch: 'עובר לקישור הבא (%s/%s)', pl_ph: 'הקישור הוביל לסרטון חלופי של התוסף ולא לסרט.',
@@ -332,7 +425,7 @@
       pl_fit_cover: 'מילוי המסך', pl_autonext: 'נגן את הפרק הבא אוטומטית', pl_track: 'רצועה %s',
       pl_audio_none: 'הדפדפן לא מציג את רצועות השמע של הקובץ הזה. כדי לבחור שפה פתחו אותו בנגן אחר.', pl_audio_one: 'בקובץ הזה רצועת שמע אחת.',
       pl_subs_off: 'ללא כתוביות', pl_subs_find: 'חפש שוב', pl_subs_searching: 'מחפש כתוביות...', pl_subs_none: 'לא נמצאו כתוביות', pl_subs_file: 'מקובץ במכשיר',
-      pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס', pl_autosync: 'סונכרן אוטומטית %s שנ׳', pl_autosync_fps: 'תוקנה סחיפת קצב',
+      pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס', pl_autosync: 'סונכרן אוטומטית %s שנ׳', pl_autosync_fps: 'תוקנה סחיפת קצב', pl_sub_fixed: 'הכתובית נבדקה: תוקנו %s שורות', pl_sync_seek: 'הסנכרון נבדק מחדש במקום החדש',
       pl_look: 'מראה', pl_subs_settings: 'הגדרות כתוביות, מפתחות וחשבונות', pl_subs_loading: 'טוען את הכתוביות...', pl_subs_failed: 'הטעינה נכשלה: %s',
       pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
       pl_ended: 'הסתיים', pl_replay: 'צפה שוב', pl_close: 'סגור', pl_menu_back: 'חזרה לתפריט', pl_earlier: 'מוקדם יותר', pl_later: 'מאוחר יותר',
@@ -347,7 +440,7 @@
       pl_nopicture: 'Only the sound plays: this browser does not support this picture format (%s).', pl_nosound: 'No sound: this browser does not support this sound format (%s).',
       pl_compat: 'The browser cannot play this file - switching to the built-in engine…', pl_compat_on: 'Playing with the built-in engine (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Tap here for sound',
       pl_slow_down: 'Slow connection - switching to a lower quality so playback does not stop',
-      pl_free_auto: 'Auto subtitles (no AI)', pl_free_run: 'Translating subtitles without AI…', pl_free_none: 'This video has no text subtitles in any language, only sound - there is nothing to translate without AI.', pl_free_fail: 'The translation without AI did not work right now, try again in a moment.', pl_free_ok: 'Auto subtitles are on · %s', pl_free_key: 'No subtitle found: the OpenSubtitles key is wrong or expired. You can check it in the subtitle settings, or search again.', pl_free_err: 'No subtitle found to translate. Sources that did not answer: %s', pl_free_fb: 'AI is not available - switched to auto subtitles without AI', pl_subpos: 'Subtitle position', pl_subpos_low: 'Low', pl_subpos_mid: 'Middle', pl_subpos_high: 'High', pl_subpos_up: 'Up', pl_subpos_down: 'Down', pl_subpos_drag: 'Drag to move the subtitles', pl_submask: 'Black box over burned-in subtitles', pl_submask_detect: 'Detect the band', pl_submask_found: 'The burned-in subtitle band was found', pl_submask_def: 'Could not detect it - default band at the bottom, adjust it here', pl_submask_taller: 'Taller', pl_submask_shorter: 'Shorter', pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
+      pl_free_auto: 'Auto subtitles (no AI)', pl_free_run: 'Translating subtitles without AI…', pl_free_none: 'This video has no text subtitles in any language, only sound - there is nothing to translate without AI.', pl_free_fail: 'The translation without AI did not work right now, try again in a moment.', pl_free_ok: 'Auto subtitles are on · %s', pl_free_key: 'No subtitle found: the OpenSubtitles key is wrong or expired. You can check it in the subtitle settings, or search again.', pl_free_err: 'No subtitle found to translate. Sources that did not answer: %s', pl_free_fb: 'AI is not available - switched to auto subtitles without AI', pl_emb_keep: 'Subtitles from the file: %s · automatic translation off', pl_emb_fb_none: 'No subtitle in your language that can be shown is inside the file - automatic translation works as usual', pl_emb_fb_empty: 'The subtitle inside the file is empty (no lines in the first 2 minutes) - automatic translation works as usual', pl_subpos: 'Subtitle position', pl_subpos_low: 'Low', pl_subpos_mid: 'Middle', pl_subpos_high: 'High', pl_subpos_up: 'Up', pl_subpos_down: 'Down', pl_subpos_drag: 'Drag to move the subtitles', pl_submask: 'Black box over burned-in subtitles', pl_submask_detect: 'Detect the band', pl_submask_found: 'The burned-in subtitle band was found', pl_submask_def: 'Could not detect it - default band at the bottom, adjust it here', pl_submask_taller: 'Taller', pl_submask_shorter: 'Shorter', pl_ai_now: 'AI translation now', pl_ai_wait: 'Preparing the AI translation…', pl_ai_none: 'AI translation is not available for this video: there is no source subtitle to translate from, and its sound cannot be read. Search for a subtitle and try again.', pl_ai_find: 'Looking for a source subtitle…', pl_ai_listen: 'No source subtitle - listening to the sound…', pl_ai_tr: 'Translating · %s · %s/%s lines · %s ahead', pl_ai_srv: 'AI server: %s%', pl_ai_quota: 'Waiting for the %s quota · %s s', pl_ai_fb: '%s unavailable - continuing with %s', pl_ai_cached: 'Saved AI translation', pl_tm_src: 'Translation memory', pl_ai_done: 'AI translation complete', pl_ai_fail: 'AI translation failed: %s', pl_ai_back: 'Back to the previous subtitle',
       pl_keep: 'Keep watching', pl_retry: 'Try again', pl_next_link: 'Next link', pl_next_try: 'That link did not work, trying the next one...',
       pl_er_cors: 'the file host does not let the built-in player read it', pl_er_net: 'the built-in player could not read the file (connection or server)', pl_er_timeout: 'the built-in player did not start in time (this device may be too slow for this file)', pl_er_decode: 'the built-in player cannot decode this file on this device', pl_er_start: 'the built-in player could not start', pl_st_find: 'Finding a link…', pl_cant_here: 'This device cannot play this file', pl_st_again: 'The server did not answer, connecting to the same link again…', pl_next_go: 'moving to the next link…', pl_st_conn: 'Connecting to %s…', pl_st_load: 'Loading the start · %s MB', pl_st_engine: 'Preparing the built-in player…', pl_st_alt: 'The link is slow, preparing an alternative (%s/%s)', pl_st_low: 'Starting at %s', pl_st_wait: 'Almost there… %s s', pl_st_heavy: 'This link is heavy for your connection – still loading', pl_st_stuck: 'The link is not responding – still trying',
       pl_switch: 'Moving to the next link (%s/%s)', pl_ph: 'The link led to a stand-in video of the add-on, not the film.',
@@ -360,7 +453,7 @@
       pl_fit_cover: 'Fill the screen', pl_autonext: 'Play the next episode automatically', pl_track: 'Track %s',
       pl_audio_none: 'This browser does not show the sound tracks of this file. To choose a language, open it in another player.', pl_audio_one: 'This file has one sound track.',
       pl_subs_off: 'No subtitles', pl_subs_find: 'Search again', pl_subs_searching: 'Looking for subtitles...', pl_subs_none: 'No subtitles found', pl_subs_file: 'From a file on this device',
-      pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset', pl_autosync: 'Auto-synced %s s', pl_autosync_fps: 'frame-rate drift fixed',
+      pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset', pl_autosync: 'Auto-synced %s s', pl_autosync_fps: 'frame-rate drift fixed', pl_sub_fixed: 'Subtitle checked: %s lines fixed', pl_sync_seek: 'Sync checked again at the new position',
       pl_look: 'Appearance', pl_subs_settings: 'Subtitle settings, keys and accounts', pl_subs_loading: 'Loading the subtitles...', pl_subs_failed: 'Could not load: %s',
       pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
       pl_ended: 'Finished', pl_replay: 'Watch again', pl_close: 'Close', pl_menu_back: 'Back to the menu', pl_earlier: 'Earlier', pl_later: 'Later',
@@ -375,7 +468,7 @@
       pl_nopicture: 'Играет только звук: браузер не поддерживает этот формат изображения (%s).', pl_nosound: 'Нет звука: браузер не поддерживает этот формат звука (%s).',
       pl_compat: 'Браузер не воспроизводит этот файл - включается встроенный плеер…', pl_compat_on: 'Воспроизводит встроенный плеер (MKV / HEVC / AC3 / DTS)', pl_tap_sound: 'Нажмите здесь, чтобы включить звук',
       pl_slow_down: 'Медленное соединение - качество снижено, чтобы воспроизведение не прерывалось',
-      pl_free_auto: 'Автосубтитры (без ИИ)', pl_free_run: 'Переводим субтитры без ИИ…', pl_free_none: 'У этого видео нет текстовых субтитров ни на одном языке, только звук - без ИИ переводить нечего.', pl_free_fail: 'Перевод без ИИ сейчас не удался, попробуйте чуть позже.', pl_free_ok: 'Автосубтитры включены · %s', pl_free_key: 'Субтитры не найдены: ключ OpenSubtitles неверный или истёк. Проверьте его в настройках субтитров или повторите поиск.', pl_free_err: 'Не найдено субтитров для перевода. Не ответили: %s', pl_free_fb: 'ИИ недоступен - включены автосубтитры без ИИ', pl_subpos: 'Положение субтитров', pl_subpos_low: 'Низко', pl_subpos_mid: 'Середина', pl_subpos_high: 'Высоко', pl_subpos_up: 'Выше', pl_subpos_down: 'Ниже', pl_subpos_drag: 'Перетащите, чтобы сдвинуть субтитры', pl_submask: 'Чёрная полоса поверх вшитых субтитров', pl_submask_detect: 'Найти полосу', pl_submask_found: 'Полоса вшитых субтитров найдена', pl_submask_def: 'Не удалось найти - полоса внизу по умолчанию, её можно подвинуть', pl_submask_taller: 'Выше полоса', pl_submask_shorter: 'Ниже полоса', pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
+      pl_free_auto: 'Автосубтитры (без ИИ)', pl_free_run: 'Переводим субтитры без ИИ…', pl_free_none: 'У этого видео нет текстовых субтитров ни на одном языке, только звук - без ИИ переводить нечего.', pl_free_fail: 'Перевод без ИИ сейчас не удался, попробуйте чуть позже.', pl_free_ok: 'Автосубтитры включены · %s', pl_free_key: 'Субтитры не найдены: ключ OpenSubtitles неверный или истёк. Проверьте его в настройках субтитров или повторите поиск.', pl_free_err: 'Не найдено субтитров для перевода. Не ответили: %s', pl_free_fb: 'ИИ недоступен - включены автосубтитры без ИИ', pl_emb_keep: 'Субтитры из файла: %s · автоперевод выключен', pl_emb_fb_none: 'В файле нет субтитров на вашем языке, которые можно показать - автоперевод работает как обычно', pl_emb_fb_empty: 'Субтитры внутри файла пустые (нет строк в первые 2 минуты) - автоперевод работает как обычно', pl_subpos: 'Положение субтитров', pl_subpos_low: 'Низко', pl_subpos_mid: 'Середина', pl_subpos_high: 'Высоко', pl_subpos_up: 'Выше', pl_subpos_down: 'Ниже', pl_subpos_drag: 'Перетащите, чтобы сдвинуть субтитры', pl_submask: 'Чёрная полоса поверх вшитых субтитров', pl_submask_detect: 'Найти полосу', pl_submask_found: 'Полоса вшитых субтитров найдена', pl_submask_def: 'Не удалось найти - полоса внизу по умолчанию, её можно подвинуть', pl_submask_taller: 'Выше полоса', pl_submask_shorter: 'Ниже полоса', pl_ai_now: 'Перевод ИИ сейчас', pl_ai_wait: 'Готовлю перевод ИИ…', pl_ai_none: 'Перевод ИИ для этого видео недоступен: нет исходных субтитров для перевода, а звук прочитать не удалось. Найдите субтитры и попробуйте снова.', pl_ai_find: 'Ищу исходные субтитры…', pl_ai_listen: 'Нет субтитров - слушаю звук…', pl_ai_tr: 'Перевожу · %s · %s/%s строк · запас %s', pl_ai_srv: 'Сервер ИИ: %s%', pl_ai_quota: 'Жду квоту %s · %s с', pl_ai_fb: '%s недоступен - продолжаю через %s', pl_ai_cached: 'Сохранённый перевод ИИ', pl_tm_src: 'Память переводов', pl_ai_done: 'Перевод ИИ готов', pl_ai_fail: 'Перевод ИИ не удался: %s', pl_ai_back: 'Возврат к прежним субтитрам',
       pl_keep: 'Смотреть дальше', pl_retry: 'Повторить', pl_next_link: 'Следующая ссылка', pl_next_try: 'Ссылка не сработала, пробуем следующую...',
       pl_er_cors: 'сервер файла не разрешает встроенному плееру читать его', pl_er_net: 'встроенный плеер не смог прочитать файл (соединение или сервер)', pl_er_timeout: 'встроенный плеер не успел запуститься (устройство может быть слишком медленным для этого файла)', pl_er_decode: 'встроенный плеер не может декодировать этот файл на этом устройстве', pl_er_start: 'встроенный плеер не смог запуститься', pl_st_find: 'Ищем ссылку…', pl_cant_here: 'Это устройство не может воспроизвести этот файл', pl_st_again: 'Сервер не ответил, подключаемся к той же ссылке ещё раз…', pl_next_go: 'переходим к следующей ссылке…', pl_st_conn: 'Подключение к %s…', pl_st_load: 'Загрузка начала · %s МБ', pl_st_engine: 'Готовим встроенный плеер…', pl_st_alt: 'Ссылка медленная, готовим замену (%s/%s)', pl_st_low: 'Начинаем с %s', pl_st_wait: 'Ещё чуть-чуть… %s с', pl_st_heavy: 'Ссылка тяжела для вашего соединения – загрузка продолжается', pl_st_stuck: 'Ссылка не отвечает – продолжаем пытаться',
       pl_switch: 'Переход к следующей ссылке (%s/%s)', pl_ph: 'Ссылка привела к видео-заглушке дополнения, а не к фильму.',
@@ -388,7 +481,7 @@
       pl_fit_cover: 'Заполнить экран', pl_autonext: 'Включать следующую серию автоматически', pl_track: 'Дорожка %s',
       pl_audio_none: 'Браузер не показывает звуковые дорожки этого файла. Чтобы выбрать язык, откройте его в другом плеере.', pl_audio_one: 'В этом файле одна звуковая дорожка.',
       pl_subs_off: 'Без субтитров', pl_subs_find: 'Искать снова', pl_subs_searching: 'Ищем субтитры...', pl_subs_none: 'Субтитры не найдены', pl_subs_file: 'Из файла на устройстве',
-      pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс', pl_autosync: 'Автосинхронизация %s с', pl_autosync_fps: 'дрейф частоты кадров исправлен',
+      pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс', pl_autosync: 'Автосинхронизация %s с', pl_autosync_fps: 'дрейф частоты кадров исправлен', pl_sub_fixed: 'Субтитры проверены: исправлено строк - %s', pl_sync_seek: 'Синхронизация проверена заново на новом месте',
       pl_look: 'Вид', pl_subs_settings: 'Настройки субтитров, ключи и аккаунты', pl_subs_loading: 'Загружаем субтитры...', pl_subs_failed: 'Не удалось загрузить: %s',
       pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
@@ -417,6 +510,21 @@
       pl_ai_log: 'Журнал восстановлений', pl_ai_log_none: 'Всё в порядке', pl_ai_log_empty: 'Записей пока нет', pl_ai_addkey: 'Добавить ключ', pl_ai_retry: 'Повторить', pl_ai_playnow: 'Смотреть сейчас', pl_ai_noai: 'Без ИИ', pl_ai_prep: 'Готовлю перевод ИИ',
       pl_ai_lib: '%s% из библиотеки', pl_ai_secs: 'Старт через %s с', pl_ai_state_prep: 'Готовлю', pl_ai_state_on: 'Включён', pl_ai_state_ref: 'Улучшаю', pl_ai_state_err: 'Сбой',
       pl_ai_state_off: 'Выключен', pl_ai_on_now: 'Перевод ИИ включён', pl_ai_off_now: 'Перевод ИИ выключен', pl_ai_from: 'Продолжаю с текущего места'},
+  });
+  // 11.6.0: the pre-roll countdown: the unit under the number, "almost ready", a new estimate, the whole-video wait
+  TN.i18n.add({
+    he: {pl_ai_u_sec: 'שניות', pl_ai_u_min: 'דקות', pl_ai_left: 'מתחיל בעוד %s', pl_ai_almost: 'כמעט מוכן…', pl_ai_reest: 'מעדכן הערכה…',
+      pl_ai_whole: 'הסרטון יתחיל לבד כשהכתוביות מוכנות עד הסוף', pl_ai_stuck: 'התרגום נעצר: %s'},
+    en: {pl_ai_u_sec: 'sec', pl_ai_u_min: 'min', pl_ai_left: 'Starts in %s', pl_ai_almost: 'Almost ready…', pl_ai_reest: 'Updating the estimate…',
+      pl_ai_whole: 'The video starts by itself once the subtitles are ready to the end', pl_ai_stuck: 'Translation stopped: %s'},
+    ru: {pl_ai_u_sec: 'сек', pl_ai_u_min: 'мин', pl_ai_left: 'Старт через %s', pl_ai_almost: 'Почти готово…', pl_ai_reest: 'Уточняю оценку…',
+      pl_ai_whole: 'Видео запустится само, когда субтитры будут готовы до конца', pl_ai_stuck: 'Перевод остановился: %s'},
+  });
+  // 11.6.0: the player that decodes (the app's own / the WebView) - Settings of the player, the app only
+  TN.i18n.add({
+    he: {pl_engine: 'נגן הווידאו', pl_eng_auto: 'אוטומטי (מומלץ)', pl_eng_app: 'הנגן של האפליקציה', pl_eng_web: 'נגן הדפדפן', pl_eng_now: 'מעביר לנגן שנבחר…'},
+    en: {pl_engine: 'Video player', pl_eng_auto: 'Automatic (recommended)', pl_eng_app: "The app's player", pl_eng_web: 'Browser player', pl_eng_now: 'Moving to the chosen player…'},
+    ru: {pl_engine: 'Видеоплеер', pl_eng_auto: 'Автоматически (рекомендуется)', pl_eng_app: 'Плеер приложения', pl_eng_web: 'Плеер браузера', pl_eng_now: 'Переключаю на выбранный плеер…'},
   });
   // 6.7.5: engines, formats, the official embedded players (YouTube / Dailymotion), start timing
   TN.i18n.add({
@@ -501,6 +609,15 @@
   }
   const resumeOf = (key) => resumePoint(TN.get(RES, {}) || {}, key);
   const watched = (key) => isWatched(TN.get(RES, {}) || {}, key);
+  // 11.6.0: Continue watching (web/marks.js, self.TNMarks): the player tells it start / playing / play / pause / ended /
+  // close / mark of a video with a key (never live). Optional: a missing module or an error never touches playing.
+  function markEv(s, ev) {
+    try {
+      const M = G.TNMarks;
+      if (!M || typeof M.event !== 'function' || !s || !s.key || s.live || typeof s.markInfo !== 'function') return null;
+      return M.event(ev, s.markInfo(), s.markInfo);
+    } catch (e) { return null; }
+  }
   const sizeText = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1048576)) + ' MB');
 
   // ------------------------------------------------------------ look
@@ -521,6 +638,8 @@
     list: 'M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8v2zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z',
     // V7.0: the AI button (a spark: two stars)
     ai: 'M10 2l1.9 5.6L17.5 9.5l-5.6 1.9L10 17l-1.9-5.6L2.5 9.5l5.6-1.9zM18 13l.95 2.55L21.5 16.5l-2.55.95L18 20l-.95-2.55L14.5 16.5l2.55-.95z',
+    // 11.6.0: the Mark button (Continue watching, web/marks.js): a bookmark
+    mark: 'M7 3h10a2 2 0 0 1 2 2v16l-7-3.5L5 21V5a2 2 0 0 1 2-2z',
   };
   // 6.5.1: swap only the icon of a button, its label stays
   const setIco = (b, n, lbl) => {
@@ -574,6 +693,7 @@
     netPlay('closed');
     const mine = ourState(s);
     try { if (s.v && s.v.duration && isFinite(s.v.duration) && !s.live) saveResume(s.key, s.pos(), s.v.duration, s.o); } catch (e) { /* no position */ }
+    markEv(s, 'close');                               // 11.6.0: a viewing stop, or the end (Continue watching)
     (s.cleanup || []).slice().reverse().forEach((f) => { try { f(); } catch (e) { /* the rest still runs */ } });
     try { if (s.hls) s.hls.destroy(); } catch (e) { /* gone */ }
     try { s.v.pause(); s.v.removeAttribute('src'); s.v.load(); } catch (e) { /* gone */ }
@@ -706,9 +826,19 @@
     const castB = btn('pl-cast', 'cast', t('pl_cast'), () => cast()); castB.hidden = true;
     const pipB = btn('pl-pip', 'pip', t('pl_pip'), () => pip());
     const fullB = btn('pl-full', 'full', t('pl_full'), () => fullscreen(), t('pl_l_full'));
+    // 11.6.0 (owner's ask): Mark - this video goes to Continue watching from here (web/marks.js); left of Links. Shown once
+    // the module is there, for a video with a place (a key, not live)
+    const markB = btn('pl-mark', 'mark', '', () => { const r = markEv(s, 'mark'); if (r && r.text) flash(r.text, 2500); else markB.hidden = !s.key || s.live; poke(); }, ' '); markB.hidden = true;
+    const markShow = () => {
+      const M = G.TNMarks;
+      if (!alive() || !M || typeof M.label !== 'function') return;
+      setIco(markB, 'mark', M.label()); markB.setAttribute('aria-label', M.title()); markB.title = M.title();
+      markB.hidden = !s.key || s.live;
+    };
+    if (G.TNMarks) markShow(); else if (TN.load) TN.load('marks').then(markShow, () => null);
     // 6.5.1: three zones (start tools | transport | end tools); cast and PiP sit in the top bar
     const zs = el('div', 'pl-zs'), zc = el('div', 'pl-zc'), ze = el('div', 'pl-ze');
-    zs.append(muteB, vol, subsB, aiB, audioB, gearB); zc.append(rewB, playB, fwdB); ze.append(otherB, nextB, fullB);
+    zs.append(muteB, vol, subsB, aiB, audioB, gearB); zc.append(rewB, playB, fwdB); ze.append(markB, otherB, nextB, fullB);   // 11.6.0: + Mark (LTR row: left of Links)
     row.append(zs, zc, ze);
     top.append(castB, pipB);
     bottom.append(status, seekRow, row);
@@ -716,10 +846,10 @@
     const pre = el('div', 'pl-pre'); pre.hidden = true; pre.setAttribute('role', 'status'); pre.setAttribute('aria-live', 'polite');
     pre.innerHTML = '<div class="pl-prering"><svg viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="pl-prebg" cx="60" cy="60" r="52"/>' +
       '<circle class="pl-prepct" cx="60" cy="60" r="52" pathLength="100"/><circle class="pl-pretime" cx="60" cy="60" r="44" pathLength="100"/></svg>' +
-      '<b class="pl-presec"></b></div><div class="pl-pretxt"><h3></h3><p class="pl-prepair"></p><div class="pl-prebar"><i></i></div>' +
-      '<p class="pl-prestat"></p><p class="pl-prelib"></p></div><div class="pl-cbtns"></div>';
+      '<b class="pl-presec" aria-hidden="true"><span class="pl-presecn" dir="ltr"></span><small class="pl-preunit"></small></b></div><div class="pl-pretxt"><h3></h3><p class="pl-prepair"></p><div class="pl-prebar"><i></i></div>' +
+      '<p class="pl-prestat"></p><p class="pl-prelib"></p><p class="pl-prewhole"></p></div><div class="pl-cbtns"></div>';   // 11.6.0: the number + its unit; the whole-video line
     pre.querySelector('h3').textContent = t('pl_ai_prep');
-    ['pl-prepair', 'pl-prestat', 'pl-prelib'].forEach((c) => { pre.querySelector('.' + c).dir = 'auto'; });
+    ['pl-prepair', 'pl-prestat', 'pl-prelib', 'pl-prewhole'].forEach((c) => { pre.querySelector('.' + c).dir = 'auto'; });
     const preNow = el('button', 'pl-cbtn pl-pri', t('pl_ai_playnow')), preNo = el('button', 'pl-cbtn', t('pl_ai_noai'));
     preNow.type = 'button'; preNo.type = 'button';
     pre.querySelector('.pl-cbtns').append(preNow, preNo);
@@ -802,6 +932,15 @@
     s.cleanup.push(() => { root.removeEventListener('pointerdown', anyGesture, {capture: true}); root.removeEventListener('keydown', anyGesture, {capture: true}); });
     big.addEventListener('click', (e) => { e.stopPropagation(); unlock(); compatSound(); bigTxt.textContent = t('pl_tap'); big.hidden = true; bigTxt.hidden = true; play(); root.focus({preventScroll: true}); });
     const total = () => (isFinite(v.duration) && v.duration > 0 ? v.duration : 0);
+    // 11.6.0: what Continue watching (web/marks.js) is told: the place in the whole film (a film in parts counts as
+    // one), whether it ended by itself, and the end-credits segment the skip button knows (skipintro.js)
+    s.markInfo = () => {
+      const q = seqOf(o), p = s.pos ? s.pos() : (v.currentTime || 0);
+      let segs = [];
+      try { segs = !q && s.skip && typeof s.skip.segments === 'function' ? s.skip.segments() : []; } catch (e) { segs = []; }
+      return {sid: s.id, key: s.key, pos: q && q.known ? p + q.before : p, dur: q ? (q.known ? q.total : 0) : total(), ended: !!v.ended && !(q && q.i < q.list.length - 1),
+        paused: !!v.paused, started: !!s.started, segs, title: o.title || '', sub: o.sub || '', poster: o.poster || '', history: o.history || null, meta: o.meta || null};
+    };
     function seekTo(x, quiet) {
       const d = total();
       if (!d || s.live) return;
@@ -1166,6 +1305,10 @@
         try { ext = sn && sn.container && typeof cp.extOf === 'function' ? cp.extOf(sn.container) || '' : ''; } catch (e) { ext = ''; }
         const aopt = {at: at > 0 ? at : 0, live: s.live, langs: [TN.lang()], perf: o.perf, cors, bitrate: Number(o.bitrate) || 0, onBytes: () => { s.engAt = Date.now(); }};
         if (ext) aopt.ext = ext;
+        // 11.6.0: leaving the player while the engine opens stops it (before, it kept loading and could start its sound
+        // for up to 40 s); the engine drops the signal once attached, so a later abort leaves a playing engine alone
+        if (G.AbortController) { const ac = new AbortController(); aopt.signal = ac.signal; s.cleanup.push(() => { try { ac.abort(); } catch (e) { /* done */ } }); }
+        if (s.compat) dropCompat();                       // 11.6.0: a failed engine (the app's player) is not left patched under this one
         let rate0 = 1;                                    // the speed the viewer chose goes over to the engine with the position
         try { rate0 = Number(v.playbackRate) || 1; } catch (e) { rate0 = 1; }
         const pr = cp.attach(v, new URL(url, location.href).href, aopt);
@@ -1201,8 +1344,12 @@
     async function tryLadder(at) {
       if (!alive() || s.embed || s.live || s.tgh || !s.url || isHlsUrl(s.url, s.mime) || linkKind(s.url) !== 'http') return false;
       const url = s.url, gen = s.linkGen;
-      if (s.ladUrl !== url) { s.ladUrl = url; s.ladTried = {}; }
+      // 11.6.0: an address the ladder itself produced (RD liveMP4, the PC's stream) keeps the steps already tried: a new
+      // set ran the PC / native steps again on their own output (the PC converting its own stream, round after round)
+      if (s.ladUrl !== url && !(s.ladFrom && s.ladFrom.to === url && s.ladTried)) s.ladTried = {};
+      s.ladUrl = url;
       const tried = s.ladTried;
+      if (s.compat && s.compat.engine === 'nshell') tried.native = true;     // 11.6.0: the app's player already failed this file
       let L = G.TNPlayLadder;
       try { if (!L && TN.loadScript) { await TN.loadScript('playladder.js'); L = G.TNPlayLadder; } } catch (e) { L = null; }
       if (!L || !alive()) return false;
@@ -1242,7 +1389,8 @@
             if (x && x.url) return go(x.url, x.mime || (x.kind === 'hls' ? 'application/x-mpegURL' : 'video/mp4'));
           } else if (st === 'native') {
             const nat = await nativeSvc();
-            if (nat && here()) { say(t('pl_lad_native')); s.failed = false; if (await tryNative(nat, at)) return true; s.failed = true; }
+            // 11.6.0: the engine that just failed is detached first (it stayed patched on the <video>, its box and decoder alive)
+            if (nat && here()) { dropCompat(); say(t('pl_lad_native')); s.failed = false; if (await tryNative(nat, at)) return true; s.failed = true; }
           }
         } catch (e) { perfMark('ladder_' + st, 'fail'); }
         if (!alive()) return false;
@@ -1293,6 +1441,28 @@
         flash(t('pl_next_try')); const a = o.alt, why = {text, reason: info.reason || ''};
         setTimeout(() => { if (alive()) leave(() => a(why)); }, 900);
         return;
+      }
+      if (kind === 'media' && s.url && !s.tgh) {
+        // 11.6.0: app first (a TV box): the app's player gave up on this stream -> the WebView's <video> once, from the
+        // same place, before any link test / ladder / next link
+        if (s.appFirst === s.url && s.compat && s.compat.engine === 'nshell' && s.webTried !== s.url) {
+          s.webTried = s.url; s.failed = false; perfMark('engine_pick', 'video_after_app');
+          start(s.url, s.mime, at);
+          return;
+        }
+        // 11.6.0: hls.js could not decode the stream (after its own two recoveries): the app's player takes it, once
+        if (info.hls === 'media' && !s.compat && s.natHls !== s.url && isHlsUrl(s.url, s.mime)) {
+          s.natHls = s.url;
+          const nat = await nativeSvc();
+          if (!alive()) return;
+          if (nat && nat.caps && nat.caps.containers.indexOf('hls') >= 0) {
+            if (s.hls) { try { s.hls.destroy(); } catch (e) { /* gone */ } s.hls = null; }
+            s.failed = false; say(t('pl_lad_native'));
+            if (await tryNative(nat, at)) return;
+            if (!alive()) return;
+            s.failed = true;
+          }
+        }
       }
       if (kind === 'media') {
         // 6.7.5: the codec facts of a link do not change (s.sniff), and a link that answered under a minute ago is
@@ -1430,6 +1600,8 @@
     // screen from the press; the address is found inside it. Leaving the player ends the search (the signal).
     // more = {label, wait}: one more button on the card when no link is left (wait for the download, try again)
     const IOS_DEV = (() => { try { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); } catch (e) { return false; } })();
+    // 11.6.0: a WebKit <video> (iPhone / iPad / Safari / the Mac app) lists the text tracks inside a file; Chromium's never does
+    const WEBKIT = IOS_DEV || (() => { try { const u = navigator.userAgent; return /AppleWebKit/.test(u) && !/Chrome|Chromium|CriOS|Android|Edg/.test(u); } catch (e) { return false; } })();
     const mkvLike = (u, m) => /matroska|x-msvideo/i.test(String(m || '')) || /\.(mkv|avi|wmv)(?:[?#]|$)/i.test(String(u || '').split('?')[0]);
     async function waitLink() {
       const ctl = new AbortController(), gen = ++s.linkGen, here = () => alive() && s.linkGen === gen && !s.failed;
@@ -1549,7 +1721,9 @@
     // it plays, but half of it: no picture (HEVC in a browser without it) or no sound (AC3 / DTS)
     let softDone = false;
     function softCheck() {
-      if (softDone || !alive() || s.failed || s.embed || v.paused || !(v.currentTime > 4) || s.live) return;
+      // 11.6.0: not while an engine (compat / the app's player) draws the picture: its videoWidth can read 0 (a bridge that
+      // reports no size) and the built-in engine was attached over a film that played
+      if (softDone || !alive() || s.failed || s.embed || s.compat || v.paused || !(v.currentTime > 4) || s.live) return;
       const audioOnly = /^audio\//.test(s.mime || '');
       let kind = '';
       if (!audioOnly && v.videoWidth === 0 && v.readyState >= 2) kind = 'nopicture';
@@ -1652,7 +1826,7 @@
             s.hls = h;
             let netTries = 0, mediaTries = 0, stalls = [];
             const keepBw = () => { try { const b = Math.round(h.bandwidthEstimate || 0); if (b > 50000) TN.put('net_bw', b); } catch (e) { /* not kept */ } };
-            h.on(Hls.Events.FRAG_BUFFERED, () => { if ((h._tnN = (h._tnN || 0) + 1) % 5 === 0) keepBw(); });
+            h.on(Hls.Events.FRAG_BUFFERED, () => { netTries = 0; if ((h._tnN = (h._tnN || 0) + 1) % 5 === 0) keepBw(); });   // 11.6.0: six retries per drop, not per film
             h.on(Hls.Events.ERROR, (ev, d) => {
               if (!alive()) return;
               // the picture stopped to wait three times within a minute: one level lower for the rest of this video
@@ -1674,7 +1848,11 @@
                 setTimeout(() => { if (alive() && s.hls === h) { try { h.startLoad(); } catch (e) { fail('media', {hls: 'network'}); } } }, wait);
                 return;
               }
-              if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaTries++ < 2) { try { h.recoverMediaError(); return; } catch (e) { /* give up */ } }
+              // 11.6.0: a decode error: recoverMediaError (a fresh decoder from the last key frame), the second time with the
+              // sound codec swapped (hls.js's own advice for mp4a.40.2 / .5 mix-ups), then the app's player / the error path
+              if (d.type === Hls.ErrorTypes.MEDIA_ERROR && mediaTries < 2) {
+                try { if (mediaTries++ === 1 && typeof h.swapAudioCodec === 'function') h.swapAudioCodec(); h.recoverMediaError(); perfMark('hls_recover', String(mediaTries)); return; } catch (e) { /* give up */ }
+              }
               fail('media', {hls: d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'network' : 'media'});
             });
             // 6.1.6: hls.js already starts at the resume point (startPosition), so no second seek here
@@ -1693,6 +1871,26 @@
         });
       } else { v.src = url; srcAt(); begin(); watch(); }
     }
+    // 11.6.0: the engine preference of this device (enginePrefOf): Settings 'player_engine', the app's device profile
+    const engPref = () => {
+      let dev = null, set = 'auto';
+      try { dev = G.TNDevice && typeof G.TNDevice.profile === 'function' ? G.TNDevice.profile() : (G.TeleNovaNative && G.TeleNovaNative.device) || null; } catch (e) { dev = null; }
+      try { set = String(TN.settings.get('player_engine', 'auto') || 'auto'); } catch (e) { set = 'auto'; }
+      return enginePrefOf(set, dev, !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1));
+    };
+    // 11.6.0: DNS + TLS to the stream's host start now (one hint per host): the first byte comes sooner after v.src
+    const preHosts = {};
+    function preconnect(url) {
+      try {
+        const u = new URL(url, location.href);
+        if (!/^https?:$/.test(u.protocol) || u.origin === location.origin || preHosts[u.origin]) return;
+        preHosts[u.origin] = 1;
+        const l = doc.createElement('link'); l.rel = 'preconnect'; l.href = u.origin;
+        if (isHlsUrl(url, s.mime)) l.crossOrigin = 'anonymous';         // hls.js reads without credentials; a <video> with them
+        doc.head.appendChild(l);
+        s.cleanup.push(() => { try { l.remove(); } catch (e) { /* gone */ } });
+      } catch (e) { /* a hint only */ }
+    }
     // ---------- 6.7.5 (A2 / A3): the engine by what is already known about the link; nothing waits before it
     const nativeSvc = async () => {
       try {
@@ -1710,13 +1908,16 @@
       try {
         hideCard(); spin.hidden = false;
         // V7.0: the AI pre-roll holds the app's player too: it opens paused, and play() below passes the gate
-        const hold = !s.preDone && !s.started && !s.live && !!ENG() && !!AIR() && aiWanted() && !wantSubHere();
+        // 11.6.0: not when the row says the file carries a subtitle track in the viewer's language (embHintNow)
+        const hold = !s.preDone && !s.started && !s.live && !!ENG() && !!AIR() && !(embHintNow(true) && !s.emb.man) && aiWanted() && !wantSubHere();
         // 10.0.2: this page's own Telegram stream: the app reads its bytes from the page (TNNPlay.tgRead) instead of an address
         const th = s.tgh && s.tgh.url === url && nat.caps && nat.caps.tg ? {key: s.tgh.key, size: s.tgh.size, mime: s.tgh.mime || '', name: s.tgh.name || ''} : null;
-        const h = await nat.np.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, mime: s.mime, title: o.title || '', langs: [TN.lang()], paused: hold, tg: th});
+        // 11.6.0: the link's own headers go with it (an add-on's Referer / User-Agent: the WebView could never send them)
+        const h = await nat.np.attach(v, new URL(url, location.href).href, {at: at > 0 ? at : 0, live: s.live, mime: s.mime, title: o.title || '', langs: [TN.lang()], paused: hold, tg: th, headers: o.headers || null});
         if (!h || typeof h.detach !== 'function') return false;
         if (!alive() || s.url !== url || s.linkGen !== gen || s.switching) { h.detach(); return true; }
         s.compat = h; s.failed = false; engineUi(true);
+        embWatch();                                    // 11.6.0: its subtitle tracks come with its 'ready' (embOn)
         say(''); spin.hidden = true; flash(t('pl_fmt_native'));
         if (hold) play();
         return true;
@@ -1727,7 +1928,7 @@
       const url = s.url;
       for (const eng of order) {
         if (!alive() || s.url !== url) return true;
-        if (eng === 'video') { start(url, s.mime, at); return true; }
+        if (eng === 'video' || eng === 'hls') { start(url, s.mime, at); return true; }   // 11.6.0: 'hls' after the app's player (app first)
         if (eng === 'nshell' && nat && (await tryNative(nat, at))) return true;
         if (eng === 'compat') {
           if (cp && typeof cp.warm === 'function') { try { cp.warm(s.sniff || undefined); } catch (e) { /* the attach loads it */ } }
@@ -1745,8 +1946,11 @@
       if (!s.verdict && IOS_DEV && mkvLike(url, mime) && !v.canPlayType('video/x-matroska')) s.verdict = {play: 'no', why: 'container'};
       const vd = s.verdict, no = !!(vd && vd.play === 'no');
       const bridge = !!(G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1);
+      // 11.6.0: a TV box in the app (or the viewer's choice in Settings): the app's own player first for every http(s) stream
+      const pref = bridge && linkKind(url) === 'http' ? engPref() : 'web';
+      s.appFirst = pref === 'app' ? url : '';
       // the usual case costs nothing: a file the browser plays (or nothing known yet) starts in the <video> at once
-      if (isHlsUrl(url, mime) || (!no && !bridge && !isDashUrl(url, mime))) {
+      if (pref !== 'app' && (isHlsUrl(url, mime) || (!no && !bridge && !isDashUrl(url, mime)))) {
         perfMark('engine_pick', isHlsUrl(url, mime) ? 'hls' : 'video');
         start(url, mime, at);
         watchPre(pre, url, gen);
@@ -1762,11 +1966,13 @@
       s.picking = gen;                                // engineNow() stays away while this start chooses
       watchPre(pre, url, gen);
       let took = false;
+      if (pref !== 'app') preconnect(url);            // 11.6.0: the host's connection opens while the engines are asked
       try {
-        const cp = await TN.provider('compat').catch(() => null);
-        const nat = bridge ? await nativeSvc() : null;
+        // 11.6.0: both asked at once (they were asked one after the other: every start in the app waited for both)
+        const both = await Promise.all([TN.provider('compat').catch(() => null), bridge ? nativeSvc() : null]);
+        const cp = both[0], nat = both[1];
         if (!alive() || s.linkGen !== gen || s.url !== url || s.failed || s.switching) return;
-        const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime, live: s.live, tv, native: nat && nat.caps, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN), bad: engBad(engSig(s.sniff, url))});
+        const order = pickEngine({sn: s.sniff, vd: s.verdict, url, mime, live: s.live, tv, pref, native: nat && nat.caps, compat: !!(cp && cp.supported()), cors: bytesOk(url, s.probe, ORIGIN), bad: engBad(engSig(s.sniff, url))});
         perfMark('engine_pick', order[0] === 'none' ? 'none_' + (cp ? (cp.supported() ? 'cors' : 'unsup') : 'nolib') : order[0]);
         took = await runOrder(order, at, cp, nat);
       } finally { if (s.picking === gen) s.picking = 0; }
@@ -2373,7 +2579,7 @@
 
     // ---------- media events
     if (embedList()) s.key = '';                      // (no resume point for a playlist: see embedList)
-    const rp = s.live ? null : resumeOf(s.key);
+    const rp = s.live ? null : (markEv(s, 'start') || resumeOf(s.key));   // 11.6.0: the lock of Continue watching (a mark), else the resume point
     const at0 = startAt(rp);                          // 6.7.5 (A4): the resume point is asked for at the start
     let lastSave = 0, lastMs = 0, noted = false;
     // ---- 6.7.5: start timing. The first picture: the browser's own frame callback, else the first moving clock; in
@@ -2617,15 +2823,16 @@
       if (s.embed && !(s.embed.eng && typeof s.embed.eng.direct === 'function')) tapAside(false);
       drawPlay(); poke(); wake(true); mediaMeta();
       if (!noted) { noted = true; noteHistory(); }
+      markEv(s, 'playing');                           // 11.6.0: the lock of Continue watching was for this playback
     });
-    on(v, 'play', drawPlay);
-    on(v, 'pause', () => { if (!alive()) return; drawPlay(); poke(); wake(false); if (total() && !s.live && s.started) saveResume(s.key, v.currentTime, total()); });
+    on(v, 'play', () => { drawPlay(); if (alive()) markEv(s, 'play'); });      // 11.6.0: play cancels the 15-minute pause stop
+    on(v, 'pause', () => { if (!alive()) return; drawPlay(); poke(); wake(false); if (total() && !s.live && s.started) saveResume(s.key, v.currentTime, total()); markEv(s, 'pause'); });
     on(v, 'waiting', () => { if (alive() && !s.failed) spin.hidden = false; });
     on(v, 'seeking', () => { if (alive() && !s.failed) spin.hidden = false; });
     // (an embedded player never fires 'canplay': a seek while paused would leave the spinner on)
     on(v, 'seeked', () => { if (alive() && (s.embed || (!v.paused && v.readyState >= 3))) spin.hidden = true; });
     on(v, 'canplay', () => { if (alive()) spin.hidden = true; });
-    on(v, 'playing', () => { s.netWait = false; if (alive()) netPlay('playing'); });   // 6.1.5
+    on(v, 'playing', () => { s.netWait = false; s.netTries = 0; if (alive()) netPlay('playing'); });   // 6.1.5; 11.6.0: three retries per drop, not per film
     on(v, 'waiting', () => { if (alive()) netPlay('waiting'); });
     on(v, 'stalled', () => { if (alive() && !v.paused) netPlay('stalled'); });
     on(v, 'pause', () => { if (alive()) netPlay('pause'); });
@@ -2651,6 +2858,20 @@
         }, wait);
         return;
       }
+      // 11.6.0: MEDIA_ERR_DECODE on a plain file: the decoder broke (a hardware decoder's glitch, a damaged spot): once per
+      // link, a fresh load from the same place (it starts again at a key frame); a second one goes the error path
+      if (v.error.code === 3 && !s.compat && !isHlsUrl(s.url, s.mime) && s.decTry !== s.url && s.started) {
+        s.decTry = s.url;
+        const url = s.url, at = s.pos ? s.pos() : v.currentTime, gen = s.wdGen;
+        perfMark('decode_retry');
+        spin.hidden = false;
+        if (s.netSet) v.removeEventListener('loadedmetadata', s.netSet);
+        const set = () => { s.netSet = null; if (!alive() || s.wdGen !== gen || s.url !== url) return; try { if (at > 0) v.currentTime = at + 0.5; } catch (e) { /* later */ } play(); };
+        s.netSet = set;
+        v.addEventListener('loadedmetadata', set, {once: true});
+        try { v.src = url; } catch (e) { fail('media', {code: 3}); }
+        return;
+      }
       fail('media', {code: v.error.code});
     });
     on(v, 'ended', () => {
@@ -2659,6 +2880,7 @@
       const sq = seqOf(o);
       if (sq && sq.i < sq.list.length - 1) { toPart(sq.i + 1); return; }
       if (total()) saveResume(s.key, total(), total());
+      markEv(s, 'ended');                             // 11.6.0: watched to the end: out of Continue watching
       const autoNext = TN.settings.get('player_autonext', true) !== false;
       // V9.0.x: no countdown into the next episode while the sleep watch says drowsy or beyond (sleep.js holdNext):
       // the end card with a "next episode" button is shown instead; any doubt in the check = the usual behaviour
@@ -2738,8 +2960,12 @@
     }
     async function goNext() {
       const n = s.nextReq;
-      if (!n) return;
+      // 11.6.0: N / the button / the countdown / Skip credits twice opened the next episode twice (the second leave() found
+      // no session and ran its fn at once), and a Back pressed while the sources module loaded still opened it
+      if (!n || s.nexting) return;
+      s.nexting = true;
       const src = await TN.provider('sources').catch(() => null);
+      if (!alive()) return;
       leave(() => { if (src) (src.openNext || src.open)(n); });
     }
 
@@ -2878,7 +3104,7 @@
     function selNow(emb) {
       const k = s.subSel.kind;
       if (k === 'ai' || !S) return s.subSel;
-      emb = emb || S.embedded(v, s.hls);
+      emb = emb || embList();                         // 11.6.0: + the app player's tracks
       const on = emb.find((x) => x.on);
       if (on) return {kind: 'emb', ref: on};
       const cur = S.current(v);
@@ -2904,7 +3130,7 @@
       if (all[k]) { delete all[k]; TN.put('subs_ai_series', all); }
     }
     // ---- the AI status in words
-    const provName = (p) => ({gemini: 'Gemini', claude: 'Claude', gtx: 'Google Translate'}[p] || 'AI');
+    const provName = (p) => ({gemini: 'Gemini', claude: 'Claude', gtx: 'Google Translate', tm: t('pl_tm_src')}[p] || 'AI');   // 11.6.0: lines from the translation memory
     const leadTxt = (x) => { if (x === Infinity) return '✓'; const n = Math.max(0, Math.round(Number(x) || 0)); return Math.floor(n / 60) + ':' + pad2(n % 60); };
     function aiText(a) {
       const n = a.total ? ' · ' + a.done + '/' + a.total : '';
@@ -3009,8 +3235,15 @@
       subPosInit();
       perfMark('subs_start');
       if (s.embed) { try { await embedCaptions(); } catch (e) { /* no captions */ } if (!alive()) return; }
+      if (!s.embed) embWatch();                       // 11.6.0: the file's own track in the viewer's language (embOn)
       if (!sv.autoOn || !sv.autoOn()) return;
       try {
+        // 11.6.0 (owner 17/12): a track of the file in the viewer's language comes first, before a given subtitle: it is
+        // on screen (embOn) and nothing is searched, improved or translated by itself. While the row says one is there
+        // and the list is still being read, this waits for the answer (embSettled; a fallback goes on below as before)
+        if (s.emb.ph === 'wait') await embSettled();
+        if (!alive()) return;
+        if (s.emb.ph === 'on') { if (s.panelKind === 'subs') redraw(); return; }
         // a subtitle that came with the video; of an embedded video's own captions only one in the viewer's language
         const wantCc = sv.prefLang ? sv.prefLang() : TN.lang();
         // 11.0.2 (owner 14/12): a given subtitle in another language no longer stops the search for one in the
@@ -3027,6 +3260,9 @@
           if (alive() && seq0 === s.aiSeq && pseq0 === s.pickSeq && s.subSel.kind === 'off') {
             sv.attach(v, String(x.vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || 'given', ref: x});
             s.lastPick = x; s.subSel = {kind: 'given', ref: x}; flash(t('pl_subs_on', x.label || ''));
+            // 11.6.0 (owner 17/12): a given subtitle in the viewer's language is checked, its weak lines improved and its
+            // timing measured against the sound, like one found online
+            if (!x.embedCc && x.lang && normL(x.lang) === wantL) { subImprove(); autoSyncFor(x); }
           }
           return;
         }
@@ -3048,7 +3284,9 @@
             if (plan.ai === 'text' || plan.ai === 'sound' || plan.ai === 'warm') { try { if (TN.loadAi) TN.loadAi().catch(() => null); } catch (e) { /* later */ } }
           }
         } catch (e) { plan = null; }
-        const emb = await sv.auto(v, subQuery(), {hls: s.hls, embeddedOnly: true});
+        // 11.6.0 (owner 17/12): a track of the file is never improved (the translation tools stay off for it); after a
+        // fallback (embFallback: the track proved empty) it is not taken again
+        const emb = s.emb.ph === 'fb' ? null : await sv.auto(v, subQuery(), {hls: s.hls, embeddedOnly: true});
         if (emb) { if (alive()) flash(t('pl_subs_on', emb.label)); return; }
         if (plan && plan.mode === 'native') return;    // (a picture track in the language: the browser shows it; no search, no AI)
         // the viewer chose AI for this series: the next episode starts with it
@@ -3079,11 +3317,12 @@
         if (!alive()) return;
         if (autoAi()) {
           const inLang = (s.found || []).some((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) === aiDst());
-          if (!inLang || !mine()) { s.subsBusy = ''; say(''); return; }       // nothing better: the AI goes on
+          // 11.6.0 (owner 17/12): no subtitle in the language, but one in another: it becomes the AI's source (aiTextSwitch)
+          if (!inLang || !mine()) { s.subsBusy = ''; say(''); if (!inLang && mine()) aiTextSwitch().catch(() => false); return; }       // nothing better: the AI goes on
           engStop(); s.aiAuto = null; s.subSel = {kind: 'off'}; s.lastPick = null;
           if (s.pre && s.pre.active()) s.pre.go('found');                       // the held play() runs now
         }
-        const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: s.found, alive: () => mine() && s.subSel.kind === 'off',
+        const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: s.found, dur: total(), skipEmbedded: s.emb.ph === 'fb', alive: () => mine() && s.subSel.kind === 'off',   // 11.6.0: dur for the coverage check; a file track that proved empty is skipped
           say: (x) => { if (mine()) { s.subsBusy = x; say(x); } }});
         if (!alive()) return;
         if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); }   // (a subtitle the viewer picked meanwhile owns the line)
@@ -3094,7 +3333,7 @@
             const ph = sv.aiState(v).phase;
             if (ph === 'failed' && !got.live) { sv.aiClaim(v); sv.setAi(v, {phase: 'idle'}); }
             if (sv.aiState(v).phase === 'idle') sv.setAi(v, {phase: 'on', mode: 'server'});
-          } else { s.subSel = {kind: 'found', ref: got}; s.lastPick = got; autoSyncFor(got); }      // 11.0.2: auto-sync also for an automatic pick
+          } else { s.subSel = {kind: 'found', ref: got}; s.lastPick = got; autoSyncFor(got); if (!got.embedded && got.lang && normL(got.lang) === aiDst()) subImprove(); }      // 11.0.2: auto-sync also for an automatic pick; 11.6.0: its weak lines improved (never a track of the file)
           flash(t('pl_subs_on', got.label || ''));
         } else if (!got && sv.aiState(v).phase === 'failed' && s.subSel.kind === 'off') sv.setAi(v, {phase: 'idle'});   // nobody asked for it: no sticky failure
         if (!got && mine() && s.subSel.kind === 'off') {
@@ -3102,16 +3341,20 @@
           if (aiWanted() && aiKeys() && !s.embed && !s.live && !s.engOn && ENG()) { s.aiAuto = s.pickSeq; if (engStart(v.currentTime || 0)) { s.preDone = true; paintAiB(); return; } s.aiAuto = null; }
           const fb = s.subFallback;
           if (fb) { if (fb.vtt == null) fb.vtt = await fb.fetchVtt(); if (alive() && mine() && s.subSel.kind === 'off') { sv.attach(v, String(fb.vtt), {label: fb.label || 'sub', lang: fb.lang || '', key: s.key, source: fb.source || 'given', ref: fb}); s.lastPick = fb; s.subSel = {kind: 'given', ref: fb}; flash(t('pl_subs_on', fb.label || '')); } }
+          // 11.6.0: AI wanted but no key on this device: the free translators (subtitles in another language, translated)
+          // start by themselves; before, they ran only after an AI attempt failed, so "automatic subtitles without AI" never came
+          else if (alive() && mine() && s.subSel.kind === 'off' && aiWanted() && !aiKeys() && !s.live) freeAuto(true).then((ok) => { if (ok && alive()) flash(t('pl_free_fb')); }, () => {});
         }
       } catch (e) { if (alive()) { s.subsBusy = ''; say(''); } }
       if (alive() && s.panelKind === 'subs') redraw();
     }
-    function subsOn() { return !!(S && (s.subSel.kind === 'ai' || S.current(v) || S.embedded(v, s.hls).some((x) => x.on))); }
+    function subsOn() { return !!(S && (s.subSel.kind === 'ai' || S.current(v) || embList().some((x) => x.on))); }   // 11.6.0: + the app player's tracks
     function subsOff() {
       engStop();                                       // V7.0: the engine's track goes with it
       if (!S) return;
       aiCancel();                                      // an AI run that listens or translates stops here
       S.off(v, s.hls);
+      natOff();                                        // 11.6.0: the app player's own track too
       if (s.embed && s.embed.ccOn) embedCc(false);
       s.subSel = {kind: 'off'};
       forgetSeries();
@@ -3123,7 +3366,7 @@
       if (subsOn()) { subsOff(); flash(t('pl_subs_off')); return; }
       // on again: what was showing (the AI too), else a track of the file, else the best one found, else the list
       if (s.lastPick) { pickSub(s.lastPick); return; }
-      const emb = sv.embedded(v, s.hls), want = sv.prefLang ? sv.prefLang() : TN.lang();
+      const emb = embList(), want = sv.prefLang ? sv.prefLang() : TN.lang();   // 11.6.0: + the app player's tracks
       if (emb.length) { pickSub(emb.find((x) => x.lang === want) || emb[0]); return; }
       const human = (s.found || []).filter((x) => !isAiEntry(x));
       if (human.length) { pickSub(human[0]); return; }
@@ -3135,6 +3378,7 @@
       if (x.embedded) { x.select(); return true; }
       const vtt = x.vtt != null ? x.vtt : await x.fetchVtt();
       if (!alive() || (ok && !ok())) return false;
+      natOff();                                        // 11.6.0: the app player's own lines do not mix with this one
       S.attach(v, String(vtt), {label: x.label || 'sub', lang: x.lang || '', key: s.key, source: x.source || '', ref: x});
       return true;
     }
@@ -3142,6 +3386,50 @@
     // browser's own track, not ours: no auto-sync and no nudge row for it - not supported yet): 2-3 short Gemini ASR samples, their
     // speech starts against the cue starts -> offset + drift, applied silently with a note in the panel; cached per
     // title; re-checked every 10 min while playing. Only with a Gemini key, never for AI lines, never for live.
+    // 11.6.0 (owner 17/12): one cheap pass over the subtitle on screen in the viewer's language (subs.js S.improve): the
+    // reversed lines turned back, the lines left untranslated translated (the viewer's key, else the free translators)
+    function showingTrack() {
+      try { const tl = v.textTracks || []; for (let i = 0; i < tl.length; i++) if (tl[i] && tl[i].mode === 'showing' && !tl[i].__tnAi) return tl[i]; } catch (e) { /* none */ }
+      return null;
+    }
+    function subImprove(track) {
+      if (!S || typeof S.improve !== 'function' || s.live) return;
+      if (s.subImp) { try { s.subImp.abort(); } catch (e) { /* done */ } }
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      s.subImp = ac;
+      if (!s.subImpC) { s.subImpC = true; s.cleanup.push(() => { if (s.subImp) { try { s.subImp.abort(); } catch (e) { /* done */ } } }); }
+      const ft = !G.TNFreeTr && TN.loadScript ? Promise.resolve(TN.loadScript('freetr.js')).catch(() => null) : Promise.resolve();
+      ft.then(() => (alive() && s.subImp === ac ? S.improve(v, {lang: aiDst(), signal: ac ? ac.signal : null, track: track || null}) : null)).then((res) => {
+        if (!alive() || s.subImp !== ac || !res) return;
+        const n = (res.fixed || 0) + (res.rev || 0);
+        if (n) { flash(t('pl_sub_fixed', n)); aiLog(t('pl_sub_fixed', n)); }
+      }, () => {});
+    }
+    // 11.6.0 (owner 17/12): the AI hears the sound and the search found no subtitle in the viewer's language but one in
+    // another: that text becomes the engine's source (the engine checks its clock against the sound and shifts it)
+    async function aiTextSwitch() {
+      const E = ENG();
+      if (!E || typeof E.useText !== 'function' || !s.engOn || s.live || s.embed) return false;
+      let st0 = null;
+      try { st0 = E.state(); } catch (e) { st0 = null; }
+      if (!st0 || st0.kindText || st0.phase === 'off' || st0.live) return false;
+      const dst = aiDst(), spoken = normL(st0.srcLang || '');
+      const pool = (s.found || []).filter((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) !== dst && (x.vtt != null || typeof x.fetchVtt === 'function'));
+      const rank = (x) => (spoken && normL(x.lang) === spoken ? 2 : 0) + (normL(x.lang) === 'en' ? 1 : 0);
+      pool.sort((a, b) => rank(b) - rank(a) || (b.score || 0) - (a.score || 0));
+      for (const x of pool.slice(0, 2)) {
+        let vtt = '';
+        try { vtt = x.vtt != null ? x.vtt : await x.fetchVtt(); } catch (e) { vtt = ''; }
+        if (!alive() || !s.engOn) return false;
+        const cues = vttCues(vtt);
+        if (cues.length < 10) continue;
+        let got = false;
+        try { got = await E.useText(cues, {lang: normL(x.lang)}); } catch (e) { got = false; }
+        if (got) return true;
+        if (!alive() || !s.engOn) return false;
+      }
+      return false;
+    }
     function autoSyncFor(x) {
       if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; }
       const A = G.TNAI;
@@ -3170,6 +3458,24 @@
       s.autoSync = S.autoSync(v, {asr: heard, dur, points: 3, len: 60, recheck: 600000, near: v.currentTime || 0,
         t: (sy) => t('pl_autosync', (sy.offset > 0 ? '+' : '') + sy.offset.toFixed(1)) + (sy.rate !== 1 ? ' · ' + t('pl_autosync_fps') : '')});
       s.autoSync.done.then(() => { if (alive() && (s.panelKind === 'subs' || s.panelKind === 'ai')) redraw(); }, () => {});
+      // 11.6.0 (owner 17/12): a big seek (2 minutes or more): the timing is checked again where the viewer landed, in the
+      // background, and the subtitle follows (once per player; it reads the auto-sync of the subtitle on screen then)
+      if (!s.syncSeekOn) {
+        s.syncSeekOn = true;
+        let lastT = v.currentTime || 0, tmr = 0;
+        on(v, 'timeupdate', () => { if (!v.seeking) lastT = v.currentTime; });
+        on(v, 'seeked', () => {
+          const to = v.currentTime, jump = Math.abs(to - lastT);
+          lastT = to;
+          if (jump < 120 || s.live || !s.autoSync || typeof s.autoSync.near !== 'function') return;
+          clearTimeout(tmr);
+          tmr = setTimeout(() => {
+            if (!alive() || !s.autoSync || typeof s.autoSync.near !== 'function') return;
+            Promise.resolve(s.autoSync.near(v.currentTime)).then((sy) => { if (sy && alive()) { aiLog(t('pl_sync_seek')); if (s.panelKind === 'subs') redraw(); } }, () => {});
+          }, 1500);
+        });
+        s.cleanup.push(() => clearTimeout(tmr));
+      }
       s.cleanup.push(() => { if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; } });
     }
     async function pickSub(x) {
@@ -3245,6 +3551,7 @@
     // viewer chose AI for): no tap, so no new AudioContext, and a failure is silent. -> true when AI subtitles are on.
     async function aiNow(opt) {
       opt = opt || {};
+      if (!opt.auto) s.emb.man = true;                 // 11.6.0: a press (the AI row, Retry): the viewer's own choice
       // the sound of the video may be read by aisubs.js: iOS lets a page start audio work only inside the tap itself
       if (!opt.auto) { try { if (!G.__tnAiCtx && (G.AudioContext || G.webkitAudioContext)) G.__tnAiCtx = new (G.AudioContext || G.webkitAudioContext)(); if (G.__tnAiCtx.state === 'suspended') G.__tnAiCtx.resume(); } catch (e) { /* no Web Audio */ } }
       const sv = await subsSvc();
@@ -3349,6 +3656,9 @@
     // Consumed: TNSubEngine.start(ctx) / stop() / state() / on('state'|'progress'|'recover'|'cue', fn) -> off fn;
     //           TNAiKeys.mountUi(el, {t, lang}) (or .ui(el)) and .count(); TNLib is used by the engine, not here.
     const PRE_MS = 90000;   // 9.4.8: ONE hold (was 60 s + re-holds)   // 9.4.5: a cap only - the hold ends when the engine has enough lead (its real estimate counts down)
+    // 11.6.0: the first pre-roll waits for the WHOLE video (owner 16/12): the engine ends it when the subtitles are ready to
+    // the last second (hold.full); this cap is a backstop only. A failure shows its reason with Play now / Without AI
+    const FULL_MS = 4 * 3600000;
     const ENG = () => { const E = G.TNSubEngine; return E && typeof E.start === 'function' ? E : null; };
     const AIR = () => G.TNAiResolve || null;
     const AI_LANGS = ['he', 'en', 'ru', 'ar', 'es', 'fr', 'de', 'it', 'pt', 'tr', 'uk', 'pl', 'nl', 'el', 'sv', 'no', 'da', 'fi', 'cs', 'hu', 'ro', 'bg', 'sr', 'hr',
@@ -3401,7 +3711,7 @@
       const ytUrl = emb && ek.kind === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(ek.id || '')) ? 'https://www.youtube.com/watch?v=' + ek.id : '';
       return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, ytUrl, hls: s.hls || null, compat: !!s.compat,
         lang: {src: aiSrc(), dst: aiDst()}, srcHint: srcHint(), titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
-        quality: aiPreset(), hold: {maxMs: PRE_MS}, textFallback: aiTextCues, headers: o.headers || null, preferText: (s.extra || []).some((x) => x && x.addonSub), playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
+        quality: aiPreset(), hold: {maxMs: PRE_MS, full: !!(s.preMain && s.pre && s.pre.active()), fullMaxMs: FULL_MS}, textFallback: aiTextCues, headers: o.headers || null, preferText: (s.extra || []).some((x) => x && x.addonSub), playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
     }
     // 8.0.1 (4ב5): the text path for the engine when the sound cannot be read (Real-Debrid without CORS, AC-3):
     // cues of a track already on the video (found / embedded subtitles), else the subtitles that came with it
@@ -3427,7 +3737,9 @@
           if (c && c.length) return Array.prototype.map.call(c, (x) => ({start: x.startTime, end: x.endTime, text: String(x.text || '').replace(/<[^>]+>/g, '')})).filter((x) => x.text);
         }
       } catch (e) { /* no tracks */ }
-      const list = [].concat(s.extra || [], s.lastPick && !s.lastPick.ai ? [s.lastPick] : []);
+      // 11.6.0: also the subtitles the search found in another language (English first): text instead of the sound
+      const found = (s.found || []).filter((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) !== dst).sort((a, b) => (normL(b.lang) === 'en') - (normL(a.lang) === 'en')).slice(0, 3);
+      const list = [].concat(s.extra || [], s.lastPick && !s.lastPick.ai ? [s.lastPick] : [], found);
       for (let i = 0; i < list.length; i++) {
         const x = list[i] || {};
         if (x.lang && dst && normL(x.lang) === dst) continue;          // 9.4.8: never a subtitle already in the target language as the source
@@ -3476,6 +3788,10 @@
         if (x.model) pg.model = x.model;
         if (x.msg) pg.status = x.msg;
         if (x.ready != null) pg.ready = !!(x.ready && x.phase !== 'preroll');   // 9.4.5: false again on a re-hold
+        // 11.6.0: the whole-video hold: a failure (the engine's error phase, which also says ready) does not start the film
+        // with nothing translated - the card shows the reason and the viewer chooses (preErr / prePaint)
+        if (x.full && s.pre && s.pre.active() && s.preMain) s.preFull = true;
+        if (s.preFull && pg.ready && x.phase === 'error') pg.ready = false;
         s.aiProg = Object.assign({}, s.aiProg || {}, pg);
         if (s.pre) s.pre.update(s.aiProg);
         if (x.dry && !x.ready) dryHold();               // 9.4.8: the engine asks this only after a seek into an unprocessed stretch
@@ -3493,6 +3809,9 @@
     function aiWarm(url, mime, at) {
       try {
         if (s.live || s.embed || !url || /^(blob|data):/i.test(String(url)) || !aiWanted() || !aiKeys()) return;
+        // 11.6.0 (owner 17/12): no head start when the row says the file carries a subtitle track in the viewer's language
+        // and the engine that plays it can list it (the app's player on a TV box, hls.js, WebKit)
+        if (!s.emb.man && embHintNow(true) && (embCanList(url, mime) || (G.TeleNovaNative && G.TeleNovaNative.player && engPref() === 'app'))) return;
         const sk = seriesKey(), sure = String(aiCfg('ai_mode', '') || '') === 'on' || TN.get('ai_auto', false) === true || !!(sk && (TN.get('subs_ai_series', {}) || {})[sk]);
         const go = () => {
           const E = ENG();
@@ -3507,6 +3826,9 @@
     function engStart(at) {
       const E = ENG();
       if (!E) return false;
+      // 11.6.0 (owner 17/12): a start by itself (the pre-roll, aiLate, the search's end, a link switch) never runs over a
+      // track of the file in the viewer's language; the viewer's own press (aiOnNow) clears aiAuto first
+      if (s.aiAuto != null && s.aiAuto === s.pickSeq && !s.emb.man && embNoAi()) return false;
       engWire(E);
       try {
         const r = E.start(aiCtx(at));
@@ -3514,6 +3836,7 @@
       } catch (e) { aiLog(String((e && e.message) || e)); return false; }
       s.engOn = true; s.aiEng = {phase: 'preparing', level: 'draft'}; s.aiProg = {pct: 0};
       s.subSel = {kind: 'ai'}; s.lastPick = {ai: true};
+      natOff();                                        // 11.6.0: the app player's own lines do not mix with the AI's
       paintAiB();
       return true;
     }
@@ -3555,6 +3878,9 @@
       if (s.panelKind === 'ai') redraw();
     }
     async function aiOnNow() {
+      // 11.6.0 (owner 17/12): the viewer's own press - AI on even over a track of the file in his language (embNoAi stays
+      // away), and the engine it starts is his, not one a found subtitle replaces by itself (aiAuto)
+      s.emb.man = true; s.aiAuto = null;
       if (!ENG() && (TN.loadAi || TN.loadScript)) { try { if (TN.loadAi) await TN.loadAi(); else await TN.loadScript('subengine.js'); } catch (e) { /* the 6.7 path */ } }
       if (!alive()) return;
       await subsSvc();
@@ -3588,6 +3914,19 @@
     function preGate() {
       if (s.pre) return s.pre.active() ? s.pre.request() : false;
       if (s.preDone) return false;
+      // 11.6.0 (owner 17/12): the app's own player lists the file's subtitle tracks only once it has opened the file (its
+      // 'ready'): the pre-roll is decided then (4 s at most), so a track in the viewer's language starts no engine at all
+      if (s.embHoldT) return true;
+      if (!s.embHeld && !s.started && !s.live && s.compat && s.compat.engine === 'nshell' && !embReadable() && aiWanted() && aiKeys() && ENG() && AIR()) {
+        s.embHeld = Date.now();
+        s.embHoldT = setInterval(() => {
+          if (alive() && !embReadable() && Date.now() - s.embHeld < 4000) return;
+          clearInterval(s.embHoldT); s.embHoldT = 0;
+          if (alive()) play();
+        }, 100);
+        s.cleanup.push(() => { clearInterval(s.embHoldT); s.embHoldT = 0; });
+        return true;
+      }
       const R = AIR();
       // 7.0: the scripts load async - while they are missing this play() passes, but the pre-roll is not spent
       if (!R || typeof R.preroll !== 'function' || !ENG()) {
@@ -3611,13 +3950,18 @@
       s.preDone = true;                                // once per player: a later link plays without a second pre-roll
       if (s.live && !s.started) { aiLate(); return false; }          // live: no pre-roll, the engine starts on the fly
       if (s.started || s.live || s.embed || !aiWanted() || !aiKeys() || wantSubHere()) return false;
-      const pr = R.preroll({maxMs: PRE_MS, onGo: (why) => { perfMark('ai_preroll_end', why); stSig('preroll_off'); preHide(why); if (alive() && !s.failed) playNow(); }});
+      if (embNoAi()) { embWatch(); return false; }    // 11.6.0: a track of the file in the viewer's language (or one on its way): no card, no hold, no engine
+      // 11.6.0: the cap of the first pre-roll is FULL_MS (the engine holds for the whole video; 90 s cut it short)
+      const pr = R.preroll({maxMs: FULL_MS, onGo: (why) => { perfMark('ai_preroll_end', why); stSig('preroll_off'); preHide(why); if (alive() && !s.failed) playNow(); }});
       perfMark('ai_preroll'); stSig('preroll_on'); stSig('eng_on');
-      s.pre = pr; pr.begin(); pr.request();
+      s.pre = pr; s.preMain = true; s.preFull = false; pr.begin(); pr.request();
       s.aiAuto = s.pickSeq;                            // 11.0.2: started by itself - a subtitle found in the language replaces it
       if (!engStart(v.currentTime || s.atAsk || 0)) { pr.go('noengine'); return true; }
       preShow();
-      s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; if (preOutage()) { pr.go('error'); return; } pr.tick(); prePaint(); }, 250);
+      // 11.6.0: a whole-video hold that fails waits for the viewer's choice (the card says why); before, any outage played at once
+      s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; if (!s.preFull && preOutage()) { pr.go('error'); return; }
+        if (!s.preFull && Date.now() - (s.preAt || Date.now()) >= PRE_MS) { pr.go('cap'); return; }   // 11.6.0: no whole-video hold (length unknown, no engine state): the 90 s backstop of before
+        pr.tick(); prePaint(); }, 250);
       s.cleanup.push(() => clearInterval(s.preT));
       return true;
     }
@@ -3627,7 +3971,7 @@
       const R = AIR();
       if (!R || typeof R.preroll !== 'function' || !s.started || s.live || s.embed || v.paused || s.failed || (s.pre && s.pre.active())) return;
       const pr = R.preroll({maxMs: PRE_MS, onGo: (why) => { stSig('dryhold_off'); preHide(why); if (alive() && !s.failed) playNow(); }});
-      s.pre = pr; pr.begin(); pr.request();
+      s.pre = pr; s.preMain = false; s.preFull = false; pr.begin(); pr.request();   // 11.6.0: a seek hold is the short one
       try { v.pause(); } catch (e) { /* the element refuses */ }
       stSig('dryhold_on');
       preShow();
@@ -3652,7 +3996,7 @@
         const done = !alive() || s.engOn || ++n > 80;
         if (!done && !(ENG() && AIR())) return;
         clearInterval(s.aiLateT);
-        if (done || s.embed || !aiWanted() || !aiKeys() || wantSubHere()) return;
+        if (done || s.embed || !aiWanted() || !aiKeys() || wantSubHere() || embNoAi()) return;   // 11.6.0: + a track of the file in the language
         s.preDone = true;
         s.aiAuto = s.pickSeq;                          // 11.0.2: started by itself (see initSubs)
         if (engStart(v.currentTime || 0)) paintAiB();
@@ -3664,7 +4008,8 @@
     function wantSubHere() {
       const want = aiDst();
       if ((s.extra || []).some((x) => x && !x.ai && !x.embedCc && x.lang && normL(x.lang) === want)) return 'given';
-      try { if (S && S.embedded && S.embedded(v, s.hls).some((x) => x && x.lang && normL(x.lang) === want)) return 'native'; } catch (e) { /* no tracks */ }
+      // 11.6.0: also the tracks of the app's own player (natSubs: it had none here); never a track that proved empty
+      try { if (s.emb.ph !== 'fb' && embHere()) return 'native'; } catch (e) { /* no tracks */ }
       return '';
     }
     function preNative() {
@@ -3673,19 +4018,209 @@
       s.pre.go('native');                              // onGo: the overlay goes and the held play() runs
       return true;
     }
+    // ---------- 11.6.0 (owner 17/12): "if there are embedded Hebrew subtitles, the translation tools stay completely off".
+    // A track of the file itself in the viewer's language (aiDst: Hebrew for the owner) - read from the track list the
+    // player sees (hls.js renditions, the <video>'s text tracks, the app's own player through the bridge), or, while that
+    // list cannot be read yet, from what the row said (embHint) - is put on screen, and nothing translates by itself: no
+    // pre-roll card / hold / countdown, no engine (nor its head start), no free translators, no improvement pass. The AI
+    // button stays: a press is the viewer's own choice (s.emb.man). A row that promised a track the list does not hold,
+    // or a track that shows no line in the first 2 minutes of playback: today's flow, the reason in the AI log.
+    // s.emb.ph: '' (not this case) | 'wait' | 'on' | 'fb' (fallback); per link (url), the viewer's press per player
+    s.emb = {ph: '', man: false, url: '', rdAt: 0, played: 0, lastT: -1, tr: null, chk: false, pick0: 0, why: ''};
+    let embT = 0, srcEmb = null;
+    s.cleanup.push(() => { clearInterval(embT); embT = 0; });
+    // the row's own words (sources.js embSubs: the name / caption) when the player came from the link list
+    try { if (o.meta && o.meta.release && TN.provider) Promise.resolve(TN.provider('sources')).then((p) => { if (p && typeof p.embSubs === 'function') srcEmb = p.embSubs; }, () => null); } catch (e) { /* the name is not read */ }
+    // the app's own player / the built-in engine: their subtitle tracks, as entries like S.embedded's
+    function natSubs() {
+      const c = s.compat;
+      if (!c || typeof c.subtitles !== 'function' || typeof c.selectSubtitle !== 'function') return [];
+      let l = [];
+      try { l = c.subtitles() || []; } catch (e) { l = []; }
+      return l.filter((x) => x && x.id != null).map((x) => ({label: x.title || (embLangOf(x.lang) ? langName(embLangOf(x.lang)) : 'Track ' + x.id), lang: embLangOf(x.lang, x.title), on: !!x.on, embedded: true, nat: true, id: x.id,
+        select() { if (S) { try { S.detach(v); } catch (e) { /* none */ } } try { const r = c.selectSubtitle(x.id); if (r && r.catch) r.catch(() => null); } catch (e) { /* gone */ } }}));
+    }
+    // the app player's track off (its lines are drawn under the page's: a page subtitle / the AI would mix with them)
+    function natOff() {
+      const c = s.compat;
+      if (!c || !natSubs().some((x) => x.on)) return;
+      try { const r = c.selectSubtitle(-1); if (r && r.catch) r.catch(() => null); } catch (e) { /* gone */ }
+    }
+    // every subtitle track of the file: the <video>'s / hls.js's (subs.js) and the app player's
+    function embList() {
+      let a = [];
+      try { a = S && S.embedded ? S.embedded(v, s.hls) || [] : []; } catch (e) { a = []; }
+      if (!S) {
+        // subs.js is not loaded yet (hls.js asks play() at MANIFEST_PARSED, before the metadata): the same lists, read here
+        subsSvc().catch(() => null);
+        try {
+          const h = s.hls, tl = v.textTracks || [];
+          if (h && h.subtitleTracks && h.subtitleTracks.length) {
+            a = h.subtitleTracks.map((tr, i) => ({label: tr.name || tr.lang || 'Track ' + (i + 1), lang: String(tr.lang || ''), embedded: true,
+              on: h.subtitleTrack === i && h.subtitleDisplay !== false, select() { h.subtitleDisplay = true; h.subtitleTrack = i; }}));
+          } else {
+            for (let i = 0; i < tl.length; i++) {
+              const tr = tl[i];
+              if (!tr || tr.__tnAi || tr === v.__tnAiTrack || !/^(subtitles|captions)$/.test(tr.kind)) continue;
+              a.push({label: tr.label || tr.language || 'Track ' + (i + 1), lang: String(tr.language || ''), embedded: true, on: tr.mode === 'showing',
+                select() { for (let j = 0; j < tl.length; j++) tl[j].mode = tl[j] === tr ? 'showing' : 'disabled'; }});
+            }
+          }
+        } catch (e) { a = []; }
+      }
+      return a.concat(natSubs());
+    }
+    function embHere() {
+      const d = aiDst();
+      return embList().find((x) => x && embLangOf(x.lang, x.label) === d) || null;
+    }
+    const embReadable = () => !!(v.readyState >= 1 || (s.hls && s.hls.levels && s.hls.levels.length) || (s.compat && s.compat.engine !== 'nshell'));
+    // can the engine of this link list the file's own tracks? hls.js, the app's player, the built-in engine, WebKit's
+    // <video>. Chromium's <video> never lists those inside an MKV / MP4: there the row's word is no reason to wait.
+    const embCanList = (url, mime) => !!(s.hls || s.compat || s.appFirst || WEBKIT || isHlsUrl(url || s.url, mime || s.mime));
+    function embHintNow(any, url, mime) {
+      if (s.live || s.embed || o.embed || (!any && !embCanList(url, mime))) return false;
+      const m = o.meta || {};
+      let row = null;
+      try { row = srcEmb ? srcEmb({label: m.release || '', tg: o.tg || null, probe: {sniff: s.sniff || {}}}) : null; } catch (e) { row = null; }
+      return embHint({dst: aiDst(), meta: m, sniff: s.sniff || {}, row});
+    }
+    function embEval() {
+      let e = s.emb;
+      if (e.url !== s.url) { s.emb = e = {ph: '', man: e.man, url: s.url, rdAt: 0, played: 0, lastT: -1, tr: null, chk: false, pick0: s.pickSeq, why: ''}; }   // a new link: its own tracks
+      if (e.ph === 'fb' || e.ph === 'on' || !alive()) return e.ph;
+      const tr = embHere(), rd = embReadable();
+      if (rd && !e.rdAt) e.rdAt = Date.now();
+      const d = embDecide({track: tr, hint: !!tr || embHintNow(), readable: rd, since: e.rdAt ? Date.now() - e.rdAt : 0, grace: s.hls || s.compat ? 0 : EMB_GRACE_MS});
+      if (d === 'on') embOn(tr);
+      else if (d === 'none') embFallback('none');
+      else e.ph = d;
+      return e.ph;
+    }
+    // nothing translates by itself now (the viewer's own AI press aside)
+    const embNoAi = () => { const ph = embEval(); return !s.emb.man && (ph === 'on' || ph === 'wait'); };
+    // looks again every 0.4 s until it is decided (a track list comes with the metadata / the app player's 'ready')
+    function embWatch() {
+      if (embT || !alive()) return;
+      const ph0 = embEval();
+      if (ph0 === 'on' || ph0 === 'fb') return;
+      embT = setInterval(() => {
+        const ph = alive() ? embEval() : 'fb', e = s.emb;
+        if (ph === 'on' || ph === 'fb' || (ph === '' && e.rdAt && Date.now() - e.rdAt >= EMB_GRACE_MS)) { clearInterval(embT); embT = 0; }
+      }, 400);
+    }
+    function embSettled() {
+      return new Promise((res) => {
+        const t0 = Date.now();
+        const w = setInterval(() => {
+          if (alive() && s.emb.ph === 'wait' && Date.now() - t0 < 10000) return;
+          clearInterval(w);
+          if (alive() && s.emb.ph === 'wait') embFallback('none');
+          res();
+        }, 200);
+        s.cleanup.push(() => { clearInterval(w); res(); });
+      });
+    }
+    function embOn(tr) {
+      const e = s.emb;
+      e.ph = 'on'; e.tr = tr; e.played = 0; e.lastT = v.currentTime || 0; e.chk = false;
+      perfMark('emb_sub', tr.nat ? 'app' : 'web');
+      if (e.man || s.pickSeq !== e.pick0) return;          // the viewer's own choice (the AI by hand, another subtitle) stays
+      const pre = !!(s.pre && s.pre.active());
+      // what started by itself gives way: the engine (and the pre-roll), a 6.7 AI run, the improvement pass
+      if (s.engOn) { engStop(); s.aiAuto = null; }
+      if (s.subSel.kind === 'ai' || s.aiBusy) aiCancel();
+      if (s.subImp) { try { s.subImp.abort(); } catch (x) { /* done */ } s.subImp = null; }
+      const auto = !S || !S.autoOn || S.autoOn();      // the viewer's "automatic subtitles" switch
+      if (auto) {
+        try { tr.select(); } catch (x) { /* the track went away */ }
+        s.subSel = {kind: 'emb', ref: tr}; s.lastPick = tr;
+        flash(t('pl_emb_keep', tr.label || tr.lang || ''));
+      } else if (s.subSel.kind === 'ai') s.subSel = {kind: 'off'};
+      aiLog(t('pl_emb_keep', tr.label || tr.lang || ''));
+      if (pre) s.pre.go('native');                     // onGo: the card goes and the held play() runs
+      paintAiB();
+      if (s.panelKind === 'subs' || s.panelKind === 'ai') redraw();
+    }
+    // today's flow after all, with the reason: 'none' (the row said so, the list holds none) | 'empty' (no line in 2 min)
+    function embFallback(why) {
+      const e = s.emb, was = e.ph, own = was === 'on' && !e.man && s.pickSeq === e.pick0;
+      e.ph = 'fb'; e.why = why;
+      aiLog(t(why === 'empty' ? 'pl_emb_fb_empty' : 'pl_emb_fb_none'));
+      perfMark('emb_fb', why);
+      if (own) {                                       // the empty track goes, and the subtitle flow runs again without it
+        try { if (e.tr && e.tr.nat) natOff(); else if (S) S.off(v, s.hls); } catch (x) { /* gone */ }
+        s.subSel = {kind: 'off'}; s.lastPick = null;
+        if (s.subsInit) { s.subsInit = false; initSubs(); }
+      }
+      // the film plays already (the pre-roll was passed by): the engine starts on the fly, as aiLate does
+      if (!s.engOn && !(s.pre && s.pre.active()) && (s.preDone || s.started || !v.paused)) { clearInterval(s.aiLateT); s.aiLateT = 0; aiLate(); }
+    }
+    // how many lines the track on screen holds / showed (null: cannot be told)
+    function embCues(tr) {
+      if (tr && tr.nat) { const c = s.compat; try { return c && typeof c.cueSeen === 'function' ? c.cueSeen() : null; } catch (e) { return null; } }
+      const st = showingTrack();
+      if (!st) return 0;
+      try { return st.cues ? st.cues.length : 0; } catch (e) { return null; }
+    }
+    on(v, 'timeupdate', () => {
+      const e = s.emb;
+      if (!alive() || e.ph !== 'on' || e.chk || e.man || s.pickSeq !== e.pick0 || e.url !== s.url) return;
+      const now = v.currentTime || 0, dt = now - e.lastT;
+      e.lastT = now;
+      if (v.paused || v.seeking || !(dt > 0 && dt < 2)) return;
+      e.played += dt;
+      const r = embEmpty({played: e.played, cues: embCues(e.tr)});
+      if (r === 'ok') e.chk = true;
+      else if (r === 'empty') embFallback('empty');
+    });
     // 7.0: the link failed (or is left) while the pre-roll is up: the overlay goes, nothing plays behind the card
     function preCancel() {
       if (s.pre && s.pre.active()) { s.pre.cancel(); preHide('cancel'); }
     }
     const preQ = (c) => pre.querySelector(c);
+    // 11.6.0: the failure a whole-video hold waits on: the engine's error phase, or an outage it reports (3 units in a
+    // row failed after their retries, the ear missing); the watchdog's own "stuck, trying again" is not one
+    function preErr() {
+      if (!s.preFull) return null;
+      try {
+        const E = ENG(), st = E && typeof E.state === 'function' ? E.state() : null;
+        if (!st || st.phase === 'off') return null;
+        const er = st.err;
+        if (st.phase === 'error') return er || {code: 'error', text: t('pl_ai_state_err')};
+        return er && er.code && !/^stuck_/.test(String(er.code)) && !st.ready ? er : null;
+      } catch (e) { return null; }
+    }
+    // 11.6.0: the card's own 1 s countdown (preCount): started with the card, cleared when it goes (Play now, Without AI,
+    // ready, a link switch, leaving the player / the next episode: the session's cleanup)
+    function preCdStart() {
+      clearInterval(s.preCd);
+      s.preCount = preCount(); s.preAt = Date.now(); s.preView = null;
+      if (!s.preCdC) { s.preCdC = true; s.cleanup.push(() => { clearInterval(s.preCd); s.preCd = 0; }); }
+      const step = () => {
+        if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preCd); s.preCd = 0; return; }
+        const now = Date.now();
+        if (!preErr()) {
+          let eta = null;
+          try { const E = ENG(), st = E && typeof E.state === 'function' ? E.state() : null; if (st && st.eta != null && !st.ready) eta = Number(st.eta); } catch (e) { eta = null; }
+          if (eta == null && s.aiProg && Number(s.aiProg.etaMs) >= 0 && s.aiProg.etaMs != null) eta = Number(s.aiProg.etaMs) / 1000;
+          if (eta != null && isFinite(eta)) s.preCount.feed(eta, now);
+          s.preView = s.preCount.tick(now);
+        }
+        prePaint();
+      };
+      step();
+      s.preCd = setInterval(step, 1000);
+    }
     function preShow() {
       pre.classList.remove('pl-pre-out'); pre.hidden = false; spin.hidden = true;
-      prePaint();
+      preCdStart();
       if (!panel.hidden) closePanel();
       preNow.focus({preventScroll: true});
     }
     function preHide(why) {
       clearInterval(s.preT);
+      clearInterval(s.preCd); s.preCd = 0;              // 11.6.0: the countdown's own clock
       pre.classList.add('pl-pre-out');
       setTimeout(() => { if (pre.classList.contains('pl-pre-out')) pre.hidden = true; }, 320);
       if (why === 'noai') { engStop(); subsOff(); flash(t('pl_ai_off_now')); }
@@ -3696,15 +4231,29 @@
       const pr = s.pre;
       if (!pr || pre.hidden) return;
       const p = s.aiProg || {}, pct = Math.max(0, Math.min(100, Math.round(Number(p.pct) || 0)));
-      const left = pr.left(), eta = Number(p.etaMs) > 0 ? Math.min(left, Number(p.etaMs)) : left, sec = Math.max(0, Math.ceil(eta / 1000));
-      preQ('.pl-presec').textContent = String(sec);
-      preQ('.pl-prering').setAttribute('aria-label', t('pl_ai_secs', sec));
+      // 11.6.0: the number comes from the card's own countdown (s.preView), with its unit under it; "almost ready" shows
+      // the percentage; a failure shows "!" and its reason (it used to read the engine's estimate here: it stood on 1)
+      const vw = s.preView || {mode: 'wait', sec: 0}, err = preErr();
+      let num, unit, left;
+      if (err) { num = '!'; unit = ''; left = ''; }
+      else if (vw.mode === 'almost') { num = String(pct); unit = '%'; left = t('pl_ai_almost'); }
+      else if (vw.mode === 'wait') { num = '…'; unit = ''; left = ''; }
+      else { num = preTime(vw.sec); unit = t(vw.sec > 60 ? 'pl_ai_u_min' : 'pl_ai_u_sec'); left = t('pl_ai_left', num + ' ' + unit); }
+      preQ('.pl-presecn').textContent = num;
+      preQ('.pl-preunit').textContent = unit;
+      pre.classList.toggle('pl-pre-err', !!err);
+      pre.classList.toggle('pl-pre-long', num.length > 3);
+      preQ('.pl-prering').setAttribute('aria-label', err ? t('pl_ai_state_err') : left || t('pl_ai_prep'));
       preQ('.pl-prepct').setAttribute('stroke-dasharray', pct + ' 100');
-      preQ('.pl-pretime').setAttribute('stroke-dasharray', Math.round(100 * (1 - left / PRE_MS)) + ' 100');
+      // the thin inner ring: the share of the wait already behind (elapsed / (elapsed + what is left)); full when almost ready
+      const gone = Math.max(0, Date.now() - (s.preAt || Date.now())) / 1000, rest = vw.mode === 'sec' ? vw.sec : 0;
+      preQ('.pl-pretime').setAttribute('stroke-dasharray', (vw.mode === 'wait' ? 0 : Math.round(100 * gone / Math.max(1, gone + rest))) + ' 100');
       preQ('.pl-prebar i').style.width = pct + '%';
       const det = s.aiEng.srcLang || (s.aiEng.lang && s.aiEng.lang.src) || aiSrc();
       preQ('.pl-prepair').textContent = t('pl_ai_pair', langName(det), langName(aiDst())) + ' · ' + t('pl_ai_pct', pct);
-      preQ('.pl-prestat').textContent = String(p.status || p.text || t('pl_ai_secs', sec));
+      const errTxt = err ? String(err.text || err.message || err.code || t('pl_ai_state_err')) : '';
+      preQ('.pl-prestat').textContent = err ? t('pl_ai_stuck', errTxt) : vw.note ? t('pl_ai_reest') : vw.mode === 'almost' ? t('pl_ai_almost') : String(p.status || p.text || left);
+      preQ('.pl-prewhole').textContent = s.preFull && !err ? t('pl_ai_whole') : '';
       const libPct = p.libPct != null ? Math.round(Number(p.libPct) || 0) : Math.round((Number(p.lib) || 0) * 100);   // libPct: %, lib: 0..1
       preQ('.pl-prelib').textContent = libPct > 0 ? t('pl_ai_lib', libPct) : '';
     }
@@ -3800,7 +4349,7 @@
     const PANELS = {
       subs: {title: () => t('pl_subs'), draw(body) {
         if (!S) { body.append(el('p', 'pl-pmsg', t('pl_loading'))); subsSvc().then(() => { if (alive() && s.panelKind === 'subs') redraw(); }); return; }
-        const curS = S.current(v), emb = S.embedded(v, s.hls), sel = selNow(emb);
+        const curS = S.current(v), emb = embList(), sel = selNow(emb);   // 11.6.0: + the app player's tracks (natSubs)
         const picked = (x) => (sel.kind === 'given' || sel.kind === 'found') && sel.ref === x;
         const online = (s.found || []).filter((x) => !isAiEntry(x));      // the AI ways are the one AI row below
         body.append(prow(t('pl_subs_off'), sel.kind === 'off', () => subsOff()));
@@ -3901,6 +4450,24 @@
         if (o.next) {
           const an = TN.settings.get('player_autonext', true) !== false;
           body.append(prow(t('pl_autonext'), an, () => { TN.settings.set('player_autonext', !an); redraw(); }, 'pl-sw'));
+        }
+        // 11.6.0: the app only: which player decodes (Automatic = the app's player on a TV, the WebView elsewhere)
+        if (G.TeleNovaNative && G.TeleNovaNative.player && G.TeleNovaNative.player.v >= 1 && !s.embed) {
+          body.append(heading(t('pl_engine')));
+          const cur = String(TN.settings.get('player_engine', 'auto') || 'auto');
+          [['auto', 'pl_eng_auto'], ['app', 'pl_eng_app'], ['web', 'pl_eng_web']].forEach((x) => body.append(prow(t(x[1]), cur === x[0], () => {
+            if (cur === x[0]) return;
+            const was = engPref();
+            TN.settings.set('player_engine', x[0]);
+            redraw();
+            // the stream that plays moves to the chosen player now, from the same place
+            if (engPref() !== was && linkKind(s.url) === 'http' && !s.tgh && !s.failed) {
+              const at = s.pos();
+              flash(t('pl_eng_now'));
+              try { v.pause(); } catch (e) { /* nothing plays */ }
+              startLink(s.url, s.mime, at > 0 ? at : s.atAsk);
+            }
+          })));
         }
         if (linkKind(s.url) === 'http' || s.tgp) { body.append(heading(t('pl_elsewhere'))); addElsewhere(body); }
         if (v.videoWidth && !s.embed) body.append(el('p', 'pl-pmsg', v.videoWidth + ' × ' + v.videoHeight));
@@ -4175,6 +4742,9 @@
     const isField = (a) => (a.tagName === 'INPUT' && !/^(checkbox|radio|range|file|button|submit)$/.test(a.type)) || a.tagName === 'TEXTAREA';
     function onKey(e) {
       if (!alive()) return;
+      // 11.6.0: the sleep watch hears every key (its own document listener never did: this window listener stops them);
+      // while its "are you awake?" question is up, the key answers it and does nothing else
+      try { if (s.sleep && typeof s.sleep.input === 'function' && s.sleep.input(e)) { e.stopImmediatePropagation(); return; } } catch (er) { /* the watch is optional */ }
       const a = doc.activeElement, tag = a && a.tagName;
       if (a && a.closest && a.closest('.osk')) return;      // our keyboard inside the player: app.js moves in it, Back closes it
       const typing = !!a && root.contains(a) && ((tag === 'INPUT' && !/^(checkbox|radio|range|file|button|submit)$/.test(a.type)) || tag === 'TEXTAREA');

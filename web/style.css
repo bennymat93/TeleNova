@@ -1454,3 +1454,80 @@ html[data-shell="phone"] .tabs{-webkit-backdrop-filter:saturate(1.6) blur(18px);
 .hero .hmeta bdi+bdi::before{content:none}
 .hero .hmeta bdi+bdi{margin-inline-start:10px;padding-inline-start:10px;border-inline-start:1px solid rgba(255,255,255,.35)}
 .hero.plain .hmeta bdi+bdi{border-inline-start-color:var(--line-strong)}
+/* 11.6.0: link row subtitles - beside the size of a link row (linklist.js .lk_z, filled by sources.js withSubs):
+   a thin separator, then the subtitles the file carries inside. Higher specificity than linklist.js's own rules
+   (its <style> comes later); no flex gap (old engines). */
+html body .lkb .lk_w .src_row.lk .lk_z{display:flex;align-items:center;justify-content:flex-end;min-width:0}
+.lk_sb{display:inline-flex;align-items:center;min-width:0;color:var(--text2,var(--muted));font-size:.8125rem;font-weight:500;white-space:nowrap}
+.lk_sb>span{overflow:hidden;text-overflow:ellipsis}
+.lk_sb.he{color:var(--ll-ok,var(--text));font-weight:600}
+.lk_sb.no{opacity:.75}
+.lk_sbi{flex:none;width:1.15em;height:1.15em;margin-inline-end:4px}
+.lk_sep{flex:none;display:inline-block;width:1px;height:1.05em;margin:0 8px;background:currentColor;opacity:.4}
+/* a phone row is narrow: the icon says "subtitles", the word is left out */
+@media (max-width:899px){.lk_sbp{display:none}}
+/* the wide sheet: the size column grows for the mark instead of cutting it */
+@media (min-width:900px){html body .lkb .lk_w .src_row.lk{grid-template-columns:4.4rem 12.5rem minmax(0,1fr) minmax(5.5rem,max-content)}}
+html[data-shell="tv"] body .lkb .lk_w .src_row.lk{grid-template-columns:6.6rem 16rem minmax(0,1fr) minmax(7.4rem,max-content)}
+html[data-shell="tv"] .lk_sb{font-size:1.5rem}
+html[data-shell="tv"] .lk_sep{margin:0 .8rem}
+/* 11.6.0: AI countdown */
+.pl-pre .pl-presec{flex-direction:column;gap:2px;line-height:1;text-align:center}
+.pl-pre .pl-presecn{display:block;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.pl-pre .pl-preunit{display:block;font-size:.36em;font-weight:600;opacity:.78;letter-spacing:.02em}
+.pl-pre .pl-preunit:empty{display:none}
+.pl-pre.pl-pre-long .pl-presecn{font-size:.78em}
+.pl-pre.pl-pre-err .pl-presecn{color:#ffb74d}
+.pl-pre.pl-pre-err .pl-prestat{color:#ffcc80;opacity:1}
+.pl-pre .pl-prewhole{font-size:.82em;opacity:.7}
+html.tv .pl-pre .pl-preunit,html[data-shell=tv] .pl-pre .pl-preunit{font-size:.42em}
+/* 11.6.0: marks */
+/* Continue watching (#/continue, web/marks.js): a card with its Remove button under it; History rows with "Play from".
+   Flex spacing by margins (flex gap needs Chromium 84+, older TV engines) */
+.mk-cell{display:flex;flex-direction:column;min-width:0}
+.mk-cell>.card{width:100%}
+.mk-cell>.mk-rm{align-self:center;margin-top:6px;min-height:36px;padding:4px 12px;font-size:.85em;display:inline-flex;align-items:center}
+.mk-cell>.mk-rm .ico,.mk-go .ico{width:16px;height:16px;margin-inline-end:6px;flex:none}
+.mk-stops .hrow{display:flex;align-items:center}
+.mk-stops .hrow .htxt b{font-variant-numeric:tabular-nums}
+.mk-go{margin-inline-start:auto;padding-inline-start:12px;display:inline-flex;align-items:center;color:var(--accent,#f5c518);white-space:nowrap;font-size:.9em}
+html[data-shell="tv"] .mk-cell>.mk-rm{min-height:48px;font-size:1rem}
+/* the player's row has one more button (Mark): on a 360 px phone all of them still fit one line */
+@media (max-width:400px){.pl-root .pl-zs .pl-btn,.pl-root .pl-ze .pl-btn{min-width:34px}}
+/* 11.6.0: a compact player bar on a TV (owner 17/12: "the bottom part is very tall, it hides half the screen").
+   One slim seek bar with the times at its ends, ONE row of buttons [tools | rew play fwd | tools] (the phone-portrait
+   rule of player.css wrapped the transport onto its own line on some boxes), small labels, a short gradient instead of
+   a solid panel: about 18-20 % of a 1080p screen (1rem = 1/120 of the width). Higher specificity than player.css /
+   v10.css (both load around this file). Room is kept for one more button in the end group. */
+html[data-shell="tv"] body .pl-root .pl-bottom,html.tv body .pl-root .pl-bottom{padding:2.5rem 4vw max(2.5vh,var(--safe-b,0px));background:linear-gradient(to top,rgba(0,0,0,.82) 0,rgba(0,0,0,.6) 55%,rgba(0,0,0,0) 100%)}
+html[data-shell="tv"] body .pl-root .pl-top,html.tv body .pl-root .pl-top{padding:max(2.5vh,var(--safe-t,0px)) 4vw 2.5rem;background:linear-gradient(to bottom,rgba(0,0,0,.75) 0,rgba(0,0,0,0) 100%)}
+html[data-shell="tv"] body .pl-root .pl-top .pl-btn,html.tv body .pl-root .pl-top .pl-btn{min-width:4rem;height:4rem}
+html[data-shell="tv"] body .pl-root .pl-titles b,html.tv body .pl-root .pl-titles b{font-size:1.05em}
+html[data-shell="tv"] body .pl-root .pl-status:empty,html.tv body .pl-root .pl-status:empty{min-height:0;margin:0}
+html[data-shell="tv"] body .pl-root .pl-seekrow,html.tv body .pl-root .pl-seekrow{gap:1.25rem;font-size:1.5rem;line-height:1}
+html[data-shell="tv"] body .pl-root .pl-seek,html.tv body .pl-root .pl-seek{height:2.5rem}
+html[data-shell="tv"] body .pl-root .pl-seek::before,html[data-shell="tv"] body .pl-root .pl-buf,html[data-shell="tv"] body .pl-root .pl-pos,
+html.tv body .pl-root .pl-seek::before,html.tv body .pl-root .pl-buf,html.tv body .pl-root .pl-pos{top:1rem;height:.5rem;border-radius:.25rem}
+html[data-shell="tv"] body .pl-root .pl-knob,html.tv body .pl-root .pl-knob{top:.5rem;width:1.5rem;height:1.5rem;margin-left:-.75rem}
+html[data-shell="tv"] body .pl-root .pl-seek:focus .pl-knob,html.tv body .pl-root .pl-seek:focus .pl-knob{transform:scale(1.35);box-shadow:0 0 0 .25rem var(--accent,#4da3ff)}
+html[data-shell="tv"] body .pl-root .pl-row,html.tv body .pl-root .pl-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);flex-wrap:nowrap;gap:.75rem;margin-top:.25rem}
+html[data-shell="tv"] body .pl-root .pl-zs,html[data-shell="tv"] body .pl-root .pl-ze,html.tv body .pl-root .pl-zs,html.tv body .pl-root .pl-ze{display:flex;gap:.25rem;flex:none}
+html[data-shell="tv"] body .pl-root .pl-zc,html.tv body .pl-root .pl-zc{order:0;flex:none;gap:1.25rem;justify-content:center}
+html[data-shell="tv"] body .pl-root .pl-zs .pl-btn,html[data-shell="tv"] body .pl-root .pl-ze .pl-btn,
+html.tv body .pl-root .pl-zs .pl-btn,html.tv body .pl-root .pl-ze .pl-btn{flex:none;height:4.75rem;min-width:5.5rem;padding:0 .375rem;gap:.125rem}
+html[data-shell="tv"] body .pl-root .pl-ico,html.tv body .pl-root .pl-ico{width:2.5rem;height:2.5rem}
+html[data-shell="tv"] body .pl-root .pl-lbl,html.tv body .pl-root .pl-lbl{font-size:1.2rem;line-height:1.1}
+html[data-shell="tv"] body .pl-root .pl-zc .pl-btn,html.tv body .pl-root .pl-zc .pl-btn{min-width:4.25rem;height:4.25rem;border-radius:50%}
+html[data-shell="tv"] body .pl-root .pl-zc .pl-play,html.tv body .pl-root .pl-zc .pl-play{min-width:5rem;height:5rem}
+html[data-shell="tv"] body .pl-root .pl-zc .pl-play .pl-ico,html.tv body .pl-root .pl-zc .pl-play .pl-ico{width:3rem;height:3rem}
+/* a ring the viewer sees from the sofa on the focused button / the seek bar (the remote's place) */
+html[data-shell="tv"] body .pl-root .pl-bottom .pl-btn:focus,html.tv body .pl-root .pl-bottom .pl-btn:focus{outline:.25rem solid var(--p-focus,#fff);outline-offset:.125rem}
+html[data-shell="tv"] body .pl-root .pl-seek:focus::before,html.tv body .pl-root .pl-seek:focus::before{outline:.25rem solid var(--p-focus,#fff);outline-offset:.375rem}
+/* the subtitle drag grip is a touch tool: on a TV it sat in the middle of the bar (the remote cannot drag it) */
+html[data-shell="tv"] body .pl-root .pl-subgrip,html.tv body .pl-root .pl-subgrip{display:none}
+/* subtitles stand just above the shorter bar while it shows */
+html[data-shell="tv"] body .pl-root:not(.pl-idle) .pl-cues,html.tv body .pl-root:not(.pl-idle) .pl-cues{bottom:max(var(--sub-pos,22%),22%)}
+html[data-shell="tv"] body .pl-root:not(.pl-idle) .cp-cues,html.tv body .pl-root:not(.pl-idle) .cp-cues{bottom:22% !important}
+/* 11.6.0: the progress sheet (a Telegram download) lives inside the player now (progress.js): under the top bar, never
+   over the seek bar and the buttons */
+.pl-root>.tnp_dock{top:calc(4.5em + env(safe-area-inset-top,0px));bottom:auto}

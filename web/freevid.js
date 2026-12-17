@@ -91,8 +91,10 @@
     const tv = q.season != null;
     const minSecs = q.runtime ? Math.round(Number(q.runtime) * 60 * 0.6) : (tv ? 15 * 60 : 40 * 60);
     const seen = new Set(), vids = [];
-    const lists = await Promise.all(terms(q).map((x) => getJson(SEPIA + '?search=' + encodeURIComponent(x) + '&count=20&nsfw=false&durationMin=' + minSecs + '&sort=-match', signal).then(parseSepia, () => [])));
-    lists.forEach((l) => l.forEach((v) => { if (!seen.has(v.uuid)) { seen.add(v.uuid); vids.push(v); } }));
+    const lists = await Promise.all(terms(q).map((x) => getJson(SEPIA + '?search=' + encodeURIComponent(x) + '&count=20&nsfw=false&durationMin=' + minSecs + '&sort=-match', signal).then(parseSepia, (e) => ({e}))));
+    // 11.6.0: every query failed -> this service failed (each failure was an empty list, so sources() never said it)
+    if (lists.length && lists.every((l) => l && l.e)) throw lists[0].e;
+    lists.forEach((l) => (Array.isArray(l) ? l : []).forEach((v) => { if (!seen.has(v.uuid)) { seen.add(v.uuid); vids.push(v); } }));
     return vids.slice(0, 12);
   }
   async function commons(q, signal) {
@@ -101,9 +103,10 @@
     const minSecs = q.runtime ? Math.round(Number(q.runtime) * 60 * 0.6) : 40 * 60;
     const t = terms(q).slice(-2);
     const lists = await Promise.all(t.map((x) => getJson(COMMONS + '?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=15&gsrsearch=' +
-      encodeURIComponent(x + ' filetype:video') + '&prop=imageinfo&iiprop=url|size|mime|metadata', signal).then(parseCommons, () => [])));
+      encodeURIComponent(x + ' filetype:video') + '&prop=imageinfo&iiprop=url|size|mime|metadata', signal).then(parseCommons, (e) => ({e}))));
+    if (lists.length && lists.every((l) => l && l.e)) throw lists[0].e;     // 11.6.0: as peertube()
     const seen = new Set(), out = [];
-    lists.forEach((l) => l.forEach((v) => { if (!seen.has(v.url) && (!v.secs || v.secs >= minSecs)) { seen.add(v.url); out.push(v); } }));
+    lists.forEach((l) => (Array.isArray(l) ? l : []).forEach((v) => { if (!seen.has(v.url) && (!v.secs || v.secs >= minSecs)) { seen.add(v.url); out.push(v); } }));
     return out.slice(0, 8);
   }
   async function srcPlay(row, q) {
@@ -115,7 +118,8 @@
     const signal = o && o.signal;
     if (!q || !(q.title || q.original)) return [];
     const [pt, cm] = await Promise.all([peertube(q, signal).catch((e) => ({e})), commons(q, signal).catch((e) => ({e}))]);
-    if (pt && pt.e && cm && cm.e) throw pt.e;                  // 11.5.2: both down -> the error box, not an empty source
+    // 11.5.2: both down -> the error box, not an empty source (11.6.0: for an episode Commons is not asked: PeerTube alone decides)
+    if (pt && pt.e && ((cm && cm.e) || q.season != null)) throw pt.e;
     const ptL = Array.isArray(pt) ? pt : [], cmL = Array.isArray(cm) ? cm : [];
     const rows = [];
     ptL.forEach((v) => {
@@ -137,7 +141,7 @@
   async function search(text, o) {
     const q = {title: String(text || '').trim(), runtime: 2};      // any length from about a minute up
     if (!q.title) return [];
-    const rows = await sources(q, o).catch(() => []);
+    const rows = await sources(q, o);      // 11.6.0: a failure reaches the hub (its chip says "no answer"), not "nothing"
     return rows.slice(0, 20).map((r) => ({title: r.label.split(' · ')[0], sub: [r.from, clock(r.dur)].filter(Boolean).join(' · '), img: r.thumb || '', kind: 'wide',
       open: () => (r.open ? r.open() : srcPlay(r, q))}));
   }

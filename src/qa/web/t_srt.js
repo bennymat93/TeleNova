@@ -25,6 +25,11 @@ const ok = (name) => { n++; console.log('ok', n, name); };
   assert.ok(vtt.startsWith('WEBVTT\n\n00:00:01.500 --> 00:00:03.000\n'));
   assert.deepStrictEqual(T.parse(vtt).map((c) => c.start), [1.5, 62.05]);
   ok('toVtt round trip');
+  // 11.6.0: no blank line between cues -> every timing line is its own cue; entities are not escaped twice
+  assert.deepStrictEqual(T.parse('1\n00:00:01,000 --> 00:00:02,000\nHello\n2\n00:00:03,000 --> 00:00:04,000\nWorld\n\n3\n00:00:05,000 --> 00:00:06,000\n42\n')
+    .map((c) => [c.start, c.text]), [[1, 'Hello'], [3, 'World'], [5, '42']]);
+  assert.strictEqual(T.cleanText('Tom &amp; Jerry &quot;hi&quot; &#39;x&#39; &#x5D0; a<b'), 'Tom &amp; Jerry "hi" \'x\' \u05d0 a&lt;b');
+  ok('11.6.0: cues without blank lines, entities decoded once');
   assert.ok(T.toSrt(cues).includes('00:01:02,050 --> 00:01:04,000'));
   ok('toSrt');
   const sh = T.shift(cues, -2);

@@ -1,0 +1,40 @@
+'use strict';
+// 11.6.0: the remote of an Android TV box (H96 Max, 11.5.1: "the remote doesn't work") never presses into a place
+// that cannot answer: the app puts the focus back on the page / the full-screen view when its window gets the keys
+// back, a key in full screen moves the focus into the full-screen view, and a frame anywhere in the page (the
+// player's embedded layer included) never keeps the focus.   node src/qa/web/t_remote_focus.js
+const fs = require('fs'), path = require('path');
+const ROOT = path.join(__dirname, '..', '..', '..');
+const app = fs.readFileSync(path.join(ROOT, 'web', 'app.js'), 'utf8');
+const act = fs.readFileSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'io', 'github', 'bennymat93', 'telenova', 'MainActivity.java'), 'utf8');
+let fails = 0, n = 0;
+const ok = (c, what) => { n++; if (!c) { fails++; console.log('FAIL ' + what); } };
+const body = (src, head) => { const i = src.indexOf(head); if (i < 0) return ''; let d = 0; for (let j = src.indexOf('{', i); j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) return src.slice(i, j + 1); } return ''; };
+
+// ---- Android shell
+const wf = body(act, 'public void onWindowFocusChanged(boolean has)');
+ok(/super\.onWindowFocusChanged\(has\)/.test(wf) && /if \(has\) ui\.post\(this::refocusKeys\)/.test(wf), 'window focus regained: the keys view is focused again');
+const rf = body(act, 'private void refocusKeys()');
+ok(/official\.isOpen\(\) && !officialFs\) return/.test(rf), 'refocus leaves the official player its own focus');
+ok(/customView != null\) \{ if \(!customView\.hasFocus\(\)\) \{ customView\.setFocusable\(true\); customView\.requestFocus\(\); \} return; \}/.test(rf), 'refocus: the full-screen view in full screen');
+ok(/if \(!web\.hasFocus\(\)\) web\.requestFocus\(\);/.test(rf), 'refocus: the page otherwise');
+const ak = body(act, 'private boolean activityKey(KeyEvent e)');
+const fsAt = ak.indexOf('navKey(k) && customView != null && !officialFs && !customView.hasFocus()'), sup = ak.lastIndexOf('return super.dispatchKeyEvent(e);');
+ok(fsAt > 0 && sup > fsAt && /customView\.requestFocus\(\);/.test(ak.slice(fsAt, fsAt + 200)), 'a D-pad key in full screen moves the focus into the full-screen view before it is dispatched');
+const sc = body(act, 'public void onShowCustomView(View view, CustomViewCallback cb)');
+const add = sc.indexOf('rootView.addView(view'), req = sc.indexOf('view.requestFocus()');
+ok(add > 0 && req > add, 'full screen starts with the focus in the full-screen view');
+const rs = body(act, 'protected void onResume()');
+ok(/!web\.hasFocus\(\)\) web\.requestFocus\(\)/.test(rs), 'onResume still puts the focus in the page');
+
+// ---- page: a frame never keeps the focus with a remote
+const blurAt = app.indexOf('// a player inside a frame (YouTube, Archive, Dailymotion)'), blur = app.slice(blurAt, blurAt + 1500);
+ok(blurAt > 0 && /a\.tagName !== 'IFRAME'/.test(blur), 'the frame guard exists');
+ok(/else \{ try \{ window\.focus\(\); \} catch \(e\) \{\} a\.blur\(\); const pl = a\.closest\('\.pl-root'\); if \(pl\) focusEl\(pl, true\); else guard\(\); \}/.test(blur), 'a frame outside the page / sheet (the player layer, a pop-up) gives the focus back');
+// ---- page: a D-pad key with the focus on nothing (body) focuses the first item instead of doing nothing
+const mv = body(app, 'function move(dir)');
+ok(/if \(!cur \|\| cur === document\.body \|\| !scope\.contains\(cur\)[^\n]*\n\s+const first = \(scope === document\.body \? firstTarget\(\) : null\) \|\| raw\(scope\)\.find\(can\);/.test(mv), 'an arrow with the focus nowhere takes the first item');
+ok(/window\.addEventListener\('focus', guardSoon\)/.test(app) && /document\.addEventListener\('visibilitychange', guardSoon\)/.test(app), 'the page refocuses when the window comes back');
+
+console.log(fails ? `t_remote_focus: ${fails}/${n} FAILED` : `t_remote_focus OK (${n})`);
+process.exit(fails ? 1 : 0);

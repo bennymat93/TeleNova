@@ -12,8 +12,8 @@
 //       V7.0: also paused: bool (caps v: 2 opens without playing; v: 1 bridges get a 'pause' right after the open),
 //     cmd(id, name, value) -> Promise      name: play | pause | seek | rate | volume | mute | audio | sub | close}
 //   window 'tn-nplayer' events, detail = {id, ev, ...}   (every time is in SECONDS)
-//     ready {dur, w, h, tracks: [{id, type: 'audio' | 'sub', lang, title, on}]}, firstframe {ms}, time {pos, buffered, playing},
-//     state {state: 'buffering' | 'playing' | 'paused' | 'seeked'}, cues {lines: [text]}, ended, error {code, detail}
+//     ready {dur, w, h, tracks: [{id, type: 'audio' | 'sub', lang, title, on}], pics (11.6.0: true = 'cues' carries pics)}, firstframe {ms}, time {pos, buffered, playing},
+//     state {state: 'buffering' | 'playing' | 'paused' | 'seeked'}, cues {lines: [text], pics (11.6.0: the picture cues now)}, ended, error {code, detail}
 //
 // attach(v, url, opts) returns the same handle shape as compat.attach (engine: 'nshell'): it patches the same <video>
 // properties and fires the same events on it, so the player's toolbar, resume store and subtitles do not know the
@@ -77,7 +77,7 @@
     if (!p) throw fail('unsupported');
     const tg = opts.tg && opts.tg.key ? {key: String(opts.tg.key), size: num(opts.tg.size, 0), mime: String(opts.tg.mime || ''), name: String(opts.tg.name || '')} : null;
     const st = {t: Math.max(0, num(opts.at, 0)), dur: NaN, paused: true, ended: false, vol: num(v.volume, 1), muted: !!v.muted, rate: 1, ready: 0, seeking: false,
-      err: null, w: 0, h: 0, buf: 0, dead: false, tracks: [], lines: [], id: null, shown: false};
+      err: null, w: 0, h: 0, buf: 0, dead: false, tracks: [], lines: [], id: null, shown: false, cueN: 0, picsKnown: false};
     const doc = v.ownerDocument || G.document;
     const fire = (name) => { if (!st.dead) { try { v.dispatchEvent(new Event(name)); } catch (e) { /* closed */ } } };
     const cmd = (name, value) => {
@@ -111,6 +111,7 @@
         st.dur = opts.live ? Infinity : (dur > 0 ? dur : NaN);
         st.w = num(d.w, 0); st.h = num(d.h, 0);
         st.tracks = Array.isArray(d.tracks) ? d.tracks.filter((x) => x && x.id != null) : [];
+        if (d.pics === true) st.picsKnown = true;        // 11.6.0: its 'cues' report picture subtitles too (cueSeen)
         if (st.ready < 1) st.ready = 1;
         fire('durationchange'); fire('loadedmetadata');
       } else if (d.ev === 'firstframe') {
@@ -136,6 +137,10 @@
         else if (s === 'seeked') { st.seeking = false; fire('seeked'); }
       } else if (d.ev === 'cues') {
         st.lines = Array.isArray(d.lines) ? d.lines.map((x) => String(x == null ? '' : x)).filter(Boolean).slice(0, 4) : [];
+        // 11.6.0: the lines the chosen track showed (cueSeen): text, or pictures (PGS / VobSub, drawn by the app; a bridge
+        // that reports them sends `pics`, a count) - the player's check that a track of the file is not empty
+        if (d.pics != null) st.picsKnown = true;
+        if (st.lines.length || num(d.pics, 0) > 0) st.cueN++;
         drawCues();
       } else if (d.ev === 'ended') {
         st.ended = true; st.paused = true; fire('pause'); fire('ended');
@@ -171,7 +176,10 @@
     const mark1 = (type, id) => { for (const x of st.tracks) if (String(x.type) === type) x.on = x.id === id; };
     const api = {detach, engine: 'nshell', info: () => ({native: true, w: st.w, h: st.h, embeddedSubs: tracksOf('sub')}),
       subtitles: () => tracksOf('sub'),
-      selectSubtitle: (id) => { mark1('sub', id); if (id < 0) { st.lines = []; drawCues(); } return cmd('sub', id); },
+      selectSubtitle: (id) => { mark1('sub', id); st.cueN = 0; if (id < 0) { st.lines = []; drawCues(); } return cmd('sub', id); },
+      // 11.6.0: how many times the chosen track showed a line since it was chosen; null = cannot be told yet (none seen, and
+      // the bridge does not report picture subtitles: an older app, or libVLC, which draws its subtitles itself)
+      cueSeen: () => (st.cueN > 0 || st.picsKnown ? st.cueN : null),
       audios: () => tracksOf('audio'),
       selectAudio: (id) => { mark1('audio', id); return cmd('audio', id); },
       resumeAudio: () => null, suspended: () => false};

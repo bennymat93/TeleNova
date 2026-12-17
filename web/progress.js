@@ -72,7 +72,14 @@
   }
   function dock() {
     let d = document.getElementById('tnp_dock');
-    if (!d) { d = document.createElement('div'); d.id = 'tnp_dock'; d.className = 'tnp_dock'; document.body.appendChild(d); }
+    if (!d) { d = document.createElement('div'); d.id = 'tnp_dock'; d.className = 'tnp_dock'; }
+    // 11.6.0: inside the full-screen element / the open player: under document.body the sheet (and its Cancel) was not
+    // drawn at all in full screen, and the player's focus trap kept a remote away from it
+    let host = null;
+    try { host = document.fullscreenElement || document.webkitFullscreenElement || null; } catch (e) { host = null; }
+    if (host && /^(VIDEO|IFRAME)$/.test(host.tagName)) host = null;
+    host = host || document.getElementById('pl-root') || document.body;
+    if (d.parentNode !== host) host.appendChild(d);
     return d;
   }
 

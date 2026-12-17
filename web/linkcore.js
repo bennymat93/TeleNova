@@ -25,6 +25,8 @@
   const int = (v) => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = parseInt(v, 10); return isNaN(n) ? null : n; };
   const first = (a, b) => (a != null ? a : b);
   const has = (list, v) => (list || []).indexOf(v) >= 0;
+  // 11.6.0: the number of a match = its first group that matched (season / epOnly have one group per form: Hebrew, Russian)
+  const grp = (m) => { for (let i = 1; i < m.length; i++) if (m[i] != null) return m[i]; return null; };
 
   function flag(name, override) {
     if (override === true || override === 'true' || override === 1 || override === '1') return true;
@@ -54,7 +56,8 @@
   function seasons(text) {
     const rx = RXG.season, out = [];
     rx.lastIndex = 0;
-    for (let m = rx.exec(text); m; m = rx.exec(text)) { const n = int(first(m[1], first(m[2], m[3]))); if (!has(out, n)) out.push(n); }
+    // 11.6.0: the number of any form (English, 'עונה 2', '2 сезон'), not only the first three groups
+    for (let m = rx.exec(text); m; m = rx.exec(text)) { const n = int(grp(m)); if (!has(out, n)) out.push(n); }
     return out;
   }
   function dirSeason(dir) {                             // the nearest folder that states one; a Specials / OVA folder is season 0
@@ -98,7 +101,8 @@
     } else if (spm && !(epm && epm.index < spm.index)) {  // an OVA or a special with its number
       out.s = 0; out.dirS = 0; out.eps = [int(spm[1])];
     } else if (epm) {
-      out.s = out.dirS; out.eps = [int(epm[1])]; head(stem, epm);
+      // 11.6.0: 'פרק 3' / '3 серия' / 'ע2 פ3' give their own group (they were pack_no_match)
+      out.s = out.dirS; out.eps = [int(grp(epm))]; head(stem, epm);
     } else {
       const bare = stem.replace(RXG.season, ' '), rx = RXG.abs;
       rx.lastIndex = 0;

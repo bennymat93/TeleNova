@@ -15,6 +15,9 @@
 //   getBlob(key) / putBlob(key, lines)   whole-file results (subs.js S.translate, replaces the PC sharedCache)
 //   getStats() -> Promise<{model: {n, fail, lat: [ms...]}}> / putStats(obj)   the guardian's learned priors (W, C4)
 //   clear()                          tests
+//   11.6.0: setMeta(id, lang, {fp, dur}) / rewrite(id, lang, fn) / fp(src) / durOk(a, b) / match(cached, heard) / sim(a, b):
+//   an entry is keyed by the TITLE (the player's titleId: tv:<id>:S:E / movie:<id>), so another link of the same episode
+//   finds it; meta says which link and length it was made from, and match() checks it against this video before use
 (function (G) {
   if (G.TNAiCache) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNAiCache; return; }
   const DB = 'tn_ai', VER = 1, STORES = ['titles', 'blobs', 'stats'];
@@ -87,7 +90,8 @@
     }
     v = v || {cues: [], ranges: []};
     const level = v.cues.length ? Math.min.apply(null, v.cues.map((c) => Number(c.q) || 0)) : 0;
-    return {cues: v.cues.slice(), ranges: v.ranges.slice(), level};
+    // 11.6.0: meta = {fp (the link the lines were made from), dur (its length)}; null for an entry made before 11.6.0
+    return {cues: v.cues.slice(), ranges: v.ranges.slice(), level, meta: v.meta ? Object.assign({}, v.meta) : null};
   };
   C.putCues = function (id, lang, cues) { const k = tkey(id, lang); return serial(k, () => putCues0(k, cues)); };
   async function putCues0(k, cues) {
@@ -100,16 +104,120 @@
       else if (rec.q >= (Number(list[i].q) || 0)) list[i] = rec;
     }
     list.sort((a, b) => a.s - b.s);
-    await put('titles', k, {cues: list.slice(-20000), ranges: v.ranges});
+    await put('titles', k, keep(v, {cues: list.slice(-20000), ranges: v.ranges}));   // 11.6.0: the meta stays
   }
+  // 11.6.0: a write of cues / ranges keeps the entry's meta (fp, dur)
+  const keep = (v, o) => (v && v.meta ? Object.assign(o, {meta: v.meta}) : o);
   C.addRange = function (id, lang, a, b) { const k = tkey(id, lang); return serial(k, () => addRange0(k, a, b)); };
   async function addRange0(k, a, b) {
     const v = (await get('titles', k)) || {cues: [], ranges: []};
     const r = v.ranges.concat([[a, b]]).sort((x, y) => x[0] - y[0]);
     const out = [];
     for (const x of r) { const l = out[out.length - 1]; if (l && x[0] <= l[1] + 0.5) l[1] = Math.max(l[1], x[1]); else out.push([x[0], x[1]]); }
-    await put('titles', k, {cues: v.cues, ranges: out});
+    await put('titles', k, keep(v, {cues: v.cues, ranges: out}));
   }
+  // 11.6.0: what the entry was made from (merged into its meta): {fp, dur}
+  C.setMeta = function (id, lang, meta) {
+    const k = tkey(id, lang);
+    return serial(k, async () => {
+      const v = (await get('titles', k)) || {cues: [], ranges: []};
+      await put('titles', k, {cues: v.cues, ranges: v.ranges, meta: Object.assign({}, v.meta || {}, meta || {})});
+    });
+  };
+  // 11.6.0: one read-modify-write of the whole entry, in the title's write order: fn({cues, ranges, meta}) -> the new entry
+  C.rewrite = function (id, lang, fn) {
+    const k = tkey(id, lang);
+    return serial(k, async () => {
+      const v = (await get('titles', k)) || {cues: [], ranges: []};
+      const nv = fn({cues: v.cues.slice(), ranges: v.ranges.slice(), meta: v.meta ? Object.assign({}, v.meta) : null});
+      if (nv) await put('titles', k, {cues: (nv.cues || []).slice().sort((a, b) => a.s - b.s).slice(-20000), ranges: nv.ranges || [], meta: nv.meta || v.meta || undefined});
+    });
+  };
+  // 11.6.0: the fingerprint of a link: origin + path (never the query: signed links carry tokens that change each time)
+  C.fp = function (src) {
+    let k = String(src || '').split('#')[0];
+    const m = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]*)([^?#]*)/i.exec(k);
+    if (m) k = m[1].toLowerCase() + m[2]; else k = k.split('?')[0];
+    if (!k) return '';
+    let h = 2166136261;
+    for (let i = 0; i < k.length; i++) { h ^= k.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return h.toString(36) + '.' + k.length.toString(36);
+  };
+  // 11.6.0: two lengths of the same video: within 2% or 30 s
+  C.durOk = (a, b) => !(a > 0 && b > 0) || Math.abs(a - b) <= Math.max(30, 0.02 * Math.max(a, b));
+  // 11.6.0: do the cached lines belong to this video? cached = [{s, e, src}] (the source text stored with each line),
+  // heard = [{s, e, text}] what this video says in the same stretch (heard now, or its own text subtitle).
+  // -> {verdict: 'ok' | 'no' | 'unknown', off (s to add to the cached times), hits, n, how: 'text' | 'time'}
+  // By text when the cache holds the source text: each heard line that reads like a cached line (word overlap >= 0.5)
+  // votes for the shift between them; the shift most votes agree on (within 1 s) wins. With no source text (an entry
+  // before the text was stored) the start times alone: the shift that puts most heard starts on a cached start.
+  const words = (x) => String(x || '').toLowerCase().replace(/<[^>]*>/g, ' ').match(/[\p{L}\p{N}']+/gu) || [];
+  function sim(a, b) {
+    const A = words(a), B = words(b);
+    if (!A.length || !B.length) return 0;
+    const bag = new Map();
+    for (const w of B) bag.set(w, (bag.get(w) || 0) + 1);
+    let hit = 0;
+    for (const w of A) { const n = bag.get(w); if (n) { hit++; bag.set(w, n - 1); } }
+    return (2 * hit) / (A.length + B.length);
+  }
+  C.sim = sim;
+  C.match = function (cached, heard, o) {
+    o = o || {};
+    const max = o.max != null ? o.max : 60;
+    const hs = (heard || []).filter((h) => h && isFinite(h.s) && String(h.text || '').trim());
+    const cs = (cached || []).filter((c) => c && isFinite(c.s));
+    if (hs.length < 3 || cs.length < 3) return {verdict: 'unknown', off: 0, hits: 0, n: hs.length, how: ''};
+    const withText = cs.filter((c) => words(c.src).length).length >= cs.length * 0.5;
+    if (withText) {
+      const votes = [];
+      let n = 0;
+      for (const h of hs) {
+        if (words(h.text).length < 2) continue;
+        let best = null;
+        const all = [];
+        for (const c of cs) {
+          const d = h.s - c.s;
+          if (Math.abs(d) > max) continue;
+          const x = sim(h.text, c.src);
+          if (x < 0.5) continue;
+          all.push({x, d});
+          if (!best || x > best.x + 0.05 || (Math.abs(x - best.x) <= 0.05 && Math.abs(d) < Math.abs(best.d))) best = {x, d};
+        }
+        // 11.6.0: a line that fits another shift about as well (a repeated phrase, a chorus) tells nothing: no vote, not counted
+        if (best && all.some((o) => Math.abs(o.d - best.d) > 1 && o.x > best.x - 0.1)) continue;
+        n++;
+        if (best) votes.push(best.d);
+      }
+      if (n < 3) return {verdict: 'unknown', off: 0, hits: 0, n, how: 'text'};
+      let top = null;
+      for (const d of votes) {
+        const agree = votes.filter((x) => Math.abs(x - d) <= 1);
+        if (!top || agree.length > top.length) top = agree;
+      }
+      const hits = top ? top.length : 0;
+      if (hits >= 2 && hits >= n * 0.3) {
+        const s2 = top.slice().sort((a, b) => a - b), off = s2[Math.floor(s2.length / 2)];
+        return {verdict: 'ok', off: Math.round(off * 10) / 10, hits, n, how: 'text'};
+      }
+      return {verdict: hits || n < 4 ? 'unknown' : 'no', off: 0, hits, n, how: 'text'};
+    }
+    // the start times alone (0.1 s steps, a heard start within 0.6 s of a cached one is a hit)
+    const st = cs.map((c) => c.s).sort((a, b) => a - b);
+    const near = (x) => { let lo = 0, hi = st.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (st[m] < x) lo = m + 1; else hi = m; }
+      let d = Math.abs(st[lo] - x); if (lo > 0) d = Math.min(d, Math.abs(st[lo - 1] - x)); return d; };
+    let best = null;
+    for (let k = -Math.round(max * 10); k <= Math.round(max * 10); k++) {
+      const off = k / 10;
+      let hits = 0, err = 0;
+      for (const h of hs) { const d = near(h.s - off); if (d <= 0.6) { hits++; err += d; } }
+      // 11.6.0: equal hits -> the smaller summed distance (the middle of the plateau, not its edge nearest 0)
+      if (!best || hits > best.hits || (hits === best.hits && (err < best.err - 1e-6 || (Math.abs(err - best.err) <= 1e-6 && Math.abs(off) < Math.abs(best.off))))) best = {off, hits, err};
+    }
+    const n = hs.length;
+    if (best.hits >= 3 && best.hits >= n * 0.5) return {verdict: 'ok', off: Math.round(best.off * 10) / 10, hits: best.hits, n, how: 'time'};
+    return {verdict: n >= 6 && best.hits < n * 0.25 ? 'no' : 'unknown', off: 0, hits: best.hits, n, how: 'time'};
+  };
   C.covered = function (entry, a, b) {
     if (!(b > a)) return 1;
     let n = 0;

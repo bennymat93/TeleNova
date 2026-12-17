@@ -1584,7 +1584,9 @@
     });
     const out = splitDead(rows);
     out.skipped = skippedNow.map((x) => Object.assign({text: skipText(x.why)}, x));
-    CACHE.set(key, {at: Date.now(), rows: out});
+    // 11.6.0: a search cut short (the viewer left or started another) or with a failed source is not kept: the next
+    // search of the same words showed the empty / partial answer for 5 minutes
+    if (!(o.signal && o.signal.aborted) && !skippedNow.length) CACHE.set(key, {at: Date.now(), rows: out});
     return out;
   }
   // 7.1: a row plays like every other row: radio in the bar, live in the channel player, films / episodes through

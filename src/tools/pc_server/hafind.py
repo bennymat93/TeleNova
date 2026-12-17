@@ -28,6 +28,7 @@ import threading
 import time
 
 CACHE_S = 600
+CACHE_EMPTY_S = 30   # 11.6.0: "nothing found" is kept only briefly (see cached())
 TIMEOUT = 2.0
 PORTS = ((8123, 'http'), (443, 'https'), (8443, 'https'))
 _cache = {'at': 0, 'body': None}
@@ -185,8 +186,12 @@ def find(st=None, getter=None, socks=False):
 def cached(fresh=False, finder=None, now=None):
     now = time.time() if now is None else now
     with _lock:
-        if not fresh and _cache['body'] is not None and now - _cache['at'] < CACHE_S:
-            return _cache['body']
+        # 11.6.0: an empty answer (Home Assistant or Tailscale not up yet, CLI not answering) was kept 10 minutes; the app
+        # never asks fresh=1, so after the owner fixed it every sign-in still got "not found" until it ran out
+        body = _cache['body']
+        ttl = CACHE_S if (isinstance(body, dict) and body.get('found')) else CACHE_EMPTY_S
+        if not fresh and body is not None and now - _cache['at'] < ttl:
+            return body
     body = (finder or find)()
     with _lock:
         _cache['at'], _cache['body'] = now, body

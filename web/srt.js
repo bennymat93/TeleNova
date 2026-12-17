@@ -11,6 +11,7 @@
 //   releaseScore(a, b)           -> 0..1 token overlap of two release names (the Kodi subfix.match_score idea)
 //   parseAss(text) (parse() calls it for ASS / SSA), repair(cues), scriptOf(cuesOrText) -> 'he' | 'ru' | 'en' | ''
 //   isZip(bytes), cleanText(s)
+//   audit(cues, {lang, dur}) / fixLocal(cues, audit)   11.6.0: a subtitle in the viewer's language checked, its weak lines
 (function (root) {
   const SUB_EXT = /\.(srt|vtt|ass|ssa|sub|txt)$/i;
 
@@ -162,8 +163,16 @@
     return `${p(h, 2)}:${p(m, 2)}:${p(s, 2)}${sep}${p(ms, 3)}`;
   }
   // keep <i> <b> <u>; drop every other tag and ASS overrides like {\an8}; escape stray < and &
+  // 11.6.0: named and numeric entities other than amp/lt/gt/lrm/rlm/nbsp (&quot; &apos; &#39; &#x27;) were escaped
+  // again and showed as "&quot;" on screen; they are turned into their characters first
+  const ENT = {quot: '"', apos: "'"};
   function cleanText(s) {
     return String(s || '')
+      .replace(/&(quot|apos);/gi, (m, n) => ENT[n.toLowerCase()])
+      .replace(/&#(x[0-9a-f]{1,6}|[0-9]{1,7});/gi, (m, n) => {
+        const c = n[0] === 'x' || n[0] === 'X' ? parseInt(n.slice(1), 16) : parseInt(n, 10);
+        return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : '';
+      })
       .replace(/\{\\[^}]*\}/g, '')
       .replace(/<\s*(\/?)\s*([ibu])\s*>/gi, '\u0001$1$2\u0002')
       .replace(/<[^>]*>/g, '')
@@ -177,16 +186,25 @@
     if (/^\[Script Info\]/mi.test(src.slice(0, 4000)) || /^Dialogue:\s*\d/m.test(src.slice(0, 20000))) return parseAss(src);
     const blocks = src.split(/\n[ \t]*\n+/);
     const cues = [];
+    // 11.6.0: a block may hold several cues when the file has no blank line between them; every timing line
+    // starts a new cue (before, the next index and timing line ended up inside the first cue's text)
+    const timing = (l) => {
+      if (!/-->/.test(l)) return null;
+      const [a, b] = l.split('-->');
+      const start = toSec(a), end = toSec(b);
+      return isFinite(start) && isFinite(end) ? {start, end} : null;
+    };
     for (const blk of blocks) {
       const lines = blk.split('\n');
-      const ti = lines.findIndex((l) => /-->/.test(l));
-      if (ti < 0) continue;
-      const [a, b] = lines[ti].split('-->');
-      const start = toSec(a), end = toSec(b);
-      if (!isFinite(start) || !isFinite(end)) continue;
-      const body = cleanText(lines.slice(ti + 1).join('\n'));
-      if (!body) continue;
-      cues.push({start, end: end > start ? end : start + 2, text: body});
+      const at = [];
+      lines.forEach((l, i) => { const tm = timing(l); if (tm) at.push({i, tm}); });
+      at.forEach((x, k) => {
+        let stop = k + 1 < at.length ? at[k + 1].i : lines.length;
+        if (k + 1 < at.length && stop - 1 > x.i && /^\s*\d+\s*$/.test(lines[stop - 1])) stop--; // the next cue's index
+        const body = cleanText(lines.slice(x.i + 1, stop).join('\n'));
+        if (!body) return;
+        cues.push({start: x.tm.start, end: x.tm.end > x.tm.start ? x.tm.end : x.tm.start + 2, text: body});
+      });
     }
     cues.sort((x, y) => x.start - y.start);
     return cues;
@@ -331,7 +349,74 @@
     return hit / Math.max(A.size, B.size);
   }
 
-  const S = {decode, unzip, pickFile, parse, parseAss, repair, scriptOf, rtlFix, splitCue, splitCues, widthOf, toVtt, toSrt, shift, releaseScore, isZip, cleanText, toSec, stamp};
+  // ------------------------------------------------------------ 11.6.0: checking a subtitle in the viewer's language
+  // (owner 17/12: a found / built-in Hebrew subtitle is checked before it is used, and only its weak lines are improved)
+  // audit(cues, {lang, dur}) -> {ok, reject: '' | 'garbage' | 'lang' | 'cover' | 'timing', cover (0..1 of dur, 1 if unknown),
+  //   bad: [{i, why}], n}. why: 'garbage' (broken encoding), 'en' (a line left untranslated), 'mixed' (a translation with
+  //   English words left in), 'broken' (no words / only marks), 'rev' (punctuation at the start: a line stored reversed),
+  //   'overlap' (runs into the next cue), 'long' (on screen far too long). The file is rejected when broken lines or
+  //   untranslated lines are a large share, when it covers too little of the video, or when its times are not in order.
+  const HEB = /[\u05d0-\u05ea]/, HEB_G = /[\u05d0-\u05ea]/g;
+  // UTF-8 Hebrew read as Windows-1252 ("×©×œ×•×") / Windows-1255 Hebrew read as Latin-1 ("ùìåí"), the replacement mark
+  const MOJI = /\ufffd|\u00d7[\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122]/, MOJI_HE = /[\u00e0-\u00fa]{3,}/;
+  const EN_FUNC = /(^|[^A-Za-z])(the|you|and|that|what|this|with|have|not|are|is|it|was|don't|i'm|your|for)(?=$|[^A-Za-z])/i;
+  const plainOf = (t) => String(t || '').replace(/<[^>]*>/g, '').replace(/&[a-z]+;/gi, ' ').replace(/[\u200e\u200f\u202a-\u202e]/g, '');
+  function lineWhy(text, lang) {
+    const t = plainOf(text);
+    if (MOJI.test(t) || (lang === 'he' && MOJI_HE.test(t) && !HEB.test(t))) return 'garbage';
+    const letters = (t.match(/[\p{L}]/gu) || []).length;
+    if (!letters || /^[\s\p{P}\p{S}\d]*$/u.test(t)) return /[♪#]/.test(t) || /^\s*\.{3}\s*$/.test(t) ? '' : 'broken';
+    if (lang !== 'he') return '';
+    const he = (t.match(HEB_G) || []).length, en = (t.match(/[A-Za-z]/g) || []).length;
+    if (!he && en >= 8 && /[A-Za-z]{2,}[^A-Za-z]+[A-Za-z]{2,}/.test(t)) return 'en';
+    if (he && en >= 3 && EN_FUNC.test(t)) return 'mixed';
+    // (a leading "..." is the usual continuation mark of a Hebrew subtitle, not a reversed line)
+    if (t.split('\n').some((l) => /^\s*(?!\.\.)[.,!?:;]+\s*[\u05d0-\u05ea]/.test(l) && !/[.,!?:;]\s*$/.test(l))) return 'rev';
+    return '';
+  }
+  function audit(cues, o) {
+    o = o || {};
+    const lang = String(o.lang || '').toLowerCase().slice(0, 2).replace('iw', 'he');
+    const list = cues || [], n = list.length, bad = [];
+    let garbage = 0, en = 0, order = 0, zero = 0;
+    for (let i = 0; i < n; i++) {
+      const c = list[i];
+      if (!(c.end > c.start)) zero++;
+      if (i && c.start + 1 < list[i - 1].start) order++;
+      const why = lineWhy(c.text, lang);
+      if (why === 'garbage') garbage++;
+      if (why === 'en') en++;
+      if (why) { bad.push({i, why}); continue; }
+      const nx = list[i + 1];
+      if (nx && c.end > nx.start + 0.05 && nx.start > c.start + 0.3) bad.push({i, why: 'overlap'});
+      else if (c.end - c.start > Math.max(10, plainOf(c.text).length * 0.25)) bad.push({i, why: 'long'});
+    }
+    const dur = Number(o.dur) || 0;
+    const last = n ? Math.max.apply(null, list.map((c) => c.end || 0)) : 0;
+    const cover = dur > 0 ? Math.min(1, last / dur) : 1;
+    let reject = '';
+    if (!n) reject = 'cover';
+    else if (garbage > Math.max(2, n * 0.15)) reject = 'garbage';
+    else if (lang === 'he' && en > Math.max(5, n * 0.4)) reject = 'lang';
+    else if (zero + order > Math.max(5, n * 0.2)) reject = 'timing';
+    else if (dur > 600 && n >= 20 && cover < 0.6) reject = 'cover';
+    return {ok: !reject, reject, cover, bad, n};
+  }
+  // the fixes that need no translator: reversed punctuation back to the end of the line, a cue that runs into the next
+  // ends just before it, a cue left on screen far too long ends after a reading time. -> new cues (times as given)
+  function fixLocal(cues, au) {
+    const out = (cues || []).map((c) => Object.assign({}, c));
+    for (const b of (au && au.bad) || []) {
+      const c = out[b.i];
+      if (!c) continue;
+      if (b.why === 'rev') c.text = String(c.text).split('\n').map((l) => l.replace(/^(\s*)(?!\.\.)([.,!?:;]+)\s*(.*?)\s*$/, (m, sp, p, rest) => (HEB.test(rest) && !/[.,!?:;]$/.test(rest) ? rest + p : m))).join('\n');
+      else if (b.why === 'overlap' && out[b.i + 1]) c.end = Math.max(c.start + 0.3, out[b.i + 1].start - 0.05);
+      else if (b.why === 'long') c.end = c.start + Math.max(3, Math.min(8, plainOf(c.text).length * 0.09));
+    }
+    return out;
+  }
+
+  const S = {decode, unzip, pickFile, parse, parseAss, repair, scriptOf, rtlFix, splitCue, splitCues, widthOf, toVtt, toSrt, shift, releaseScore, isZip, cleanText, toSec, stamp, audit, fixLocal};
   root.TNSrt = S;
   if (typeof module !== 'undefined' && module.exports) module.exports = S;
   if (root.TN && root.TN.registerProvider) root.TN.registerProvider('srt', Object.assign({kinds: ['service']}, S));

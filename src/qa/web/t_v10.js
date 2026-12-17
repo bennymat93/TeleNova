@@ -1,7 +1,7 @@
 'use strict';
 // node t_v10.js - V10 U2: the new shell behind the flag ui_v10 (web/v10.js, web/v10.css, the marked places of app.js,
 // theme.js, sw.js). The plain logic runs here; the rest is checked as text. No DOM, no network.
-//   - the 6-entry menu, and PLAN 7b: every page of 9.4.9 keeps a way in (walker routes, old menus, module pages)
+//   - the side menu (8 entries since 11.6.0) and the phone bar (7), and PLAN 7b: every page of 9.4.9 keeps a way in (walker routes, old menus, module pages)
 //   - Back / the lit menu entry, the resume deck split, the time chips, the peek line
 //   - flag off = nothing of V10 is fetched or applied (index.html, theme.js, v10.css selectors)
 const fs = require('fs'), path = require('path');
@@ -13,7 +13,14 @@ function ok(c, m) { n++; if (!c) { fails++; console.log('FAIL', m); } }
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + ' (got ' + JSON.stringify(a) + ')');
 
 // ---- the menu
-eq(V.NAV.map((x) => x[0]), ['', 'movies', 'tv', 'live', 'hub', 'ha', 'menu'], 'seven entries: Home, Movies, Series, Live, Search, Smart home, More');
+// 11.6.0 (owner's ask): Favourites right under Series in the side menu; the phone bar keeps its seven cells
+// 11.6.0 (owner's ask): Continue watching (web/marks.js) right after Favourites; on the phone it stays on More too
+eq(V.NAV.map((x) => x[0]), ['', 'movies', 'tv', 'favs', 'continue', 'live', 'hub', 'ha', 'menu'], 'nine entries: Home, Movies, Series, Favourites, Continue watching, Live, Search, Smart home, More');
+eq(V.TABS.map((x) => x[0]), ['', 'movies', 'tv', 'live', 'hub', 'ha', 'menu'], 'phone bar: seven cells, no Favourites / Continue watching');
+ok(V.NAV.find((x) => x[0] === 'favs')[1] === 'heart', 'Favourites: the heart line icon');
+ok(V.MORE.mine.some((it) => it[0] === 'continue'), 'Continue watching is on the More page (the phone reaches it there)');
+eq([V.backHash('continue', '', SC), V.backHash('continue', 'history', SC), V.backHash('continue', 'history/tv:1:2:3', SC), V.owner('continue', 'history', SC)],
+   ['#/', '#/continue', '#/continue/history', 'continue'], 'Continue watching: Back from History / one video\'s stops; the lit entry');
 const idx = rd('index.html'), app = rd('app.js'), css = rd('v10.css'), theme = rd('theme.js'), sw = rd('sw.js'), src = rd('v10.js');
 for (const it of V.NAV) ok(idx.indexOf('id="i-' + it[1] + '"') > 0, 'menu icon exists: ' + it[1]);
 for (const g of V.GROUPS) for (const it of V.MORE[g]) ok(idx.indexOf('id="i-' + it[1] + '"') > 0, 'More icon exists: ' + it[1]);
@@ -35,7 +42,7 @@ for (const k of Object.keys(need)) ok(k in reach, 'page "' + k + '" (' + need[k]
 const inMore = (k) => V.GROUPS.some((g) => V.MORE[g].some((it) => it[0] === k)) || V.MORE_ACTS.indexOf(k) >= 0;
 for (const k of ['mysources', 'radio', 'history', 'favs', 'browse', 'youtube', 'topics', 'telegram', 'srcedit', 'users', 'services', 'backup', 'settings', 'transfer', 'devcheck', 'faults', 'stats', 'info', 'sleep', 'update'])
   ok(inMore(k), '7b: "' + k + '" is on the More page');
-eq([reach.hub, reach.movies, reach.tv, reach.live, reach[''], reach.menu], ['nav', 'nav', 'nav', 'nav', 'nav', 'nav'], '7b: Search, Movies, Series, Live are menu entries');
+eq([reach.hub, reach.movies, reach.tv, reach.live, reach[''], reach.menu, reach.favs], ['nav', 'nav', 'nav', 'nav', 'nav', 'nav', 'nav'], '7b: Search, Movies, Series, Live, Favourites are menu entries');
 eq([reach.aio, reach.gdrive, reach.tglogin, reach.mine], ['via:services', 'via:backup', 'via:settings', 'via:favs'], '7b: pages behind another page');
 for (const k of Object.keys(V.VIA)) ok(V.VIA[k] in reach, 'the way in to "' + k + '" exists: ' + V.VIA[k]);
 // review: the VIA table is hand-written, so each page in it must really be linked by the app's code (a comment is no link)
@@ -50,11 +57,13 @@ for (const k of Object.keys(V.VIA)) ok(new RegExp("#/" + k + "(?![a-z_])|go\\('"
 
 // ---- Back and the lit entry
 eq([V.backHash('radio', '', SC), V.backHash('favs', '', SC), V.backHash('history', '', SC), V.backHash('telegram', '', SC), V.backHash('devcheck', '', SC)],
-   ['#/live', '#/menu', '#/menu', '#/menu', '#/menu'], 'Back: Radio -> Live; the pages of More -> More');
+   ['#/live', '#/', '#/menu', '#/menu', '#/menu'], 'Back: Radio -> Live; Favourites (a menu entry, 11.6.0) -> Home; the pages of More -> More');
 eq([V.backHash('gdrive', '', SC), V.backHash('search', 'x', SC), V.backHash('catalog', '', SC), V.backHash('status', '', SC)],
    [SC.backHash('gdrive', ''), SC.backHash('search', 'x'), SC.backHash('catalog', ''), SC.backHash('status', '')], 'Back: unchanged where V10 says nothing');
 eq([V.owner('', '', SC), V.owner('radio', '', SC), V.owner('live', '', SC), V.owner('search', 'x', SC), V.owner('settings', 'app', SC), V.owner('favs', '', SC), V.owner('gdrive', '', SC), V.owner('browse', '', SC)],
-   ['', 'live', 'live', 'hub', 'menu', 'menu', 'menu', 'movies'], 'the lit menu entry');
+   ['', 'live', 'live', 'hub', 'menu', 'favs', 'menu', 'movies'], 'the lit menu entry');
+eq([V.owner('mine', 'favs', SC), V.owner('history', '', SC)], ['menu', 'menu'], 'My list tabs / History still light More');
+ok(/TAB_ITEMS = V10 \? \(V10\.TABS \|\| V10\.NAV\)/.test(app) && /if \(V10 && own && !items\.some\(\(it\) => it && it\[0\] === own\)\) own = 'menu';/.test(app), 'app.js: the phone bar uses TABS; Favourites lights More there');
 for (const k of Object.keys(need)) { const o = V.owner(k, '', SC); ok(o === null || V.NAV.some((it) => it[0] === o), 'owner of "' + k + '" is a menu entry or none'); }
 ok(V.owner('no_such_page', '', SC) === null, 'an unknown page lights nothing');
 

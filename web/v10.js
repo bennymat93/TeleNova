@@ -3,7 +3,7 @@
 // theme.js writes this file into the document ONLY when the flag is on (localStorage bn_ui_v10 = "1" or ?ui=v10), as
 // the first deferred script; app.js then asks self.TNV10 at a few marked places ("V10") and hands over its own helpers
 // as one object K (the "kit"). Flag off = this file is never fetched and app.js behaves as 9.4.9.
-//   NAV           the one 6-entry menu (rail and phone bar): Home, Movies, Series, Live, Search, More
+//   NAV           the side menu: Home, Movies, Series, Favourites, Continue watching, Live, Search, Smart home, More (TABS: the phone bar, without Favourites / Continue watching)
 //   MORE          everything else, in three groups (PLAN 7b: every 9.4.9 entry keeps a place)
 //   home(a, c, K) Home: resume deck, "how much time do you have?" chips, the rows of 9.4.9 with a peek line, no hero
 //   more(K)       the More page
@@ -14,18 +14,24 @@
 // Syntax: ES2017 at most (old TV browsers), like app.js.
 (function (root) {
   // ---------------------------------------------------------------- tables
-  const NAV = [['', 'home'], ['movies', 'movies'], ['tv', 'tv'], ['live', 'live'], ['hub', 'search'], ['ha', 'smarthome'], ['menu', 'more']];   // + Smart home (#/ha)
+  // 11.6.0 (owner's ask): Favourites (#/favs, the existing page) right under Series in the side menu
+  // 11.6.0 (owner's ask): Continue watching (#/continue, web/marks.js) right after Favourites
+  const NAV = [['', 'home'], ['movies', 'movies'], ['tv', 'tv'], ['favs', 'heart'], ['continue', 'mine'], ['live', 'live'], ['hub', 'search'], ['ha', 'smarthome'], ['menu', 'more']];   // + Smart home (#/ha)
+  // 11.6.0: the phone's bottom bar keeps its seven cells (an eighth did not fit a phone's width); Favourites and
+  // Continue watching stay on More there
+  const TABS = NAV.filter((it) => it[0] !== 'favs' && it[0] !== 'continue');
   // [page key, icon id]. A key of T (below) names the tile; else the app's own 'm_<key>' / 'ms_<key>' texts.
   const MORE = {
     watch: [['radio', 'radio'], ['telegram', 'telegram'], ['youtube', 'youtube'], ['topics', 'topics'], ['browse', 'compass']],
-    mine: [['favs', 'heart'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library'], ['ha', 'smarthome']],
+    mine: [['favs', 'heart'], ['continue', 'mine'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library'], ['ha', 'smarthome']],
     system: [['premium', 'star'], ['freesrc', 'globe'], ['services', 'key'], ['backup', 'backup'], ['settings', 'settings'], ['info', 'help'], ['devcheck', 'device'], ['faults', 'warn'], ['stats', 'status']],
   };
   const GROUPS = ['watch', 'mine', 'system'];
   // buttons of the More page that are actions of app.js, not pages (kept from the 9.4.9 menu / Home tiles)
   const MORE_ACTS = ['update', 'sleep', 'transfer'];
   // where Back leads and which menu entry is lit, where V10 differs from shell_core PARENT
-  const PARENT = {radio: 'live', telegram: 'menu', favs: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', ha: 'menu', premium: 'menu', freesrc: 'menu', srccheck: 'mysources'};
+  // (11.6.0: Favourites is a menu entry now: Back from it leads Home, like Movies / Series)
+  const PARENT = {radio: 'live', telegram: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', ha: 'menu', premium: 'menu', freesrc: 'menu', srccheck: 'mysources'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
   const VIA = {archscan: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', drives: 'services', aio: 'services', srccheck: 'mysources',
                tglogin: 'settings', device: 'settings', remotelog: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
@@ -59,6 +65,8 @@
   const inNav = (k) => NAV.some((it) => it[0] === k);
   function parentOf(key, arg, SC) {
     key = String(key || '');
+    // 11.6.0: Continue watching's History (#/continue/history) and one video's stops (#/continue/history/<key>)
+    if (key === 'continue' && arg) return /^history\/./.test(String(arg)) ? 'continue/history' : 'continue';
     if (Object.prototype.hasOwnProperty.call(PARENT, key)) return PARENT[key];
     return SC.parentOf(key, arg);
   }
@@ -622,7 +630,7 @@
     stageT = setTimeout(stageClear, 60000);
   }
 
-  const api = {niceLabel, NAV, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot,
+  const api = {niceLabel, NAV, TABS, MORE, GROUPS, MORE_ACTS, PARENT, VIA, TIME, T, text, parentOf, backHash, owner, reach, deckSplit, timePick, peekParts, mediaOf, note, home, more, boot,
                LAD_F, ladderFacts, ladderCount, ladderRow, ladder, stage, stageEnd, painted,
                MARKS, markHtml, stripPick, stripRow, titleMark, source};
   if (typeof module === 'object' && module.exports) module.exports = api;

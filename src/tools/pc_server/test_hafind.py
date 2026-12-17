@@ -52,7 +52,7 @@ class HaFindTest(unittest.TestCase):
 
     def test_cache(self):
         n = []
-        f = lambda: n.append(1) or {'found': [], 'at': 0, 'peers': 0}  # noqa: E731
+        f = lambda: n.append(1) or {'found': [{'url_ip': 'http://100.64.0.7:8123'}], 'at': 0, 'peers': 1}  # noqa: E731  # 11.6.0: a found answer
         hafind._cache.update(at=0, body=None)
         hafind.cached(finder=f, now=1000)
         hafind.cached(finder=f, now=1000 + 300)
@@ -60,6 +60,22 @@ class HaFindTest(unittest.TestCase):
         hafind.cached(finder=f, now=1000 + 700)
         hafind.cached(True, finder=f, now=1000 + 701)
         self.assertEqual(len(n), 3)
+
+    def test_cache_empty_is_short(self):
+        # 11.6.0: "nothing found" is asked again after CACHE_EMPTY_S, a found answer is kept CACHE_S
+        n = []
+        f = lambda: n.append(1) or {'found': [], 'at': 0, 'peers': 0}  # noqa: E731
+        hafind._cache.update(at=0, body=None)
+        hafind.cached(finder=f, now=5000)
+        hafind.cached(finder=f, now=5000 + hafind.CACHE_EMPTY_S - 1)
+        self.assertEqual(len(n), 1)
+        hafind.cached(finder=f, now=5000 + hafind.CACHE_EMPTY_S + 1)
+        self.assertEqual(len(n), 2)
+        g = lambda: n.append(1) or {'found': [{'url_ip': 'http://100.64.0.7:8123'}], 'at': 0, 'peers': 1}  # noqa: E731
+        hafind.cached(True, finder=g, now=6000)
+        hafind.cached(finder=f, now=6000 + hafind.CACHE_EMPTY_S + 60)
+        self.assertEqual(len(n), 3)
+        hafind._cache.update(at=0, body=None)
 
     def test_socks_and_http(self):
         """a real tiny SOCKS5 proxy + HTTP server on localhost: the GET goes through the proxy."""

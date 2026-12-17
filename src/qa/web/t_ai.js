@@ -143,6 +143,21 @@ const reset = (cfg) => { CFG = cfg; calls.length = 0; slept.length = 0; AI.reset
   assert.strictEqual(r429.provider, 'claude');
   assert.ok(slept.some((ms) => ms > 3000 && ms <= 5000), 'waited for retry-after: ' + slept);
   ok('429 with only Claude -> waits for retry-after, then goes on');
+  // 11.6.0: the same wait ends at once when the caller aborts (a seek / another link), and no call goes out
+  reset({claude_key: FAKE_C});
+  k429 = 0;
+  handler = (u, o) => (k429++ === 0 ? claudeErr(429, 'rate_limit_error', {'retry-after': '30'}) : claudeOk(echo(o, 'C:')));
+  await AI.text({system: 's', user: '1|a'}).catch(() => null);
+  const keepSleep = AI._sleep;
+  AI._sleep = () => new Promise(() => {});                      // a wait that never ends by itself
+  const ctl = new AbortController(), nBefore = calls.length;
+  const waiting = AI.text({system: 's', user: '1|a', signal: ctl.signal});
+  setTimeout(() => ctl.abort(), 5);
+  const ab = await Promise.race([waiting.then(() => 'done', (e) => e.code), new Promise((r) => setTimeout(() => r('hung'), 500))]);
+  AI._sleep = keepSleep;
+  assert.strictEqual(ab, 'aborted', 'an aborted wait ends at once: ' + ab);
+  assert.strictEqual(calls.length, nBefore, 'no call after the abort');
+  ok('11.6.0: the wait on a paused provider ends at the abort');
 
   // ---- 529 / 500: backoff, then success
   reset({claude_key: FAKE_C});
