@@ -4,9 +4,9 @@
 # app, with its own data), name, icons and TV banner, and the BN Stream payload inside its assets.
 #
 # Kodi's native code keeps its Java classes under org.xbmc.kodi (compiled in), so the classes stay there; only the
-# application package changes. Two places in Kodi read the package name at run time, and both are handled:
-#   - XBMCApp builds "<package>.XBMCBroadcastReceiver" as a class name: a one-line subclass is added under the new
-#     package (smali/io/github/bennymat93/bnstream/XBMCBroadcastReceiver.smali);
+# application package changes. Places in Kodi that read the package name at run time are handled:
+#   - class names built from it ("<package>.XBMCBroadcastReceiver", libandroidjni's "/XBMCInputDeviceListener"):
+#     one-line subclasses of Kodi's classes are added under the new package (see below);
 #   - resources.getIdentifier("VideoLayout", "id", <package>): the resource table takes the new package name too.
 # Content-provider authorities (media, file, ytdl) are renamed in the manifest and in the code that builds their URIs,
 # so Android accepts the app next to a stock Kodi.
@@ -72,20 +72,48 @@ for dp, _dn, fn in os.walk(os.path.join(d, 'res')):
 print('app_name set in %d strings.xml' % names)
 PY
 
-# the class name XBMCApp builds from the package name
-smali=$(ls -d "$d"/smali* | head -1)
-mkdir -p "$smali/io/github/bennymat93/bnstream"
-cat > "$smali/io/github/bennymat93/bnstream/XBMCBroadcastReceiver.smali" <<'SMALI'
-.class public Lio/github/bennymat93/bnstream/XBMCBroadcastReceiver;
-.super Lorg/xbmc/kodi/XBMCBroadcastReceiver;
-.source "XBMCBroadcastReceiver.java"
-
-.method public constructor <init>()V
-    .registers 1
-    invoke-direct {p0}, Lorg/xbmc/kodi/XBMCBroadcastReceiver;-><init>()V
-    return-void
-.end method
-SMALI
+# Classes Kodi's native code builds from the package name at run time ("<package>.XBMCBroadcastReceiver", and
+# libandroidjni's relative "/XBMCInputDeviceListener" and the like): every plain public class under org.xbmc.kodi
+# with a public no-argument constructor gets a one-line subclass at the same place under the new package, so any of
+# them resolves whichever way Kodi spells it.
+python3 - "$d" "$PKG" "$OLD" <<'PY'
+import io, os, re, sys
+d, pkg, old = sys.argv[1:4]
+oldp, newp = old.replace('.', '/'), pkg.replace('.', '/')
+dirs = sorted(x for x in os.listdir(d) if x.startswith('smali'))
+made = []
+for sd in dirs:
+    base = os.path.join(d, sd, *oldp.split('/'))
+    for dp, _dn, fn in os.walk(base):
+        for f in fn:
+            if not f.endswith('.smali') or '$' in f:
+                continue
+            t = io.open(os.path.join(dp, f), encoding='utf-8').read()
+            head = t.split('\n', 1)[0]
+            m = re.match(r'\.class (.*)L(%s/[^;]+);' % re.escape(oldp), head)
+            if not m:
+                continue
+            flags = m.group(1).split()
+            if 'public' not in flags or set(flags) & {'final', 'abstract', 'interface', 'enum', 'annotation'}:
+                continue
+            if not re.search(r'^\.method public constructor <init>\(\)V', t, re.M):
+                continue
+            cls = m.group(2)
+            rel = cls[len(oldp):]
+            ncls = newp + rel
+            out = os.path.join(d, dirs[0], *ncls.split('/')) + '.smali'
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            io.open(out, 'w', encoding='utf-8').write(
+                '.class public L%s;\n.super L%s;\n\n.method public constructor <init>()V\n'
+                '    .registers 1\n    invoke-direct {p0}, L%s;-><init>()V\n    return-void\n.end method\n'
+                % (ncls, cls, cls))
+            made.append(rel.lstrip('/'))
+need = {'XBMCBroadcastReceiver', 'XBMCInputDeviceListener'}
+miss = need - set(made)
+if miss:
+    sys.exit('::error::no subclass for %s' % ', '.join(sorted(miss)))
+print('subclasses under %s: %s' % (pkg, ', '.join(sorted(made))))
+PY
 
 # icons, banner, payload
 python3 "$root/src/tools/kodi_bn_pack.py" repaint "$d/res"
