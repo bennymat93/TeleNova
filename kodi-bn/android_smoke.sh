@@ -28,6 +28,8 @@ adb exec-out screencap -p > "$rep/screen.png" || true
 { adb shell cat "$log" 2>/dev/null; adb logcat -d -v brief -s Kodi:V 2>/dev/null; } > "$rep/kodi.log" || true
 adb logcat -d > "$rep/logcat.txt" 2>/dev/null || true
 grep -E 'load skin from|CLangInfo: loading|service ready|EXCEPTION|ERROR' "$rep/kodi.log" | head -40
+# a script error's traceback follows its EXCEPTION line
+grep -A14 'PythonToCppException' "$rep/kodi.log" | head -45
 if [ $ok = 1 ]; then
   echo "BN Stream (Kodi) started on Android in its own skin"
 else

@@ -6,6 +6,7 @@ Windows reserves port ranges for Hyper-V / WSL (netsh int ipv4 show excludedport
 """
 import socket
 
+import xbmc
 import xbmcaddon
 
 from .common import log, load, save
@@ -26,12 +27,22 @@ def usable(port):
         s.close()
 
 
+def _yt():
+    """YouTube's add-on, or None. Asking xbmcaddon for an add-on that isn't installed writes an EXCEPTION line to
+    Kodi's log even when the error is caught, so look first (a fresh BN Stream app has no YouTube)."""
+    if not xbmc.getCondVisibility('System.AddonIsEnabled(%s)' % YT):
+        return None
+    try:
+        return xbmcaddon.Addon(YT)
+    except Exception:
+        return None
+
+
 def ensure_subtitles():
     """YouTube subtitles in Kodi's language with auto-translation fallback - only when still 'none' (0),
     a choice the owner made in YouTube's settings is kept"""
-    try:
-        addon = xbmcaddon.Addon(YT)
-    except Exception:
+    addon = _yt()
+    if addon is None:
         return False
     # 3.3: once per box - "none" (0) is also what a viewer who wants no subtitles chooses, and it was changed
     # back at every start
@@ -49,9 +60,8 @@ def ensure_subtitles():
 
 def check(fix=True):
     """(ok, detail). With fix=True a blocked port is replaced by a usable one."""
-    try:
-        addon = xbmcaddon.Addon(YT)
-    except Exception:
+    addon = _yt()
+    if addon is None:
         return None, 'not installed'
     port = addon.getSetting('kodion.http.port') or '50152'
     if usable(port):
