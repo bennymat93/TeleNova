@@ -2,7 +2,8 @@
 
 ## IN PROGRESS (17/12) – BN Stream על Kodi 21.3 (ענף `kodi-bn`)
 - מה יש: skin.bnstream (Estuary 21.3 בעיצוב Kav, נוצר ב-`python src/tools/skin_kav.py --estuary <xbmc>/addons/skin.estuary`), הנגן של האפליקציות בתוך הסקין, קבצי התקנה ב-`kodi-bn/` ובוורקפלואו `kodi-bn.yml` (אנדרואיד, Windows, Mac, אייפון/אייפד).
-- משימות פתוחות: בדיקת הפעלה של ה-APK על מכשיר אמיתי ועל Android TV; הפעלה ראשונה ב-Windows וב-Mac; ערכת נושא בהירה לסקין; תשובות בני על: תוכן 'עוד', Back = תפריט יציאה; פרסום Release רק אחרי אישור בני (workflow_dispatch publish=true).
+- נבדק ב-CI: Windows ואמולטורים של טלפון (API 30) ו-Google TV (API 36) עולים ישר לסקין BN בעברית והשירותים רצים. ב-Mac של GitHub אין OpenGL (גם Kodi רגיל קורס שם), לכן רק CreateGUI נבדק. ל-Kodi אין APK ל-x86_64; האמולטורים מריצים את גרסת ARM.
+- משימות פתוחות: בדיקה על טלפון/טלוויזיה/מחשב/Mac/אייפון אמיתיים; ערכת נושא בהירה לסקין; תשובות בני על: תוכן 'עוד', Back = תפריט יציאה; פרסום Release רק אחרי אישור בני (workflow_dispatch publish=true).
 - לא לדחוף ל-gh-pages מהענף הזה. גרסת הסקין = גרסת nova (bump.py כולל skin.bnstream).
 
 ## IN PROGRESS (08/12 00:05) – BN Stream V10.0 (ענף `v10`) – להמשיך מכאן
