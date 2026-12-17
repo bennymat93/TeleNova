@@ -339,23 +339,27 @@ jobs:
           retention-days: 30
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    # a draft release is seen only by people with write access to the repository; a push whose commit message has
+    # [kodi-bn draft] makes one too (the default branch is gh-pages, so this branch can't be started by hand)
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[kodi-bn draft]'))
     needs: [payload, android, android-test, windows, mac, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: kodi-bn/RELEASE_NOTES.md
       - uses: actions/download-artifact@v4
         with:
           pattern: '{android-arm64-v8a,android-armeabi-v7a,android-x86_64,windows,mac-*,ios}'
           path: files
           merge-multiple: true
-      - name: GitHub pre-release kodi-bn-${{ needs.payload.outputs.version }}
+      - name: GitHub draft release kodi-bn-${{ needs.payload.outputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.payload.outputs.version }}
         run: |
           ls -la files
           gh release create "kodi-bn-$V" files/*.apk files/*.exe files/*.zip files/*.ipa --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --prerelease --title "BN Stream (Kodi 21.3) $V" \
-            --notes "BN Stream built on Kodi 21.3: Android (arm64-v8a for most phones and TV boxes, armeabi-v7a for older ones), Windows, Mac (Apple silicon / Intel), iPhone and iPad (unsigned IPA, sign with Sideloadly)."
+            --target "$GITHUB_SHA" --draft --prerelease --title "BN Stream (Kodi 21.3) $V" --notes-file kodi-bn/RELEASE_NOTES.md
