@@ -173,6 +173,7 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   const rj = await rreg.json();
   ok(rreg.status === 200 && rj.rd === true && rj.max === AR_RD.MAX && /^[0-9a-f]{32}$/.test(rj.tok), 'arelay RD: token in RD-safe mode');
   const rget = (u, range) => handle(rq('/arelay/' + rj.tok + '?u=' + encodeURIComponent(u), {h: {range}}), dEnv);
+  const STEP0 = AR_RD.STEP; AR_RD.STEP = 150;   // 11.11.0: KV gets the count each STEP; a small STEP here so it is written at 200
   const r1 = await rget(RDU, 'bytes=0-99');
   ok(r1.status === 206 && (await r1.arrayBuffer()).byteLength === 100, 'arelay RD: a small range is read');
   ok((await rget('https://abc.download.real-debrid.com/d/OTHER/x.mkv', 'bytes=0-99')).status === 403, 'arelay RD: another RD URL on the same token refused');
@@ -187,6 +188,27 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   kv.set(capKey, String(AR_RD.CAP - 50));
   globalThis.fetch = async () => new Response(new Uint8Array(100), {status: 206, headers: {'content-range': 'bytes 0-99/1000', 'content-length': '100'}});
   ok((await rget(RDU, 'bytes=0-99')).status === 429, 'arelay RD: the per-title cap stops it (never the whole file)');
+  AR_RD.STEP = STEP0;
+  { // 11.11.0: a whole title read in 2 MB pieces writes KV only each 64 MB, and a KV write that fails keeps the answer
+    const U2 = 'https://abc.download.real-debrid.com/d/QQQ/other.mkv';
+    let puts = 0, fail = false;
+    const kv4 = new Map(), D4 = {put: async (k, v) => { if (k.startsWith('arc:')) { puts++; if (fail) throw new Error('KV PUT failed: 429'); } kv4.set(k, v); },
+      get: async (k) => kv4.get(k) || null, delete: async (k) => { kv4.delete(k); }};
+    const e4 = Object.assign({}, env, {DROP: D4});
+    const tk4 = (await (await handle(rq('/arelay/reg', {m: 'POST', b: JSON.stringify({u: U2})}), e4)).json()).tok;
+    const M = AR_RD.MAX;
+    globalThis.fetch = async (u, init) => { const m = /bytes=(\d+)-(\d+)/.exec(init.headers.Range);
+      return new Response(new Uint8Array(M), {status: 206, headers: {'content-range': 'bytes ' + m[1] + '-' + m[2] + '/9999999999', 'content-length': String(M)}}); };
+    // a fresh network address per read: this test is about KV writes, not the 90-a-minute rate
+    const rd4 = (i) => handle(rq('/arelay/' + tk4 + '?u=' + encodeURIComponent(U2), {h: {range: 'bytes=' + i * M + '-' + ((i + 1) * M - 1), 'cf-connecting-ip': '10.4.' + (i >> 8) + '.' + (i & 255)}}), e4);
+    let st = 206;
+    for (let i = 0; i < 100 && st === 206; i++) st = (await rd4(i)).status;
+    ok(st === 206 && puts === Math.floor(100 * M / AR_RD.STEP), 'arelay RD: 200 MB read with ' + puts + ' KV writes (was one per read)');
+    fail = true;
+    let got = 0;
+    for (let i = 100; i < 140; i++) if ((await rd4(i)).status === 206) got++;
+    ok(got === 40 && puts > 3, 'arelay RD: a failing KV write (1 write/s per key, daily quota) still answers the bytes');
+  }
   globalThis.fetch = saved;
 }
 // 9.0.x (4טז): the shared intro store
@@ -249,5 +271,53 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   ok((await get3()).status === 206, 'arelay: a proper 206 still relayed');
   ok(!relayT('https://localhost./x', '') && !relayT('https://nas.local./x', ''), 'arelay: a trailing-dot local name refused');
   globalThis.fetch = saved;
+}
+{ // 11.11.0: round 11
+  const objs = new Map();
+  const NS = {idFromName: (n) => n, get: (id) => {
+    if (!objs.has(id)) { const m = new Map(); objs.set(id, {m, o: new XferHub({storage: {get: async (k) => m.get(k), put: async (k, v) => { m.set(k, v); },
+      delete: async (k) => { m.delete(k); }, list: async () => new Map(m), setAlarm: async () => {}}})}); }
+    const x = objs.get(id); return {fetch: (u, init) => x.o.fetch(new Request(u, init))}; }};
+  let kvPuts = 0;
+  const K = new Map(), KV = {put: async (k, v) => { kvPuts++; K.set(k, v); }, get: async (k) => K.get(k) || null, delete: async (k) => { K.delete(k); }};
+  const e = Object.assign({}, env, {XFER: NS, DROP: KV});
+  const W = (p, o = {}) => handle(new Request('https://w.dev' + p, {method: o.m || 'GET', headers: Object.assign({origin: O, 'cf-connecting-ip': '8.8.4.4'}, o.h || {}), body: o.b}), e);
+  // the sleep / link mailboxes live on the Durable Object, not in KV (1,000 KV writes a day on the free plan)
+  const ch = 'ef'.repeat(16);
+  for (let i = 0; i < 30; i++) await W('/sleep/' + ch, {m: 'PUT', b: JSON.stringify({v: 1, seq: i, state: 'DROWSY', conf: 0.5, tier: 'C', hr: 60})});
+  const sg = await W('/sleep/' + ch);
+  const sj = await sg.json();
+  ok(sg.status === 200 && sj.state === 'DROWSY' && sj.seq === 29 && sj.age_s >= 0 && sj.hr === undefined && kvPuts === 0, 'sleep: 30 hub posts, no KV write');
+  ok((await W('/link/' + ch, {m: 'PUT', b: new Uint8Array([3, 1, 4])})).status === 204 && kvPuts === 0, 'link: PUT on the Durable Object');
+  const lg2 = await W('/link/' + ch);
+  ok(lg2.status === 200 && new Uint8Array(await lg2.arrayBuffer()).join() === '3,1,4', 'link: read back');
+  ok((await W('/link/' + ch, {m: 'DELETE'})).status === 204 && (await W('/link/' + ch)).status === 204, 'link: DELETE empties it');
+  ok((await W('/sleep/' + ch, {m: 'DELETE'})).status === 204 && (await W('/sleep/' + ch)).status === 204, 'sleep: DELETE empties it');
+  // a mailbox entry ends by its own time and the alarm removes it
+  const hubSt = objs.get('mb:' + ch).m;
+  await W('/link/' + ch, {m: 'PUT', b: new Uint8Array([1])});
+  for (const [k, v] of hubSt) if (k.startsWith('b:')) v.exp = Date.now() - 1;
+  ok((await W('/link/' + ch)).status === 204, 'link: an ended entry reads as empty');
+  const al = new Map([['b:l', {exp: 1, b: new Uint8Array([1])}]]);
+  await new XferHub({storage: {list: async () => new Map(al), delete: async (k) => { al.delete(k); }, setAlarm: async () => {}}}).alarm();
+  ok(al.size === 0, 'mailbox: the alarm removes an ended entry');
+  // a Hebrew / Russian device name passes the Durable Object call (a header takes Latin-1 only)
+  const op = await W('/xfer/open', {m: 'POST', b: JSON.stringify({role: 'send', c: 'Y29tbWl0bWVudA', info: {kind: 'kodi', name: 'קודי סלון · Гостиная'}})});
+  const oj = await op.json();
+  const lk = await (await W('/xfer/code/' + oj.code)).json();
+  ok(op.status === 200 && lk.info && lk.info.name === 'קודי סלון · Гостиная', 'xfer: a Hebrew / Russian device name arrives intact');
+  ok((await W('/xfer/' + oj.sid + '/join', {m: 'POST', b: JSON.stringify({y: 'cmVjZWl2ZXJrZXk', info: {kind: 'tv', name: 'טלוויזיה'}})})).status === 204
+     && (await (await W('/xfer/' + oj.sid + '/peer?as=o')).json()).join.info.name === 'טלוויזיה', 'xfer: and in a join');
+  // a chunked body (no Content-Length) larger than the limit is refused without being read whole
+  const big = (n) => new ReadableStream({start(c) { for (let i = 0; i < n; i++) c.enqueue(new Uint8Array(1024)); c.close(); }});
+  const bodyReq = (p, n) => new Request('https://w.dev' + p, {method: p === '/drop' ? 'POST' : 'PUT', headers: {origin: O}, body: big(n), duplex: 'half'});
+  ok((await handle(bodyReq('/link/' + ch, 3), e)).status === 413, 'link: a chunked 3 KB body refused');
+  ok((await handle(bodyReq('/link/' + ch, 1), e)).status === 204, 'link: a chunked 1 KB body taken');
+  ok((await handle(bodyReq('/drop', 3 * 1024 + 1), e)).status === 413, 'drop: a chunked body over 3 MB refused');
+  ok((await handle(new Request('https://w.dev/p', {method: 'POST', headers: {origin: O, 'x-tn-target': 'https://api.real-debrid.com/rest/1.0/x'}, body: big(5 * 1024 + 1), duplex: 'half'}), e)).status === 413, 'proxy: a chunked body over 5 MB refused');
+  // without a Durable Object the mailboxes still work on KV
+  const e2 = Object.assign({}, env, {DROP: KV});
+  ok((await handle(new Request('https://w.dev/sleep/' + ch, {method: 'PUT', headers: {origin: O}, body: JSON.stringify({v: 1, state: 'AWAKE'})}), e2)).status === 204
+     && typeof K.get('s:' + ch) === 'string', 'sleep: KV fallback when no Durable Object is bound');
 }
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

@@ -59,9 +59,20 @@ def find(kind, tmdb_id, title, year='', lang='en', season=None):
         return ''
     try:
         from resources.lib import yt
-        return pick_yt(yt.search_videos(query(title, year, season)), title)
+        k = pick_yt(yt.search_videos(query(title, year, season)), title)
     except Exception:
         return ''
+    # 11.11.0: the web twin's 11.8.0 fallback - a Hebrew / Russian title rarely names the film the way the YouTube
+    # trailers do (their titles are mostly the original name): the original title from TMDb is searched next
+    if not k and tmdb_id:
+        try:
+            d = common.tmdb('/%s/%s' % ('tv' if kind in ('tv', 'series') else 'movie', tmdb_id)) or {}
+            orig = (d.get('original_title') or d.get('original_name') or '').strip()
+            if orig and _norm(orig) != _norm(title):
+                k = pick_yt(yt.search_videos(query(orig, year, season)), orig)
+        except Exception:
+            pass
+    return k
 
 
 def play(kind, tmdb_id, title, year=''):

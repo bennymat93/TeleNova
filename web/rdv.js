@@ -300,6 +300,9 @@
       if (A()[id].rdy) Object.keys(V()).forEach((k) => { if (V()[k].id === id) delete V()[k]; });   // V10 P5: its address may die with it - no "ready" without the torrent
       dropping[id] = (async () => {
         try { await call('/torrents/delete/' + id, {method: 'DELETE'}); stats.deleted++; } catch (e) {
+          // 11.11.0: a 404 / unknown id (verdict gone) means it is already deleted: done. It was kept with retry and
+          // sent one more DELETE at every sweep for ever (rd.js makeJournal and Kodi _j_drop count it as gone)
+          if (e && e.verdict === 'gone') { delete A()[id]; delete preLive[id]; flush(); return; }
           if (e && e.verdict === 'rate' && A()[id] && !again[id]) {          // refused in a pause: once more right after it
             again[id] = 1;
             const tm = setTimeout(() => { drop(id).then(() => { delete again[id]; }); }, Math.max(1000, rateUntil - now()) + 1000);

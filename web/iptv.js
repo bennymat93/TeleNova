@@ -310,7 +310,10 @@
     if (cache[list] && !list.startsWith('own:')) return cache[list];
     if (list === 'tn') {
       const r = await fetch('channels_il.json');
-      const items = (r.ok ? await r.json() : []).map(tnChannel);
+      // 11.11.0: a failed read (HTTP error) was an empty channel list - "nothing here" with no Retry, and kept for the
+      // whole visit once the free Israeli list had answered; now it is the list's error (Retry), never kept
+      if (!r.ok) throw new Error('channels ' + r.status);
+      const items = (await r.json()).map(tnChannel);
       // the free Israeli list may carry more streams of the same channels: wait for it a moment, never fail on it
       const il = await Promise.race([load('il').catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 4000))]);
       if (il) addExtras(items, il.items);
@@ -368,9 +371,10 @@
     TN.put(PROBE_KEY, p);
   }
   async function probe(url, ms = 6000, fetchFn = fetch) {
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;   // 11.11.0: old TV engines
+    const timer = setTimeout(() => { if (ctl) ctl.abort(); }, ms);
     try {
-      const r = await fetchFn(url, {method: 'GET', mode: 'cors', cache: 'no-store', signal: ctl.signal});
+      const r = await fetchFn(url, {method: 'GET', mode: 'cors', cache: 'no-store', signal: ctl ? ctl.signal : undefined});
       try { if (r.body && r.body.cancel) r.body.cancel(); } catch (e) {}
       return !!r.ok;
     } catch (e) { return false; } finally { clearTimeout(timer); }
@@ -843,15 +847,23 @@
   }
 
   // ---- the world by country (iptv-org's country list, names in the viewer's language)
-  let countries = null;
+  // 11.11.0: the list was kept with the names of the language it was first read in (a language switch in Settings kept
+  // the old names) and a failed answer (an HTTP error) was kept as an empty list until a reload: the raw rows are kept
+  // (only a good answer), the names are made in the viewer's language each time
+  let countries = null, countryRaw = null, countryLang = '';
   async function countryList() {
-    if (!countries) {
+    if (!countryRaw) {
       const r = await fetch('https://iptv-org.github.io/api/countries.json');
-      const rows = r.ok ? await r.json() : [];
+      if (!r.ok) throw new Error('countries ' + r.status);
+      const rows = await r.json();
+      countryRaw = (Array.isArray(rows) ? rows : []).filter((c) => c && /^[A-Z]{2}$/.test(c.code));
+      countries = null;
+    }
+    if (!countries || countryLang !== TN.lang()) {
       let dn = null;
       try { dn = new Intl.DisplayNames([TN.lang()], {type: 'region'}); } catch (e) {}
-      countries = rows.filter((c) => /^[A-Z]{2}$/.test(c.code))
-        .map((c) => ({code: c.code, flag: c.flag || '', name: (dn && dn.of(c.code)) || c.name}))
+      countryLang = TN.lang();
+      countries = countryRaw.map((c) => ({code: c.code, flag: c.flag || '', name: (dn && dn.of(c.code)) || c.name || c.code}))
         .sort((a, b) => (a.code === 'IL' ? -1 : b.code === 'IL' ? 1 : a.name.localeCompare(b.name, TN.lang())));
     }
     return countries;
@@ -1228,5 +1240,5 @@
   });
   // tests
   TN.registerProvider('iptv_lib', {kinds: [], makoFresh, ownSkip, parseM3u, merge, classify, displayName, probe, checkAll, isDead, isRestream, isPaidIl, norm,
-                                   tnChannel, addExtras, candidates, ytEmbed, helperHls, makoAsk, makoStream, makoResolve, makoGet, readList, allOwn, fileRows, LISTS});
+                                   tnChannel, addExtras, candidates, ytEmbed, helperHls, makoAsk, makoStream, makoResolve, makoGet, readList, allOwn, fileRows, LISTS, countryList});
 })(self.TN);

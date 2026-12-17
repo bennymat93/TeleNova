@@ -292,9 +292,11 @@
         if (!/^[A-Z]{2}$/.test(cc) || !(c.stationcount > 0)) continue;
         by.set(cc, (by.get(cc) || 0) + c.stationcount);
       }
-      countryRows = [...by.entries()].map(([code, n]) => ({code, n, name: regionName(code)})).sort((a, b) => (a.code === 'IL' ? -1 : b.code === 'IL' ? 1 : b.n - a.n));
+      countryRows = [...by.entries()].map(([code, n]) => ({code, n})).sort((a, b) => (a.code === 'IL' ? -1 : b.code === 'IL' ? 1 : b.n - a.n));
     }
-    return countryRows;
+    // 11.11.0: the names are made in the viewer's language each time (they stayed in the language of the first visit
+    // after a language switch in Settings)
+    return countryRows.map((c) => ({code: c.code, n: c.n, name: regionName(c.code)}));
   }
   let tagRows = null;
   async function tagList() {

@@ -207,6 +207,28 @@ d = CI.details(r1, 'en', dfetch)
 check(d['plot'] == 'A show' and d['credit'].startswith('TVmaze'), 'series: TVmaze summary, HTML stripped, credit')
 check(CI.details(r3, 'en', dfetch)['plot'] == '', 'nothing = empty (no guess)')
 
+
+# 11.11.0: the web twin's order - a Wikidata film in English: English Wikipedia through the Wikidata item; only an
+# IMDb id: Cinemeta; an Internet Archive item: its description
+def dfetch2(u):
+    pages[u] = 1
+    if 'wikidata.org' in u:
+        return json.dumps({'entities': {'Q42': {'sitelinks': {'enwiki': {'title': 'The Film'}}}}}).encode()
+    if 'en.wikipedia.org' in u and 'The_Film' in u:
+        return json.dumps({'extract': 'An English plot'}).encode()
+    if 'cinemeta' in u:
+        return json.dumps({'meta': {'description': 'A Cinemeta plot'}}).encode()
+    if 'archive.org/metadata' in u:
+        return json.dumps({'result': {'description': ['<p>An <b>archive</b> film</p>']}}).encode()
+    raise IOError('no')
+
+
+wq = {'type': 1, 'ids': ['wQ42', 0, '', 0, 0, '', '', '']}
+check(CI.details(wq, 'en', dfetch2) == {'plot': 'An English plot', 'credit': u'Wikipedia · CC BY-SA 4.0'}, 'en: Wikipedia through the Wikidata item')
+check(CI.details(wq, 'ru', dfetch2)['plot'] == 'An English plot', 'ru with no Russian article: the English one')
+check(CI.details({'type': 1, 'ids': ['x1', 0, 'tt0111161', 0, 0, '', '', '']}, 'he', dfetch2)['plot'] == 'A Cinemeta plot', 'only an IMDb id: Cinemeta')
+check(CI.details({'type': 4, 'ids': ['iabc', 0, '', 0, 0, 'abc', '', '']}, 'en', dfetch2)['plot'] == 'An archive film', 'Internet Archive description, HTML stripped')
+
 # --- System data collectors
 m3u = '#EXTM3U\n#EXTINF:-1 tvg-chno="1" group-title="Israel",Kan 11\nhttp://a\n#EXTINF:-1 group-title="Israel",Keshet 12\nhttp://b\n' \
       '#EXTINF:-1 tvg-chno="3" group-title="News",BBC\nhttp://c\n'

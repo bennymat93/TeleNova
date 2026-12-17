@@ -183,7 +183,9 @@ def resolve(kind, vid, http=requests):
 
 
 def up_headers(u):
-    h = {'User-Agent': BROWSER_UA}
+    # 11.11.0: identity: requests asks for gzip by default and iter_content() hands on the UNPACKED bytes, while the
+    # upstream Content-Length / Content-Range (of the packed bytes) were passed to the player: a wrong length
+    h = {'User-Agent': BROWSER_UA, 'Accept-Encoding': 'identity'}
     host = (urllib.parse.urlsplit(u).hostname or '').lower()
     if host.endswith('googlevideo.com'):
         h['User-Agent'] = YT_UA

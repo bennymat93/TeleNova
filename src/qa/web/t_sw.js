@@ -142,8 +142,9 @@ const never = () => new Promise(() => {});
   res = await fetchEv('https://example.test/web/notcached.js').answered;
   ok(res && res.from === 'net' && netCalls.length === 1, '11.7.0: a file this version never cached still comes from the network');
   netCalls.length = 0;
-  res = await fetchEv('https://example.test/web/version.js?u=1').answered;
-  ok(res && res.from === 'net' && netCalls.length === 1, '11.7.0: the update check (a query) still asks the network');
+  const vq = fetchEv('https://example.test/web/version.js?u=1');
+  // 11.11.0: not even answered by the worker now - the browser asks the network itself (offline it fails, never the cache)
+  ok(vq.answered === null && netCalls.length === 0, '11.7.0 / 11.11.0: the update check (a query) still asks the network (past the worker)');
   box.registration = {waiting: null, installing: null};
   netCalls.length = 0;
   res = await fetchEv(M).answered;

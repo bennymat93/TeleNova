@@ -15,6 +15,7 @@ plan v/a/ai is inside the signature); http / https only, no credentials in the U
 file:; a request from outside never gets an address inside the home network; at most MAX_JOBS ffmpeg at a time, an idle
 HLS session is killed after IDLE seconds.
 """
+import atexit
 import hashlib
 import hmac
 import ipaddress
@@ -42,6 +43,9 @@ _enc = {}
 _HLS_ROOT = os.path.join(tempfile.gettempdir(), 'tn_pcmedia')
 SID = re.compile(r'^[0-9a-f]{20}$')
 SEG = re.compile(r'^(index\.m3u8|init\.mp4|s\d{1,6}\.m4s)$')
+# 11.11.0: no console window for ffmpeg / ffprobe when the server runs without one (pythonw / a Startup shortcut):
+# every probe and every session flashed a black window on the PC (hafind.py already does this for tailscale)
+NOWIN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
 class Fail(Exception):
@@ -71,7 +75,7 @@ def encoders():
     ff = tool('ffmpeg')
     out = ''
     try:
-        out = subprocess.run([ff, '-hide_banner', '-encoders'], capture_output=True, text=True, timeout=15).stdout
+        out = subprocess.run([ff, '-hide_banner', '-encoders'], capture_output=True, text=True, timeout=15, creationflags=NOWIN).stdout
     except (OSError, subprocess.SubprocessError, TypeError):
         pass
     nv = 'h264_nvenc' in out
@@ -79,7 +83,7 @@ def encoders():
         try:
             nv = subprocess.run([ff, '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=256x144:d=0.1',
                                  '-frames:v', '1', '-c:v', 'h264_nvenc', '-f', 'null', '-'],
-                                capture_output=True, timeout=30).returncode == 0
+                                capture_output=True, timeout=30, creationflags=NOWIN).returncode == 0
         except (OSError, subprocess.SubprocessError):
             nv = False
     _enc.update(nvenc=nv, x264='libx264' in out)
@@ -115,7 +119,10 @@ def is_inside(u):
             addrs = [ipaddress.ip_address(i[4][0].split('%')[0]) for i in socket.getaddrinfo(host, None)]
         except (OSError, ValueError):
             return True
-    return any(a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_unspecified for a in addrs)
+    # 11.11.0: not is_global also catches 100.64.0.0/10 - the Tailscale addresses (and *.ts.net names) of the owner's
+    # other machines, which is_private does not cover, so a request from outside could sign a tailnet address
+    return any(a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_unspecified or not a.is_global
+               for a in addrs)
 
 
 # ---------- probe / plan
@@ -165,7 +172,7 @@ def probe(u):
     try:
         r = subprocess.run([fp, '-v', 'error', '-protocol_whitelist', PROTO, '-rw_timeout', '15000000',
                             '-print_format', 'json', '-show_streams', '-show_format', u],
-                           capture_output=True, timeout=40)
+                           capture_output=True, timeout=40, creationflags=NOWIN)
     except subprocess.TimeoutExpired:
         raise Fail('probe timeout', 504)
     if r.returncode != 0:
@@ -262,13 +269,28 @@ def _busy():
 
 def _stream(h, u, v, a, ai, t):
     _reap()
-    if _busy():
+    # 11.11.0: the busy check and taking the place are one step (two players starting at once both passed _busy() and
+    # ran more than MAX_JOBS ffmpeg); a Popen that fails gives the place back and answers 502 (was an unhandled error)
+    slot = _Starting()
+    with _lock:
+        _remux[:] = [p for p in _remux if p.poll() is None]
+        if len(_remux) + len(_sessions) >= MAX_JOBS:
+            slot = None
+        else:
+            _remux.append(slot)
+    if slot is None:
         return h._send(429, {'error': 'busy'})
     cmd = [tool('ffmpeg')] + ff_args(u, v, a, ai, t) + \
         ['-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1']
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=NOWIN)
+    except Exception:  # noqa: BLE001 - OSError, or TypeError when ffmpeg went away
+        with _lock:
+            if slot in _remux:
+                _remux.remove(slot)
+        return h._send(502, {'error': 'ffmpeg did not start'})
     with _lock:
-        _remux.append(p)
+        _remux[_remux.index(slot)] = p
     try:
         h.send_response(200)
         h.send_header('Content-Type', 'video/mp4')
@@ -367,8 +389,9 @@ def _hls_start(h, u, v, a, ai, t):
                 ['-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'event', '-hls_segment_type', 'fmp4',
                  '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', 's%d.m4s',
                  '-hls_flags', 'independent_segments+temp_file', 'index.m3u8']
-            x['p'] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=d)
-        except (OSError, ValueError):
+            x['p'] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=d,
+                                      creationflags=NOWIN)
+        except Exception:  # noqa: BLE001 - 11.11.0: also TypeError (ffmpeg gone): the placeholder is never reaped
             with _lock:
                 _sessions.pop(sid, None)
             shutil.rmtree(d, ignore_errors=True)
@@ -383,6 +406,16 @@ def _hls_start(h, u, v, a, ai, t):
             break
         time.sleep(0.25)
     if not os.path.isfile(idx):
+        # 11.11.0: an ffmpeg that ended without a playlist (the source refused, a bad file) left its session in the table
+        # for IDLE seconds: it took one of the MAX_JOBS places (three failed titles = every play 429 'busy') and a
+        # retry of the same address got this 502 at once, without a new try
+        with _lock:
+            dead = _sessions.get(sid) is x and x['p'].poll() is not None
+            if dead:
+                _sessions.pop(sid, None)
+        if dead:
+            _kill(x['p'])
+            shutil.rmtree(x['dir'], ignore_errors=True)
         return h._send(502, {'error': 'ffmpeg did not start'})
     h.send_response(302)
     h.send_header('Location', 'hls/' + sid + '/index.m3u8')
@@ -402,10 +435,13 @@ def _hls_file(h, sid, name):
     if not x:
         return h._send(404, {'error': 'gone'})
     path = os.path.join(x['dir'], name)
-    if not os.path.isfile(path):
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+    except OSError:
+        # 11.11.0: not there yet, or (Windows) ffmpeg renaming the new playlist over it this very moment / the session
+        # reaped meanwhile: an unhandled error here dropped the connection instead of an answer the player retries
         return h._send(404, {'error': 'not yet'})
-    with open(path, 'rb') as f:
-        data = f.read()
     h.send_response(200)
     h.send_header('Content-Type', 'application/vnd.apple.mpegurl' if name.endswith('.m3u8') else 'video/mp4')
     h.send_header('Content-Length', str(len(data)))
@@ -414,3 +450,42 @@ def _hls_file(h, sid, name):
     h.end_headers()
     h.wfile.write(data)
     return None
+
+
+def _shutdown():
+    """11.11.0: ffmpeg is a separate process: when the server stopped (restart by the supervisor, Ctrl+C) every running
+    session went on transcoding its whole title with nobody to reap it, and its segments stayed in the temp folder"""
+    with _lock:
+        gone = list(_sessions.values())
+        _sessions.clear()
+        procs = [p for p in _remux if not isinstance(p, _Starting)]
+    for x in gone:
+        if not isinstance(x['p'], _Starting):
+            _kill(x['p'])
+        shutil.rmtree(x['dir'], ignore_errors=True)
+    for p in procs:
+        _kill(p)
+
+
+def _sweep(root=None, age=3600, now=None):
+    """11.11.0: session folders left by a server that was killed (no _shutdown) are removed when the module loads"""
+    root = root or _HLS_ROOT
+    now = time.time() if now is None else now
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return 0
+    n = 0
+    for name in names:
+        d = os.path.join(root, name)
+        try:
+            if SID.match(name) and os.path.isdir(d) and now - os.path.getmtime(d) > age:
+                shutil.rmtree(d, ignore_errors=True)
+                n += 1
+        except OSError:
+            pass
+    return n
+
+
+atexit.register(_shutdown)
+_sweep()

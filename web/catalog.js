@@ -511,9 +511,11 @@
     for (const y of years()) g.append(tile(link({m, v: 'cine', cat: 'year', genre: String(y), name: String(y)}), '', String(y), y <= 2027 ? ART + `year_${y}.png` : 'icon.png'));
   }
   // the key-less title sheet: poster, plot, Play through the sources service (by IMDb id), trailer, search everywhere
+  let cineSeq = 0;
   async function openCine(it) {
     style();
     const m = it.media_type === 'tv' ? 'tv' : 'movie';
+    const mine = ++cineSeq;                         // 11.11.0: see below
     const draw = (x) => {
       const name = x.title || x.name || '', year = (x.release_date || x.first_air_date || '');
       const meta = [year, x.runtime, x.vote_average ? '★ ' + Number(x.vote_average).toFixed(1) : '', (x.genres || []).join(', ')].filter(Boolean).join(' · ');
@@ -547,7 +549,9 @@
     draw(it);
     try {
       const full = cineNorm(await cineMeta(m, it.id), m);
-      if (full && document.getElementById('cat_acts')) draw(Object.assign({}, it, full));
+      // 11.11.0: the full meta of a title came late into the sheet of ANOTHER title opened meanwhile (closed A, opened B:
+      // A's plot, poster and Play replaced B's) - only the sheet this call opened is drawn again
+      if (full && mine === cineSeq && document.getElementById('cat_acts')) draw(Object.assign({}, it, full));
     } catch (e) {}
   }
   function pageGenres(def, ctx) {
@@ -714,6 +718,13 @@
                 TN.button('btn ghost', t('cat_all_sources'), () => TN.doSearch(show.name || '')));
     TN.view().append(acts);
     if (show.overview) TN.view().insertAdjacentHTML('beforeend', `<p class="hint" dir="auto">${esc(show.overview)}</p>`);
+    else if (TN.lang() !== 'en') {
+      // 11.11.0: no plot in the viewer's language (TMDb answers an empty one): the English plot, in the same place
+      const pe = document.createElement('p');
+      pe.className = 'hint'; pe.dir = 'auto';
+      TN.view().append(pe);
+      TN.tmdb('/tv/' + id, {language: 'en-US'}).then((x) => { if (x && x.overview && pe.isConnected) pe.textContent = x.overview; else if (!(x && x.overview)) pe.remove(); }, () => pe.remove());
+    }
     const g = TN.section(t('cat_seasons'));
     const showPoster = show.poster_path ? TN.tmdbImg(show.poster_path) : 'icon.png';
     // 11.8.0: the specials (season 0) after the numbered seasons, as on the key-less page (TMDb lists them first, so a

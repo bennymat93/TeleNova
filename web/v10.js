@@ -375,7 +375,7 @@
         up.type = 'button';
         up.setAttribute('data-key', 'm:update');
         up.innerHTML = '<span class="ic">' + K.icon('download') + '</span><b>' + K.esc(K.N('home_upd')) + '</b><small>' + K.esc(K.N('home_upd_s')) + '</small>';
-        up.onclick = () => { if (up.disabled) return; up.disabled = true; K.fullUpdate((m) => { up.querySelector('small').textContent = m; }); };
+        up.onclick = () => { if (up.disabled) return; up.disabled = true; Promise.resolve(K.fullUpdate((m) => { up.querySelector('small').textContent = m; })).then((r) => { if (r === false) up.disabled = false; }, () => { up.disabled = false; }); };   // 11.11.0: a failed update can be tried again
         box.append(up);
         K.view.append(K.transferBox(box));
       }

@@ -359,14 +359,61 @@ def details(rec, lang='en', fetch=None):
                 return {'plot': j['extract'], 'credit': u'מתוך ויקיפדיה · CC BY-SA 4.0'}
         except Exception:
             pass
-    tvm = ids[3] if len(ids) > 3 else 0
-    if tvm:
+    # 11.11.0: the web twin's order (metaindex.js synopsis): the Wikipedia of the viewer's language through the
+    # Wikidata item, TVmaze, the Internet Archive, English Wikipedia, Cinemeta by IMDb id. Kodi asked Hebrew Wikipedia
+    # and TVmaze only: a Wikidata film (most of the index) had no plot at all in English / Russian, or in Hebrew
+    # without a Hebrew article
+    wd = ids[0] if ids and str(ids[0]).startswith('wQ') else ''
+
+    def wiki(l):
+        if not wd:
+            return None
+        j = json.loads(fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&ids=%s&props=sitelinks&sitefilter=%swiki&format=json'
+                             % (quote(wd[1:]), l)).decode('utf-8'))
+        sl = (((j.get('entities') or {}).get(wd[1:]) or {}).get('sitelinks') or {}).get(l + 'wiki') or {}
+        if not sl.get('title'):
+            return None
+        s = json.loads(fetch('https://%s.wikipedia.org/api/rest_v1/page/summary/%s' % (l, quote(sl['title'].replace(' ', '_')))).decode('utf-8'))
+        return {'plot': s['extract'], 'credit': (u'מתוך ויקיפדיה' if l == 'he' else 'Wikipedia') + u' · CC BY-SA 4.0'} if s.get('extract') else None
+
+    def tvmaze():
+        tvm = ids[3] if len(ids) > 3 else 0
+        if not tvm:
+            return None
+        import re
+        j = json.loads(fetch('https://api.tvmaze.com/shows/%d' % int(tvm)).decode('utf-8'))
+        txt = re.sub(r'<[^>]+>', '', j.get('summary') or '').strip()
+        return {'plot': txt, 'credit': 'TVmaze · CC BY-SA 4.0'} if txt else None
+
+    def archive():
+        ia = ids[5] if len(ids) > 5 else ''
+        if not ia:
+            return None
+        import re
+        j = json.loads(fetch('https://archive.org/metadata/%s/metadata' % quote(str(ia))).decode('utf-8'))
+        d = (j.get('result') or {}).get('description') or ''
+        d = d[0] if isinstance(d, list) and d else d
+        txt = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', str(d or ''))).strip()
+        return {'plot': txt, 'credit': 'Internet Archive'} if txt else None
+
+    def cinemeta():
+        tt = ids[2] if len(ids) > 2 else ''
+        if not str(tt or '').startswith('tt'):
+            return None
+        kind = 'series' if rec.get('type') in (2, 3) else 'movie'
+        j = json.loads(fetch('https://v3-cinemeta.strem.io/meta/%s/%s.json' % (kind, tt)).decode('utf-8'))
+        txt = ((j.get('meta') or {}).get('description') or '').strip()
+        return {'plot': txt, 'credit': 'Cinemeta'} if txt else None
+
+    tries = [lambda: wiki(lang) if lang in ('he', 'en', 'ru') and not (hew and lang == 'he') else None, tvmaze, archive]
+    if lang != 'en':
+        tries.append(lambda: wiki('en'))
+    tries.append(cinemeta)
+    for f in tries:
         try:
-            import re
-            j = json.loads(fetch('https://api.tvmaze.com/shows/%d' % int(tvm)).decode('utf-8'))
-            txt = re.sub(r'<[^>]+>', '', j.get('summary') or '').strip()
-            if txt:
-                return {'plot': txt, 'credit': 'TVmaze · CC BY-SA 4.0'}
+            r = f()
+            if r:
+                return r
         except Exception:
             pass
     return {'plot': '', 'credit': ''}

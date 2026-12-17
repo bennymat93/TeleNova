@@ -167,7 +167,9 @@
       if (!sw.controller) { let safe = false; try { safe = !!(E.TNSafe && E.TNSafe.safe && E.TNSafe.safe()); } catch (e) { safe = false; } return {code: safe ? 'safe' : 'off'}; }
       if (reg && reg.waiting) return {code: 'waiting'};
       let cv = '';
-      try { const ks = E.caches && E.caches.keys ? await E.caches.keys() : []; const hit = ks.map((k) => /^bn-web-(.+)$/.exec(k)).filter(Boolean); cv = hit.length ? hit[hit.length - 1][1] : ''; } catch (e) { cv = ''; }
+      // 11.11.0: the cache of the running version counts when it is there. The last bn-web-* key alone read a newer
+      // version's cache (made by its install, beside this one until it takes over) as "stale" on a healthy app
+      try { const ks = E.caches && E.caches.keys ? await E.caches.keys() : []; const hit = ks.map((k) => /^bn-web-(.+)$/.exec(k)).filter(Boolean); cv = hit.some((h) => h[1] === String(E.version)) ? String(E.version) : hit.length ? hit[hit.length - 1][1] : ''; } catch (e) { cv = ''; }
       if (cv && E.version && cv !== String(E.version)) return {code: 'stale', v: cv, args: [cv, E.version]};
       return {code: 'ok', v: cv || String(E.version || '')};
     }},
@@ -527,6 +529,27 @@
     // a module this page can use when it is there (status.js: trimmed / mbps / versionOf, faultlog.js: the count);
     // never waited for longer than 2.5 s and never needed
     const soft = (name) => Promise.race([Promise.resolve().then(() => TN.load(name)).catch(() => null), wait(2500, null)]);
+    // 11.11.0: "Reload" of the sw / version rows. A plain reload never moved to the new version: the new worker waits for
+    // SKIP_WAITING (sw.js), and while it waits the old one answers the reload from its own cache, so the row said "a new
+    // version waits - reload" again after every reload. Now: look for it (reg.update, 15 s for its install), ask it to take
+    // over, wait for that (4 s at most), reload. No cache is dropped here.
+    async function reloadNew() {
+      try {
+        const sw = root.navigator && root.navigator.serviceWorker, reg = sw ? await sw.getRegistration() : null;
+        if (reg) {
+          if (!reg.waiting) await Promise.race([reg.update().catch(() => {}), wait(8000)]);
+          const iw = reg.installing;
+          if (iw && !reg.waiting) await Promise.race([wait(15000), new Promise((ok) => iw.addEventListener('statechange', () => { if (iw.state !== 'installing') ok(); }))]);
+          const w = reg.waiting;
+          if (w) {
+            const ctl = new Promise((ok) => sw.addEventListener('controllerchange', ok, {once: true}));
+            try { w.postMessage({type: 'SKIP_WAITING'}); } catch (e) { /* the reload still runs */ }
+            await Promise.race([ctl, wait(4000)]);
+          }
+        }
+      } catch (e) { /* reload anyway */ }
+      try { root.location.reload(); } catch (e) { /* stays */ }
+    }
     async function pageDevcheck(arg, ctx) {
       TN.page('devcheck', t('dc_title'));
       const view = TN.view();
@@ -551,7 +574,7 @@
           if (!row.fix.hidden) row.fix.append(el('b', '', t('dc_fix') + ' '), document.createTextNode(w.fix));
           row.act.textContent = '';
           const a = actionOf(r);
-          if (a) row.act.append(a[1] === 'reload' ? TN.button('btn ghost', t(a[0]), () => { try { location.reload(); } catch (e) { /* stays */ } }) : link(a[0], a[1]));
+          if (a) row.act.append(a[1] === 'reload' ? TN.button('btn ghost', t(a[0]), () => { reloadNew(); }) : link(a[0], a[1]));
         };
         const run = async () => {
           if (running) return;

@@ -187,6 +187,9 @@ const by = (res, id) => res.find((r) => r.id === id);
     eq(D.actionOf(by(r1, 'version')), ['dc_act_reload', 'reload'], 'and offers a reload');
     const r2 = await D.runAll(device({cacheVersion: '9.4.7'}).env);
     eq([by(r2, 'sw').code, by(r2, 'sw').args], ['stale', ['9.4.7', '9.4.8']], 'a cache of another version -> stale');
+    // 11.11.0: a newer version installing beside this one (its cache listed after ours) is not a stale cache
+    const r2b = await D.runAll(device({caches: {keys: async () => ['bn-vendor-1', 'bn-web-9.4.8', 'bn-web-9.5.0']}}).env);
+    eq([by(r2b, 'sw').code, by(r2b, 'sw').v], ['ok', '9.4.8'], '11.11.0: the running version\'s cache beside a newer one -> ok');
     const r3 = await D.runAll(device({nav: {serviceWorker: {controller: {}, getRegistration: async () => ({waiting: {}})}}}).env);
     eq(by(r3, 'sw').code, 'waiting', 'a waiting worker -> waiting');
     const r4 = await D.runAll(device({nav: {serviceWorker: {controller: null, getRegistration: async () => null}}}).env);

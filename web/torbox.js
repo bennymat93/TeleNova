@@ -223,8 +223,10 @@
     const imdb = String((q && q.imdb) || '');
     if (!/^tt\d{5,10}$/.test(imdb)) return '';
     const tv = q.type === 'tv';
+    // 11.11.0: season 0 (specials) is a season: '|| 1' asked TorBox for season 1 and listed its episodes as ready links
+    const num = (v) => { const n = v == null || v === '' ? NaN : Number(v); return n >= 0 && n === Math.floor(n) ? n : 1; };
     return '/torrents/imdb:' + imdb + '?metadata=false&check_cache=true&check_owned=true&search_user_engines=true' +
-      (tv ? '&season=' + (Number(q.season) || 1) + '&episode=' + (Number(q.episode) || 1) : '');
+      (tv ? '&season=' + num(q.season) + '&episode=' + (Number(q.episode) || 1) : '');
   }
   function searchRows(body) {
     const d = body && body.data, list = Array.isArray(d) ? d : d && Array.isArray(d.torrents) ? d.torrents : [];

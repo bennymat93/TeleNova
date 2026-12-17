@@ -177,6 +177,115 @@ class Sessions(unittest.TestCase):
         self.assertEqual(len(self.killed), 1)
 
 
+class Round11(unittest.TestCase):
+    """11.11.0: a failed ffmpeg frees its place, two remux starts keep MAX_JOBS, tailnet addresses count as inside,
+    the leftovers of a stopped server are cleaned"""
+    def setUp(self):
+        self.saved = (pcmedia.subprocess.Popen, pcmedia.tool, pcmedia.IDLE, pcmedia._HLS_ROOT, pcmedia.MAX_JOBS)
+        self.tmp = tempfile.mkdtemp()
+        pcmedia._HLS_ROOT = self.tmp
+        pcmedia.tool = lambda name: '/bin/' + name
+
+    def tearDown(self):
+        pcmedia.subprocess.Popen, pcmedia.tool, pcmedia.IDLE, pcmedia._HLS_ROOT, pcmedia.MAX_JOBS = self.saved
+        with pcmedia._lock:
+            pcmedia._sessions.clear()
+            pcmedia._remux[:] = []
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_dead_ffmpeg_frees_its_place(self):
+        class Dead(object):                       # starts, writes nothing, ends (the source refused)
+            def __init__(self, cmd, cwd=None, **kw):
+                pass
+
+            def poll(self):
+                return 1
+
+            def kill(self):
+                pass
+
+            def wait(self, t=None):
+                return 1
+        pcmedia.subprocess.Popen = Dead
+        pcmedia.MAX_JOBS = 1
+        for name in ('a', 'b'):
+            h = FakeH('/media/hls')
+            pcmedia._hls_start(h, 'https://h.example/%s.mkv' % name, 'copy', 'aac', 0, 0.0)
+            self.assertEqual(h.code, 502)          # the second one is tried, not 429 busy
+        self.assertFalse(pcmedia._sessions)
+        self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_remux_keeps_max_jobs(self):
+        started = []
+
+        class Slow(object):
+            def __init__(self, cmd, **kw):
+                time.sleep(0.3)
+                started.append(self)
+                self.stdout = io.BytesIO(b'')
+
+            def poll(self):
+                return None
+
+            def kill(self):
+                pass
+
+            def wait(self, t=None):
+                return 0
+        pcmedia.subprocess.Popen = Slow
+        pcmedia.MAX_JOBS = 1
+        hs = [FakeH('/media/remux'), FakeH('/media/remux')]
+        th = [threading.Thread(target=pcmedia._stream, args=(h, 'https://h.example/r.mkv', 'copy', 'aac', 0, 0.0)) for h in hs]
+        for t in th:
+            t.start()
+        for t in th:
+            t.join(10)
+        self.assertEqual(len(started), 1)
+        self.assertEqual(sorted(h.code for h in hs), [200, 429])
+
+    def test_remux_popen_error_answers(self):
+        def boom(*a, **k):
+            raise TypeError('ffmpeg is None')
+        pcmedia.subprocess.Popen = boom
+        h = FakeH('/media/remux')
+        pcmedia._stream(h, 'https://h.example/r.mkv', 'copy', 'aac', 0, 0.0)
+        self.assertEqual(h.code, 502)
+        self.assertEqual(pcmedia._remux, [])
+
+    def test_tailnet_is_inside(self):
+        self.assertTrue(pcmedia.is_inside('http://100.101.102.103:8123/x'))
+        self.assertTrue(pcmedia.is_inside('http://[::1]:8765/x'))
+        self.assertFalse(pcmedia.is_inside('http://8.8.8.8/x'))
+
+    def test_sweep_and_shutdown(self):
+        old, new = os.path.join(self.tmp, 'a' * 20), os.path.join(self.tmp, 'b' * 20)
+        other = os.path.join(self.tmp, 'keep')
+        for d in (old, new, other):
+            os.makedirs(d)
+        os.utime(old, (time.time() - 7200, time.time() - 7200))
+        os.utime(other, (time.time() - 7200, time.time() - 7200))
+        self.assertEqual(pcmedia._sweep(self.tmp), 1)
+        self.assertEqual(sorted(os.listdir(self.tmp)), ['b' * 20, 'keep'])
+        killed = []
+
+        class P(object):
+            def poll(self):
+                return None
+
+            def kill(self):
+                killed.append(self)
+
+            def wait(self, t=None):
+                return 0
+        with pcmedia._lock:
+            pcmedia._sessions['b' * 20] = {'p': P(), 'dir': new, 'seen': time.time()}
+            pcmedia._remux.append(P())
+        pcmedia._shutdown()
+        self.assertEqual(len(killed), 2)
+        self.assertFalse(pcmedia._sessions)
+        self.assertFalse(os.path.isdir(new))
+
+
 @unittest.skipUnless(pcmedia.available(), 'no ffmpeg on this PC')
 class Live(unittest.TestCase):
     @classmethod

@@ -13,6 +13,9 @@
   if (!TN || !T) return;
   const t = (k, ...a) => TN.t(k, ...a);
   const WT_URL = 'https://cdn.jsdelivr.net/npm/webtorrent@1.9.7/webtorrent.min.js';   // pinned (UMD build, global WebTorrent)
+  // 11.11.0: Subresource Integrity (the file was loaded with none). sha384 of package/webtorrent.min.js inside the npm
+  // tarball webtorrent-1.9.7.tgz, whose own sha512 matched the registry's dist.integrity; jsDelivr /npm/ serves that file as is
+  const WT_SRI = 'sha384-oTt61We1oRUzsoC+3lcnJwVr/urtAOUZKXBN79Ybx/Qi/p83arPTRVE0/3F6r3Bi';
   const set = (k) => { try { const v = TN.get(k, T.DEFAULTS[k]); return v == null ? T.DEFAULTS[k] : v; } catch (e) { return T.DEFAULTS[k]; } };
   const v10 = () => { try { const o = TN.get('link_v10_p2p', null); return G.TNLink ? G.TNLink.flag('p2p', o) : o === true; } catch (e) { return false; } };   // V10 P8
   const https = () => G.location && G.location.protocol === 'https:';
@@ -55,7 +58,7 @@
   }
   function loadWt() {
     if (G.WebTorrent) return Promise.resolve(G.WebTorrent);
-    return Promise.resolve(TN.loadScript(WT_URL)).then(() => G.WebTorrent);
+    return Promise.resolve(TN.loadScript(WT_URL, WT_SRI)).then(() => G.WebTorrent);   // 11.11.0: with its integrity
   }
   // WebTorrent adapter (browser peers only). check: metadata + wire count, then destroy (nothing kept)
   function webTorrentEngine() {
@@ -203,5 +206,5 @@
     q('p2p_vpn').onchange = (e) => TN.put('torrent_vpn_required', !!e.target.checked);
   }
 
-  G.TNP2P = {v10, kick, open, closeAll, gateNow, routeOf, device, askNotice, aiReadable, settingsPanel, activity: () => activity, WT_URL};
+  G.TNP2P = {v10, kick, open, closeAll, gateNow, routeOf, device, askNotice, aiReadable, settingsPanel, activity: () => activity, WT_URL, WT_SRI};
 })(typeof self !== 'undefined' ? self : globalThis);

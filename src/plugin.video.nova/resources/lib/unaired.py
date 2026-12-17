@@ -25,10 +25,30 @@ def today(now=None):
     return d.strftime('%Y-%m-%d')
 
 
+_TIME = re.compile(r'^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?$')
+
+
 def day(v):
-    """a TMDb day ('2026-12-18') or a time ('2026-12-18T01:00:00Z', cut to its day) -> 'YYYY-MM-DD', '' = no date"""
-    s = str(v or '').strip()[:10]
-    return s if _DAY.match(s) else ''
+    """a TMDb day ('2026-12-18') -> as it is; a time ('2026-12-18T01:00:00Z') -> the device's local day, as the web
+    app does (11.11.0: it used to be cut to its UTC day, a day early or late near midnight); '' = no date"""
+    s = str(v or '').strip()
+    if _DAY.match(s):
+        return s
+    m = _TIME.match(s)
+    if not m:
+        return s[:10] if _DAY.match(s[:10]) and len(s) > 10 and s[10] in 'T ' else ''
+    try:
+        y, mo, d, h, mi = (int(x) for x in m.groups()[:5])
+        dt = datetime.datetime(y, mo, d, h, mi, int(m.group(6) or 0))
+        z = m.group(7)
+        if not z:
+            return dt.strftime('%Y-%m-%d')          # no zone: the device's own time already
+        off = 0 if z == 'Z' else (1 if z[0] == '+' else -1) * (int(z[1:3]) * 60 + int(z[-2:]))
+        utc = dt - datetime.timedelta(minutes=off)
+        epoch = (utc - datetime.datetime(1970, 1, 1)).total_seconds()
+        return datetime.datetime.fromtimestamp(epoch).strftime('%Y-%m-%d')
+    except (ValueError, OverflowError, OSError):
+        return s[:10]
 
 
 def last_of(show, td):

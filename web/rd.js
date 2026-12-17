@@ -445,6 +445,8 @@
     let r;
     if (keyMode()) {
       await fresh().catch(() => {});
+      // 11.11.0: Real-Debrid refused the renewal (signed out inside fresh): no '/realdebrid=/' request with an empty key
+      if (!hasToken()) skip('RD_NO_TOKEN');
       // the key is part of the PATH (Torrentio's design). Through the helper when there is one (X-TN-Target header).
       r = await H.fetch(`${TORRENTIO}/realdebrid=${token()}${tail}`, {via: H.has() ? 'helper' : 'direct', orDirect: true, signal, timeout: 25000});
     } else r = await H.fetch(TORRENTIO + tail, {via: 'direct', signal, timeout: 25000});
@@ -590,7 +592,7 @@
   function settingsPanel(el) {
     if (!el) return;
     style();
-    const my = ++pollRun;                          // a redraw ends a running code wait
+    pollRun++;                                     // a redraw ends a running code wait (11.11.0: each press keeps its own run id)
     const on = hasToken();
     el.innerHTML = `<h4>Real-Debrid</h4><p class="hint" id="rd_st" role="status">${esc(on ? t('rd_saved') : t('rd_none'))}</p>` +
       `<div class="links"><button class="btn" id="rd_dev">${esc(t('rd_device'))}</button>` +
@@ -625,6 +627,9 @@
     const cl = el.querySelector('#rd_cl');
     if (cl) cl.onclick = () => { signOut(); settingsPanel(el); };
     el.querySelector('#rd_dev').onclick = async () => {
+      // 11.11.0: each press has its own run: after Cancel (pollRun++) a new press stopped at the check below and left
+      // '...' for ever; a second press left the first code's wait running (it later wrote 'expired' over the new code)
+      const my = ++pollRun;
       box.innerHTML = `<p class="hint">${esc(t('rd_adding').replace(/Real-Debrid.*/, '...'))}</p>`;
       try {
         const d = await deviceStart();
@@ -650,7 +655,8 @@
           if (!live()) { document.removeEventListener('visibilitychange', onVis); return; }
           let okNow = false;
           // a dropped connection or one odd answer is not the end: the code stays good until it expires
-          try { okNow = await devicePoll(d.device_code); } catch (e) { if (e && e.code === 'needs_helper') throw e; }
+          // 11.11.0: the listener goes with the wait (it was left behind on this throw)
+          try { okNow = await devicePoll(d.device_code); } catch (e) { if (e && e.code === 'needs_helper') { document.removeEventListener('visibilitychange', onVis); throw e; } }
           if (okNow) {
             document.removeEventListener('visibilitychange', onVis);
             settingsPanel(el);
@@ -679,7 +685,7 @@
   async function openOwn(x) {
     let url = x.url || '';
     if (!url && x.link) { const u = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: x.link})}); url = /^https:\/\//i.test(u.download || '') ? String(u.download) : ''; }
-    if (!url) throw fail('no_link', t('rd_none'));
+    if (!url) throw fail('no_link', t('rd_fail', 'no_link'));   // 11.11.0: was 'Not signed in' (rd_none) while signed in
     const S = await Promise.resolve(TN.provider('sources')).catch(() => null);
     if (!S || typeof S.play !== 'function') throw fail('no_link');
     return S.play({label: x.title, url, quality: 0, lang: '', size: x.size || 0, status: 'direct', from: 'Real-Debrid', group: 'rd'}, {title: x.title});
@@ -687,14 +693,16 @@
   async function search(q, o) {
     if (!hasToken()) return [];
     o = o || {};
-    if (!ownCache || Date.now() - ownCache.at > 600000) {
+    // 11.11.0: the cache belongs to the token it was read with: after a sign-out / another account (or a token from sync)
+    // the search showed the former account's library for up to 10 minutes
+    if (!ownCache || Date.now() - ownCache.at > 600000 || ownCache.tok !== token()) {
       let bad = 0;
       const got = (p) => p.catch(() => { bad++; return []; });
       const [tor, dl] = await Promise.all([got(rdFetch('/torrents?limit=100', {signal: o.signal})), got(rdFetch('/downloads?limit=100', {signal: o.signal}))]);
       const items = [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : []);
       // 11.6.0: a failed or cut-short read (the viewer left the search) is not kept: it made every search for 10 minutes empty
       if (bad === 2) throw fail('rd_search', 'Real-Debrid');
-      if (!bad && !(o.signal && o.signal.aborted)) ownCache = {at: Date.now(), items};
+      if (!bad && !(o.signal && o.signal.aborted)) ownCache = {at: Date.now(), items, tok: token()};
       else return attachOpen(matchOwn(items, q));
     }
     return attachOpen(matchOwn(ownCache.items, q));

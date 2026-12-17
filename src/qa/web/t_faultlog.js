@@ -118,11 +118,25 @@ function ringOn(ls, o) {
   ok(!threw, 'a blocked storage: nothing throws');
   // an error storm: at most 30 scheduled writes a minute, flush() still writes everything
   let saves = 0, clock = 0;
-  const storm = F.makeRing({save: () => { saves++; }, now: () => clock, later: (fn) => fn()});
+  const deferred = [];
+  const storm = F.makeRing({save: () => { saves++; }, now: () => clock, later: (fn) => fn(), laterMs: (fn, ms) => deferred.push([fn, ms])});
   for (let i = 0; i < 100; i++) storm.add({k: 'error', m: 'storm ' + i});
   ok(saves === 30 && storm.count() === 100, 'an error storm writes at most 30 times a minute (' + saves + ')');
+  // 11.11.0: what the storm left past the limit is written when the minute ends (it used to wait for the next fault)
+  eq(deferred.map((d) => d[1]), [60000], '11.11.0: one write is scheduled for the end of the minute');
+  deferred[0][0]();
+  eq(saves, 31, '11.11.0: ... and it writes what the storm left');
   storm.flush();
-  eq(saves, 31, 'flush writes what the storm left');
+  eq(saves, 31, 'flush after that has nothing left to write');
+  // 11.11.0: faults coalesced into one pending write count once: 40 faults inside one write are 1 of the 30
+  let saves2 = 0;
+  const queue = [];
+  const burst = F.makeRing({save: () => { saves2++; }, now: () => clock, later: (fn) => queue.push(fn), laterMs: () => { throw new Error('no limit expected'); }});
+  for (let i = 0; i < 40; i++) burst.add({k: 'error', m: 'burst ' + i});
+  eq([queue.length, saves2], [1, 0], '11.11.0: a burst inside one write schedules one write');
+  queue.shift()();
+  burst.add({k: 'error', m: 'one more'});
+  eq(queue.length, 1, '11.11.0: the next fault after the burst still gets its write');
 }
 
 // ---- 3. sources: the real safe.js and perf.js

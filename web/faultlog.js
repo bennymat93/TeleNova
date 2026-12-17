@@ -98,13 +98,19 @@
       dirty = false;
       try { trim(); if (o.save) o.save(state()); return true; } catch (e) { return false; }   // a full disk: the log stays in memory
     }
+    // 11.11.0: the limit counts real writes (one per scheduled flush), and a fault past it is written when the minute
+    // ends. Before, every add counted (30 faults inside one 400 ms flush used up the minute) and a fault past the limit
+    // set no timer at all: it stayed in memory only, lost when the app was killed (an Android TV / iPhone app in the
+    // background gets no pagehide), unless another fault came a minute later.
     function touch() {
       dirty = true;
+      if (timer) return;                                   // a write is already on its way and takes this one too
       const t = now();
       writes = writes.filter((x) => t - x < 60000);
-      if (writes.length >= WRITES_PER_MIN) return;         // an error storm cannot hammer the storage; flush() still writes
+      timer = 1;
+      if (writes.length >= WRITES_PER_MIN) { (o.laterMs || ((fn, ms) => setTimeout(fn, ms)))(flush, 60000 - (t - writes[0])); return; }   // an error storm cannot hammer the storage
       writes.push(t);
-      if (!timer) { timer = 1; later(flush); }
+      later(flush);
     }
     // add({k, m, f, l, r, t, v}) -> the entry (new or the repeated one), null when there is nothing to keep
     function add(x) {

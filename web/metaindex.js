@@ -505,10 +505,12 @@
   // ---- labels for facets
   const GENRE_L = {he: {action: 'אקשן', adventure: 'הרפתקאות', animation: 'אנימציה', comedy: 'קומדיה', crime: 'פשע', documentary: 'תעודה', drama: 'דרמה', family: 'משפחה',
     fantasy: 'פנטזיה', history: 'היסטוריה', horror: 'אימה', music: 'מוזיקה', mystery: 'מסתורין', romance: 'רומנטיקה', 'science fiction': 'מדע בדיוני', thriller: 'מתח', war: 'מלחמה',
-    western: 'מערבון', kids: 'ילדים', reality: 'ריאליטי', news: 'חדשות', talk: 'אירוח', soap: 'אופרת סבון', biography: 'ביוגרפיה', sport: 'ספורט', musical: 'מחזמר', short: 'קצר', 'tv movie': 'סרט טלוויזיה', anime: 'אנימה', 'film noir': 'פילם נואר', superhero: 'גיבורי על', martial: 'אומנויות לחימה'},
+    western: 'מערבון', kids: 'ילדים', reality: 'ריאליטי', news: 'חדשות', talk: 'אירוח', soap: 'אופרת סבון', biography: 'ביוגרפיה', sport: 'ספורט', musical: 'מחזמר', short: 'קצר', 'tv movie': 'סרט טלוויזיה', anime: 'אנימה', 'film noir': 'פילם נואר', superhero: 'גיבורי על', martial: 'אומנויות לחימה',
+    // 11.11.0: the index's own codes (genre_map.json: scifi, martial_arts, disaster) showed in English in Hebrew / Russian
+    scifi: 'מדע בדיוני', 'martial arts': 'אומנויות לחימה', disaster: 'אסון'},
   ru: {action: 'Боевик', adventure: 'Приключения', animation: 'Мультфильм', comedy: 'Комедия', crime: 'Криминал', documentary: 'Документальный', drama: 'Драма', family: 'Семейный',
     fantasy: 'Фэнтези', history: 'История', horror: 'Ужасы', music: 'Музыка', mystery: 'Детектив', romance: 'Мелодрама', 'science fiction': 'Фантастика', thriller: 'Триллер', war: 'Военный',
-    western: 'Вестерн', kids: 'Детский', reality: 'Реалити', news: 'Новости', talk: 'Ток-шоу', soap: 'Мыльная опера', biography: 'Биография', sport: 'Спорт', musical: 'Мюзикл', short: 'Короткометражка', 'tv movie': 'Телефильм', anime: 'Аниме', 'film noir': 'Нуар', superhero: 'Супергерои', martial: 'Боевые искусства'}};
+    western: 'Вестерн', kids: 'Детский', reality: 'Реалити', news: 'Новости', talk: 'Ток-шоу', soap: 'Мыльная опера', biography: 'Биография', sport: 'Спорт', musical: 'Мюзикл', short: 'Короткометражка', 'tv movie': 'Телефильм', anime: 'Аниме', 'film noir': 'Нуар', superhero: 'Супергерои', martial: 'Боевые искусства', scifi: 'Фантастика', 'martial arts': 'Боевые искусства', disaster: 'Фильм-катастрофа'}};
   function genreLabel(code) {
     const k = String(code || '').toLowerCase().replace(/_/g, ' ');
     const m = GENRE_L[lang()];
@@ -630,6 +632,12 @@
     more.onclick = () => { if (failed) { failed = false; more.textContent = t('mi_more'); start(); } else step(); };
     start();
   }
+  // 11.11.0: an index genre code (genre_map.json codes) -> the TMDB genre id of a film / a series ('' = TMDB has none)
+  const TMDB_G = {movie: {action: 28, adventure: 12, animation: 16, comedy: 35, crime: 80, documentary: 99, drama: 18, family: 10751, fantasy: 14,
+    history: 36, horror: 27, music: 10402, mystery: 9648, romance: 10749, scifi: 878, thriller: 53, war: 10752, western: 37, tv_movie: 10770},
+  tv: {action: 10759, adventure: 10759, animation: 16, comedy: 35, crime: 80, documentary: 99, drama: 18, family: 10751, fantasy: 10765, mystery: 9648,
+    scifi: 10765, war: 10768, western: 37, kids: 10762, news: 10763, reality: 10764, soap: 10766, talk: 10767}};
+  const tmdbGenre = (code, m) => String((TMDB_G[m === 'tv' ? 'tv' : 'movie'] || {})[String(code || '')] || '');
   // TMDB /discover with the viewer's key: popularity (500 pages), then year by year, newest first
   function tmdbWalker(f, headEl, view) {
     const m = f.type === 's' || f.type === 'a' ? 'tv' : 'movie';
@@ -640,18 +648,24 @@
     if (f.type === 'a') { base.with_genres = '16'; base.with_original_language = 'ja'; }
     if (f.y) { base[dateK + '.gte'] = f.y + '-01-01'; base[dateK + '.lte'] = f.y + '-12-31'; }
     else if (f.d) { base[dateK + '.gte'] = f.d + '-01-01'; base[dateK + '.lte'] = (+f.d + 9) + '-12-31'; }
+    // 11.11.0: the genre picked in the facets was left out of the TMDB walk (the list did not change)
+    const tg = tmdbGenre(f.g, m);
+    if (tg) base.with_genres = f.type === 'a' ? '16,' + tg : tg;
     if (M() && M().walk) {
       const it = M().walk(m, base);
       return async () => { const r = await it.next(); const rows = (r.value || []).map((x) => tmRow(x, m)); return {rows, done: !!r.done}; };
     }
+    // 11.11.0: past TMDB's 10,000 results the walk went on year by year from this year down to 1870 - a decade picked
+    // (1990s) showed this year's titles; the years stay inside the decade now
+    const lastY = f.d ? +f.d + 9 : new Date().getFullYear(), firstY = f.d ? +f.d : 1870;
     let page = 0, pages = 1, year = 0, yearMode = false, total = null;
     return async () => {
       page++;
       if (page > Math.min(pages, 500)) {
-        if (!yearMode && pages > 500 && !f.y) { yearMode = true; year = new Date().getFullYear() + 1; headEl.insertAdjacentHTML('beforeend', ' · ' + esc(t('mi_top10k'))); }
+        if (!yearMode && pages > 500 && !f.y) { yearMode = true; year = lastY + 1; headEl.insertAdjacentHTML('beforeend', ' · ' + esc(t('mi_top10k'))); }
         if (!yearMode) return {rows: [], done: true};
         year--; page = 1; pages = 1;
-        if (year < 1870) return {rows: [], done: true};
+        if (year < firstY) return {rows: [], done: true};
       }
       const p = Object.assign({}, base, {page});
       if (yearMode) { p[dateK + '.gte'] = year + '-01-01'; p[dateK + '.lte'] = year + '-12-31'; }
@@ -681,7 +695,7 @@
         score: norm(r.name).join(' ') === norm(text).join(' ') ? 0.9 : 0.4, open: () => details(r), ids: r.ids}));
     },
     manifest: IX.manifest, part: IX.part, cursor: IX.cursor, filter: IX.filter, count: IX.count, find: IX.search, aliases: IX.aliases, details, imgUrl, norm, base, genreLabel, countryLabel, langLabel, link: linkOf,
-    active: act, parts: GC_PARTS.slice(), openParts: OPEN_PARTS.slice(), autoMore: (marker, step, alive, label) => autoMore(G, marker, step, alive, label), lang, typeName, cardOf,
+    active: act, parts: GC_PARTS.slice(), openParts: OPEN_PARTS.slice(), tmdbWalker, tmdbGenre, autoMore: (marker, step, alive, label) => autoMore(G, marker, step, alive, label), lang, typeName, cardOf,
   });
   // the switches change what the index shows: drop nothing cached (the data is the same), just redraw an open browse page
   if (TN.on) TN.on('settings', (k) => { if (/^gcat_/.test(String(k || '')) && /^#\/browse/.test(location.hash)) TN.go(location.hash); });

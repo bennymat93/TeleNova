@@ -221,6 +221,10 @@ def main():
         run('t_apple_1110.js (Node)', [node, os.path.join(HERE, 't_apple_1110.js')], quiet=True)
         run('Android CI network verdict (Python)', [sys.executable, os.path.join(HERE, '..', 't_android_ci_net.py')], quiet=True)
         run('Telegram sign-in, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_tgauth.py')], quiet=True)
+        # 11.11.0: QA rounds 9-12
+        run('t_debrid_1111.js (Node)', [node, os.path.join(HERE, 't_debrid_1111.js')], quiet=True)
+        run('t_content1111.js (Node)', [node, os.path.join(HERE, 't_content1111.js')], quiet=True)
+        run('t_update_1111.js (Node)', [node, os.path.join(HERE, 't_update_1111.js')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

@@ -87,6 +87,27 @@ export function preflight(request, origin, okOrigins) {
   return new Response(null, {status: 204, headers: h});
 }
 
+// 11.11.0: a body is read only up to its route's limit. request.arrayBuffer() / text() read a chunked body (no
+// Content-Length) whole before the size check: up to the platform's 100 MB in the Worker's 128 MB memory. -> an
+// ArrayBuffer, or null when the body is larger than max.
+export async function readCapped(request, max) {
+  if (Number(request.headers.get('content-length') || 0) > max) return null;
+  if (!request.body) return new ArrayBuffer(0);
+  const rd = request.body.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const {done, value} = await rd.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) { try { await rd.cancel(); } catch (e) { /* gone */ } return null; }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.byteLength; }
+  return out.buffer;
+}
+
 function fail(status, code, origin, okOrigins) {
   const h = cors(origin, okOrigins);
   h.set('content-type', 'application/json');
@@ -150,8 +171,8 @@ export async function handle(request, env) {
     const h = cors(origin, okOrigins); h.set('cache-control', 'no-store');
     if (!env.DROP) return fail(503, 'no_drop', origin, okOrigins);
     if (request.method === 'POST' && url.pathname === '/drop') {
-      const buf = await request.arrayBuffer();
-      if (!buf.byteLength || buf.byteLength > 3 * 1024 * 1024) return fail(413, 'size', origin, okOrigins);
+      const buf = await readCapped(request, 3 * 1024 * 1024);   // 11.11.0: read only up to the limit
+      if (!buf || !buf.byteLength) return fail(413, 'size', origin, okOrigins);
       const r = new Uint8Array(16); crypto.getRandomValues(r);
       const id = Array.from(r, (b) => b.toString(16).padStart(2, '0')).join('');
       await env.DROP.put('d:' + id, buf, {expirationTtl: 900});
@@ -182,8 +203,8 @@ export async function handle(request, env) {
     const misses = Number(await env.DROP.get(rk) || 0);
     if (misses >= 20) return fail(429, 'busy', origin, okOrigins);
     if (request.method === 'PUT') {
-      const buf = await request.arrayBuffer();
-      if (!buf.byteLength || buf.byteLength > 3 * 1024 * 1024) return fail(413, 'size', origin, okOrigins);
+      const buf = await readCapped(request, 3 * 1024 * 1024);   // 11.11.0: read only up to the limit
+      if (!buf || !buf.byteLength) return fail(413, 'size', origin, okOrigins);
       await env.DROP.put('a:' + m[1], buf);
       return new Response(null, {status: 204, headers: h});
     }
@@ -202,21 +223,22 @@ export async function handle(request, env) {
     const h = cors(origin, okOrigins); h.set('cache-control', 'no-store');
     h.set('Access-Control-Allow-Methods', 'GET, PUT, DELETE, OPTIONS');
     const m = /^\/link\/([0-9a-f]{32})$/.exec(url.pathname);
-    if (!env.DROP) return fail(503, 'no_drop', origin, okOrigins);
+    const mb = mailbox(env);   // 11.11.0: a Durable Object when bound (see mailbox())
+    if (!mb) return fail(503, 'no_drop', origin, okOrigins);
     if (!m) return fail(400, 'channel', origin, okOrigins);
     if (request.method === 'PUT') {
-      const buf = await request.arrayBuffer();
-      if (!buf.byteLength || buf.byteLength > 2048) return fail(413, 'size', origin, okOrigins);
-      await env.DROP.put('l:' + m[1], buf, {expirationTtl: 90});
+      const buf = await readCapped(request, 2048);
+      if (!buf || !buf.byteLength) return fail(413, 'size', origin, okOrigins);
+      await mb.put(m[1], 'l', buf, 90);
       return new Response(null, {status: 204, headers: h});
     }
     if (request.method === 'GET') {
-      const buf = await env.DROP.get('l:' + m[1], 'arrayBuffer');
+      const buf = await mb.get(m[1], 'l', 'arrayBuffer');
       if (!buf) return new Response(null, {status: 204, headers: h});
       h.set('content-type', 'application/octet-stream');
       return new Response(buf, {headers: h});
     }
-    if (request.method === 'DELETE') { await env.DROP.delete('l:' + m[1]); return new Response(null, {status: 204, headers: h}); }
+    if (request.method === 'DELETE') { await mb.del(m[1], 'l'); return new Response(null, {status: 204, headers: h}); }
     return fail(405, 'method', origin, okOrigins);
   }
   // V9.0 (4יד) sleep watch (web/sleep.js): a sensor hub (phone / iPad / PC next to the watch) leaves its latest STATE
@@ -247,10 +269,8 @@ export async function handle(request, env) {
 
   let body;
   if (!['GET', 'HEAD'].includes(request.method)) {
-    const len = Number(request.headers.get('content-length') || 0);
-    if (len > MAX_BODY) return fail(413, 'too_large', origin, okOrigins);
-    body = await request.arrayBuffer();
-    if (body.byteLength > MAX_BODY) return fail(413, 'too_large', origin, okOrigins);
+    body = await readCapped(request, MAX_BODY);   // 11.11.0: a chunked body was read whole before the check
+    if (!body) return fail(413, 'too_large', origin, okOrigins);
   }
 
   let res;
@@ -359,6 +379,10 @@ export async function xferOp(st, op, a, now) {
     const v = await st.get('c:' + a.code);
     return live(v) ? {sid: v.sid, c: v.c, info: v.info} : null;
   }
+  // 11.11.0: a mailbox entry (see mailbox()): bytes with their own end time, so the alarm empties the instance
+  if (op === 'mput') { await st.put('b:' + a.k, {exp: now + a.ttl * 1000, b: a.bytes}, a.ttl); return {status: 204}; }
+  if (op === 'mget') { const v = await st.get('b:' + a.k); return live(v) ? {status: 200, bytes: v.b} : {status: 204}; }
+  if (op === 'mdel') { await st.delete('b:' + a.k); return {status: 204}; }
   const sk = 's:' + a.sid, s = await st.get(sk);
   if (op === 'init') { await st.put(sk, {exp: now + XFER.SESSION_TTL * 1000, role: a.role, info: a.info, bytes: 0}, XFER.SESSION_TTL); return true; }
   if (!live(s)) return {status: 404, error: 'gone'};
@@ -389,11 +413,13 @@ export function limitDone(k, now) {
 export class XferHub {
   constructor(state) { this.state = state; }
   async fetch(req) {
-    const st = this.state.storage, op = req.headers.get('x-op'), a = JSON.parse(req.headers.get('x-a') || '{}');
-    if (op === 'put') a.bytes = new Uint8Array(await req.arrayBuffer());
+    // 11.11.0: x-a is URI-encoded (see xferBackend)
+    const st = this.state.storage, op = req.headers.get('x-op'), a = JSON.parse(decodeURIComponent(req.headers.get('x-a') || '%7B%7D'));
+    if (op === 'put' || op === 'mput') a.bytes = new Uint8Array(await req.arrayBuffer());
     const store = {get: (k) => st.get(k), put: (k, v) => st.put(k, v), delete: (k) => st.delete(k)};
     const r = await xferOp(store, op, a);
-    try { await st.setAlarm(Date.now() + (XFER.SESSION_TTL + 60) * 1000); } catch (e) { /* no alarms: entries still expire by their time */ }
+    // 11.11.0: a mailbox read changes nothing, and each setAlarm() is billed as a row written (players poll every 15 s)
+    if (op !== 'mget') { try { await st.setAlarm(Date.now() + (XFER.SESSION_TTL + 60) * 1000); } catch (e) { /* no alarms: entries still expire by their time */ } }
     if (r && r.bytes) return new Response(r.bytes, {headers: {'x-st': String(r.status)}});
     return new Response(JSON.stringify(r === undefined ? null : r));
   }
@@ -413,12 +439,40 @@ export class XferHub {
     } catch (e) { /* the next alarm */ }
   }
 }
+// 11.11.0: the short mailboxes (/sleep: the hub posts every 30 s, 10 min life; /link: the Kodi form of the same post, and
+// the Telegram link sign-in, 90 s life) were KV writes: a sleep hub left running for a night made ~240 writes an hour,
+// and the free KV plan allows 1,000 writes a DAY - after about four hours every KV write failed (500) until midnight
+// UTC: the hub's states stopped and so did /drop, /aio, /intro and /arelay registration. They live on the Durable
+// Object (100,000 requests and row writes a day on the free plan) when it is bound, one instance per channel; KV only
+// when there is no Durable Object. value: a string or an ArrayBuffer; get(.., type) answers the same type as KV would.
+function mailbox(env) {
+  if (env.XFER && env.XFER.idFromName) {
+    const call = xferBackend(env);
+    return {
+      put: (id, kind, v, ttl) => call('mb:' + id, 'mput', {k: kind, ttl, bytes: typeof v === 'string' ? new TextEncoder().encode(v) : new Uint8Array(v)}),
+      get: async (id, kind, type) => {
+        const r = await call('mb:' + id, 'mget', {k: kind});
+        if (!r || r.status !== 200 || !r.bytes) return null;
+        return type === 'text' ? new TextDecoder().decode(r.bytes) : r.bytes.slice().buffer;
+      },
+      del: (id, kind) => call('mb:' + id, 'mdel', {k: kind}),
+    };
+  }
+  if (!env.DROP) return null;
+  return {
+    put: (id, kind, v, ttl) => env.DROP.put(kind + ':' + id, v, {expirationTtl: ttl}),
+    get: (id, kind, type) => (type === 'text' ? env.DROP.get(kind + ':' + id) : env.DROP.get(kind + ':' + id, type)),
+    del: (id, kind) => env.DROP.delete(kind + ':' + id),
+  };
+}
 function xferBackend(env) {
   if (env.XFER && env.XFER.idFromName) {
     return async (name, op, a) => {
       const stub = env.XFER.get(env.XFER.idFromName(name));
       const head = Object.assign({}, a); delete head.bytes;
-      const r = await stub.fetch('https://xfer/', {method: 'POST', headers: {'x-op': op, 'x-a': JSON.stringify(head)}, body: a.bytes || null});
+      // 11.11.0: a header carries Latin-1 bytes only: a device name in Hebrew / Russian (Kodi's System.FriendlyName goes
+      // into info.name) made this call throw ("Cannot convert argument to a ByteString") or arrive garbled
+      const r = await stub.fetch('https://xfer/', {method: 'POST', headers: {'x-op': op, 'x-a': encodeURIComponent(JSON.stringify(head))}, body: a.bytes || null});
       if (r.headers.get('x-st')) return {status: 200, bytes: new Uint8Array(await r.arrayBuffer())};
       return r.json();
     };
@@ -431,8 +485,8 @@ async function xferRoute(request, env, url, origin, okOrigins) {
   const call = xferBackend(env);
   if (!call) return fail(503, 'no_xfer', origin, okOrigins);
   const ip = request.headers.get('cf-connecting-ip') || 'x', p = url.pathname, M = request.method;
-  const body = async () => { const len = Number(request.headers.get('content-length') || 0); if (len > 4096) return null;
-    try { const t = await request.text(); return t.length > 4096 ? null : JSON.parse(t); } catch (e) { return null; } };
+  // 11.11.0: read only up to 4 KB (text() read a chunked body whole first)
+  const body = async () => { try { const b = await readCapped(request, 4096); return b ? JSON.parse(new TextDecoder().decode(b)) : null; } catch (e) { return null; } };
   if (p === '/xfer/open' && M === 'POST') {
     const b = await body();
     if (!b || (b.role !== 'send' && b.role !== 'recv')) return fail(400, 'body', origin, okOrigins);
@@ -473,8 +527,9 @@ async function xferRoute(request, env, url, origin, okOrigins) {
   if (m[3]) {
     const a = {sid, dir: m[3], seq: Number(m[4])};
     if (M === 'PUT') {
-      const buf = new Uint8Array(await request.arrayBuffer());
-      if (!buf.length || buf.length > XFER.FRAME_MAX) return fail(413, 'size', origin, okOrigins);
+      const raw = await readCapped(request, XFER.FRAME_MAX);   // 11.11.0: read only up to the limit
+      const buf = new Uint8Array(raw || 0);
+      if (!raw || !buf.length) return fail(413, 'size', origin, okOrigins);
       a.bytes = buf;
       return reply(await call(sid, 'put', a));
     }
@@ -495,7 +550,14 @@ const AR = {MAX: 4 * 1024 * 1024, PER_MIN: 90, TTL: 3 * 3600};
 // kept small: the page tries the owner's own PC first; here a debrid token is locked to ONE exact URL and lives 20
 // minutes, a request is at most 2 MB, one request at a time per token (a second one in flight -> 429 'busy'), and a
 // title never gets more than CAP bytes (counted per URL for 6 h, so a fresh token does not reset it) - never the file.
-export const AR_RD = {MAX: 2 * 1024 * 1024, TTL: 20 * 60, CAP: 2 * 1024 * 1024 * 1024, CAP_TTL: 6 * 3600};
+export const AR_RD = {MAX: 2 * 1024 * 1024, TTL: 20 * 60, CAP: 2 * 1024 * 1024 * 1024, CAP_TTL: 6 * 3600, STEP: 64 * 1024 * 1024};
+// 11.11.0: the per-title count was a KV write after EVERY read (<= 2 MB): the page may read up to 1 GB of a title, about
+// 500 writes, and the free KV plan allows 1,000 writes a day (two titles, then every KV write fails until midnight
+// UTC). KV also takes one write a second per key, and a quick 2 MB read met that limit: the put threw after the bytes
+// were read and the page got a 500. The exact count is kept here per isolate; KV gets it only each STEP (64 MB, <= 32
+// writes for the whole cap), and a failed write no longer loses the answer. A new isolate starts from the last
+// written count, so the cap can be exceeded by at most STEP per isolate change.
+const arUsed = new Map();
 const arRate = new Map();
 const arBusy = new Set();
 export function relayTarget(raw, host) {
@@ -522,7 +584,7 @@ async function arelay(request, env, url, origin, okOrigins) {
   if (url.pathname === '/arelay/reg') {
     if (request.method !== 'POST') return fail(405, 'method', origin, okOrigins);
     let b = null;
-    try { b = JSON.parse(await request.text()); } catch (e) { b = null; }
+    try { const raw = await readCapped(request, 4096); b = raw ? JSON.parse(new TextDecoder().decode(raw)) : null; } catch (e) { b = null; }   // 11.11.0: capped
     const t = b && relayTarget(String(b.u || ''), '');
     if (!t) return fail(400, 'target', origin, okOrigins);
     const a = new Uint8Array(16); crypto.getRandomValues(a);
@@ -549,7 +611,8 @@ async function arelay(request, env, url, origin, okOrigins) {
   if (info.rd) {
     if (arBusy.has(m[1])) return fail(429, 'busy', origin, okOrigins);
     capKey = 'arc:' + await urlKey(info.u);
-    used = Number(await env.DROP.get(capKey) || 0);
+    const memo = arUsed.get(capKey);   // 11.11.0
+    used = Math.max(Number(await env.DROP.get(capKey) || 0), memo && Date.now() - memo.t < AR_RD.CAP_TTL * 1000 ? memo.n : 0);
     if (used + Number(rg[2]) - Number(rg[1]) + 1 > AR_RD.CAP) return fail(429, 'cap', origin, okOrigins);
     arBusy.add(m[1]);
   }
@@ -578,7 +641,12 @@ async function arelay(request, env, url, origin, okOrigins) {
     if (info.rd) {
       // RD-safe: the bytes are read whole here (<= 2 MB) so the token is busy only while RD is being read
       const buf = await r.arrayBuffer();
-      await env.DROP.put(capKey, String(used + buf.byteLength), {expirationTtl: AR_RD.CAP_TTL});
+      const total = used + buf.byteLength;   // 11.11.0: counted here; written to KV each STEP only
+      if (arUsed.size > 2000) arUsed.clear();
+      arUsed.set(capKey, {n: total, t: Date.now()});
+      if (Math.floor(total / AR_RD.STEP) > Math.floor(used / AR_RD.STEP)) {
+        try { await env.DROP.put(capKey, String(total), {expirationTtl: AR_RD.CAP_TTL}); } catch (e) { /* kept in arUsed */ }
+      }
       return new Response(buf, {status: 206, headers: h});
     }
     return new Response(r.body, {status: 206, headers: h});
@@ -607,21 +675,21 @@ async function sleepRoute(request, env, url, origin, okOrigins) {
   const h = cors(origin, okOrigins); h.set('cache-control', 'no-store');
   h.set('Access-Control-Allow-Methods', 'GET, PUT, DELETE, OPTIONS');
   const m = /^\/sleep\/([0-9a-f]{32})$/.exec(url.pathname);
-  if (!env.DROP) return fail(503, 'no_drop', origin, okOrigins);
+  const mb = mailbox(env);   // 11.11.0: a Durable Object when bound (see mailbox())
+  if (!mb) return fail(503, 'no_drop', origin, okOrigins);
   if (!m) return fail(400, 'channel', origin, okOrigins);
-  const k = 's:' + m[1];
   if (request.method === 'PUT') {
-    const buf = await request.arrayBuffer();
-    if (!buf.byteLength || buf.byteLength > 512) return fail(413, 'size', origin, okOrigins);
+    const buf = await readCapped(request, 512);
+    if (!buf || !buf.byteLength) return fail(413, 'size', origin, okOrigins);
     let o = null;
     try { o = sleepClean(JSON.parse(new TextDecoder().decode(buf))); } catch (e) { o = null; }
     if (!o) return fail(400, 'state', origin, okOrigins);
     o.at = Date.now();
-    await env.DROP.put(k, JSON.stringify(o), {expirationTtl: 600});
+    await mb.put(m[1], 's', JSON.stringify(o), 600);
     return new Response(null, {status: 204, headers: h});
   }
   if (request.method === 'GET') {
-    const s = await env.DROP.get(k);
+    const s = await mb.get(m[1], 's', 'text');
     if (!s) return new Response(null, {status: 204, headers: h});
     let o;
     try { o = JSON.parse(s); } catch (e) { return new Response(null, {status: 204, headers: h}); }
@@ -630,14 +698,14 @@ async function sleepRoute(request, env, url, origin, okOrigins) {
     h.set('content-type', 'application/json');
     return new Response(JSON.stringify(o), {headers: h});
   }
-  if (request.method === 'DELETE') { await env.DROP.delete(k); return new Response(null, {status: 204, headers: h}); }
+  if (request.method === 'DELETE') { await mb.del(m[1], 's'); return new Response(null, {status: 204, headers: h}); }
   return fail(405, 'method', origin, okOrigins);
 }
 
 // 9.0.x (4טז): the shared intro store - only segments a client marked certain (owner rule 03/12). Accepts the web form
 // {start, end, sure: true, src: 'fp' | 'introdb' | ...} and the Kodi form {s, e, kind, conf: 'fingerprint' | ...}.
 export const INTRO = {CERTAIN: ['chapters', 'introdb', 'fingerprint', 'learned', 'youtube'], KINDS: ['intro', 'recap', 'credits'],
-  TTL: 180 * 86400, PUTS_PER_H: 120, MAX_BODY: 1024};
+  TTL: 180 * 86400, PUTS_PER_H: 20, MAX_BODY: 1024};   // 11.11.0: 20 an hour per network keeps the free KV write quota safe
 const INTRO_SRC = {fp: 'fingerprint', chap: 'chapters', yt: 'youtube', learn: 'learned'};
 export function introKey(raw) {
   let k; try { k = decodeURIComponent(raw); } catch (e) { return ''; }
@@ -674,8 +742,8 @@ async function introRoute(request, env, url, origin, okOrigins) {
     const rk = 'ir:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
     const used = Number(await env.DROP.get(rk) || 0);
     if (used >= INTRO.PUTS_PER_H) return fail(429, 'rate', origin, okOrigins);
-    const buf = await request.arrayBuffer();
-    if (!buf.byteLength || buf.byteLength > INTRO.MAX_BODY) return fail(413, 'size', origin, okOrigins);
+    const buf = await readCapped(request, INTRO.MAX_BODY);   // 11.11.0: read only up to the limit
+    if (!buf || !buf.byteLength) return fail(413, 'size', origin, okOrigins);
     let o = null;
     try { o = introClean(JSON.parse(new TextDecoder().decode(buf))); } catch (e) { o = null; }
     if (!o) return fail(400, 'segment', origin, okOrigins);

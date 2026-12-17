@@ -320,7 +320,7 @@
     for (const k in inst) TNSafe[k] = inst[k];
     inst.install(root);
     try {
-      root.document.addEventListener('DOMContentLoaded', () => { setTimeout(() => inst.rescue(!!root.TN), 0); });
+      root.document.addEventListener('DOMContentLoaded', () => { setTimeout(() => inst.rescue(!!(root.TN && root.TNStarted)), 0); });   // 11.11.0: also a start that threw before the first page
     } catch (e) { /* no DOM */ }
   }
   root.TNSafe = TNSafe;

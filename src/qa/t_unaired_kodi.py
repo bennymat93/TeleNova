@@ -75,5 +75,20 @@ for code in ('en_gb', 'he_il', 'ru_ru'):
     check(po.count('msgctxt "#30204"') == 1 and 'Telegram: %d chats not read (%s)' in po, 'strings.po %s: #30204 kept once' % code)
 he = rd('resources', 'language', 'resource.language.he_il', 'strings.po')
 check(u'עמעום פרקים שעוד לא שודרו' in he and u'בינונית' in he, 'Hebrew strings')
+# 11.11.0: a time is the device's local day (it was cut to its UTC day), as the web's AIR.day
+if hasattr(__import__('time'), 'tzset'):
+    import time as _t
+    _old = os.environ.get('TZ')
+    os.environ['TZ'] = 'Asia/Jerusalem'
+    _t.tzset()
+    check(U.day('2026-12-17T23:30:00Z') == '2026-12-18', 'a late UTC time is the next local day')
+    check(U.day('2026-12-18T01:00:00+05:00') == '2026-12-17', 'a time with its own offset')
+    check(U.day('2026-12-18 10:00') == '2026-12-18', 'a time with no zone keeps its day')
+    if _old is None:
+        del os.environ['TZ']
+    else:
+        os.environ['TZ'] = _old
+    _t.tzset()
+check(U.day('2026-12-18') == '2026-12-18' and U.day('nope') == '' and U.day(None) == '', 'a bare day / no date')
 print('UNAIRED KODI %s' % ('OK' if not bad else 'FAILED: %d' % len(bad)))
 sys.exit(1 if bad else 0)

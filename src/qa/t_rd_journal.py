@@ -239,6 +239,12 @@ except RD.RDError:
     pass
 check(list(rdl._j_load()) == ['p:' + HASH] and rdl.journal_ids() == [], 'a lost add leaves its hash')
 check(rdl.sweep() == 0 and rdl.sweep(ahead=61) == 1 and dels == ['B'] and not rdl._j_load(), 'the sweep deletes the lost torrent only')
+# 11.11.0: a sign-out drops the addresses resolved with that login (5 min memory): none is handed out afterwards
+rdo = RD.RealDebrid({'rd_token': 'T' * 30}, lambda k, v: None, lambda m: None)
+rdo._resolved_put('k|1|2', 'https://x.download.real-debrid.com/d/AAA/a.mkv')
+check(rdo._resolved_get('k|1|2'), 'an address is kept for a moment')
+rdo.logout()
+check(rdo._resolved_get('k|1|2') is None, '11.11.0: the sign-out forgets the addresses of that login')
 W = LC.want_from({'season': None, 'episode': None, 'year': '2001'}, True)
 check(W['type'] == 'movie' and W['year'] == 2001, 'a film press says its year')
 print('t_rd_journal.py: %d checks, %d failed' % (n[0], len(bad)))

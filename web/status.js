@@ -36,7 +36,42 @@
     return false;
   }
   const size = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.round((n || 0) / 1024) + ' KB');
-  const core = {NEEDS, mbps, jitter, verdict, trimmed, versionOf, newer, size};
+  // 11.11.0: "Update now". It used to call reg.update(), drop every cache and reload at once: the new worker was still
+  // installing, so its precache was deleted under it (the updated app then did not open offline) and, never asked to
+  // take over, the old worker went on serving the reload. Now: wait for the install (15 s at most), ask the waiting worker
+  // to take over (SKIP_WAITING), wait for it (4 s at most), reload; the caches are dropped only when no new worker came
+  // (an old engine that does not see the new version.js: the reload then fetches the files past the old cache).
+  // Offline (sw.js not reached, or navigator.onLine false) nothing is dropped or reloaded: -> null (the offline copy stays).
+  // env: {sw: navigator.serviceWorker, clearCaches() -> Promise, reload(), ms(n) -> Promise, onLine: bool}
+  async function applyUpdate(env) {
+    env = env || {};
+    const sw = 'sw' in env ? env.sw : (root.navigator && root.navigator.serviceWorker);
+    const ms = env.ms || ((n) => new Promise((ok) => setTimeout(ok, n)));
+    const clear = env.clearCaches || (() => (root.TN && root.TN.clearCaches ? root.TN.clearCaches() : Promise.resolve()));
+    const reload = env.reload || (() => root.location.reload());
+    let w = null, down = 'onLine' in env ? env.onLine === false : !!(root.navigator && root.navigator.onLine === false);
+    try {
+      const reg = sw ? await sw.getRegistration().catch(() => null) : null;
+      if (reg) {
+        await reg.update().catch(() => { down = true; });
+        const iw = reg.installing;
+        if (iw && iw.state !== 'installed' && iw.state !== 'activated') {
+          await Promise.race([ms(15000), new Promise((ok) => iw.addEventListener('statechange', () => { if (iw.state !== 'installing' && iw.state !== 'parsed') ok(); }))]);
+        }
+        w = reg.waiting;
+        if (w) {
+          const ctl = new Promise((ok) => sw.addEventListener('controllerchange', ok, {once: true}));
+          try { w.postMessage({type: 'SKIP_WAITING'}); } catch (e) { /* the reload still brings the files */ }
+          await Promise.race([ctl, ms(4000)]);
+        }
+      }
+    } catch (e) { w = null; }
+    if (!w && down) return null;
+    if (!w) await Promise.resolve().then(clear).catch(() => {});
+    reload();
+    return !!w;
+  }
+  const core = {NEEDS, mbps, jitter, verdict, trimmed, versionOf, newer, size, applyUpdate};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -217,12 +252,7 @@
       try { const {r} = await timed('version.js?_=' + Date.now(), {}, 6000); if (r.ok) srv = versionOf(await r.text()); } catch (e) {}
       if (!srv) return {ok: null, text: t('st_ver_unknown', TN.version)};
       if (!newer(srv, TN.version)) return {ok: true, text: t('st_ver_same', TN.version)};
-      return {ok: false, text: t('st_ver_new', srv), action: {label: t('st_update'), onClick: async () => {
-        const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
-        if (reg) await reg.update().catch(() => {});
-        await TN.clearCaches().catch(() => {});
-        location.reload();
-      }}};
+      return {ok: false, text: t('st_ver_new', srv), action: {label: t('st_update'), onClick: () => applyUpdate().then((r) => { if (r === null) TN.toast(t('core_offline')); })}};
     }));
     const sw = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
     line(list, t('st_sw'))(t(sw ? 'st_sw_on' : 'st_sw_off'), sw ? true : null);

@@ -329,12 +329,16 @@ class RealDebrid(object):
                    refresh=tok.get('refresh_token') or '')
         self._token_life(tok)
         self._user = (0, None)
+        self._resolved = {}                     # 11.11.0: a new login (maybe another account) starts with no old addresses
         return True
 
     def logout(self):
         self._save(token='', refresh='', client_id='', client_secret='')
         self._tok_exp, self._owned_ids = 0, {}      # V10 P3: the list belongs to that login
         self._user = (0, None)
+        # 11.11.0: addresses resolved with that login (5 min) are not handed out after the sign-out (a row of a list
+        # still open, or a new login to another account, played the old account's address without a request)
+        self._resolved = {}
         return True
 
     # ------------------------------------------------------------------ sources

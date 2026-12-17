@@ -2140,7 +2140,7 @@ const HOME = {
     up.className = 'tile tile_upd';
     up.setAttribute('data-key', 'm:update');
     up.innerHTML = `<span class="ic">${icon('download')}</span><b>${esc(N('home_upd'))}</b><small>${esc(N('home_upd_s'))}</small>`;
-    up.onclick = () => { if (up.disabled) return; up.disabled = true; fullUpdate((m) => { up.querySelector('small').textContent = m; }); };
+    up.onclick = () => { if (up.disabled) return; up.disabled = true; fullUpdate((m) => { up.querySelector('small').textContent = m; }).then((r) => { if (r === false) up.disabled = false; }, () => { up.disabled = false; }); };   // 11.11.0: offline: pressable again
     box.append(up);
     root.append(box);
   },
@@ -2489,7 +2489,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.10.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.11.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2523,8 +2523,12 @@ async function pageTitle(arg, ctx) {
     state(null, {kind: errKind(e), title: e && e.status === 404 ? t('none') : undefined});
     return;
   }
+  // 11.11.0: TMDb answers an empty plot when the title has none in the viewer's language (most films in Hebrew): the
+  // page had no plot at all. The English plot then (asked while the modules load), as the open catalogue sheet does
+  const enPlot = !d.overview && tmdbLang() !== 'en-US' ? tmdb(`/${type}/${id}`, {language: 'en-US'}).then((x) => (x && x.overview) || '', () => '') : null;
   await loadModule('sources').catch(() => {});
   await loadModule('watch').catch(() => {});        // 6.7.0: watchlist + where to watch (its title action)
+  if (enPlot) d.overview = await Promise.race([enPlot, new Promise((ok) => setTimeout(() => ok(''), 4000))]);     // (a slow line: no plot, not a held page)
   if (!ctx.current()) return;
   loadModule('player').catch(() => {});          // (not awaited: the viewer is one press from playing)
   ensureHls();
@@ -2756,16 +2760,27 @@ function unlockScroll() {
 }
 
 // ---------------------------------------------------------------- Telegram (tg.js is loaded only when the viewer connects, or was connected)
+// 11.11.0: a <script> taken out after its 20 s still runs when its file arrives later (removal does not cancel it), so a
+// retry added a second tag and the module ran twice (listeners, timers, pages twice). Such a late tag is kept here and
+// the next load of the same file waits for it (or is done at once when it already ran) instead of adding another.
+const lateScripts = new Map();
 function loadScript(src, integrity) {
   return new Promise((ok, fail) => {
-    const s = document.createElement('script');
-    s.src = src;
-    if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
+    let was = lateScripts.get(src);
+    if (was && was.ran) { lateScripts.delete(src); ok(); return; }
+    if (was && Date.now() - was.lateAt > 120000) { lateScripts.delete(src); was.remove(); was = null; }   // 2 min more: taken as dead
+    const s = was || document.createElement('script');
+    if (!was) { s.src = src; if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; } }
     // 6.5.1: a request that never answers (a stalled CDN) ends after 20 s, so nothing waits for it forever
-    const tm = setTimeout(() => { s.onload = s.onerror = null; s.remove(); fail(new Error('offline')); }, 20000);
-    s.onload = () => { clearTimeout(tm); ok(); };
-    s.onerror = () => { clearTimeout(tm); s.remove(); fail(new Error('offline')); };
-    document.head.append(s);
+    const tm = setTimeout(() => {
+      lateScripts.set(src, s); if (!s.lateAt) s.lateAt = Date.now();
+      s.onload = () => { s.ran = true; };
+      s.onerror = () => { if (lateScripts.get(src) === s) lateScripts.delete(src); s.remove(); };
+      fail(new Error('offline'));
+    }, 20000);
+    s.onload = () => { clearTimeout(tm); lateScripts.delete(src); ok(); };
+    s.onerror = () => { clearTimeout(tm); if (lateScripts.get(src) === s) lateScripts.delete(src); s.remove(); fail(new Error('offline')); };
+    if (!was) document.head.append(s);
   });
 }
 // 6.5.1: hls.js (pinned, jsDelivr) on demand - one shared load for the live sheet here, iptv.js and player.js. Never
@@ -3477,8 +3492,9 @@ function pageSearchHist() {
   view.append(box);
 }
 // about / version / update app / clear cache (replaces Kodi settings + System update, plan rows 1, 46, 48)
-async function clearCaches() {
-  try { for (const k of await caches.keys()) if (k.indexOf('pv:') !== 0) await caches.delete(k); } catch (e) {}
+// 11.11.0: keep(name) -> true spares that cache (fullUpdate: the precache of the version that is taking over)
+async function clearCaches(keep) {
+  try { for (const k of await caches.keys()) if (k.indexOf('pv:') !== 0 && !(typeof keep === 'function' && keep(k))) await caches.delete(k); } catch (e) {}
   emit('clearcache', null);
 }
 let swAsked = false, swHold = false;
@@ -3492,13 +3508,13 @@ async function fullUpdate(say) {
   const part = (i) => { if (pg) { pg.step(i); pg.set(i, 4); } };
   part(0);
   try { if (window.BNNative && typeof window.BNNative.fullUpdate === 'function') window.BNNative.fullUpdate(); } catch (e) { /* the site part still runs */ }
-  let latest = '', ctl = null;
-  try { const r = await fetch('version.js?u=' + Date.now(), {cache: 'reload'}); latest = ((await r.text()).match(/WEB_VERSION = '([^']+)'/) || [])[1] || ''; } catch (e) { latest = ''; }
+  let latest = '', ctl = null, netDown = navigator.onLine === false;
+  try { const r = await fetch('version.js?u=' + Date.now(), {cache: 'reload'}); latest = ((await r.text()).match(/WEB_VERSION = '([^']+)'/) || [])[1] || ''; } catch (e) { latest = ''; netDown = true; }
   part(1);
   try {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
     if (reg) {
-      await reg.update().catch(() => {});
+      await reg.update().catch(() => { netDown = true; });   // 11.11.0: sw.js not reached (offline; a TV on Wi-Fi without internet)
       // 6.2.1: wait for the new worker to finish its install (precache) before it is asked to take over; a fixed
       // 1.5 s reload ran under the old worker on a slow line
       let w = reg.installing || reg.waiting;
@@ -3518,7 +3534,13 @@ async function fullUpdate(say) {
     }
   } catch (e) { /* no service worker: the cache drop and the reload do it */ }
   part(2);
-  await clearCaches();
+  // 11.11.0: without a connection nothing is dropped or reloaded: the cache drop + reload wiped the offline copy and the
+  // reload ended on the browser's "no internet" page (a worker older than 11.11.0 answers version.js?u= from its cache
+  // offline, so navigator.onLine and reg.update() tell it too). A waiting new version (ctl) still takes over.
+  if (netDown && !ctl) { say(N('core_offline')); if (pg) pg.fail(N('core_offline')); return false; }
+  // 11.11.0: the new version's own cache (bn-web-<new>, filled by its install a moment ago) is kept: deleting it left the
+  // new worker with an empty precache, so the app that had just been "updated everything" no longer opened offline
+  await clearCaches(ctl ? (k) => k.indexOf('bn-web-') === 0 && k !== 'bn-web-' + WEB_VERSION : null);
   say(latest && latest !== WEB_VERSION ? N('home_upd_new', SC.verLabel(latest)) : N('home_upd_same', SC.verLabel(WEB_VERSION)));
   part(3);
   await Promise.race([ctl || Promise.resolve(), new Promise((ok) => setTimeout(ok, 4000))]);
@@ -3579,9 +3601,11 @@ function pageAbout() {
   const upd = button('btn', N('core_update'), async () => {
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
     if (!reg) { say('core_update_none'); return; }
-    await reg.update().catch(() => {});
-    const w = reg.waiting || reg.installing;
-    if (!w) { say('core_update_none'); return; }
+    // 11.11.0: a check that could not reach the site (offline) said "This is the latest version"; it says so now
+    let failed = false;
+    await reg.update().catch(() => { failed = true; });
+    const w = reg.installing || reg.waiting;        // 11.11.0: the newest one (an older waiting worker is replaced by it)
+    if (!w) { say(failed || navigator.onLine === false ? 'core_offline' : 'core_update_none'); return; }
     say('core_update_got');
     swAsked = true;
     const ask = () => { try { w.postMessage({type: 'SKIP_WAITING'}); } catch (e) {} };
@@ -4447,19 +4471,24 @@ window.addEventListener('online', () => netState(false));
 // worker's precache (about 50 files) does not compete with the requests and posters of the first screen.
 function swSetup() {
   if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
-  const offer = (w) => {
+  // 11.11.0: the press asks the worker that waits NOW (reg.waiting): a notice shown hours ago (a TV left on) held a worker
+  // that a newer one had made redundant, so Reload only reloaded the old version and the notice came back
+  const offer = (w, reg) => {
     if (!w || !navigator.serviceWorker.controller) return;
-    toast(N('pwa_update'), {ms: 0, action: {label: N('pwa_reload'), onClick: () => { swAsked = true; try { w.postMessage({type: 'SKIP_WAITING'}); } catch (e) {} setTimeout(() => location.reload(), 3000); }}});
+    toast(N('pwa_update'), {ms: 0, action: {label: N('pwa_reload'), onClick: () => { swAsked = true; const cur = (reg && reg.waiting) || w; try { cur.postMessage({type: 'SKIP_WAITING'}); } catch (e) {} setTimeout(() => location.reload(), 3000); }}});
   };
   let done = false;
   const reg1 = () => {
     if (done) return;
     done = true;
-    navigator.serviceWorker.register('sw.js').then((reg) => {
-      if (reg.waiting) offer(reg.waiting);
+    // 11.11.0: updateViaCache 'none': the update check reads sw.js AND version.js (importScripts) past the HTTP cache. The
+    // default ('imports') took version.js from the browser cache (GitHub Pages: 10 minutes), so a check right after a
+    // release ("Update everything", Status > Update now) found no new worker and the new version was missed
+    navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then((reg) => {
+      if (reg.waiting) offer(reg.waiting, reg);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
-        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
+        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w, reg); });
       });
       setInterval(() => { reg.update().catch(() => {}); }, 3600000);       // a tab that stays open for days (a TV)
     }).catch(() => {});
@@ -4475,6 +4504,7 @@ applyCfg(); shell(); netState(true);
 if (V10) { try { V10.boot(v10kit()); } catch (e) { /* the shell works without the extras */ } }
 pendingAfter = {restore: null, nav: false};
 route();
+self.TNStarted = true;   // 11.11.0: the first page was drawn (safe.js rescues a start that threw after TN existed)
 if (!SAFE) swSetup();   // 7.0.3 R: not in safe mode
 // 7.0.3 R: safe mode banner; a good boot is marked 8 s after the first draw; idle storage repair outside safe mode
 if (SAFE) {

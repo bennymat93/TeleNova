@@ -1013,8 +1013,16 @@ def rd_login(_):
     finally:
         dlg.close()
     if ok:
-        st = rpc.call('rd_status', fresh=1, timeout=20)
-        xbmcgui.Dialog().ok('Real-Debrid', Lf(30173, st.get('username', ''), st.get('days', 0)))
+        # 11.11.0: the sign-in is already stored; a failed account question (engine busy, network) ended the route with
+        # a script-error notice and the menu was never refreshed. Now it is logged, and the menu refreshes either way
+        try:
+            st = rpc.call('rd_status', fresh=1, timeout=20)
+            if st.get('error'):
+                xbmcgui.Dialog().ok('Real-Debrid', common.scrub(st['error'])[:200])
+            else:
+                xbmcgui.Dialog().ok('Real-Debrid', Lf(30173, st.get('username', ''), st.get('days', 0)))
+        except rpc.RPCError as exc:
+            common.log('rd login: status after sign-in: %s' % common.scrub(exc)[:80])
         xbmc.executebuiltin('Container.Refresh')
 
 

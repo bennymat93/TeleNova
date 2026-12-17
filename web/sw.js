@@ -214,6 +214,10 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/api/')) return;
   if (u.pathname.indexOf('/catalog/') !== -1) return;   // 9.4.3: the open catalogue (same origin now) stays out of the SW cache
   if (isVendor(u, e.request)) { e.respondWith(vendorFirst(e.request)); return; }   // 6.7.5: no network when it is cached
+  // 11.11.0: version.js with a query is a question to the server (Update everything, Status, Device check): never the
+  // cached copy. Offline the old fallback answered with this device's own version.js, so Status said "Up to date",
+  // Device check said the site answered, and Update everything went on to drop every cache and reload into an error page.
+  if (u.search && /\/version\.js$/.test(u.pathname)) return;
   // 11.7.0: a newer version is installed and waits for the page's SKIP_WAITING (or is installing): the open page still
   // runs THIS version's code, so what it loads now (a module on demand, a reload) comes from this version's own precache.
   // Network first gave the new module files to the old app.js (and stored them in this version's cache) - the very mix
