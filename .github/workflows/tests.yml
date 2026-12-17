@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: '22'
       - run: which google-chrome chromium || true
-      - run: node qa/web/t_player_dom.js 2>&1 | grep -E "FAIL|OK|SKIP|checks" ; node qa/web/t_player_dom.js sources 2>&1 | grep -E "FAIL|OK|SKIP|checks"
+      - run: node qa/web/t_player_dom.js 2>&1 | tail -4 ; node qa/web/t_player_dom.js sources 2>&1 | tail -4

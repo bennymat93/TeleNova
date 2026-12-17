@@ -840,8 +840,9 @@
     const pipB = btn('pl-pip', 'pip', t('pl_pip'), () => pip());
     const fullB = btn('pl-full', 'full', t('pl_full'), () => fullscreen(), t('pl_l_full'));
     // 11.6.0 (owner's ask): Mark - this video goes to Continue watching from here (web/marks.js); left of Links. Shown once
-    // the module is there, for a video with a place (a key, not live)
-    const markB = btn('pl-mark', 'mark', '', () => { const r = markEv(s, 'mark'); if (r && r.text) flash(r.text, 2500); else markB.hidden = !s.key || s.live; poke(); }, ' '); markB.hidden = true;
+    // the module is there, for a video with a place (a key, not live). 11.14.1: named "Continue watching" until marks.js
+    // names it (a screen reader had an empty name)
+    const markB = btn('pl-mark', 'mark', t('m_continue'), () => { const r = markEv(s, 'mark'); if (r && r.text) flash(r.text, 2500); else markB.hidden = !s.key || s.live; poke(); }, ' '); markB.hidden = true;
     const markShow = () => {
       const M = G.TNMarks;
       if (!alive() || !M || typeof M.label !== 'function') return;
