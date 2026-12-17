@@ -9,7 +9,7 @@ function ok(c, m) { n++; if (!c) { fails++; console.log('FAIL', m); } }
 // 6.7.5: the handlers are kept, and a small Cache Storage / fetch / clients stand in for the browser's
 const handlers = {}, stores = new Map(), netCalls = [];
 const cacheOf = (name) => { if (!stores.has(name)) stores.set(name, new Map()); const m = stores.get(name);
-  return {match: async (req) => m.get(req.url), put: async (req, r) => { m.set(req.url, r); }}; };
+  return {match: async (req) => m.get(typeof req === 'string' ? req : req.url), put: async (req, r) => { m.set(req.url, r); }}; };
 const fakeCaches = {open: async (name) => cacheOf(name), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name),
   match: async (req) => { for (const m of stores.values()) { const r = m.get(typeof req === 'string' ? req : req.url); if (r) return r; } return undefined; }};
 function FakeResponse(body, init) { this.body = body; this.status = (init && init.status) || 200; this.headers = (init && init.headers) || {}; this.type = 'basic'; }
@@ -69,7 +69,7 @@ const never = () => new Promise(() => {});
   // the handler: no race for a query (the update check) or a Range request; a navigation falls back to index.html
   const src = fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8');
   ok(/if \(\(u\.search && !nav\) \|\| e\.request\.headers\.has\('range'\)\) \{ e\.respondWith\(net\.catch\(offline\)\); return; \}/.test(src), 'a request with a query or a Range header is not raced');
-  ok(/nav \? caches\.match\('index\.html'\) : undefined/.test(src) && /e\.waitUntil\(net\.then\(/.test(src), 'a navigation falls back to the shell; a late answer still refreshes the cache');
+  ok(/nav \? c\.match\('index\.html'\) : undefined/.test(src) && /e\.waitUntil\(net\.then\(/.test(src), 'a navigation falls back to the shell; a late answer still refreshes the cache');
   // ------------------------------------------------------------ 6.7.5
   // the read message says when the Range header had no end (the page may then answer a cold stream with part 0 alone)
   const to = box.tgOpen;
@@ -149,6 +149,25 @@ const never = () => new Promise(() => {});
   res = await fetchEv(M).answered;
   ok(res && res.from === 'net' && netCalls.length === 1, '11.7.0: nothing waiting: network first as before');
   delete box.registration;
+  // 11.8.0: the offline / stalled fallback reads this version's own cache only - never a newer version's cache or a pv: cache
+  netFails = true;
+  const W = 'https://example.test/web/srt.js';
+  cacheOf('bn-web-new').put({url: W}, new FakeResponse('new-srt', {status: 200}));
+  cacheOf('pv:x').put({url: W}, new FakeResponse('pv-srt', {status: 200}));
+  res = await fetchEv(W).answered;
+  ok(res && res.type === 'error', '11.8.0: offline, not in this version\'s cache: an error answer, not the newer version\'s file');
+  cacheOf('bn-web-test').put({url: W}, new FakeResponse('own-srt', {status: 200}));
+  res = await fetchEv(W).answered;
+  ok(res && res.body === 'own-srt', '11.8.0: offline: this version\'s own copy');
+  cacheOf('bn-web-new').put({url: 'index.html'}, new FakeResponse('new-index', {status: 200}));
+  res = await fetchEv('https://example.test/web/some/page', {mode: 'navigate'}).answered;
+  ok(res && res.type === 'error', '11.8.0: an offline navigation never falls back to a newer version\'s index.html');
+  cacheOf('bn-web-test').put({url: 'index.html'}, new FakeResponse('own-index', {status: 200}));
+  res = await fetchEv('https://example.test/web/some/page', {mode: 'navigate'}).answered;
+  ok(res && res.body === 'own-index', '11.8.0: ... but to this version\'s index.html');
+  netFails = false;
+  ok(!/caches\.match\(e\.request/.test(src), '11.8.0: the fetch handler never matches across every cache');
+  ['gdrive_cb.js', 'data/help/guide.json', 'data/help/trouble.json'].forEach((f) => ok(modTxt.includes("'" + f + "'") && fs.existsSync(path.join(WEB, f)), '11.8.0: ' + f + ' exists and is precached (MODULES)'));
   console.log(fails ? 't_sw FAILED ' + fails + ' of ' + n : 't_sw OK (' + n + ' checks)');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

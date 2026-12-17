@@ -1450,7 +1450,7 @@
     const host = opts.container || video.parentElement || document.body;
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     let panel = host.querySelector(':scope > .subs-panel');
-    if (panel) { panel.remove(); return null; }        // the same button toggles it
+    if (panel) { if (panel._tnClose) panel._tnClose(); else panel.remove(); return null; }        // the same button toggles it (11.8.0: through close(): its Escape / Back listener stayed on the document and swallowed every later Back)
     applyStyle();
     panel = document.createElement('div');
     panel.className = 'subs-panel';
@@ -1458,7 +1458,12 @@
     panel.dir = TN.rtl() ? 'rtl' : 'ltr';
     host.appendChild(panel);
     const close = () => { panel.remove(); document.removeEventListener('keydown', onKey, true); if (opts.onClose) opts.onClose(); };
-    const onKey = (e) => { if (e.key === 'Escape' || e.key === 'Backspace' && !/INPUT/.test(e.target.tagName)) { e.preventDefault(); e.stopPropagation(); close(); } };
+    panel._tnClose = close;                             // 11.8.0
+    const onKey = (e) => {
+      // 11.8.0: the panel went with its host (the player closed): let go of the key without swallowing it
+      if (!panel.isConnected) { document.removeEventListener('keydown', onKey, true); return; }
+      if (e.key === 'Escape' || e.key === 'Backspace' && !/INPUT/.test(e.target.tagName)) { e.preventDefault(); e.stopPropagation(); close(); }
+    };
     document.addEventListener('keydown', onKey, true);
 
     const head = document.createElement('div');

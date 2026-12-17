@@ -14,7 +14,7 @@ Static site: `index.html`, `app.js`, `style.css`, `sw.js` (offline cache), `mani
 | `player.js` | the player overlay; HLS through hls.js tuned for weak connections (`hlsCfg` / `hlsWatch` in `app.js` for live channels) |
 | `compat.js` + `vendor/avplayer-1.3.1/` | fallback playback engine for what browsers cannot decode (MKV / AVI / TS, HEVC, AC3 / E-AC3 / DTS): libmedia AVPlayer 1.3.1 (LGPL-3.0, npm `@libmedia/avplayer`, files verified against the jsDelivr hashes). Decoders (WebAssembly) are fetched from jsDelivr `gh/zhaohappy/libmedia@1.3.1/dist` on first use. Needs `'wasm-unsafe-eval'` and `blob:` in the page's script-src |
 | `channels_il.json` | generated from `livefail.py` by `src/qa/web/gen_channels.py` - never edit by hand |
-| `vendor/gramjs-2.26.21-c69.min.js` | GramJS (npm `telegram` 2.26.21, MIT) bundled by `src/qa/web/build_gramjs.py` |
+| `vendor/gramjs-2.26.21-c69-nlb.min.js` | GramJS (npm `telegram` 2.26.21, MIT) bundled by `src/qa/web/build_gramjs.py` |
 
 ## The GramJS bundle
 

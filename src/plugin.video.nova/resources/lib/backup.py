@@ -299,6 +299,12 @@ def backup(full=None):
     busy.create('TeleNova', T('backup'))
     try:
         n = make_zip(tmp, full=full)
+    except Exception:
+        try:                    # 11.8.0: a backup that failed half way (full disk, unreadable file) no longer
+            os.remove(tmp)      # leaves its partial zip in temp
+        except OSError:
+            pass
+        raise
     finally:
         busy.close()
     target = dest.rstrip('/\\') + ('/' if '://' in dest else os.sep) + name
@@ -343,7 +349,12 @@ def restore():
     if j == 1:
         return restore_personal(local)
     if j == 0:
-        restore_zip(local)
+        return restore_zip(local)
+    if i == 0:                                        # 11.8.0: cancelled here - the copy in temp (a full backup can be
+        try:                                          # hundreds of MB on a TV box) no longer stays behind
+            os.remove(local)
+        except OSError:
+            pass
 
 
 def personal_from(z):
@@ -401,7 +412,8 @@ def enable_restored():
     if not ids:
         return 0
     xbmc.executebuiltin('UpdateLocalAddons')
-    xbmc.Monitor().waitForAbort(6)
+    from .common import monitor
+    monitor().waitForAbort(6)          # 11.8.0: the process's one Monitor (common.monitor)
     n = 0
     for aid in ids:
         if os.path.isfile(os.path.join(HOME, 'addons', aid, 'addon.xml')):

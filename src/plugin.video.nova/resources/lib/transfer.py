@@ -1083,7 +1083,8 @@ def restart_when_idle():
     import xbmc
     import xbmcgui
     xbmcgui.Dialog().notification('TeleNova', s('restart'), xbmcgui.NOTIFICATION_INFO, 6000)
-    mon = xbmc.Monitor()
+    from .common import monitor
+    mon = monitor()                     # 11.8.0: the process's one Monitor (common.monitor)
     while not mon.abortRequested():
         if idle():
             os._exit(1)          # as backup.restore_zip: no rewrite of the restored files on the way out
@@ -1216,7 +1217,9 @@ def receive_window(client, info):
             except XferError:
                 return                                # a bad / ended QR session: the code entry still works
             if ch is not None:
-                result['qr'] = ch
+                if stop.is_set():                     # 11.8.0: the window was already closed (Back / a code typed):
+                    return                            # a late QR answer no longer starts a transfer nobody wants,
+                result['qr'] = ch                     # and w (deleted by then) is not touched
                 w.close()
                 return
     t = threading.Thread(target=watch)

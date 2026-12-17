@@ -1749,7 +1749,8 @@ def route(a, params):
     elif a == 'mysrc_check' and src:
         _save_check(pid, _do_check(src))
     elif a == 'mysrc_check' and pid == 'all':
-        mon = xbmc.Monitor()
+        from .common import monitor
+        mon = monitor()                 # 11.8.0: the process's one Monitor (common.monitor)
         for s in [x for x in lst if x.get('on', True) and x['type'] != 'tg']:
             c = _do_check(s)
             _save_check(s['id'], c)

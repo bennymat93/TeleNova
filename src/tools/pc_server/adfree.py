@@ -174,7 +174,11 @@ def resolve(kind, vid, http=requests):
     res = (yt_resolve if kind == 'yt' else dm_resolve)(vid, http)
     res = dict(res, url='adfree/' + relay_path(res['direct']))
     with _lock:
-        _cache[key] = (time.time(), res)
+        now = time.time()
+        # 11.8.0: every video ever asked stayed in memory for the life of the server; ended entries now go
+        for k in [k for k, v in _cache.items() if now - v[0] >= TTL]:
+            del _cache[k]
+        _cache[key] = (now, res)
     return res
 
 
@@ -220,6 +224,8 @@ def _relay(h, q):
     tries = 2 if 'cdndirector.dailymotion.com' in u else 1      # its master refuses now and then: one fresh retry
     r = None
     for _ in range(tries):
+        if r is not None:
+            r.close()                           # 11.8.0: a refused first answer (stream=True) kept its connection open
         try:
             r = requests.get(u, headers=hd, timeout=20, stream=True, allow_redirects=True)
         except requests.RequestException:

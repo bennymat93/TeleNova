@@ -70,6 +70,58 @@ class FakeHttp:
 A._cache.clear()
 r = A.resolve('yt', 'abcdefghijk', FakeHttp())
 ok(r['url'].startswith('adfree/relay?u=') and r['via'] == 'innertube', 'resolve -> relay url')
+# 11.8.0: an ended cache entry is dropped when a new one is stored
+A._cache['yt:old00000000'] = (0, {'x': 1})
+A.resolve('yt', 'abcdefghij2', FakeHttp())
+ok('yt:old00000000' not in A._cache and 'yt:abcdefghij2' in A._cache, 'resolve cache drops ended entries')
+
+
+# 11.8.0: the Dailymotion master retry closes the refused first answer (stream=True keeps its connection otherwise)
+class FakeResp:
+    def __init__(self, code):
+        self.status_code, self.closed, self.headers, self.url = code, False, {'Content-Type': 'video/mp2t'}, ''
+
+    def close(self):
+        self.closed = True
+
+    def iter_content(self, n):
+        return [b'x']
+
+
+class FakeReq:
+    def __init__(self):
+        self.sent = []
+
+    def send_response(self, c):
+        self.code = c
+
+    def send_header(self, k, v):
+        pass
+
+    def end_headers(self):
+        pass
+
+    def _cors(self):
+        pass
+
+    @property
+    def wfile(self):
+        return self
+
+    def write(self, d):
+        self.sent.append(d)
+
+
+_got = [FakeResp(503), FakeResp(200)]
+_real_get = A.requests.get
+_queue = list(_got)
+A.requests.get = lambda *a, **k: _queue.pop(0)
+fr = FakeReq()
+fr.headers = {}
+_mu = 'https://cdndirector.dailymotion.com/cdn/manifest/video/x.ts'
+A._relay(fr, {'u': [_mu], 'k': [A.sign(_mu)]})
+A.requests.get = _real_get
+ok(_got[0].closed and fr.code == 200, 'relay retry closes the refused first answer')
 
 
 # HTTP: relay refuses an unsigned URL

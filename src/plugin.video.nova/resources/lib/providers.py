@@ -705,7 +705,8 @@ def grp(p):
     if p.get('was') == 'less':              # closed: the focus goes to the group's "show N more" row
         key = _grp_target(ctx, srcgroups.toggle(opened, p.get('k')), srcgroups.norm(p.get('k')), 'more')
     path = 'plugin://plugin.video.nova/?' + urlencode([('a', to)] + ctx[1:] + [('x', srcgroups.dump(opened)), ('c', '1')])
-    listfocus.update_keep(path, key, wait=30.0)     # a re-search (answers expired) may take 20 s
+    from .common import monitor            # 11.8.0: the process's one Monitor, not a second one in listfocus
+    listfocus.update_keep(path, key, mon=monitor(), wait=30.0)     # a re-search (answers expired) may take 20 s
 
 
 def _cache_get(key):

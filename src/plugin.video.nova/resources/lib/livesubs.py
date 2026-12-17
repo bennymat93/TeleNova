@@ -255,7 +255,10 @@ def start(mode):
             break
         pct, line = start_text(st.get('segments'))
         dlg.update(min(95, pct + min(30, i)), line + '\n' + s('starting2'))
-        xbmc.sleep(500)
+        from .common import monitor
+        if monitor().waitForAbort(0.5):          # 11.8.0: xbmc.sleep kept this loop (45 s) running through Kodi's exit
+            why = s('cancelled')
+            break
     else:
         why = why_text('timeout', time.time() - began)
     dlg.close()
@@ -284,8 +287,10 @@ def _subtitles_on(url):
     from .player_menus import _pl       # 3.3: the process's ONE Player
     p = _pl()
     _subtitles_on.hits = 0
+    from .common import monitor
     for _ in range(80):
-        xbmc.sleep(250)
+        if monitor().waitForAbort(0.25):          # 11.8.0: was xbmc.sleep - 20 s of polling through Kodi's exit
+            return False
         try:
             if p.isPlayingVideo() and p.getPlayingFile() == url:
                 streams = p.getAvailableSubtitleStreams() or []

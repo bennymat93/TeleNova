@@ -563,7 +563,7 @@
     if (!alive) return;
     const drawEpg = () => { if (epg) { $('iptv_epg').innerHTML = ''; $('iptv_epg').append(epg.bar(c)); } };
     drawEpg();
-    tick = setInterval(() => { if (!alive) return clearInterval(tick); if (!document.hidden) drawEpg(); }, 60000);      // (6.5.1: no redraw in a hidden tab)
+    tick = setInterval(() => { if (!alive) return clearInterval(tick); if (!document.hidden) { if (epg) epg.ready(); drawEpg(); } }, 60000);      // (6.5.1: no redraw in a hidden tab; 11.8.0: ready() reads a newer guide file now and then)
     const keep = [];                                       // 6.5.1: the buttons that stay in the row; the rest go behind "more"
     if (id) { const fb = TN.favButton({kind: 'web_channel', id, label: name, extra: /^https:/.test(c.logo || '') ? c.logo : '', img: c.logo || ''}); acts.append(fb); keep.push(fb); }
     let guideBtn = null;
@@ -810,12 +810,26 @@
     if (!streamsOf(c).length) return (c.mako || []).length ? 'LIVE' : c.yt ? t('iptv_b_yt') : t('iptv_b_http');
     return 'LIVE';
   }
+  const cardCh = new WeakMap();                              // 11.8.0: a channel card -> its channel (barsAgain)
   function chCard(c, epg, ctx) {
     const dead = isDead(c);
     const el = TN.card(c.logo || 'icon.png', shown(c), (c.cls === 'Mine' && c.group) || t('grp_' + c.cls) || c.group, () => open(c, ctx),
                        'wide logo' + (c.kodi_only || dead ? ' dim' : ''), badge(c, dead));
     if (epg) { const b = epg.bar(c); if (b.childNodes.length) el.append(b); }
+    cardCh.set(el, c);
     return el;
+  }
+  // 11.8.0: the now / next lines of the cards drawn in grid g, set again in place: every minute (they kept the
+  // programme of the moment the page was drawn), and when a guide came in late (the viewer's own XMLTV guides, a
+  // playlist's url-tvg: the whole list was drawn again, and the focus of a remote fell off the card it was on)
+  function barsAgain(g, epg) {
+    if (!epg || !g) return;
+    for (const el of Array.from(g.children)) {
+      const c = cardCh.get(el);
+      if (!c) continue;
+      const old = el.querySelector('.epgbar'), b = epg.bar(c);
+      if (old) { if (b.childNodes.length) old.replaceWith(b); else old.remove(); } else if (b.childNodes.length) el.append(b);
+    }
   }
   function style() {
     if (document.getElementById('iptv-style')) return;
@@ -1059,7 +1073,10 @@
       view.append(TN.button('btn', t('iptv_retry'), () => TN.route()));
       return;
     }
-    if (epg) { await epg.ready(); if (epg.sources().length) epg.loadOwn(); }
+    // 11.8.0: the viewer's own guides are read in the background (not awaited: the list does not wait for them);
+    // when they come, the cards' guide lines (or the guide grid) are set again
+    let ownLate = null;
+    if (epg) { await epg.ready(); if (epg.sources().length) ownLate = epg.loadOwn(); }
     if (!ctx.current()) return;
     sk.remove();
     let items = data.items;
@@ -1070,8 +1087,11 @@
       const h = document.createElement('h2');
       h.textContent = t('iptv_guide');
       view.append(h);
-      if (epg) epg.grid(view, all, {onPlay: (c) => open(c, {list: all, index: all.indexOf(c)}), name: shown});
-      else view.insertAdjacentHTML('beforeend', `<p class="msg">${esc(t('iptv_load_fail'))}</p>`);
+      if (epg) {
+        const gr = epg.grid(view, all, {onPlay: (c) => open(c, {list: all, index: all.indexOf(c)}), name: shown});
+        // 11.8.0: the grid was drawn before the viewer's own guides came, and never again
+        if (ownLate && gr && gr.redraw) ownLate.then(() => { const a = document.activeElement; if (ctx.current() && !(a && a.closest && a.closest('.epgg'))) gr.redraw(); }).catch(() => {});
+      } else view.insertAdjacentHTML('beforeend', `<p class="msg">${esc(t('iptv_load_fail'))}</p>`);
       return;
     }
     if (list === 'tn') items = items.filter((c) => !c.kodi_only).concat(items.filter((c) => c.kodi_only));
@@ -1135,7 +1155,12 @@
     let ft = 0;
     filter.addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(draw, 180); });
     draw();
-    if (epg && epg.loadMore && data.guides && data.guides.length) epg.loadMore(data.guides).then((n) => { if (n && ctx.current() && g.isConnected) draw(); }).catch(() => {});
+    // 11.8.0: a guide that comes late sets the cards' guide lines again in place (draw() rebuilt every card: the focus fell off)
+    if (epg && epg.loadMore && data.guides && data.guides.length) epg.loadMore(data.guides).then((n) => { if (n && ctx.current() && g.isConnected) barsAgain(g, epg); }).catch(() => {});
+    if (epg && ownLate) ownLate.then(() => { if (ctx.current() && g.isConnected) barsAgain(g, epg); }).catch(() => {});
+    if (epg) {
+      const bt = setInterval(() => { if (!ctx.current() || !g.isConnected) { clearInterval(bt); return; } if (!document.hidden) { epg.ready(); barsAgain(g, epg); } }, 60000);   // (ready(): reads a newer guide file now and then)
+    }
     if (data.http) view.insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('iptv_http', data.http))}</p>`);
     if (list === 'tn' && items.some((c) => c.kodi_only)) view.insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('iptv_why_idan'))}</p>`);
   }

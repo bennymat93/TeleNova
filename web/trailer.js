@@ -56,7 +56,12 @@
       try {
         const yt = await TN.provider('yt');
         if (!yt || !yt.videos || (yt.ready && !yt.ready())) return null;
-        const k = pickYt(await yt.videos(query(m)), m.title);
+        let k = pickYt(await yt.videos(query(m)), m.title);
+        // 11.8.0: a title in the viewer's language (Hebrew / Russian TMDb names) rarely names the film the way the
+        // trailers on YouTube do (their titles are mostly the original name): no trailer was found. The original
+        // title (meta.original, when the caller has it) is tried next
+        const orig = String(m.original || '').trim();
+        if (!k && orig && norm(orig) !== norm(m.title)) k = pickYt(await yt.videos(query(Object.assign({}, m, {title: orig}))), orig);
         return k ? {key: k, from: 'yt'} : null;
       } catch (e) { return null; }
     })();

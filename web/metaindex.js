@@ -462,7 +462,8 @@
     if (!s) { plotEl.textContent = t('mi_no_plot'); credEl.textContent = ''; }
     else {
       plotEl.textContent = s.text;
-      credEl.innerHTML = s.href ? `<a href="${esc(s.href)}" target="_blank" rel="noopener">${esc(t('mi_from', s.src))}</a>` : esc(t('mi_from', s.src));
+      // 11.8.0: the link is the source's own data (an Internet Archive uploader writes licenseurl): http(s) only, never javascript: / data:
+      credEl.innerHTML = s.href && /^https?:\/\//i.test(String(s.href)) ? `<a href="${esc(s.href)}" target="_blank" rel="noopener">${esc(t('mi_from', s.src))}</a>` : esc(t('mi_from', s.src));
       if (s.lang !== l) {
         const k = row.key + '|' + l, have = trGet(k);
         const show = (tx) => { plotEl.textContent = tx; credEl.insertAdjacentHTML('beforeend', ' · <b>' + esc(t('mi_auto_tr')) + '</b>'); };

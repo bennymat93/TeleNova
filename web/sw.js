@@ -47,7 +47,10 @@ const MODULES = ['remote/index.html', 'remote/remote.css', 'remote/remote.js', '
                  'devcheck.js', 'faultlog.js', 'archscan.js',
                  'ha.js', 'freevid.js',          // 11.5.0: free video (PeerTube, Wikimedia Commons)
                  'srcpages.js',   // 11.0.2: premium / free sources   // 11.0: Home Assistant
-                 'marks.js'];     // 11.6.0: Continue watching (#/continue)
+                 'marks.js',      // 11.6.0: Continue watching (#/continue)
+                 // 11.8.0: the script of the Google Drive sign-in return page and the guide / trouble pages of the help centre were never
+                 // precached (help.js fetches both for #/help/q= and #/help/s= links, which failed offline)
+                 'gdrive_cb.js', 'data/help/guide.json', 'data/help/trouble.json'];
 // 6.7.5: vendor/ (the playback engine and its lazy chunks, GramJS, fflate) is served cache-first from a cache of its
 // own that 'activate' keeps: every file name there carries its version, so the bytes behind a name never change.
 // A vendored file replaced under the same name needs this number raised.
@@ -227,7 +230,10 @@ self.addEventListener('fetch', (e) => {
     }
     return r;
   });
-  const cached = () => caches.match(e.request, {ignoreSearch: true}).then((r) => r || (nav ? caches.match('index.html') : undefined));
+  // 11.8.0: this version's own cache only. caches.match() looked in every cache: while a newer version installs or
+  // waits, its cache holds the NEW files under the same names, so an offline (or stalled) page of this version got new
+  // module files (and a new index.html) - the old/new mix the no-skipWaiting rule prevents; a 'pv:' cache too.
+  const cached = () => caches.open(CACHE).then((c) => c.match(e.request, {ignoreSearch: true}).then((r) => r || (nav ? c.match('index.html') : undefined)));
   const offline = () => cached().then((r) => r || Response.error());
   // 6.5.1: no race for a request with a query (the update check "version.js?u=..." must never get the old cached
   // version.js) or a Range request (never a whole cached 200); a navigation is raced even with a query.

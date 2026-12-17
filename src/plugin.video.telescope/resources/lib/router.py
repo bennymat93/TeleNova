@@ -995,11 +995,15 @@ def rd_login(_):
     dlg.create('Real-Debrid', Lf(30176, d['url'], d['user_code']))
     end = time.time() + min(int(d.get('expires_in') or 600), 900)
     ok = False
+    mon = xbmc.Monitor()
     try:
         while time.time() < end and not dlg.iscanceled():
             left = int(end - time.time())
             dlg.update(int(100 - 100.0 * left / max(1, d.get('expires_in') or 600)), Lf(30176, d['url'], d['user_code']))
-            xbmc.sleep(max(2, int(d.get('interval') or 5)) * 1000)
+            # 11.8.0: was xbmc.sleep - with the engine gone (Kodi closing) every poll failed quietly and this loop
+            # went on for up to 15 minutes after Kodi asked the add-on to stop
+            if mon.waitForAbort(max(2, int(d.get('interval') or 5))):
+                break
             try:
                 if rpc.call('rd_device_poll', device_code=d['device_code'], timeout=30).get('ok'):
                     ok = True

@@ -16,10 +16,15 @@
   const MAX = 4500;
   const mem = new Map();
   FT._fetch = (u, o) => G.fetch(u, o);
+  // 11.8.0: the abort listener goes when the wait ends (each 429 / 503 back-off left one on the caller's run-long signal),
+  // and a signal already aborted ends the wait at once (an 'abort' listener added then never fires: it slept on)
   const sleep = (ms, signal) => new Promise((ok, no) => {
-    const tm = setTimeout(ok, ms);
-    if (signal) signal.addEventListener('abort', () => { clearTimeout(tm); no(new Error('aborted')); }, {once: true});
+    if (signal && signal.aborted) { no(new Error('aborted')); return; }
+    const ab = () => { clearTimeout(tm); no(new Error('aborted')); };
+    const tm = setTimeout(() => { if (signal) signal.removeEventListener('abort', ab); ok(); }, ms);
+    if (signal) signal.addEventListener('abort', ab, {once: true});
   });
+  FT._sleep = sleep;                                  // tests
   const tl = (l) => { l = String(l || 'he').toLowerCase().slice(0, 2); return l === 'he' ? 'iw' : l; };
   const iso = (l) => { l = String(l || '').toLowerCase().slice(0, 2); return l === 'iw' ? 'he' : l; };
   FT.cacheKey = function (lines, to) {
@@ -84,12 +89,26 @@
   FT.providers = ['gtx', 'mymemory', 'lingva'];
   FT._p = P;
   function store() { try { return G.localStorage || null; } catch (e) { return null; } }
+  // 11.8.0: both caches had no limit. Each entry is a whole subtitle's translation (tens of KB): the in-memory map grew
+  // with every film of a session, and the "ft_*" keys filled localStorage (about 5 MB) after a few dozen films - they are
+  // not among the caches the app drops when the storage is full (safe.js), so every later settings / sync write failed.
+  const MEM_MAX = 8, LS_MAX = 20;
+  function memPut(key, v) {
+    mem.delete(key); mem.set(key, v);
+    while (mem.size > MEM_MAX) mem.delete(mem.keys().next().value);
+  }
+  function lsTrim(ls, keep) {
+    const ks = [];
+    for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (k && k.indexOf('ft_') === 0 && k !== keep) ks.push(k); }
+    ks.slice(0, Math.max(0, ks.length - (LS_MAX - 1))).forEach((k) => { try { ls.removeItem(k); } catch (e) { /* gone */ } });
+  }
+  FT._limits = {MEM_MAX, LS_MAX, mem: () => mem.size};
   FT.translateLines = async function (lines, to, o) {
     o = o || {};
     lines = (lines || []).map((x) => String(x == null ? '' : x));
     const key = FT.cacheKey(lines, to), ls = store();
     if (mem.has(key)) return {lines: mem.get(key).slice(), provider: 'cache'};
-    try { const c = ls && JSON.parse(ls.getItem(key) || 'null'); if (c && c.length === lines.length) { mem.set(key, c); return {lines: c.slice(), provider: 'cache'}; } } catch (e) { /* none */ }
+    try { const c = ls && JSON.parse(ls.getItem(key) || 'null'); if (c && c.length === lines.length) { memPut(key, c); return {lines: c.slice(), provider: 'cache'}; } } catch (e) { /* none */ }
     const res = lines.slice(), done = new Array(lines.length).fill(false);
     let used = '', n = 0;
     // 11.6.0: the translation memory (tmem.js) first: a line the store holds a safe translation for (made by the AI or
@@ -129,8 +148,8 @@
     };
     await Promise.all([worker(), worker()]);
     if (done.every(Boolean) && lines.length) {
-      mem.set(key, res.slice());
-      try { if (ls) ls.setItem(key, JSON.stringify(res)); } catch (e) { /* full */ }
+      memPut(key, res.slice());
+      try { if (ls) { lsTrim(ls, key); ls.setItem(key, JSON.stringify(res)); } } catch (e) { /* full */ }
     }
     // 11.6.0: when every translator failed, nothing was translated - say so (throw) instead of returning the original
     // lines: the player then showed the untranslated English as "automatic subtitles are on" and stopped looking

@@ -47,18 +47,37 @@
     return n.toLowerCase().replace(/[^\p{L}\p{N}_+! ]/gu, ' ').split(/\s+/).filter(Boolean).join(' ');
   }
 
-  let data = null, loading = null;
+  let data = null, loading = null, fetchedAt = 0;
   const HOUR = 3600000;
+  // 11.8.0: the file was read once a visit and kept for ever: an app left open (a TV on the live page) ran out of its
+  // 26 hours of programmes ("no guide" on every channel) while a newer file waited on the site. Now it is read again
+  // 3 hours after the last read (in the background: the old one serves meanwhile); the channels the viewer's own
+  // guides added (keys "x:...") stay.
+  const REFRESH = 3 * HOUR;
+  const fetchData = () => fetch('data/epg_il.json', {cache: 'no-cache'}).then((r) => (r.ok ? r.json() : null)).then((d) => (d && d.ch ? d : null));
+  function carry(d, old) {
+    if (!old || !old.ch) return d;
+    for (const k of Object.keys(old.ch)) if (/^x:/.test(k) && !d.ch[k]) d.ch[k] = old.ch[k];
+    if (old.index) { if (!d.index) d.index = {}; for (const k of Object.keys(old.index)) if (/^x:/.test(String(old.index[k])) && !d.index[k]) d.index[k] = old.index[k]; }
+    return d;
+  }
   function ready() {
-    if (data) return Promise.resolve(true);
+    if (data) {
+      if (!loading && Date.now() - fetchedAt > REFRESH) {
+        fetchedAt = Date.now();                                 // (one try per 3 hours, also when it fails)
+        const mine = loading = fetchData().then((d) => { if (d && loading === mine) data = carry(d, data); }, () => {})
+          .then(() => { if (loading === mine) loading = null; return true; });
+      }
+      return Promise.resolve(true);
+    }
     if (!loading) {
-      loading = fetch('data/epg_il.json', {cache: 'no-cache'}).then((r) => (r.ok ? r.json() : null))
-        .then((d) => { data = d && d.ch ? d : null; if (!data) loading = null; return !!data; })
+      loading = fetchData()
+        .then((d) => { data = d; fetchedAt = Date.now(); loading = null; return !!data; })
         .catch(() => { loading = null; return false; });
     }
     return loading;
   }
-  TN.on('clearcache', () => { data = null; loading = null; ownDone = null; more.clear(); });
+  TN.on('clearcache', () => { data = null; loading = null; fetchedAt = 0; ownDone = null; more.clear(); });
 
   function keyOf(c) {
     if (!data || !c) return '';
@@ -142,8 +161,9 @@
     wrap.className = 'epgg';
     const tools = document.createElement('div');
     tools.className = 'links';
-    let from = Date.now() - (Date.now() % (HOUR / 2));
-    const first = from;
+    // 11.8.0: "Now" is the half hour of the moment it is pressed (it went back to the one the grid was opened at)
+    const slot = () => Date.now() - (Date.now() % (HOUR / 2));
+    let from = slot();
     const draw = () => {
       const to = from + hours * HOUR, now = Date.now();
       const rows = channels.map((c) => [c, span(c, from, to)]).filter((x) => x[1].length);
@@ -168,6 +188,7 @@
           if (a > at) track.append(Object.assign(document.createElement('div'), {className: 'epgg-gap', style: `width:${(a - at) / 60000 * PX_MIN}px`}));
           const cell = document.createElement('button');
           cell.className = 'epgg-p' + (p.start <= now && p.stop > now ? ' on' : '');
+          cell.setAttribute('data-s', String(p.start)); cell.setAttribute('data-e', String(p.stop));   // 11.8.0: the minute tick
           cell.style.width = Math.max(8, (b - Math.max(a, at)) / 60000 * PX_MIN) + 'px';
           cell.dir = 'auto';
           cell.title = `${hm(p.start)} ${p.title}`;
@@ -180,15 +201,22 @@
         wrap.append(row);
       });
       if (!rows.length) wrap.insertAdjacentHTML('beforeend', `<p class="msg">${TN.esc(TN.t('epg_grid_none'))}</p>`);
-      if (now >= from && now < to) {
-        const line = document.createElement('div');
-        line.className = 'epgg-now';
-        line.style[TN.rtl && TN.rtl() ? 'right' : 'left'] = `calc(var(--epgg-ch) + ${(now - from) / 60000 * PX_MIN}px)`;
-        wrap.append(line);
-      }
+      nowLine();
     };
+    // 11.8.0: the line of "now" and the programme on air moved only when the grid was drawn again (a guide left open
+    // kept an old "now"): every minute both are set again in place (no redraw: the focus of a remote stays)
+    function nowLine() {
+      const now = Date.now(), to = from + hours * HOUR;
+      let line = wrap.querySelector('.epgg-now');
+      if (now >= from && now < to) {
+        if (!line) { line = document.createElement('div'); line.className = 'epgg-now'; wrap.append(line); }
+        line.style[TN.rtl && TN.rtl() ? 'right' : 'left'] = `calc(var(--epgg-ch) + ${(now - from) / 60000 * PX_MIN}px)`;
+      } else if (line) line.remove();
+      wrap.querySelectorAll('.epgg-p[data-s]').forEach((el) => { el.classList.toggle('on', +el.getAttribute('data-s') <= now && +el.getAttribute('data-e') > now); });
+    }
+    const tick = setInterval(() => { if (!wrap.isConnected) { clearInterval(tick); return; } if (!document.hidden) nowLine(); }, 60000);
     tools.append(TN.button('btn ghost', TN.t('epg_earlier'), () => { from -= 2 * HOUR; draw(); }),
-                 TN.button('btn ghost', TN.t('epg_to_now'), () => { from = first; draw(); }),
+                 TN.button('btn ghost', TN.t('epg_to_now'), () => { from = slot(); draw(); }),
                  TN.button('btn ghost', TN.t('epg_later'), () => { from += 2 * HOUR; draw(); }));
     box.append(tools, wrap);
     if (data && Date.now() - data.generated * 1000 > 18 * HOUR) {

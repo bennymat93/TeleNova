@@ -76,6 +76,117 @@
               get: (n) => TN.get(n, undefined), put: (n, v) => TN.put(n, v), drop: (n) => (TN.drop ? TN.drop(n) : TN.put(n, null))};
     }
     const portOf = (host) => (host && 'port' in host ? host.port : browserPort());
+
+    // ---------------------------------------------------------------- 11.8.0: Continue watching (bn_marks, marks.js)
+    // bn_marks {v, u: {<user id>: {items: {key: item}, hist: {key: entry}, gone: {key: ms}}}} travelled as ONE value
+    // (last writer wins): a video removed here came back from another device, and two devices that changed it at the
+    // same time lost one side. Now it is merged per user and per video: the later item (ch, else at), the later History
+    // entry (last) with the stops of both, the tombstones (gone: removed / finished) of both - an item that did not
+    // change after its tombstone stays out. And the copy that travels is kept under MAXJ (a long history pushed
+    // bn_marks over it, and then the marks silently stopped syncing): older History entries keep fewer stops, then
+    // fewer entries travel; this browser keeps its whole history. Missing from the copy is never a removal.
+    const MK_CAP = MAXJ - 2048, MK_STOPS = 50, MK_GONE_MS = 120 * 86400000, MK_GONE_N = 300;
+    const mkNum = (x) => (Number(x) > 0 && isFinite(Number(x)) ? Number(x) : 0);
+    const mkCh = (it) => Math.max(mkNum(it.at), mkNum(it.ch));
+    const mkLen = (v) => SD.canon(v).length;
+    function mkStops(a, b) {                       // the stops of both copies of one History entry, once each, oldest first
+      const seen = new Set(), out = [];
+      for (const x of (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : [])) {
+        if (!isDict(x)) continue;
+        const k = [mkNum(x.at), mkNum(x.t), x.why || '', x.end ? 1 : 0].join('|');
+        if (!seen.has(k)) { seen.add(k); out.push(x); }
+      }
+      return out.sort((p, q) => mkNum(p.at) - mkNum(q.at)).slice(-MK_STOPS);
+    }
+    function marksUser(x, y, now) {                // x: this browser's, y: the account's
+      x = isDict(x) ? x : {}; y = isDict(y) ? y : {};
+      const xi = isDict(x.items) ? x.items : {}, yi = isDict(y.items) ? y.items : {}, xh = isDict(x.hist) ? x.hist : {}, yh = isDict(y.hist) ? y.hist : {};
+      const gone = {};
+      for (const g of [x.gone, y.gone]) if (isDict(g)) for (const k of Object.keys(g)) if (mkNum(g[k]) > mkNum(gone[k])) gone[k] = mkNum(g[k]);
+      const hist = {};
+      for (const k of Object.keys(xh).concat(Object.keys(yh))) {
+        if (k in hist) continue;
+        const p = isDict(xh[k]) ? xh[k] : null, q = isDict(yh[k]) ? yh[k] : null;
+        if (!p || !q) { if (p || q) hist[k] = p || q; continue; }
+        hist[k] = Object.assign({}, mkNum(q.last) > mkNum(p.last) ? q : p, {stops: mkStops(p.stops, q.stops)});
+      }
+      const items = {};
+      for (const k of Object.keys(xi).concat(Object.keys(yi))) {
+        if (k in items) continue;
+        const p = isDict(xi[k]) ? xi[k] : null, q = isDict(yi[k]) ? yi[k] : null;
+        const it = p && q ? (mkCh(q) > mkCh(p) ? q : p) : p || q;
+        if (!it) continue;
+        if (mkNum(gone[k]) >= mkCh(it)) continue;                        // removed / finished after its last change
+        if (isDict(hist[k]) && mkNum(hist[k].done) >= mkCh(it)) continue;  // (a copy of before 11.8.0: no tombstone)
+        items[k] = it;
+      }
+      // old tombstones go (120 days), at most 300 (the newest)
+      const gk = Object.keys(gone).filter((k) => !(now && now - gone[k] > MK_GONE_MS)).sort((a, b) => gone[b] - gone[a]).slice(0, MK_GONE_N);
+      const g2 = {};
+      for (const k of gk) g2[k] = gone[k];
+      return {items, hist, gone: g2};
+    }
+    // deleted: ids of profiles deleted on this browser (store.js dropMarks removed their marks: they do not come back)
+    function marksMerge(cur, inc, deleted, now) {
+      const a = isDict(cur) && isDict(cur.u) ? cur.u : {}, b = isDict(inc) && isDict(inc.u) ? inc.u : {};
+      const out = {v: 1, u: {}};
+      for (const uid of Object.keys(a).concat(Object.keys(b))) {
+        if (uid in out.u || (deleted && deleted.has(uid))) continue;
+        out.u[uid] = marksUser(a[uid], b[uid], now);
+      }
+      return out;
+    }
+    // the copy of bn_marks that travels: under cap. Steps: [History entries kept (newest first), stops per entry,
+    // Continue watching items kept (newest first)]
+    const MK_STEPS = [[200, 12, 1e9], [120, 6, 1e9], [80, 3, 1e9], [60, 1, 1e9], [30, 1, 1e9], [10, 1, 1e9], [0, 0, 1e9], [0, 0, 60], [0, 0, 25], [0, 0, 10]];
+    function marksCopy(v, cap) {
+      cap = cap || MK_CAP;
+      if (!isDict(v) || !isDict(v.u) || mkLen(v) <= cap) return v;
+      let out = null;
+      for (const [nh, ns, ni] of MK_STEPS) {
+        out = {v: v.v || 1, u: {}};
+        for (const uid of Object.keys(v.u)) {
+          const x = isDict(v.u[uid]) ? v.u[uid] : {}, xh = isDict(x.hist) ? x.hist : {}, xi = isDict(x.items) ? x.items : {};
+          const hk = Object.keys(xh).filter((k) => isDict(xh[k])).sort((p, q) => mkNum(xh[q].last) - mkNum(xh[p].last) || (p < q ? -1 : 1)).slice(0, nh);
+          const ik = Object.keys(xi).filter((k) => isDict(xi[k])).sort((p, q) => mkNum(xi[q].at) - mkNum(xi[p].at) || (p < q ? -1 : 1)).slice(0, ni);
+          const hist = {}, items = {};
+          for (const k of hk) hist[k] = Object.assign({}, xh[k], {stops: (Array.isArray(xh[k].stops) ? xh[k].stops : []).slice(-ns)});
+          for (const k of ik) items[k] = xi[k];
+          out.u[uid] = {items, hist, gone: isDict(x.gone) ? x.gone : {}};
+        }
+        if (mkLen(out) <= cap) return out;
+      }
+      return undefined;                            // (cannot happen in practice: 10 items and the tombstones)
+    }
+    // the copy p holds something the account's copy r lacks: an item / tombstone / History entry changed later, or one
+    // r has not got (a History entry older than all of r's, or an item older than all of r's once r was cut down, is
+    // only missing from r's shorter copy - not new; sending it would bounce between two devices for ever)
+    function mkAhead(p, r) {
+      if (!isDict(p) || !isDict(p.u)) return false;
+      const ru = isDict(r) && isDict(r.u) ? r.u : {};
+      for (const uid of Object.keys(p.u)) {
+        const x = isDict(p.u[uid]) ? p.u[uid] : {}, y = isDict(ru[uid]) ? ru[uid] : {};
+        const xi = isDict(x.items) ? x.items : {}, yi = isDict(y.items) ? y.items : {}, xh = isDict(x.hist) ? x.hist : {}, yh = isDict(y.hist) ? y.hist : {};
+        const xg = isDict(x.gone) ? x.gone : {}, yg = isDict(y.gone) ? y.gone : {};
+        for (const k of Object.keys(xg)) if (mkNum(xg[k]) > mkNum(yg[k])) return true;
+        const yik = Object.keys(yi).filter((k) => isDict(yi[k])), minAt = yik.length >= 10 ? Math.min.apply(null, yik.map((k) => mkNum(yi[k].at))) : 0;
+        for (const k of Object.keys(xi)) {
+          if (!isDict(xi[k])) continue;
+          if (isDict(yi[k]) ? mkCh(xi[k]) > mkCh(yi[k]) : (mkNum(xi[k].at) >= minAt || k in yg)) return true;
+        }
+        const yhk = Object.keys(yh).filter((k) => isDict(yh[k])), minLast = yhk.length ? Math.min.apply(null, yhk.map((k) => mkNum(yh[k].last))) : 0;
+        for (const k of Object.keys(xh)) {
+          if (!isDict(xh[k])) continue;
+          if (isDict(yh[k]) ? mkNum(xh[k].last) > mkNum(yh[k].last) : mkNum(xh[k].last) > minLast) return true;
+        }
+      }
+      return false;
+    }
+    const isMk = (u) => u.codec === 'json' && u.kid === 'bn_marks';
+    const mkDeleted = (port) => {
+      const us = port.get('users');
+      return new Set((Array.isArray(us) ? us : []).filter((x) => isDict(x) && Number(x.deleted || 0)).map((x) => String(x.id)));
+    };
     const banned = (k) => !k || TW.SESSION_RX.test(k) || TW.isLocal(k) || LOCAL.test(String(k).replace(/^bn[:_]/, ''));
     // unit: {id, addon, kid, wk, codec, flags}; wk 'name' (cfg) | 'bn:name' | 'bn:name.field'
     function units(port, remote) {
@@ -111,6 +222,8 @@
       }
       const v = readWeb(port, u.wk);
       if (v === undefined || v === null) return undefined;
+      // 11.8.0: Continue watching: merged with the account's copy (old), then cut under the cap - never left out
+      if (isMk(u)) return marksCopy(isDict(old) ? marksMerge(v, old, mkDeleted(port), Date.now()) : v);
       if (u.codec === 'json') return SD.canon(v).length > MAXJ ? undefined : v;
       return TW.CODECS[u.codec].enc(v, old, last);
     }
@@ -163,6 +276,9 @@
         // joining never erases - 6.2.0: only on this browser's first look and only over an empty value the account never
         // stamped; an account value cleared on purpose (stamp > 0) wins
         if (first && m[1] === 0 && R && st(R) === 0 && !emptyish(P) && emptyish(docProject(u, R[0]))) m = [c, stampNow];
+        // 11.8.0: Continue watching: P is this browser's marks merged with the account's, so P differs from the last round
+        // whenever ANOTHER device changed them; it is sent (stamped now) only when this browser holds something newer
+        if (isMk(u) && P !== undefined) m = mkAhead(P, R ? R[0] : undefined) ? [c, stampNow] : [c, isPair(ms[u.id]) ? ms[u.id][1] : 0];
         ms[u.id] = m;
         if (P === undefined || (u.flags.includes('m') && !R)) continue;
         const flat = u.codec === 'iptv' ? TW.IPTV.toDoc(P, R && R[0]) : P;
@@ -210,7 +326,9 @@
           if (!M) continue;
           const m = isPair(ms[u.id]) ? ms[u.id] : [NONE, 0];
           const differs = () => forced && forced.has(u.id) && canonOf(docProject(u, M[0])) !== m[0];
-          if (u.flags.includes('r') ? emptyish(readWeb(port, u.wk)) : st(M) > m[1] || differs()) newer.push([u, M]);
+          // 11.8.0: + Continue watching: merged in whenever the account has a copy (it may hold what this browser lacks
+          // even when this browser's own stamp won the round)
+          if (u.flags.includes('r') ? emptyish(readWeb(port, u.wk)) : st(M) > m[1] || differs() || isMk(u)) newer.push([u, M]);
         }
         if (!newer.length) continue;
         let wrote = false;
@@ -229,6 +347,15 @@
           const cur = u.codec === 'iptv' ? port.get('iptv_own') : readWeb(port, u.wk);
           let v;
           if (u.codec === 'iptv') { const p = TW.IPTV.fromDoc(M[0]); v = p && TW.IPTV.toWeb(p, cur); }
+          // 11.8.0: Continue watching merged per user and per video (see marksMerge), never replaced whole
+          else if (isMk(u)) {
+            if (okJson(u.kid, M[0], isDict(cur) ? cur : undefined) && isDict(M[0])) {
+              v = marksMerge(cur, M[0], mkDeleted(port), Date.now());
+              const m = isPair(ms[u.id]) ? ms[u.id] : [NONE, 0];
+              if (isDict(cur) && SD.canon(v) === SD.canon(cur)) { v = undefined; wrote = st(M) > m[1]; }   // nothing new here: only the stamp
+              else if (root.TN && typeof root.TN.emit === 'function') setTimeout(() => { try { root.TN.emit('marks', null); } catch (e) { /* no page */ } }, 0);
+            }
+          }
           // 11.7.0: a store of this browser too big to travel (project() sends nothing over MAXJ, e.g. a long Continue
           // watching history in bn_marks) was replaced whole by the account's smaller copy at the next change elsewhere
           else if (u.codec === 'json') v = okJson(u.kid, M[0], cur) && !(cur != null && SD.canon(cur).length > MAXJ) ? M[0] : undefined;
@@ -504,7 +631,7 @@
 
     return {cycle, localDoc, sig, reads, markOf, caption, noteOf, mine, DOC_DEVICE, TAG, NOTE, LOCAL, READS,
             units, project, stampInto, applyFrom, syncedMap, browserPort, TWINS: TW.TWINS, SESSION_RX: TW.SESSION_RX,
-            seal, openEnv, takeSecrets, learnSkew, skewOf, stampFor, browserSleep};
+            seal, openEnv, takeSecrets, learnSkew, skewOf, stampFor, browserSleep, marksMerge, marksCopy, mkAhead, MK_CAP};
   }
   const api = {make};
   if (typeof module === 'object' && module.exports) module.exports = api;

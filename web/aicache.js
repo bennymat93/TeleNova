@@ -38,22 +38,82 @@
     });
     return dbp;
   }
+  // 11.8.0: with IndexedDB the memory map holds only what IndexedDB would not take (a failed write). It mirrored every
+  // write before: every title's whole line list (up to 20 000 lines) and every subtitle blob stayed in memory for the
+  // life of the page - on a TV that is left open for days it grew with each film watched.
   async function get(store, key) {
     const d = await db();
     if (!d) return mem[store].get(key);
     return new Promise((ok) => {
-      try { const q = d.transaction(store).objectStore(store).get(key); q.onsuccess = () => ok(q.result); q.onerror = () => ok(mem[store].get(key)); }
+      try { const q = d.transaction(store).objectStore(store).get(key); q.onsuccess = () => ok(mem[store].has(key) ? mem[store].get(key) : q.result); q.onerror = () => ok(mem[store].get(key)); }
       catch (e) { ok(mem[store].get(key)); }
     });
   }
   async function put(store, key, val) {
-    mem[store].set(key, val);
+    const d = await db();
+    if (!d) { mem[store].set(key, val); return; }
+    await new Promise((ok) => {
+      const fail = () => { mem[store].set(key, val); ok(); };
+      try { const tx = d.transaction(store, 'readwrite'); tx.objectStore(store).put(val, key); tx.oncomplete = () => { mem[store].delete(key); ok(); }; tx.onerror = fail; tx.onabort = fail; }
+      catch (e) { fail(); }
+    });
+  }
+  async function del(store, key) {
+    mem[store].delete(key);
     const d = await db();
     if (!d) return;
     await new Promise((ok) => {
-      try { const tx = d.transaction(store, 'readwrite'); tx.objectStore(store).put(val, key); tx.oncomplete = ok; tx.onerror = ok; tx.onabort = ok; }
+      try { const tx = d.transaction(store, 'readwrite'); tx.objectStore(store).delete(key); tx.oncomplete = ok; tx.onerror = ok; tx.onabort = ok; }
       catch (e) { ok(); }
     });
+  }
+  // every key of a store (null: cannot be listed cheaply - an engine without getAllKeys; no trim then)
+  async function keysOf(store) {
+    const d = await db();
+    if (!d) return Array.from(mem[store].keys());
+    return new Promise((ok) => {
+      try {
+        const os = d.transaction(store).objectStore(store);
+        if (typeof os.getAllKeys !== 'function') { ok(null); return; }
+        const q = os.getAllKeys(); q.onsuccess = () => ok(Array.from(q.result || []).map(String)); q.onerror = () => ok(null);
+      } catch (e) { ok(null); }
+    });
+  }
+  // 11.8.0: the titles store had no limit: each film or episode translated added an entry (up to 20 000 lines) for ever,
+  // until the device's storage quota stopped every write (new translations, the translation memory). Each title used
+  // in this session is stamped (stats 'titles_at', once per title, written 20 s later); past C.maxTitles entries the
+  // ones used longest ago go (an entry from before 11.8.0 has no stamp: it counts as the oldest). A title of this
+  // session is never dropped.
+  // 11.8.0: the blobs store (whole-file translations of subs.js, AI search answers of aisearch.js - their TTL is checked
+  // on read only, nothing was ever deleted) grew the same way: it is stamped ('blobs_at') and cut at C.maxBlobs alike
+  const touched = {titles: new Set(), blobs: new Set()};
+  let stampT = 0;
+  function touch(k, store) {
+    const set = touched[store || 'titles'];
+    if (set.has(k)) return;
+    set.add(k);
+    clearTimeout(stampT);
+    stampT = setTimeout(() => { trim().catch(() => {}); }, 20000);
+    if (stampT && typeof stampT.unref === 'function') stampT.unref();   // node tests: no wait at the end
+  }
+  async function trimStore(store, maxN, def) {
+    const now = Date.now(), at = Object.assign({}, (await get('stats', store + '_at')) || {}), mine = touched[store];
+    mine.forEach((k) => { at[k] = now; });
+    const all = await keysOf(store);
+    if (all) {
+      const max = Math.max(1, Number(maxN) || def);
+      if (all.length > max) {
+        const old = all.filter((k) => !mine.has(k)).sort((a, b) => (at[a] || 0) - (at[b] || 0)).slice(0, all.length - max);
+        for (const k of old) { await del(store, k); delete at[k]; }
+      }
+      const live = new Set(all);
+      Object.keys(at).forEach((k) => { if (!live.has(k) && !mine.has(k)) delete at[k]; });
+    }
+    await put('stats', store + '_at', at);
+  }
+  async function trim() {
+    await trimStore('titles', C.maxTitles, 300);
+    await trimStore('blobs', C.maxBlobs, 200);
   }
   const tkey = (id, lang) => String(lang || 'he').toLowerCase().replace(/^iw$/, 'he') + '|' + String(id || '').slice(0, 300);
   const ls = () => { try { return G.localStorage || null; } catch (e) { return null; } };
@@ -88,12 +148,13 @@
       const old = legacy(id, String(lang || 'he'));
       if (old) { v = {cues: old.cues, ranges: old.ranges}; await put('titles', k, v); }
     }
+    if (v) touch(k);                                  // 11.8.0
     v = v || {cues: [], ranges: []};
     const level = v.cues.length ? Math.min.apply(null, v.cues.map((c) => Number(c.q) || 0)) : 0;
     // 11.6.0: meta = {fp (the link the lines were made from), dur (its length)}; null for an entry made before 11.6.0
     return {cues: v.cues.slice(), ranges: v.ranges.slice(), level, meta: v.meta ? Object.assign({}, v.meta) : null};
   };
-  C.putCues = function (id, lang, cues) { const k = tkey(id, lang); return serial(k, () => putCues0(k, cues)); };
+  C.putCues = function (id, lang, cues) { const k = tkey(id, lang); touch(k); return serial(k, () => putCues0(k, cues)); };
   async function putCues0(k, cues) {
     const v = (await get('titles', k)) || {cues: [], ranges: []};
     const list = v.cues.slice();
@@ -108,7 +169,7 @@
   }
   // 11.6.0: a write of cues / ranges keeps the entry's meta (fp, dur)
   const keep = (v, o) => (v && v.meta ? Object.assign(o, {meta: v.meta}) : o);
-  C.addRange = function (id, lang, a, b) { const k = tkey(id, lang); return serial(k, () => addRange0(k, a, b)); };
+  C.addRange = function (id, lang, a, b) { const k = tkey(id, lang); touch(k); return serial(k, () => addRange0(k, a, b)); };
   async function addRange0(k, a, b) {
     const v = (await get('titles', k)) || {cues: [], ranges: []};
     const r = v.ranges.concat([[a, b]]).sort((x, y) => x[0] - y[0]);
@@ -119,6 +180,7 @@
   // 11.6.0: what the entry was made from (merged into its meta): {fp, dur}
   C.setMeta = function (id, lang, meta) {
     const k = tkey(id, lang);
+    touch(k);
     return serial(k, async () => {
       const v = (await get('titles', k)) || {cues: [], ranges: []};
       await put('titles', k, {cues: v.cues, ranges: v.ranges, meta: Object.assign({}, v.meta || {}, meta || {})});
@@ -127,6 +189,7 @@
   // 11.6.0: one read-modify-write of the whole entry, in the title's write order: fn({cues, ranges, meta}) -> the new entry
   C.rewrite = function (id, lang, fn) {
     const k = tkey(id, lang);
+    touch(k);
     return serial(k, async () => {
       const v = (await get('titles', k)) || {cues: [], ranges: []};
       const nv = fn({cues: v.cues.slice(), ranges: v.ranges.slice(), meta: v.meta ? Object.assign({}, v.meta) : null});
@@ -224,11 +287,19 @@
     for (const [x, y] of (entry && entry.ranges) || []) n += Math.max(0, Math.min(b, y) - Math.max(a, x));
     return Math.min(1, n / (b - a));
   };
-  C.getBlob = async (key) => (key ? (await get('blobs', String(key))) || null : null);
-  C.putBlob = async (key, lines) => { if (key && Array.isArray(lines)) await put('blobs', String(key), lines); };
+  C.getBlob = async (key) => {
+    if (!key) return null;
+    const v = (await get('blobs', String(key))) || null;
+    if (v) touch(String(key), 'blobs');               // 11.8.0
+    return v;
+  };
+  C.putBlob = async (key, lines) => { if (key && Array.isArray(lines)) { touch(String(key), 'blobs'); await put('blobs', String(key), lines); } };
   C.getStats = async () => (await get('stats', 'models')) || {};
   C.putStats = async (o) => { await put('stats', 'models', o || {}); };
-  C.clear = () => { for (const s of STORES) mem[s].clear(); };
+  C.clear = () => { for (const s of STORES) mem[s].clear(); touched.titles.clear(); touched.blobs.clear(); };
+  C.maxTitles = 300;                                  // 11.8.0
+  C.maxBlobs = 200;                                   // 11.8.0
+  C._trim = trim; C._mem = () => mem;               // tests
   C._key = tkey;
   G.TNAiCache = C;
   if (typeof module !== 'undefined' && module.exports) module.exports = C;

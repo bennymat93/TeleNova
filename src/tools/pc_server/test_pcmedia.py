@@ -100,6 +100,83 @@ class Pure(unittest.TestCase):
         self.assertNotIn('file', a[a.index('-protocol_whitelist') + 1].split(','))
 
 
+class Sessions(unittest.TestCase):
+    """11.8.0: one ffmpeg per HLS session even for two requests at once, and an idle session is reaped with no
+    further request (a fake ffmpeg: Popen is replaced, no real process)."""
+    def setUp(self):
+        self.saved = (pcmedia.subprocess.Popen, pcmedia.tool, pcmedia.IDLE, pcmedia._HLS_ROOT)
+        self.tmp = tempfile.mkdtemp()
+        pcmedia._HLS_ROOT = self.tmp
+        self.started, self.killed = [], []
+        test = self
+
+        class P(object):
+            def __init__(self, cmd, cwd=None, **kw):
+                time.sleep(0.2)                       # a slow start: the second request arrives meanwhile
+                self.cwd, self.alive = cwd, True
+                with open(os.path.join(cwd, 'index.m3u8'), 'w') as f:
+                    f.write('#EXTM3U\n')
+                test.started.append(self)
+
+            def poll(self):
+                return None if self.alive else 0
+
+            def kill(self):
+                self.alive = False
+                test.killed.append(self)
+
+            def wait(self, t=None):
+                return 0
+        pcmedia.subprocess.Popen = P
+        pcmedia.tool = lambda name: '/bin/' + name
+
+    def tearDown(self):
+        pcmedia.subprocess.Popen, pcmedia.tool, pcmedia.IDLE, pcmedia._HLS_ROOT = self.saved
+        with pcmedia._lock:
+            pcmedia._sessions.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_one_ffmpeg_for_two_requests(self):
+        hs = [FakeH('/media/hls'), FakeH('/media/hls')]
+        th = [threading.Thread(target=pcmedia._hls_start, args=(h, 'https://h.example/a.mkv', 'copy', 'aac', 0, 0.0)) for h in hs]
+        for t in th:
+            t.start()
+        for t in th:
+            t.join(10)
+        self.assertEqual(len(self.started), 1)
+        self.assertEqual([h.code for h in hs], [302, 302])
+        self.assertEqual(len(pcmedia._sessions), 1)
+
+    def test_failed_start_frees_the_waiter(self):
+        # 11.8.0: ffmpeg cannot start; the second request (same address) must not wait the full 30 s
+        def boom(*a, **k):
+            time.sleep(0.3)
+            raise OSError('no ffmpeg')
+        pcmedia.subprocess.Popen = boom
+        hs = [FakeH('/media/hls'), FakeH('/media/hls')]
+        th = [threading.Thread(target=pcmedia._hls_start, args=(h, 'https://h.example/c.mkv', 'copy', 'aac', 0, 0.0)) for h in hs]
+        t0 = time.time()
+        th[0].start()
+        time.sleep(0.05)
+        th[1].start()
+        for t in th:
+            t.join(10)
+        self.assertLess(time.time() - t0, 5)
+        self.assertEqual([h.code for h in hs], [502, 502])
+        self.assertFalse(pcmedia._sessions)
+
+    def test_idle_session_reaped_without_requests(self):
+        pcmedia.IDLE = 0.3
+        h = FakeH('/media/hls')
+        pcmedia._hls_start(h, 'https://h.example/b.mkv', 'copy', 'aac', 0, 0.0)
+        self.assertEqual(h.code, 302)
+        end = time.time() + 5
+        while time.time() < end and pcmedia._sessions:
+            time.sleep(0.1)
+        self.assertFalse(pcmedia._sessions)
+        self.assertEqual(len(self.killed), 1)
+
+
 @unittest.skipUnless(pcmedia.available(), 'no ffmpeg on this PC')
 class Live(unittest.TestCase):
     @classmethod

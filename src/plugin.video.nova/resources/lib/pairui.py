@@ -147,7 +147,10 @@ class UI(object):
     def cancelled(self):
         if self.dlg is not None and self.dlg.iscanceled():
             self._cancel = True
-        return self._cancel or xbmc.Monitor().abortRequested()
+        # 11.8.0: the shared Monitor - a new one per poll (accept() asks many times a second) was created and freed
+        # while Kodi delivered notifications, the crash common.monitor() exists to avoid
+        from .common import monitor
+        return self._cancel or monitor().abortRequested()
 
     def confirm_code(self, code, peer):
         self.close()
@@ -178,7 +181,8 @@ class Engine(object):
         """review 16/11: the new API id and hash were written one after the other, and each write restarts the
         engine. Wait until the restarts are over: a few quiet seconds, then two 'connected' answers 3 s apart."""
         end = time.time() + seconds
-        mon = xbmc.Monitor()
+        from .common import monitor
+        mon = monitor()                 # 11.8.0: the process's one Monitor (common.monitor)
         if mon.waitForAbort(5):
             return False
         seen = 0

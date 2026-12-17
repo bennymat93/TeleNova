@@ -300,6 +300,21 @@ res = ns['gemini_check'](GFAKE, get=fget)
 check(got[0][2] == {'x-goog-api-key': GFAKE} and GFAKE not in got[0][0] and 'key' not in (got[0][1] or {}), 'key in the header')
 check(res[0] is False and GFAKE not in res[1] and '403' in res[1], 'clear message, key scrubbed: %r' % (res,))
 check(ns['gemini_check']('AQ.fake-new-style', get=lambda *a, **k: R2(200, {}))[0] is True, 'no AIza prefix required')
+# 11.8.0: without get= the module's own requests is used - it is not imported at the top of accounts.py
+import types  # noqa: E402
+_fake_rq = types.ModuleType('requests')
+_fake_rq.get = lambda *a, **k: R2(200, {})
+_had_rq = sys.modules.get('requests')
+sys.modules['requests'] = _fake_rq
+try:
+    ns2 = {}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), 'accounts.py', 'exec'), ns2)
+    check(ns2['gemini_check']('AQ.fake')[0] is True, 'gemini_check without get= imports requests itself')
+finally:
+    if _had_rq is not None:
+        sys.modules['requests'] = _had_rq
+    else:
+        del sys.modules['requests']
 
 
 # ---- 6.7.2: the shared PC translation cache in mtrans (fake HTTP): asked before the AI, filled after a full AI run

@@ -80,7 +80,8 @@ function storage() { const m = new Map(); return {getItem: (k) => (m.has(k) ? m.
     const merged = SD.empty();
     merged.settings = SD.dict(); merged.settings.web = SD.dict(); merged.settings.web.bn_marks = [{v: 1, u: {u1: {items: {}, hist: {}}}}, 1800000999];
     WS.applyFrom(port, {set: {}}, merged, null);
-    ok(!puts.includes('marks') && Object.keys(stores.marks.u.u1.hist).length === 400, 'sync: a local store over the size cap is not overwritten by the account\'s copy');
+    // 11.8.0: merged per video now (websync.js marksMerge): the local entries all stay
+    ok(Object.keys(stores.marks.u.u1.hist).length === 400, 'sync: a local store over the size cap is not overwritten by the account\'s copy');
     stores.marks = {v: 1, u: {}};
     WS.applyFrom(port, {set: {}}, merged, null);
     ok(puts.includes('marks'), 'sync: a small one still takes the account\'s newer copy');

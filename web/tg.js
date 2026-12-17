@@ -7,7 +7,7 @@
 // (see README.md, "How to test").
 //
 // Libraries, fetched here on first use:
-//   vendor/gramjs-2.26.21-c69.min.js  GramJS, the MTProto client (window.GramJS) - our own bundle, see src/qa/web/build_gramjs.py
+//   vendor/gramjs-2.26.21-c69-nlb.min.js  GramJS, the MTProto client (window.GramJS) - our own bundle, see src/qa/web/build_gramjs.py
 //   vendor/fflate-0.8.2.umd.js + sealed.js  the build's sealed file format (zlib, zip, PBKDF2 / HMAC through WebCrypto)
 //   qrcode-generator 1.4.4 (CDN)  draws the login QR code on a canvas (only for a QR sign-in)
 // 6.5.1: the lifecycle (connect, resume, the supervisor, the QR loop, timeouts) is tested in src/qa/web/t_tglogin.js.
@@ -27,7 +27,8 @@
   // 6.5.1: fflate is a copy of ours (web/vendor, the same bytes as the pinned CDN file: the hash is unchanged), so
   // connecting no longer depends on jsDelivr; the QR drawing library stays on the CDN and is fetched only for a QR.
   const LIBS = {
-    GramJS: ['vendor/gramjs-2.26.21-c69.min.js', 'sha384-rmhU7PUoNyq/JJ9XS3k0y/Fn33mPieKtdDR9Rw9ToPkIA9u/yRQNOqDU8Xh7xYmo'],
+    // 11.8.0: -nlb = the same bundle without its one look-behind regex, which stopped the whole file on iOS 15 - 16.3
+    GramJS: ['vendor/gramjs-2.26.21-c69-nlb.min.js', 'sha384-ucbXXLtr/JFqpnApmyByYLavvNZVx2moKjTBIGmR7nKWlYDRHyptbdPTOv8rnppl'],
     fflate: ['vendor/fflate-0.8.2.umd.js', 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT'],
     Sealed: ['sealed.js', 'sha384-3QiOYAjKOjUimzokSr13TVO6o8T7mwjpx2sVoXcfFSLnX+slMlEH14GsyFCW1hgC'],
     qrcode: ['https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'],

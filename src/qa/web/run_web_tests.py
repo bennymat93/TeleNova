@@ -194,6 +194,14 @@ def main():
         run('t_oldengine.js (Node)', [node, os.path.join(HERE, 't_oldengine.js')], quiet=True)
         run('t_nav117.js (Node)', [node, os.path.join(HERE, 't_nav117.js')], quiet=True)
         run('t_store1170.js (Node)', [node, os.path.join(HERE, 't_store1170.js')], quiet=True)
+        # 11.8.0: audit rounds 9-12
+        run('t_gramjs_nlb.js (Node)', [node, os.path.join(HERE, 't_gramjs_nlb.js')], quiet=True)
+        run('t_content118.js (Node)', [node, os.path.join(HERE, 't_content118.js')], quiet=True)
+        run('t_marks_sync.js (Node)', [node, os.path.join(HERE, 't_marks_sync.js')], quiet=True)
+        run('t_perf118.js (Node)', [node, os.path.join(HERE, 't_perf118.js')], quiet=True)
+        run('t_regress118.js (Node)', [node, os.path.join(HERE, 't_regress118.js')], quiet=True)
+        run('one xbmc.Monitor per add-on (Python)', [sys.executable, os.path.join(HERE, '..', 't_one_monitor.py')], quiet=True)
+        run('menu texts (Python)', [sys.executable, os.path.join(HERE, '..', 't_menutext.py')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

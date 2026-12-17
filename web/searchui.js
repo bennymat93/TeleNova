@@ -494,7 +494,7 @@
       if (e && e.note && e.note !== 'ais_note_text') out.appendChild(el('p', 'ais-note', t(e.note)));   // 7.0.3: why the AI gave nothing
       const msg = el('p', 'msg', UI.errorText(e));
       out.appendChild(msg);
-      if (e && e.code === 'offline') { G.addEventListener('online', () => { if (ctx.current()) run(); }, {once: true}); return; }
+      if (e && e.code === 'offline') { if (!run.waitOnline) { run.waitOnline = true; G.addEventListener('online', () => { run.waitOnline = false; if (ctx.current()) run(); }, {once: true}); } return; }   // 11.8.0: one waiting listener per page, not one per failed try
       if (e && e.chips && e.chips.length) chipRow(e.chips);
       acts(e && e.code === 'none');
     }

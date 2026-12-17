@@ -447,6 +447,9 @@ const httpsOnly = SC.httpsOnly;
 // screen, after a probe confirmed that it loads. A dead logo or favicon leaves the placeholder (class noimg), never
 // an empty box. No address (or the app icon) = the placeholder at once.
 const picOk = new Set();
+// 11.8.0: the set of addresses known to load grew with every picture seen in a session (a TV left open for days);
+// past 2000 it starts over (a forgotten address is only probed again)
+const picSeen = (u) => { if (picOk.size >= 2000) picOk.clear(); picOk.add(u); };
 function loadPic(el) {
   const u = el._pic, css = u && cssUrl(u);
   if (!u) return;
@@ -454,7 +457,7 @@ function loadPic(el) {
   if (picOk.has(u)) { el.style.backgroundImage = css; return; }
   if (el._sharp) { loadSharp(el, u); return; }
   const im = new Image();
-  im.onload = () => { picOk.add(u); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = css; } };
+  im.onload = () => { picSeen(u); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = css; } };
   im.onerror = () => { if (el._pic === u) { el.style.backgroundImage = ''; el.classList.add('noimg'); } };
   try { im.src = new URL(u, document.baseURI).href; } catch (e) { el.classList.add('noimg'); }
 }
@@ -479,7 +482,7 @@ function loadSharp(el, u) {
     const v = list[i], im = new Image();
     im.onload = () => {
       if (/ytimg\.com/.test(v) && im.naturalWidth <= 120 && i < list.length - 1) { next(i + 1); return; }
-      picOk.add(v);
+      picSeen(v);
       if (el._pic === u) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(v); }
     };
     im.onerror = () => next(i + 1);
@@ -2075,7 +2078,7 @@ function featuredHero(root, ctx) {
                actions: tv ? [] : [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})]});
     el.classList.add('hero-home');
     // 11.2: Trailer on the banner (asked of TMDb / YouTube only when pressed)
-    if (!tv && el.acts) loadModule('trailer').then(() => { if (el.isConnected) el.acts.insertBefore(self.TNTrailer.button({type: r.media_type, id: r.id, title, year: (r.release_date || r.first_air_date || '').slice(0, 4)}), el.acts.children[1] || null); }).catch(() => {});
+    if (!tv && el.acts) loadModule('trailer').then(() => { if (el.isConnected) el.acts.insertBefore(self.TNTrailer.button({type: r.media_type, id: r.id, title, original: r.original_title || r.original_name || '', year: (r.release_date || r.first_air_date || '').slice(0, 4)}), el.acts.children[1] || null); }).catch(() => {});
     slot.replaceChildren(el);
     if (!tv) homeHero = null;
   }).catch(() => { if (slot.isConnected) slot.remove(); });
@@ -2344,7 +2347,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.7.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.8.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2410,7 +2413,7 @@ async function pageTitle(arg, ctx) {
   if (tr) { const tb = labelButton('btn ghost', 'play', t('trailer'), () => { openTrailer(tr.key, title); noteHistory(entry); }); tb.setAttribute('data-trailer', ''); acts.append(tb); }
   else {
     // 11.2: no TMDb trailer -> a YouTube search (trailer.js); the button appears only when one is found
-    loadModule('trailer').then(() => self.TNTrailer.find({type, id, title, year})).then((r) => {
+    loadModule('trailer').then(() => self.TNTrailer.find({type, id, title, year, original: d.original_title || d.original_name || ''})).then((r) => {   // 11.8.0: the original title for trailer.js's fallback search
       if (!r || !ctx.current() || !acts.isConnected || acts.querySelector('[data-trailer]')) return;
       const tb = labelButton('btn ghost', 'play', t('trailer'), () => { openTrailer(r.key, title); noteHistory(entry); }); tb.setAttribute('data-trailer', '');
       acts.insertBefore(tb, acts.children[1] || null);

@@ -619,7 +619,9 @@ def play(m, id, q, alt='', s=None, e=None):
                                             season=s, episode=e, show=q, alt_show=alt,
                                             tmdb_id=id, mediatype='episode', title=q)
     import re
-    providers.play_with_fallback('', q, alt, tmdb_id=id, mediatype='movie', title=re.sub(r'\s*\(?\d{4}\)?$', '', q))
+    # 11.8.0: the year is cut only when it follows a space - a film called "1917" / "2012" without a release date
+    # used to search Telegram with an empty title
+    providers.play_with_fallback('', q, alt, tmdb_id=id, mediatype='movie', title=re.sub(r'\s+\(?\d{4}\)?$', '', q) or q)
 
 
 def search(m, q='', x='', c=''):

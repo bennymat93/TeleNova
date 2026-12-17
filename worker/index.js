@@ -176,7 +176,8 @@ export async function handle(request, env) {
     const m = /^\/aio\/([0-9a-f]{64})$/.exec(url.pathname);
     if (!env.DROP) return fail(503, 'no_drop', origin, okOrigins);
     if (!m) return fail(400, 'id', origin, okOrigins);
-    const ip = request.headers.get('cf-connecting-ip') || 'x';
+    // 11.8.0: counted per network (netKey: an IPv6 client owns a whole /64 and could take a fresh address per guess)
+    const ip = netKey(request.headers.get('cf-connecting-ip') || 'x');
     const rk = 'r:' + ip + ':' + Math.floor(Date.now() / 3600000);
     const misses = Number(await env.DROP.get(rk) || 0);
     if (misses >= 20) return fail(429, 'busy', origin, okOrigins);
@@ -274,8 +275,14 @@ export async function handle(request, env) {
     return new Response(JSON.stringify({redirect: next ? next.toString() : null}), {status: 200, headers: h});
   }
   if (!h.has('cache-control')) h.set('cache-control', 'no-store');
+  // 11.8.0: every relayed answer has the same address (<helper>/p); the target is a request header. A cacheable answer
+  // (an HLS segment / playlist with max-age, read by hls.js through XHR, which has no cache: 'no-store') was then
+  // stored by the browser under /p alone and served again for the NEXT target. The cache key now holds the target
+  // and everything that changes the answer.
+  h.set('Vary', PROXY_VARY);
   return new Response(res.body, {status: res.status, headers: h});
 }
+const PROXY_VARY = 'Origin, X-TN-Target, X-TN-Cookie, Range, Authorization, X-StremThru-Authorization, X-Goog-Api-Key';
 
 // ------------------------------------------------------------------------------------------------ 7.1 Transfer & Sync
 // The relay of the Transfer & Sync tool. It never sees anything it could read: the two devices agree a key with
@@ -373,6 +380,11 @@ export async function xferOp(st, op, a, now) {
   if (op === 'del') { await st.delete(sk); return {status: 204}; }
   return {status: 400, error: 'op'};
 }
+// 11.8.0: a limit counter key ends with the number of its period: lo: hour, lm: / lg: 10 minutes, ld: day
+export function limitDone(k, now) {
+  const slot = Number(k.slice(k.lastIndexOf(':') + 1)), len = {lo: 3600000, lm: 600000, lg: 600000, ld: 86400000}[k.slice(0, 2)];
+  return !len || !isFinite(slot) || Math.floor(now / len) > slot;
+}
 // the Durable Object: one instance holds the code table and the limits ('hub'), one instance per session
 export class XferHub {
   constructor(state) { this.state = state; }
@@ -387,7 +399,18 @@ export class XferHub {
   }
   async alarm() {                                    // nothing is kept: the instance empties itself after its time
     const st = this.state.storage, now = Date.now();
-    try { const all = await st.list(); for (const [k, v] of all) if (!(v && v.exp > now) || k.startsWith('l')) await st.delete(k); } catch (e) { /* the next alarm */ }
+    // 11.8.0: the limit counters (numbers, no exp) were all deleted here, the day count too: 16 quiet minutes reset
+    // MISS_DAY. A counter now goes only when its own hour / 10 minutes / day is over (limitDone); one that is still
+    // running keeps a later alarm.
+    let keep = false;
+    try {
+      const all = await st.list();
+      for (const [k, v] of all) {
+        const lim = /^l[omdg]:/.test(k);
+        if (lim ? limitDone(k, now) : !(v && v.exp > now)) await st.delete(k); else keep = true;
+      }
+      if (keep) await st.setAlarm(now + 3600 * 1000);
+    } catch (e) { /* the next alarm */ }
   }
 }
 function xferBackend(env) {
@@ -480,7 +503,8 @@ export function relayTarget(raw, host) {
   try { u = new URL(raw); } catch (e) { return null; }
   const h = u.hostname.toLowerCase();
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
-  if (/^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.') || /(^|\.)(localhost|local|internal|lan|home)$/.test(h)) return null;
+  // 11.8.0: a trailing dot ("localhost.", "x.local.") passed the name checks below
+  if (h.endsWith('.') || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[') || !h.includes('.') || /(^|\.)(localhost|local|internal|lan|home)$/.test(h)) return null;
   if (host && h !== host) return null;
   return u;
 }
@@ -490,7 +514,7 @@ async function urlKey(u) {
 }
 async function arelay(request, env, url, origin, okOrigins) {
   if (!env.DROP) return fail(503, 'store', origin, okOrigins);
-  const ip = request.headers.get('cf-connecting-ip') || 'x', minute = Math.floor(Date.now() / 60000);
+  const ip = netKey(request.headers.get('cf-connecting-ip') || 'x'), minute = Math.floor(Date.now() / 60000);   // 11.8.0: per network
   const rk = ip + ':' + minute, cnt = (arRate.get(rk) || 0) + 1;
   arRate.set(rk, cnt);
   if (arRate.size > 5000) arRate.clear();
@@ -543,6 +567,10 @@ async function arelay(request, env, url, origin, okOrigins) {
     if (!r || r.status !== 206) return fail(r && r.status === 200 ? 416 : 502, r && r.status === 200 ? 'norange' : 'upstream', origin, okOrigins);
     const len = Number(r.headers.get('content-length') || 0);
     if (len > max) return fail(416, 'range', origin, okOrigins);
+    // 11.8.0: a 206 without a length (chunked) passed unchecked, so a host that ignores the asked end streamed any
+    // amount through here; the span it names must fit the limit too, and a 206 that names none is not taken
+    const cr = /^bytes (\d+)-(\d+)\//.exec(r.headers.get('content-range') || '');
+    if (!cr || Number(cr[2]) - Number(cr[1]) + 1 > max) return fail(416, 'range', origin, okOrigins);
     const h = cors(origin, okOrigins);
     h.set('Access-Control-Expose-Headers', 'content-range, content-length');
     for (const k of ['content-range', 'content-length', 'content-type']) { const v = r.headers.get(k); if (v) h.set(k, v); }
@@ -557,7 +585,15 @@ async function arelay(request, env, url, origin, okOrigins) {
   } finally { if (info.rd) arBusy.delete(m[1]); }
 }
 
-export default {fetch: (request, env) => handle(request, env)};
+// 11.8.0: a thrown error (a KV / Durable Object hiccup, a body that cannot be read) left the platform's bare 500
+// without CORS headers: the page saw only "Failed to fetch" and showed a network error. Now a JSON 500 it can read.
+export async function safeHandle(request, env) {
+  try { return await handle(request, env); } catch (e) {
+    const okOrigins = origins(env), origin = request.headers.get('origin') || '';
+    return fail(500, 'internal', origin, okOrigins);
+  }
+}
+export default {fetch: (request, env) => safeHandle(request, env)};
 
 // V9.0 (4יד): the sleep-watch mailbox (states only - see handle())
 export const SLEEP_STATES = ['NO_DATA', 'AWAKE', 'DROWSY', 'PROBABLY', 'DETECTED'];
@@ -633,7 +669,7 @@ async function introRoute(request, env, url, origin, okOrigins) {
     return new Response(JSON.stringify({s: r.s, e: r.e, kind: r.kind, conf: r.src, start: r.s, end: r.e, sure: true, src: r.src}), {headers: h});
   }
   if (request.method === 'PUT') {
-    const ip = request.headers.get('cf-connecting-ip') || 'x';
+    const ip = netKey(request.headers.get('cf-connecting-ip') || 'x');   // 11.8.0: per network (IPv6 /64), as the other limits
     const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('tn-intro:' + ip)));
     const rk = 'ir:' + Array.from(d.slice(0, 8)).map((b) => b.toString(16).padStart(2, '0')).join('');
     const used = Number(await env.DROP.get(rk) || 0);

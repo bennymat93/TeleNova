@@ -55,16 +55,23 @@
   const BASE_Q = {hidebroken: 'true', order: 'clickcount', reverse: 'true'};
 
   let server = 0;
+  // 11.8.0: a mirror that took the connection and never answered held the page on its skeleton for ever (fetch has no
+  // time limit of its own, so the next mirror was never tried): 10 s a mirror, then the next one
+  const API_MS = 10000;
   async function api(path, params) {
     const qs = params ? '?' + new URLSearchParams(params) : '';
     let err;
     for (let i = 0; i < SERVERS.length; i++) {
       const s = SERVERS[(server + i) % SERVERS.length];
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      let timer = 0;
       try {
-        const r = await fetch(s + '/json' + path + qs);
-        if (r.ok) { server = (server + i) % SERVERS.length; return await r.json(); }
+        const late = new Promise((ok, no) => { timer = setTimeout(() => { if (ctl) ctl.abort(); no(new Error('radio timeout')); }, API_MS); });
+        const r = await Promise.race([fetch(s + '/json' + path + qs, ctl ? {signal: ctl.signal} : {}), late]);
+        if (r.ok) { const j = await Promise.race([r.json(), late]); clearTimeout(timer); server = (server + i) % SERVERS.length; return j; }
         err = new Error('radio ' + r.status);
       } catch (e) { err = e; }
+      clearTimeout(timer);
     }
     throw err;
   }

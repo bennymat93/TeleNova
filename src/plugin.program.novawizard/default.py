@@ -484,6 +484,11 @@ def main():
                     todo.append(n)
                 if i % 200 == 0:
                     pd.update(int(i * 100 / len(names)), '%s\n%s' % (t('ex'), eta.line(i, len(names))))
+                    if pd.iscanceled():      # 11.8.0: Cancel while unpacking did nothing; Kodi is untouched until
+                        pd.close()           # the swap, so it stops here and nothing changes
+                        z.close()
+                        clean(target, stage)
+                        return
             if not ours and not os.path.isdir(path_of('userdata/novatv_original')):
                 # the first TeleNova build on this Kodi: the viewer's own settings files are kept aside
                 for n in (GUI, 'userdata/advancedsettings.xml', 'userdata/favourites.xml', 'userdata/sources.xml',

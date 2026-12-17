@@ -33,7 +33,9 @@
   // ------------------------------------------------------------------ sanitising (nothing private in the log)
   function clean(s) {
     return String(s == null ? '' : s)
-      .replace(/(https?:\/\/[^\/\s?#'"]+)[^\s'")]*/g, '$1')   // URL -> host only
+      // 11.8.0: the user:password@ of an address (a WebDAV / proxy URL in an error text) stayed in the log as part of
+      // the "host"; it is dropped now, and ws(s):// addresses are cut to their host like http(s)://
+      .replace(/((?:https?|wss?):\/\/)(?:[^\/\s?#'"@]*@)?([^\/\s?#'"]+)[^\s'")]*/gi, '$1$2')   // URL -> host only
       .replace(/\b(key|token|hash|auth|session|sig|password|pass|code)=([^&\s'"]+)/gi, '$1=***')
       .replace(/[A-Za-z0-9+\/_\-]{24,}={0,2}/g, '***')
       .slice(0, MSG_MAX);

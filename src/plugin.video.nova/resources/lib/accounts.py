@@ -149,7 +149,9 @@ def gemini_check(key, get=None):
     key = (key or '').strip()
     if not key:
         return None, ''
-    get = get or requests.get
+    if get is None:             # 11.8.0: requests is not imported at module level - every check of a real key ended
+        import requests         # in NameError and the Gemini row said "name 'requests' is not defined"
+        get = requests.get
     try:
         r = get('https://generativelanguage.googleapis.com/v1beta/models', params={'pageSize': 1},
                 headers={'x-goog-api-key': key}, timeout=10)

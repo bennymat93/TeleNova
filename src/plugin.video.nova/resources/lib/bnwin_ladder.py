@@ -105,7 +105,19 @@ class Ladder(B.BNWindow):
         self.chip_view = view
         self.select(CHIPS, core.feed_index(view.index(at) if at in view else 0, len(view), self.rtl))
         from . import providers
+        pos, li = self.picked(ROWS)
+        was = li.getProperty('file') if li else ''
         entries = core.ladder_view(rows, self.opened)       # 11.2: 2 best per group + "More <source> links (N)"
+        # 11.8.0: a better link of the same source used to push the focused row behind "More <source> links" and the
+        # focus fell on another row (gate_native_nav "ladder: late links"); its group now opens so the row stays put
+        if was and pos > 0 and not was.startswith('ctl:') and not any(e[0] == 'row' and e[2]['file'] == was for e in entries):
+            hid = next((r for r in rows if r['file'] == was), None)
+            if hid is not None:
+                from . import srcgroups
+                kind = srcgroups.norm(hid.get('kind') or hid.get('src'))
+                if kind not in srcgroups.parse(self.opened):
+                    self.opened = srcgroups.toggle(self.opened, kind)
+                    entries = core.ladder_view(rows, self.opened)
         items = []
         for what, kind, val in entries:
             if what != 'row':
@@ -122,8 +134,6 @@ class Ladder(B.BNWindow):
                 'file': r['file']}))
         self.view = entries
         self.order = [e[2] for e in core.ladder_view(rows, [e[1] for e in entries]) if e[0] == 'row']    # every row, group by group
-        pos, li = self.picked(ROWS)
-        was = li.getProperty('file') if li else ''
         # the same link stays under the focus when better ones arrive; on the untouched first row the best one stays
         keep = next((i for i, e in enumerate(entries) if (e[2]['file'] if e[0] == 'row' else 'ctl:' + e[1]) == was), pos) if was and pos > 0 else 0
         self.set_rail(ROWS, items, select_first=False)

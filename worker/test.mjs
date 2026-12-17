@@ -1,5 +1,5 @@
 // node test.mjs - offline checks of the Worker with a mocked upstream fetch
-import {handle, allowed, SECRET_HOSTS, XferHub, xferOp, XFER, netKey, AR_RD} from './index.js';
+import {handle, allowed, SECRET_HOSTS, XferHub, xferOp, XFER, netKey, AR_RD, safeHandle, limitDone, relayTarget as relayT} from './index.js';
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const O = 'https://bennymat93.github.io', env = {ALLOW_ORIGINS: O, ALLOW_HOSTS: ''};
 let seen = null;
@@ -209,5 +209,45 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   let last = 0; for (let i = 0; i < 125; i++) last = (await ir('k-rate', 'PUT', JSON.stringify({s: 1, e: 30, kind: 'intro', conf: 'chapters'}), '5.6.7.8')).status;
   ok(last === 429, 'intro: PUT rate limit');
   ok((await ir('k-rate', 'DELETE')).status === 405, 'intro: no DELETE');
+}
+{ // 11.8.0: the fixes of round 10
+  const saved = globalThis.fetch;
+  // a relayed answer varies by its target (the browser caches /p by these headers, never across targets)
+  globalThis.fetch = async () => new Response('seg', {status: 200, headers: {'content-type': 'video/mp2t', 'cache-control': 'max-age=600'}});
+  const r = await handle(req('https://api.real-debrid.com/rest/1.0/x'), env);
+  const vary = String(r.headers.get('vary') || '').toLowerCase();
+  ok(r.status === 200 && ['origin', 'x-tn-target', 'range', 'authorization'].every((k) => vary.split(', ').includes(k)), 'proxy: Vary names the target');
+  // a thrown error answers a readable JSON 500 with CORS
+  const boom = {DROP: {get: async () => { throw new Error('kv'); }, put: async () => { throw new Error('kv'); }, delete: async () => {}}};
+  const b = await safeHandle(new Request('https://w.dev/drop/' + 'ab'.repeat(16), {headers: {origin: O}}), Object.assign({}, env, boom));
+  ok(b.status === 500 && b.headers.get('access-control-allow-origin') === O && (await b.json()).error === 'internal', 'a thrown error -> JSON 500 with CORS');
+  // aio misses count per IPv6 /64, not per address
+  const kv2 = new Map(), D2 = {put: async (k, v) => { kv2.set(k, v); }, get: async (k) => kv2.get(k) || null, delete: async (k) => { kv2.delete(k); }};
+  let st = 0;
+  for (let i = 0; i < 25; i++) st = (await handle(new Request('https://w.dev/aio/' + String(i).padStart(64, '0'), {headers: {origin: O, 'cf-connecting-ip': '2001:db8:1:2::' + (i + 1).toString(16)}}), Object.assign({}, env, {DROP: D2}))).status;
+  ok(st === 429, 'aio: misses from one IPv6 /64 are counted together');
+  // limit counters live until their own period ends
+  const now = 1700000000000;
+  ok(!limitDone('ld:1.2.3.4:' + Math.floor(now / 86400000), now + 20 * 60000) && limitDone('ld:1.2.3.4:' + Math.floor(now / 86400000), now + 86400000)
+     && limitDone('lm:2001:db8::/64:' + Math.floor(now / 600000), now + 600000) && !limitDone('lo:x:' + Math.floor(now / 3600000), now), 'xfer: limitDone by period');
+  const m = new Map([['ld:1.2.3.4:' + Math.floor(Date.now() / 86400000), 7], ['lm:1.2.3.4:1', 3], ['s:old', {exp: 1}]]);
+  let alarmAt = 0;
+  const hub = new XferHub({storage: {list: async () => new Map(m), delete: async (k) => { m.delete(k); }, setAlarm: async (t) => { alarmAt = t; }}});
+  await hub.alarm();
+  ok(m.size === 1 && m.has('ld:1.2.3.4:' + Math.floor(Date.now() / 86400000)) && alarmAt > Date.now(), 'xfer: the alarm keeps the running day count (and a later alarm)');
+  // arelay: a 206 longer than the limit, or with no Content-Range, is refused
+  const kv3 = new Map(), D3 = {put: async (k, v) => { kv3.set(k, v); }, get: async (k) => kv3.get(k) || null, delete: async (k) => { kv3.delete(k); }};
+  const e3 = Object.assign({}, env, {DROP: D3});
+  const rq3 = (p, o = {}) => new Request('https://w.dev' + p, {method: o.m || 'GET', headers: Object.assign({origin: O, 'cf-connecting-ip': '9.9.9.9'}, o.h || {}), body: o.b});
+  const tk = (await (await handle(rq3('/arelay/reg', {m: 'POST', b: JSON.stringify({u: 'https://cdn.example.com/s.mkv'})}), e3)).json()).tok;
+  const get3 = () => handle(rq3('/arelay/' + tk + '?u=' + encodeURIComponent('https://cdn.example.com/s.mkv'), {h: {range: 'bytes=0-99'}}), e3);
+  globalThis.fetch = async () => new Response(new Uint8Array(10), {status: 206, headers: {'content-range': 'bytes 0-99999999/999999999'}});
+  ok((await get3()).status === 416, 'arelay: a 206 wider than the limit (no length) refused');
+  globalThis.fetch = async () => new Response(new Uint8Array(10), {status: 206});
+  ok((await get3()).status === 416, 'arelay: a 206 with no Content-Range refused');
+  globalThis.fetch = async () => new Response(new Uint8Array(100), {status: 206, headers: {'content-range': 'bytes 0-99/1000'}});
+  ok((await get3()).status === 206, 'arelay: a proper 206 still relayed');
+  ok(!relayT('https://localhost./x', '') && !relayT('https://nas.local./x', ''), 'arelay: a trailing-dot local name refused');
+  globalThis.fetch = saved;
 }
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

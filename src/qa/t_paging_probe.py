@@ -427,7 +427,7 @@ class Device(unittest.TestCase):
         f2.device_fit([c])
         self.assertEqual(c['score'], 52.0)
         self.assertEqual(finder(dv_support='no', device_filter=False).device_fit([a, b])[1], 0)
-        row = sources.Finder._public(dict(a, chat_id=1, msg_id=2, size=5, why=['title 0.90']))
+        row = sources.Finder.__new__(sources.Finder)._public(dict(a, chat_id=1, msg_id=2, size=5, why=['title 0.90']))
         self.assertEqual((row['hdr_type'], row['dv'], row['dv_profile'], row['dv_fallback']), ('dv', True, 5, False))
         self.assertTrue(row['device_warn'])
 

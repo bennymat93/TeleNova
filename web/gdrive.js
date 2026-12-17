@@ -432,6 +432,7 @@
   }
   // ---- sync (K07): the active user's favourites / history / removed marks, merged both ways with BN Stream/Sync
   async function syncNow() {
+    if (!TN.store.current()) return [0, 0];   // 11.8.0: no active profile (every user PIN-locked): store.data('') is no user's lists - nothing to merge or write
     const dir = await folder('Sync'), SD = TN.SyncDoc, store = TN.store, uid = store.current();
     const [fav, his, rem] = await Promise.all(['favourites.json', 'history.json', 'favourites_removed.json'].map((n) => readJson(dir, n)));
     const arr = (x) => (Array.isArray(x.data) ? x.data : []);

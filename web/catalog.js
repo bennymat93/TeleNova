@@ -586,6 +586,9 @@
     const gl = def.v === 'cine' ? [] : await genreList(m);
     const gname = Object.fromEntries(gl.map((x) => [x.id, x.name]));
     let page = 0, pages = 1, busy = false, io = null;
+    // 11.8.0: TMDb pages shift while one scrolls (popularity changes between two requests): the same title came twice
+    // in the grid (two cards, two favourite stars). Each title once
+    const shown = new Set();
     const more = TN.button('btn ghost cat-more', t('cat_more'), () => next());
     more.hidden = true;
     TN.view().append(more);
@@ -593,6 +596,7 @@
       if (busy || page >= pages || !ctx.current()) return;
       busy = true;
       const had = document.activeElement === more ? g.lastElementChild : null;
+      let fresh = 0;
       more.disabled = true;
       try {
         const r = await fetchPage(def, page + 1);
@@ -605,6 +609,9 @@
         for (const it of r.rows) {
           const kind = it.media_type || m;
           if (kind !== 'movie' && kind !== 'tv') continue;
+          if (shown.has(kind + ':' + it.id)) continue;
+          shown.add(kind + ':' + it.id);
+          fresh++;
           // V10 U5: a slow television gets the next page one line of the grid per picture, so a held arrow does not stop
           if (g.children.length > 20 && n && n % 6 === 0 && document.documentElement.classList.contains('lite')) { await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 250); }); if (!ctx.current()) return; }
           n++;
@@ -618,6 +625,9 @@
         if (had && had.nextElementSibling && (document.activeElement === more || document.activeElement === document.body)) { const c = had.nextElementSibling, f = c.matches('a,button') ? c : c.querySelector('a,button'); if (f) f.focus(); }
         if (page >= pages && io) io.disconnect();
       }
+      // 11.8.0: a page whose titles were all shown already added nothing: "more" stayed where it was in view, the
+      // observer (it fires on a change only) never asked again and the endless list stopped - the next page now
+      if (page > 1 && !fresh && page < pages && ctx.current()) setTimeout(() => { next().catch(() => {}); }, 0);
     }
     try { await next(); } catch (e) { if (sk.isConnected) sk.remove(); more.hidden = true; return failed(ctx); }
     if ('IntersectionObserver' in window && ctx.current() && page < pages) {
@@ -675,10 +685,12 @@
       }
       if (sc && y0 > 0) { try { sc.scrollTop = y0 + tgBox.offsetHeight; } catch (e) { /* the place is not kept */ } }
     })().catch(() => {});
-    let rows = [];
-    try { rows = TN.hasTmdbKey() ? (await TN.tmdb(`/search/${m}`, {query: q})).results || [] : await cineSearch(m, q); } catch (e) {}
+    let rows = [], bad = false;
+    // 11.8.0: a search that failed (offline, TMDb down) said "nothing found"; now the catalogue's error with Retry
+    try { rows = TN.hasTmdbKey() ? (await TN.tmdb(`/search/${m}`, {query: q})).results || [] : await cineSearch(m, q); } catch (e) { bad = true; }
     if (!ctx.current()) return;
-    if (!rows.length) TN.empty(g, t('cat_empty'));
+    if (bad) failed(ctx);
+    else if (!rows.length) TN.empty(g, t('cat_empty'));
     for (const it of rows) g.append(titleCell(Object.assign({media_type: m}, it), m));
     await tgWork;
   }
@@ -702,10 +714,13 @@
     if (show.overview) TN.view().insertAdjacentHTML('beforeend', `<p class="hint" dir="auto">${esc(show.overview)}</p>`);
     const g = TN.section(t('cat_seasons'));
     const showPoster = show.poster_path ? TN.tmdbImg(show.poster_path) : 'icon.png';
-    for (const s of show.seasons || []) {
+    // 11.8.0: the specials (season 0) after the numbered seasons, as on the key-less page (TMDb lists them first, so a
+    // remote landed on "Specials" before season 1); a season with no year has no dangling " · "
+    const seasons = (show.seasons || []).slice().sort((a, b) => (a.season_number === 0) - (b.season_number === 0) || a.season_number - b.season_number);
+    for (const s of seasons) {
       if (s.season_number === 0 && !s.episode_count) continue;
       const name = s.name || `${t('cat_season')} ${s.season_number}`;
-      const a = TN.card(s.poster_path ? TN.tmdbImg(s.poster_path) : showPoster, name, s.episode_count ? `${s.episode_count} · ${(s.air_date || '').slice(0, 4)}` : '',
+      const a = TN.card(s.poster_path ? TN.tmdbImg(s.poster_path) : showPoster, name, s.episode_count ? [s.episode_count, (s.air_date || '').slice(0, 4)].filter(Boolean).join(' · ') : '',
                         () => TN.go(link({m: 'tv', v: 'episodes', id, s: String(s.season_number)})));
       g.append(a);
     }
@@ -807,6 +822,9 @@
     const draw = (plots, tr) => {
       sk.remove();
       const old = TN.view().querySelector('.cat-eps');
+      // 11.8.0: the translated plots come seconds later and the list is drawn again: a remote standing on an episode
+      // lost its place (the focus fell to the page); it goes back to the same row
+      const a = document.activeElement, at = old && a && old.contains(a) ? Array.prototype.indexOf.call(old.children, a.closest('.cat-ep')) : -1;
       if (old) old.remove();
       const list = document.createElement('div');
       list.className = 'hlist cat-eps';
@@ -817,6 +835,8 @@
       }
       if (!list.children.length) list.innerHTML = `<p class="msg">${esc(t('cat_empty'))}</p>`;
       TN.view().append(list);
+      const back = at >= 0 ? list.children[at] : null;
+      if (back) { if (TN.focus) TN.focus(back); else back.focus(); }
     };
     draw({}, false);
     const {plots, tr} = await hebrewPlots(id, s, season);
@@ -854,7 +874,7 @@
     const by = cineSeasons(meta);
     const nums = Object.keys(by).map(Number).sort((a, b) => (a === 0) - (b === 0) || a - b);
     for (const n of nums) {
-      g.append(TN.card(show.poster || 'icon.png', `${t('cat_season')} ${n}`, `${by[n].length} · ${(by[n][0].air_date || '').slice(0, 4)}`,
+      g.append(TN.card(show.poster || 'icon.png', `${t('cat_season')} ${n}`, [by[n].length, (by[n][0].air_date || '').slice(0, 4)].filter(Boolean).join(' · '),   // 11.8.0: no dangling " · " 
         () => TN.go(link({m: 'tv', v: 'cepisodes', id, s: String(n)}))));
     }
     if (!g.children.length) TN.empty(g, t('cat_empty'));

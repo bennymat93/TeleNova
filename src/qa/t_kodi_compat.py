@@ -348,7 +348,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def run_wizard(home, port, choice, kodi='21.3 (21.3.0)', plat=('System.Platform.Windows',), yes=False, free=None, hook=None):
+def run_wizard(home, port, choice, kodi='21.3 (21.3.0)', plat=('System.Platform.Windows',), yes=False, free=None, hook=None, cancel_install=False):
     said, built, exits = [], [], []
 
     class Dialog:
@@ -361,7 +361,9 @@ def run_wizard(home, port, choice, kodi='21.3 (21.3.0)', plat=('System.Platform.
         def yesno(self, *a):
             said.append(a[-1])
             return yes
-    prog = types.SimpleNamespace(create=lambda *a: None, update=lambda *a: None, iscanceled=lambda: False, close=lambda: None)
+    last = ['']                                       # 11.8.0: cancel_install = Cancel pressed while unpacking
+    prog = types.SimpleNamespace(create=lambda *a: None, update=lambda *a: last.__setitem__(0, str(a[-1])),
+                                 iscanceled=lambda: cancel_install and 'Installing' in last[0], close=lambda: None)
     sys.modules['xbmc'] = types.SimpleNamespace(
         getLanguage=lambda *a: 'en', ISO_639_1=0, LOGWARNING=2, log=lambda *a: None, getInfoLabel=lambda k: kodi,
         getCondVisibility=lambda c: c in plat, executebuiltin=built.append)
@@ -519,6 +521,12 @@ def wizard():
                 keep = kept and choice == 0
                 check(rd('addons/plugin.video.nova/default.py') == ('OLD' if keep else 'NEW') and (ver in rd('addons/plugin.video.nova/addon.xml')) == keep,
                       'installed %s, build 10.0.0, choice %d: kept = %s' % (ver, choice, keep))
+        # 11.8.0: Cancel while the build is unpacked: nothing changes, nothing is left behind
+        home = make_home(tmp)
+        before = snapshot(home)
+        said, built, exits = run_wizard(home, port, 0, cancel_install=True)
+        check(not exits and snapshot(home) == before and not ex('nova_stage') and not ex('temp/novatv_build.zip'),
+              'Cancel while unpacking: Kodi untouched, no staged files or download left')
         # an error after the swap
         for build in ('', 'TeleNova 9.4.9'):
             home = make_home(tmp, build=build)

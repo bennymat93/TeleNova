@@ -18,6 +18,9 @@ const ORIGIN = 'https://bennymat93.github.io';
   const c = S.clean(dirty);
   ok(!/AIza|abcdefghij|fffff|v1\/models|token=abc/.test(c) && /generativelanguage\.googleapis\.com/.test(c), 'clean(): host only, keys/tokens/long runs gone: ' + c);
   ok(S.clean('x'.repeat(500)).length <= 160, 'message capped at 160');
+  // 11.8.0: credentials in an address never reach the log; a ws(s) address is cut to its host too
+  const cc = S.clean('dav fail https://me:s3cr3tpw@dav.example.com/remote.php/x wss://u:pw@vesta.web.telegram.org/apiws');
+  ok(!/s3cr3tpw|me:|u:pw|remote\.php|apiws/.test(cc) && /https:\/\/dav\.example\.com/.test(cc) && /wss:\/\/vesta\.web\.telegram\.org/.test(cc), 'clean(): user:password@ and paths dropped: ' + cc);
 
   // ---- log ring + rate limit + ignore filters
   let t = 1000;

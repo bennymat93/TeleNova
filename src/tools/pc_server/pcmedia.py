@@ -301,36 +301,85 @@ def _kill(p):
 def _reap():
     now = time.time()
     with _lock:
-        dead = [s for s, x in _sessions.items() if now - x['seen'] > IDLE]
+        dead = [s for s, x in _sessions.items() if now - x['seen'] > IDLE and not isinstance(x['p'], _Starting)]
         gone = [_sessions.pop(s) for s in dead]
     for x in gone:
         _kill(x['p'])
         shutil.rmtree(x['dir'], ignore_errors=True)
 
 
+_watcher = {'t': None}
+
+
+def _watch():
+    """11.8.0: idle sessions were reaped only when the NEXT media request came; after the viewer closed the player
+    nothing came, so ffmpeg went on transcoding the whole title and its segments stayed in the temp folder. One
+    background thread now reaps every IDLE / 3 seconds while a session exists, and ends with the last one."""
+    with _lock:
+        t = _watcher['t']
+        if t is not None and t.is_alive():
+            return
+        t = threading.Thread(target=_watch_loop, name='pcmedia-reaper', daemon=True)
+        _watcher['t'] = t
+        t.start()
+
+
+def _watch_loop():
+    while True:
+        time.sleep(max(1.0, IDLE / 3.0))
+        _reap()
+        with _lock:
+            if not _sessions:
+                _watcher['t'] = None
+                return
+
+
+class _Starting(object):
+    """11.8.0: the place of a session whose ffmpeg is being started (poll() None = counts as running)"""
+    def poll(self):
+        return None
+
+
 def _hls_start(h, u, v, a, ai, t):
     _reap()
     sid = hashlib.sha256(('%s|%.0f' % (_msg(u, v, a, ai), t)).encode('utf-8')).hexdigest()[:20]
+    # 11.8.0: look-up, the busy check and taking the place are one step under the lock. Two requests for the same
+    # address at once (the player's retry) each started an ffmpeg in the same folder; the second replaced the first in
+    # _sessions, so the first was never killed and transcoded the whole title in the background.
+    busy = False
     with _lock:
         x = _sessions.get(sid)
-    if not x:
-        if _busy():
-            return h._send(429, {'error': 'busy'})
-        d = os.path.join(_HLS_ROOT, sid)
-        shutil.rmtree(d, ignore_errors=True)
-        os.makedirs(d)
-        cmd = [tool('ffmpeg')] + ff_args(u, v, a, ai, t) + \
-            ['-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'event', '-hls_segment_type', 'fmp4',
-             '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', 's%d.m4s',
-             '-hls_flags', 'independent_segments+temp_file', 'index.m3u8']
-        p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=d)
-        x = {'p': p, 'dir': d, 'seen': time.time()}
-        with _lock:
-            _sessions[sid] = x
+        mine = not x
+        if mine:
+            _remux[:] = [p for p in _remux if p.poll() is None]
+            busy = len(_remux) + len(_sessions) >= MAX_JOBS
+            if not busy:
+                x = {'p': _Starting(), 'dir': os.path.join(_HLS_ROOT, sid), 'seen': time.time()}
+                _sessions[sid] = x
+    if busy:
+        return h._send(429, {'error': 'busy'})
+    if mine:
+        d = x['dir']
+        try:
+            shutil.rmtree(d, ignore_errors=True)
+            os.makedirs(d)
+            cmd = [tool('ffmpeg')] + ff_args(u, v, a, ai, t) + \
+                ['-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'event', '-hls_segment_type', 'fmp4',
+                 '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', 's%d.m4s',
+                 '-hls_flags', 'independent_segments+temp_file', 'index.m3u8']
+            x['p'] = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=d)
+        except (OSError, ValueError):
+            with _lock:
+                _sessions.pop(sid, None)
+            shutil.rmtree(d, ignore_errors=True)
+            return h._send(502, {'error': 'ffmpeg did not start'})
+        _watch()
     idx = os.path.join(x['dir'], 'index.m3u8')
     end = time.time() + 30
     while time.time() < end and not os.path.isfile(idx):
-        if x['p'].poll() is not None:
+        # 11.8.0: a second request for a session whose start failed (the first one dropped it) stopped waiting only
+        # after 30 s, because the placeholder never ends
+        if x['p'].poll() is not None or _sessions.get(sid) is not x:
             break
         time.sleep(0.25)
     if not os.path.isfile(idx):

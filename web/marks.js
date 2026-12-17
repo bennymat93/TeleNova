@@ -20,7 +20,10 @@
 // Plain logic (creditsAt, finished, addStop, finish, ...) and the event controller (make) run in node: t_marks.js.
 // Syntax: ES2019 only (TV browsers).
 (function (root) {
-  const PAUSE_MS = 15 * 60 * 1000, PEND_MS = 10 * 60 * 1000, MAX_HIST = 200, MAX_STOPS = 50, SAME = 2;
+  // 11.8.0: History kept 200 videos (the owner asked it to hold every video that was in Continue watching, with its
+  // stops): now up to 5000, within about 1.2 M characters of this browser's storage (the oldest go first, never one
+  // still in Continue watching). The copy that travels in the sync is cut apart (websync.js marksCopy). Tombstones: 300.
+  const PAUSE_MS = 15 * 60 * 1000, PEND_MS = 10 * 60 * 1000, MAX_HIST = 5000, HIST_CHARS = 1200000, MAX_STOPS = 50, SAME = 2, MAX_GONE = 300;
   const WHY = ['mark', 'close', 'pause'];
 
   // ---------------------------------------------------------------- plain logic
@@ -37,10 +40,13 @@
   }
   // the viewing reached its end: the video ended by itself, or it stopped inside the end credits
   const finished = (pos, dur, segs, ended) => !!ended || (num(dur) > 0 && Number(pos) >= creditsAt(dur, segs));
-  function blank() { return {items: {}, hist: {}}; }
+  // 11.8.0: + gone {key: ms}: the time a video left Continue watching (removed, or watched to the end) - the sync's
+  // per-item merge (websync.js marksMerge) drops a copy of that video from another device that changed before then
+  // (bn_marks travelled as one value: a removed video came back from the other device, two edits lost one side)
+  function blank() { return {items: {}, hist: {}, gone: {}}; }
   function norm(st) {
     const o = isDict(st) ? st : {};
-    return {items: isDict(o.items) ? o.items : {}, hist: isDict(o.hist) ? o.hist : {}};
+    return {items: isDict(o.items) ? o.items : {}, hist: isDict(o.hist) ? o.hist : {}, gone: isDict(o.gone) ? o.gone : {}};
   }
   // what is kept to draw and reopen a video (nothing else of the player's request)
   function facts(info) {
@@ -52,9 +58,24 @@
     return {title: String(info.title || entry.label || info.key), sub: String(info.sub || ''), poster: String(info.poster || entry.thumb || ''),
       release: typeof m.release === 'string' ? m.release.slice(0, 200) : '', meta, entry};
   }
-  function trimHist(st) {
-    const ks = Object.keys(st.hist);
-    if (ks.length > MAX_HIST) ks.sort((a, b) => (st.hist[a].last || 0) - (st.hist[b].last || 0)).slice(0, ks.length - MAX_HIST).forEach((k) => { delete st.hist[k]; });
+  function trimHist(st, chars) {                  // 11.8.0: by size (chars: tests), not by 200
+    const lim = chars || HIST_CHARS;
+    const ks = Object.keys(st.hist).sort((a, b) => ((st.hist[a] || {}).last || 0) - ((st.hist[b] || {}).last || 0));   // oldest first
+    let n = ks.length, size = JSON.stringify(st.hist).length;
+    for (const k of ks) {
+      if (n <= MAX_HIST && size <= lim) break;
+      if (st.items[k]) continue;                    // still in Continue watching: stays
+      size -= JSON.stringify(st.hist[k]).length + JSON.stringify(k).length + 2;
+      delete st.hist[k];
+      n--;
+    }
+  }
+  // 11.8.0: the tombstones of this browser: the newest 300 (without the sync they were never cut)
+  function tomb(st, key, now) {
+    if (!isDict(st.gone)) st.gone = {};
+    st.gone[key] = now;
+    const ks = Object.keys(st.gone);
+    if (ks.length > MAX_GONE) ks.sort((a, b) => (Number(st.gone[b]) || 0) - (Number(st.gone[a]) || 0)).slice(MAX_GONE).forEach((k) => { delete st.gone[k]; });
   }
   // a stop at info.pos: the video is (or stays) in Continue watching, its lock moves here, History gets the stop.
   // The same place as the last stop (within 2 s) is not written twice. Returns st.
@@ -62,7 +83,7 @@
     const key = String(info.key), pos = Math.max(0, Math.round(Number(info.pos) || 0)), d = Math.round(num(info.dur));
     const f = facts(info), old = st.items[key] || {};
     st.items[key] = Object.assign({}, old, {key, title: f.title, sub: f.sub, poster: f.poster || old.poster || '', release: f.release || old.release || '',
-      meta: f.meta, entry: f.entry, lock: pos, t: pos, d: d || old.d || 0, at: now, added: old.added || now});
+      meta: f.meta, entry: f.entry, lock: pos, t: pos, d: d || old.d || 0, at: now, ch: now, added: old.added || now});   // 11.8.0: ch = changed (the sync merge)
     const h = st.hist[key] || {key, stops: [], done: 0, first: now};
     Object.assign(h, {title: f.title, sub: f.sub, poster: f.poster || h.poster || '', meta: f.meta, entry: f.entry, last: now, done: 0});
     const stops = Array.isArray(h.stops) ? h.stops : [], prev = stops[stops.length - 1];
@@ -77,6 +98,7 @@
     key = String(key);
     const it = st.items[key];
     delete st.items[key];
+    if (it) tomb(st, key, Number(now) || Date.now());   // 11.8.0: a tombstone for the other devices
     const h = st.hist[key];
     if (h) {
       h.done = now; h.last = now;
@@ -84,7 +106,20 @@
     }
     return st;
   }
-  function remove(st, key) { delete st.items[String(key)]; return st; }
+  // 11.8.0: now (optional, ms): the tombstone's time - without it another device's copy brought the video back
+  function remove(st, key, now) {
+    key = String(key);
+    if (st.items[key]) tomb(st, key, Number(now) || Date.now());
+    delete st.items[key];
+    return st;
+  }
+  // 11.8.0: Undo of a removal: the item back, newer than its tombstone
+  function restore(st, it, now) {
+    const key = String(it.key);
+    st.items[key] = Object.assign({}, it, {ch: Number(now) || Date.now()});
+    if (isDict(st.gone)) delete st.gone[key];
+    return st;
+  }
   const lockOf = (st, key) => { const it = st.items[String(key)]; return it && it.lock > 0 ? {t: it.lock, d: it.d || 0} : null; };
   const items = (st) => Object.keys(st.items).map((k) => st.items[k]).filter(isDict).sort((a, b) => (b.at || 0) - (a.at || 0));
   const past = (st) => Object.keys(st.hist).map((k) => st.hist[k]).filter(isDict).sort((a, b) => (b.last || 0) - (a.last || 0));
@@ -108,7 +143,8 @@
           if (usedSid === info.sid && info.sid != null) return null;
           usedSid = info.sid;
           if (pend && pend.key === key) pend = null;
-          if (tracked && st.items[key].lock != null) { st.items[key].lock = null; env.write(st); }
+          // 11.8.0: ch: the lock used is a change the other devices take (the same at would keep their unused lock)
+          if (tracked && st.items[key].lock != null) { st.items[key].lock = null; st.items[key].ch = now; env.write(st); }
           return null;
         case 'play': stopPause(); return null;
         case 'pause':
@@ -147,7 +183,7 @@
     return {event, playFrom, pending: () => pend, busy: () => !!timer};
   }
 
-  const core = {PAUSE_MS, MAX_HIST, MAX_STOPS, creditsAt, finished, blank, norm, facts, addStop, finish, remove, lockOf, items, past, make};
+  const core = {PAUSE_MS, MAX_HIST, HIST_CHARS, MAX_STOPS, creditsAt, trimHist, finished, blank, norm, facts, addStop, finish, remove, restore, lockOf, items, past, make};
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
   const TN = root.TN;
   if (!TN || !TN.i18n || !TN.registerPage) { root.TNMarks = core; return; }
@@ -254,10 +290,10 @@
   function drop(it) {
     const st = env.read(), back = st.items[it.key], ks = items(st).map((x) => x.key), i = ks.indexOf(it.key);
     focusNext = ks[i + 1] || ks[i - 1] || '';
-    env.write(remove(st, it.key));
+    env.write(remove(st, it.key, env.now()));
     TN.toast(t('mk_removed'), {kind: 'ok', action: {label: t('mk_undo'), onClick: () => {
       const s2 = env.read();
-      if (back && !s2.items[it.key]) { s2.items[it.key] = back; focusNext = it.key; env.write(s2); }
+      if (back && !s2.items[it.key]) { focusNext = it.key; env.write(restore(s2, back, env.now())); }   // 11.8.0: + its tombstone off
     }}});
   }
   const whyText = (w) => t('mk_why_' + (['mark', 'close', 'pause', 'end'].indexOf(w) >= 0 ? w : 'close'));

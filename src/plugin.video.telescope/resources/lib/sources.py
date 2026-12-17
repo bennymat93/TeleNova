@@ -2765,8 +2765,8 @@ class Finder(object):
                     c.setdefault('why', []).append('inner title: %s' % title[:60])
         return None
 
-    @staticmethod
-    def _public(c):
+    def _public(self, c):
+        # 11.8.0: was a staticmethod that used self.drives below - every list with a Drive row ended in NameError
         p = c['parsed']
         match = 0
         for w in c.get('why') or []:
@@ -2778,7 +2778,7 @@ class Finder(object):
                 break
         if c.get('loose'):
             match = min(match, 70)
-        if c.get('backend') == 'drive' and self.drives is not None:
+        if c.get('backend') == 'drive' and getattr(self, 'drives', None) is not None:
             self.drives.keep(c['drive'], True)        # the row's address works after a restart too
         return {
             'chat_id': c['chat_id'], 'msg_id': c['msg_id'], 'file': c['file'], 'size': c['size'],

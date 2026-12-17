@@ -111,12 +111,21 @@ const info = (o) => Object.assign({sid: 1, key: 'tv:1399:1:2', pos: 0, dur: 3600
   ok(!s2.items['tv:1399:1:2'] && s2.hist['tv:1399:1:2'], 'Remove: out of the list, still in History');
 }
 {
-  // caps: 200 videos in History, 50 stops each; newest first
+  // caps: 50 stops per video; newest first. 11.8.0: History holds every video (it kept 200) within a size budget:
+  // over it the oldest go first, never one still in Continue watching
   let st = M.blank();
   for (let i = 0; i < 205; i++) st = M.addStop(st, info({key: 'movie:' + i, pos: 100}), 'mark', 1000 + i);
-  eq(Object.keys(st.hist).length, 200, 'History keeps 200 videos');
-  ok(!st.hist['movie:0'] && st.hist['movie:204'], 'the oldest go first');
-  eq(M.items(st)[0].key, 'movie:204', 'newest first');
+  eq(Object.keys(st.hist).length, 205, 'History keeps every video (11.8.0: not only 200)');
+  ok(M.MAX_HIST >= 5000 && M.HIST_CHARS >= 1000000, '11.8.0: History limited by size, not by 200');
+  for (let i = 0; i < 100; i++) st = M.finish(st, 'movie:' + i, 3000 + i);
+  ok(Object.keys(st.gone).length === 100, 'finished: tombstones');
+  const size = JSON.stringify(st.hist).length;
+  M.trimHist(st, Math.floor(size / 2));
+  ok(JSON.stringify(st.hist).length <= size / 2 || Object.keys(st.hist).length === 105, 'over the size budget: cut');
+  ok(!st.hist['movie:0'] && st.hist['movie:204'] && st.hist['movie:150'], 'the oldest go first; the ones in Continue watching stay');
+  for (let i = 100; i < 205; i++) st = M.remove(st, 'movie:' + i, 9000 + i);
+  ok(Object.keys(st.gone).length <= 300 && st.gone['movie:204'], 'tombstones: the newest 300');
+  for (let i = 0; i < 205; i++) st = M.addStop(st, info({key: 'movie:' + i, pos: 100}), 'mark', 20000 + i);
   for (let i = 0; i < 60; i++) st = M.addStop(st, info({key: 'movie:204', pos: 200 + i * 10}), 'close', 5000 + i);
   eq(st.hist['movie:204'].stops.length, 50, '50 stops per video');
   eq(M.norm(null), M.blank(), 'a broken store reads as empty');
