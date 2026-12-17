@@ -1,0 +1,310 @@
+# BN Stream on Kodi 21.3: one app per platform that is Kodi with the BN Stream skin and add-ons inside, opening
+# straight into BN Stream in Hebrew, installed beside Kodi and beside today's BN Stream apps.
+#   payload  our add-ons + their dependencies from Kodi's official repository (src/tools/kodi_bn_pack.py)
+#   android  Kodi's APKs (arm64-v8a, armeabi-v7a, x86_64) repackaged (kodi-bn/android.sh), signed, then started on an
+#            emulator to check Kodi comes up in the BN skin (kodi-bn/android_smoke.sh)
+#   windows  per-user installer (kodi-bn/windows.ps1 + bnstream.iss), started once on the runner
+#   mac      "BN Stream.app" for Apple silicon and Intel (kodi-bn/mac.sh), started once on the runner
+#   ios      iPhone/iPad IPA from ios/Kodi-21.3.ipa (unsigned; signed at install with Sideloadly, like today)
+# Files are build artifacts of the run. Publishing them (a GitHub release) runs only when started by hand with
+# publish = true. Secrets: the Android signing key TN_* (as android.yml); without it a throwaway key signs the APKs.
+name: kodi-bn
+on:
+  push:
+    branches: [kodi-bn]
+    paths:
+      - 'src/skin.bnstream/**'
+      - 'src/plugin.video.nova/**'
+      - 'src/plugin.video.telescope/**'
+      - 'src/tools/kodi_bn_pack.py'
+      - 'kodi-bn/**'
+      - '.github/workflows/kodi-bn.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'publish the files as a GitHub pre-release (kodi-bn-<version>)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: kodi-bn-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  KODI_RX: '21\.3'
+
+jobs:
+  payload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Published add-on files (gh-pages repo/)
+        run: git fetch -q --depth=1 origin gh-pages:refs/remotes/origin/gh-pages
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q pillow
+      - name: Version
+        id: v
+        run: echo "version=$(python -c "import re;print(re.search(r'<addon id=\"plugin.video.nova\"[^>]*version=\"([^\"]+)',open('src/plugin.video.nova/addon.xml',encoding='utf-8').read()).group(1))")" >> "$GITHUB_OUTPUT"
+      - name: Tests
+        run: |
+          python src/qa/t_kodi_bn_pack.py
+          python src/qa/t_bump.py
+      - name: Payload
+        run: python src/tools/kodi_bn_pack.py payload "$RUNNER_TEMP/payload"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: payload
+          path: ${{ runner.temp }}/payload
+          retention-days: 7
+
+  android:
+    needs: payload
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: payload
+          path: payload
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q pillow
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Kodi ${{ matrix.abi }}
+        id: kodi
+        run: |
+          if bash kodi-bn/fetch_kodi.sh "android/${{ matrix.abi }}" "^kodi-${KODI_RX}-Omega-${{ matrix.abi }}\.apk$" kodi.apk; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ matrix.abi }}" = x86_64 ]; then
+            echo "::warning::no Kodi 21.3 x86_64 APK on the mirror; skipped"; echo "have=false" >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+      - name: apktool
+        if: steps.kodi.outputs.have == 'true'
+        run: curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
+      - name: Repackage
+        if: steps.kodi.outputs.have == 'true'
+        run: bash kodi-bn/android.sh kodi.apk payload unsigned.apk apktool.jar
+      - name: Sign (the TN_* key when set, otherwise a throwaway key; never printed)
+        if: steps.kodi.outputs.have == 'true'
+        env:
+          KEY_B64: ${{ secrets.TN_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.TN_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TN_KEY_PASSWORD }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
+          mkdir -p out k
+          OUT="out/BN-Stream-Kodi-Android-${{ needs.payload.outputs.version }}-${{ matrix.abi }}.apk"
+          if [ -n "$KEY_B64" ]; then
+            printf '%s' "$KEY_B64" | base64 -d > k/release.jks
+            "$BT/apksigner" sign --ks k/release.jks --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out "$OUT" aligned.apk
+          else
+            echo "::warning::no signing secrets: signed with a throwaway key (an update later needs the same key)"
+            keytool -genkeypair -keystore k/tmp.jks -storepass android -keypass android -alias tmp -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=BN Stream test" >/dev/null 2>&1
+            "$BT/apksigner" sign --ks k/tmp.jks --ks-pass pass:android --out "$OUT" aligned.apk
+          fi
+          rm -rf k
+          "$BT/apksigner" verify "$OUT" && ls -la out
+      - uses: actions/upload-artifact@v4
+        if: steps.kodi.outputs.have == 'true'
+        with:
+          name: android-${{ matrix.abi }}
+          path: out/*.apk
+          retention-days: 30
+
+  android-test:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.name == 'tv' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: phone, api: 30, target: google_apis, arch: x86_64, profile: pixel_6}
+          - {name: tv, api: 30, target: android-tv, arch: x86, profile: tv_1080p}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: android-*
+          path: apks
+          merge-multiple: true
+      - name: Pick the APK for this emulator
+        id: pick
+        run: |
+          ls apks
+          want=x86_64; [ "${{ matrix.arch }}" = x86 ] && want=armeabi-v7a
+          f=$(ls apks/*-$want.apk 2>/dev/null | head -1 || true)
+          [ -n "$f" ] || f=$(ls apks/*-arm64-v8a.apk | head -1)
+          echo "apk=$f" >> "$GITHUB_OUTPUT"; echo "testing $f"
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulator + smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash kodi-bn/android_smoke.sh "${{ steps.pick.outputs.apk }}" reports/${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-report-${{ matrix.name }}
+          path: reports/
+          retention-days: 14
+
+  windows:
+    needs: payload
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: payload
+          path: payload
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q pillow
+      - name: Kodi for Windows
+        shell: bash
+        run: bash kodi-bn/fetch_kodi.sh windows/win64 "^kodi-${KODI_RX}-Omega-x64\.exe$" kodi-setup.exe
+      - name: Installer
+        shell: pwsh
+        run: ./kodi-bn/windows.ps1 -Installer kodi-setup.exe -Payload payload -Out out -Version ${{ needs.payload.outputs.version }}
+      - name: Start it once (portable data, then Kodi's log)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $stage = (Get-Content out\stage.txt).Trim()
+          $p = Start-Process -FilePath "$stage\kodi.exe" -ArgumentList '-p' -WorkingDirectory $stage -PassThru
+          Start-Sleep -Seconds 120
+          $log = "$stage\portable_data\kodi.log"
+          if (Test-Path $log) { Select-String -Path $log -Pattern 'load skin from','CLangInfo: loading','service ready','EXCEPTION' | Select-Object -First 30 | ForEach-Object { $_.Line } }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path $log) -or -not (Select-String -Quiet -Path $log -Pattern 'skin.bnstream')) { throw 'Kodi did not load the BN Stream skin on the runner' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*.exe
+          retention-days: 30
+
+  mac:
+    needs: payload
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: arm64, label: AppleSilicon}
+          - {arch: x86_64, label: Intel}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: payload
+          path: payload
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q pillow
+      - name: Kodi for Mac (${{ matrix.arch }})
+        run: bash kodi-bn/fetch_kodi.sh "osx/${{ matrix.arch }}" "^kodi-${KODI_RX}-Omega-${{ matrix.arch }}\.dmg$" kodi.dmg
+      - name: BN Stream.app
+        run: |
+          mkdir -p out
+          bash kodi-bn/mac.sh kodi.dmg payload "out/BN-Stream-Kodi-Mac-${{ needs.payload.outputs.version }}-${{ matrix.label }}.zip"
+      - name: Start it once
+        if: matrix.arch == 'arm64'
+        continue-on-error: true
+        run: |
+          app=$(cat out/*.zip.app)
+          "$app/Contents/MacOS/bnstream" > run.txt 2>&1 &
+          pid=$!
+          sleep 120
+          log="$HOME/Library/Application Support/BN Stream/Library/Logs/kodi.log"
+          grep -E 'load skin from|CLangInfo: loading|service ready|EXCEPTION' "$log" | head -30 || true
+          screencapture -x shot.png || true
+          kill $pid 2>/dev/null || true; pkill -f "BN Stream.app" || true
+          grep -q 'skin.bnstream' "$log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.label }}
+          path: |
+            out/*.zip
+            shot.png
+          retention-days: 30
+
+  ios:
+    needs: payload
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: payload
+          path: payload
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q pillow
+      - name: BN Stream IPA (iPhone and iPad)
+        run: |
+          cat ios/Kodi-21.3.ipa.part* > kodi.ipa
+          mkdir -p out
+          python src/tools/kodi_bn_pack.py ios kodi.ipa payload "out/BN-Stream-Kodi-iOS-${{ needs.payload.outputs.version }}.ipa"
+          unzip -l out/*.ipa | tail -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: out/*.ipa
+          retention-days: 30
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [payload, android, android-test, windows, mac, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{android-arm64-v8a,android-armeabi-v7a,android-x86_64,windows,mac-*,ios}'
+          path: files
+          merge-multiple: true
+      - name: GitHub pre-release kodi-bn-${{ needs.payload.outputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.payload.outputs.version }}
+        run: |
+          ls -la files
+          gh release create "kodi-bn-$V" files/*.apk files/*.exe files/*.zip files/*.ipa --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "BN Stream (Kodi 21.3) $V" \
+            --notes "BN Stream built on Kodi 21.3: Android (arm64-v8a for most phones and TV boxes, armeabi-v7a for older ones), Windows, Mac (Apple silicon / Intel), iPhone and iPad (unsigned IPA, sign with Sideloadly)."

@@ -12,6 +12,10 @@
         Copies the add-ons in, lists them in system/addon-manifest.xml (optional="true": enabled at first start,
         can be switched off), and sets Kodi's first-start defaults: skin BN Stream, Hebrew, Israel,
         add-ons from any repository may update (so repository.telenova keeps the app current).
+    python src/tools/kodi_bn_pack.py ios KODI_IPA PAYLOAD OUT_IPA
+        Kodi's iPhone/iPad IPA as BN Stream (own bundle id, name, icons; unsigned, signed at install)
+    python src/tools/kodi_bn_pack.py repaint RES_DIR
+        Android: launcher icons and the TV banner under an unpacked app's res/ get the BN logo
     python src/tools/kodi_bn_pack.py icons OUT
         OUT/icon-<n>.png for the usual sizes, OUT/bnstream.ico (Windows), OUT/bnstream.icns (Mac)
 
@@ -212,10 +216,9 @@ def wordmark(dest):
     text = 'BN Stream'
     tw = int(ImageDraw.Draw(Image.new('L', (1, 1))).textlength(text, font=font))
     img = Image.new('RGBA', (h + 24 + tw + 4, h), (0, 0, 0, 0))
-    logo = Image.open(LOGO).convert('RGBA').resize((h, h), Image.LANCZOS)
-    mask = Image.new('L', (h, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, h - 1, h - 1), radius=24, fill=255)
-    img.paste(logo, (0, 0), mask)
+    logo = Image.open(LOGO).convert('RGBA')
+    logo = logo.crop((24, 24, logo.size[0] - 24, logo.size[1] - 24)).resize((h, h), Image.LANCZOS)  # no edge line
+    img.paste(logo, (0, 0), logo)      # the logo's own ink is the app's background colour
     ImageDraw.Draw(img).text((h + 24, h // 2), text, font=font, fill=(243, 240, 231, 255), anchor='lm')
     img.save(dest)
 
@@ -318,6 +321,90 @@ def cmd_icons(a):
     log('icons in', out)
 
 
+BUNDLE_ID = 'io.github.bennymat93.bnstream'
+APP_NAME = 'BN Stream'
+
+
+def repaint_pngs(folder, names):
+    """replace each PNG in names with the BN logo at the same size"""
+    from PIL import Image
+    logo = Image.open(LOGO).convert('RGBA')
+    n = 0
+    for name in names:
+        p = os.path.join(folder, name)
+        with Image.open(p) as old:
+            size = old.size
+        if os.path.basename(name).startswith('banner'):   # Android TV banner: logo and name on ink
+            img = Image.new('RGBA', size, INK + (255,))
+            tmp = os.path.join(os.path.dirname(p), '.wordmark.png')
+            wordmark(tmp)
+            with Image.open(tmp) as wm:
+                w = Image.new('RGBA', wm.size, INK + (255,))
+                w.alpha_composite(wm.convert('RGBA'))     # flatten first: resizing alpha leaves a seam
+            os.remove(tmp)
+            scale = min(size[0] * 0.8 / w.size[0], size[1] * 0.5 / w.size[1])
+            w = w.resize((max(1, int(w.size[0] * scale)), max(1, int(w.size[1] * scale))), Image.LANCZOS)
+            img.paste(w, ((size[0] - w.size[0]) // 2, (size[1] - w.size[1]) // 2))
+        elif size[0] == size[1]:
+            img = logo.resize(size, Image.LANCZOS)
+        else:                                   # a launch picture: the logo on ink, like the splash
+            img = Image.new('RGBA', size, INK + (255,))
+            side = min(size) * 2 // 5
+            img.paste(logo.resize((side, side), Image.LANCZOS), ((size[0] - side) // 2, (size[1] - side) // 2))
+        img.save(p)
+        n += 1
+    return n
+
+
+def cmd_repaint(a):
+    """every launcher icon and TV banner under DIR (an unpacked Android app's res/) gets the BN logo"""
+    names = []
+    for dp, _dn, fn in os.walk(a.dir):
+        for f in fn:
+            if re.match(r'(ic_launcher|banner)[^/]*\.png$', f):
+                names.append(os.path.relpath(os.path.join(dp, f), a.dir))
+    log('repainted %d pictures in %s' % (repaint_pngs(a.dir, sorted(names)), a.dir))
+
+
+def cmd_ios(a):
+    """Kodi's iPhone/iPad app (an unsigned IPA) turned into BN Stream: payload in AppData/AppHome, own bundle id
+    (installs beside Kodi, its own data), name and icons. Stays unsigned: it is signed at install (Sideloadly)."""
+    import plistlib
+    import tempfile
+    work = tempfile.mkdtemp(prefix='bnios-')
+    subprocess.check_call(['unzip', '-q', os.path.abspath(a.ipa), '-d', work])
+    apps = [d for d in os.listdir(os.path.join(work, 'Payload')) if d.endswith('.app')]
+    if len(apps) != 1:
+        raise SystemExit('expected one .app in the IPA, found %s' % apps)
+    app = os.path.join(work, 'Payload', apps[0])
+    a.kodi_root = os.path.join(app, 'AppData', 'AppHome')
+    cmd_apply(a)
+    pl = os.path.join(app, 'Info.plist')
+    with open(pl, 'rb') as f:
+        info = plistlib.load(f)
+    fmt = plistlib.FMT_BINARY if open(pl, 'rb').read(6) == b'bplist' else plistlib.FMT_XML
+    info['CFBundleIdentifier'] = BUNDLE_ID
+    info['CFBundleName'] = APP_NAME
+    info['CFBundleDisplayName'] = APP_NAME
+    with open(pl, 'wb') as f:
+        plistlib.dump(info, f, fmt=fmt)
+    icons = sorted(n for n in os.listdir(app) if re.match(r'AppIcon.*\.png$', n))
+    launch = [n for n in os.listdir(app) if n == 'applaunch_screen.png']
+    log('icons repainted: %d' % repaint_pngs(app, icons + launch))
+    for gone in ('_CodeSignature', 'embedded.mobileprovision'):
+        g = os.path.join(app, gone)
+        if os.path.isdir(g):
+            shutil.rmtree(g)
+        elif os.path.exists(g):
+            os.remove(g)
+    out = os.path.abspath(a.out)
+    if os.path.exists(out):
+        os.remove(out)
+    subprocess.check_call(['zip', '-qry9', out, 'Payload'], cwd=work)
+    shutil.rmtree(work)
+    log('ios: %s (%s, %s)' % (out, BUNDLE_ID, APP_NAME))
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='cmd')
@@ -328,6 +415,12 @@ def main(argv=None):
     s = sub.add_parser('apply')
     s.add_argument('kodi_root')
     s.add_argument('payload')
+    s = sub.add_parser('ios')
+    s.add_argument('ipa')
+    s.add_argument('payload')
+    s.add_argument('out')
+    s = sub.add_parser('repaint')
+    s.add_argument('dir')
     s = sub.add_parser('icons')
     s.add_argument('out')
     a = p.parse_args(argv)
@@ -335,6 +428,10 @@ def main(argv=None):
         cmd_payload(a)
     elif a.cmd == 'apply':
         cmd_apply(a)
+    elif a.cmd == 'ios':
+        cmd_ios(a)
+    elif a.cmd == 'repaint':
+        cmd_repaint(a)
     elif a.cmd == 'icons':
         cmd_icons(a)
     else:
