@@ -366,6 +366,23 @@ def cmd_repaint(a):
     log('repainted %d pictures in %s' % (repaint_pngs(a.dir, sorted(names)), a.dir))
 
 
+def strip_foreign(app):
+    """Android (ELF) and Windows (PE) libraries in add-ons have no use on iPhone/iPad, and signing tools try to sign
+    every .so/.dll/.dylib they find and stop at one that isn't an Apple binary: they are left out of the IPA"""
+    gone = []
+    for dp, _dn, fn in os.walk(app):
+        for x in fn:
+            p = os.path.join(dp, x)
+            if os.path.islink(p) or not re.search(r'\.(so|dll|dylib|exe)(\.\d+)*$', x):
+                continue
+            with open(p, 'rb') as f:
+                head = f.read(4)
+            if head[:4] == b'\x7fELF' or head[:2] == b'MZ':
+                os.remove(p)
+                gone.append(os.path.relpath(p, app))
+    return gone
+
+
 def ascii_names(app):
     """signing tools (Sideloadly, on-device signers) fail on non-ASCII file names inside the app: the radio pictures
     get ASCII names (their index.json follows); any other such name stops the build"""
@@ -405,6 +422,8 @@ def cmd_ios(a):
     a.kodi_root = os.path.join(app, 'AppData', 'AppHome')
     cmd_apply(a)
     log('ASCII names for signing: %d files' % ascii_names(app))
+    gone = strip_foreign(app)
+    log('left out %d Android/Windows libraries: %s' % (len(gone), ', '.join(gone)))
     pl = os.path.join(app, 'Info.plist')
     with open(pl, 'rb') as f:
         info = plistlib.load(f)
