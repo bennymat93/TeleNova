@@ -36,7 +36,8 @@ vlckit() {
 prepare() {
   rm -rf build/web build/Assets.xcassets build/Info.plist BNStream.xcodeproj
   mkdir -p build/web
-  rsync -a --exclude '_t' --exclude 'tests' --exclude '*.md' --exclude '.DS_Store' "$WEB/" build/web/
+  # 11.14.1: the decoders' wasm64 builds (*-64.wasm) are never loaded (compat.js asks for -simd, -atomic or plain)
+  rsync -a --exclude '_t' --exclude 'tests' --exclude '*.md' --exclude '.DS_Store' --exclude 'vendor/libmedia-*/**/*-64.wasm' "$WEB/" build/web/
   [ -f build/web/index.html ] && [ -f build/web/app.js ] && [ -f build/web/sw.js ] || { echo "web copy is incomplete" >&2; exit 1; }
   # 11.5: the phone remote page (web/remote/) is served by the app itself from build/web/remote (RemoteHost.swift)
   [ -f build/web/remote/index.html ] || echo "note: web/remote/index.html missing - the phone remote page will answer 404" >&2

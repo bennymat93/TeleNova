@@ -12,6 +12,9 @@ tasks.register('syncWeb', Sync) {
     from(webDir) {
         into 'assets/web'
         exclude 'tests/**', '**/*.md'
+        // 11.14.1: the decoders' wasm64 builds (*-64.wasm, ~25 MB) are never loaded (compat.js asks for -simd, -atomic or
+        // the plain one); without them the APK stays under GitHub's 100 MB file limit (it was 101.5 MB).
+        exclude 'vendor/libmedia-*/**/*-64.wasm'
     }
 }
 
