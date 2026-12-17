@@ -5,8 +5,11 @@
 set -euo pipefail
 dir=$1; rx=$2; out=$3
 base="https://mirrors.kodi.tv/releases/$dir/"
-name=$(curl -fsSL --retry 3 "$base" | grep -oE 'href="[^"]+"' | sed 's/^href="//; s/"$//; s#.*/##' | grep -E "$rx" | sort -u | tail -1 || true)
-[ -n "$name" ] || { echo "::error::no file matching $rx in $base"; exit 1; }
+names=$(curl -fsSL --retry 3 "$base" | grep -oE 'href="[^"]+"' | sed 's/^href="//; s/"$//; s#.*/##' | sort -u || true)
+name=$(echo "$names" | grep -E "$rx" | tail -1 || true)
+if [ -z "$name" ]; then   # show what the folder does hold, so a renamed file is easy to spot in the log
+  echo "::error::no file matching $rx in $base"; echo "$names" | grep -iE 'kodi-2[01]\.' | tail -15; exit 1
+fi
 echo "Kodi: $base$name"
 curl -fL --retry 3 -o "$out" "$base$name"
 want=$(curl -fsSL --retry 3 "$base$name?sha256" | grep -oE '[0-9a-f]{64}' | head -1 || true)

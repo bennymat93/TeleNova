@@ -30,5 +30,13 @@ grep -E 'load skin from|CLangInfo: loading|service ready|EXCEPTION|ERROR' "$rep/
 if [ $ok = 1 ]; then
   echo "BN Stream (Kodi) started on Android in its own skin"
 else
-  echo "::error::Kodi did not reach the BN Stream skin and the TeleNova service"; grep -iE 'fatal|crash|AndroidRuntime' "$rep/logcat.txt" | head -30; exit 1
+  echo "::error::Kodi did not reach the BN Stream skin and the TeleNova service"
+  # the report artifact is not always reachable, so put the evidence in the job log itself
+  echo "--- process"; adb shell pidof $PKG || echo "(not running)"
+  echo "--- abi"; adb shell getprop ro.product.cpu.abilist; adb shell pm dump $PKG 2>/dev/null | grep -m3 -E 'primaryCpuAbi|versionName|codePath'
+  echo "--- crash buffer"; adb logcat -d -b crash 2>/dev/null | tail -60
+  echo "--- app lines"; grep -E "$PKG|org\.xbmc|libkodi|DEBUG  |F DEBUG|AndroidRuntime|linker|dlopen|UnsatisfiedLink" "$rep/logcat.txt" | tail -80
+  echo "--- kodi.log"; tail -40 "$rep/kodi.log" 2>/dev/null || echo "(no kodi.log at $log)"
+  adb shell ls -la /sdcard/Android/data/$PKG/files 2>&1 | head
+  exit 1
 fi

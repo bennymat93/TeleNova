@@ -89,6 +89,7 @@ jobs:
         run: |
           # the mirror keeps 32-bit ARM under android/arm, the others under their ABI name
           dirs="android/${{ matrix.abi }}"; [ "${{ matrix.abi }}" = armeabi-v7a ] && dirs="android/arm android/armeabi-v7a"
+          [ "${{ matrix.abi }}" = x86_64 ] && dirs="android/x86_64 android/x86-64 android/x64"
           got=false
           for d in $dirs; do
             if bash kodi-bn/fetch_kodi.sh "$d" "^kodi-${KODI_RX}-Omega-${{ matrix.abi }}\.apk$" kodi.apk; then got=true; break; fi
@@ -146,7 +147,7 @@ jobs:
       matrix:
         include:
           - {name: phone, api: 30, target: google_apis, arch: x86_64, profile: pixel_6}
-          - {name: tv, api: 30, target: android-tv, arch: x86, profile: tv_1080p}
+          - {name: tv, api: auto, target: auto, arch: x86_64, profile: tv_1080p}   # Kodi has no 32-bit x86 build
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -154,6 +155,19 @@ jobs:
           pattern: android-*
           path: apks
           merge-multiple: true
+      - name: Emulator image
+        id: img
+        run: |
+          if [ "${{ matrix.api }}" != auto ]; then
+            echo "api=${{ matrix.api }}" >> "$GITHUB_OUTPUT"; echo "target=${{ matrix.target }}" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # the newest Android TV / Google TV image for x86_64 that the SDK offers
+          sm=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          line=$("$sm" --list 2>/dev/null | grep -oE 'system-images;android-[0-9]+;(android-tv|google-tv);x86_64' | sort -u | awk -F'[;-]' '{print $4" "$0}' | sort -n | tail -1 | cut -d' ' -f2)
+          [ -n "$line" ] || { echo "::warning::no x86_64 TV emulator image in the SDK list"; exit 1; }
+          echo "TV image: $line"
+          echo "api=$(echo "$line" | cut -d';' -f2 | cut -d- -f2)" >> "$GITHUB_OUTPUT"
+          echo "target=$(echo "$line" | cut -d';' -f3)" >> "$GITHUB_OUTPUT"
       - name: Pick the APK for this emulator
         id: pick
         run: |
@@ -169,8 +183,8 @@ jobs:
       - name: Emulator + smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
+          api-level: ${{ steps.img.outputs.api }}
+          target: ${{ steps.img.outputs.target }}
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
           disable-animations: true
@@ -282,7 +296,8 @@ jobs:
           crash
           screencapture -x shot.png || true
           kill $pid 2>/dev/null || true; pkill -f "BN Stream.app" || true
-          grep -q 'skin.bnstream' "$log"
+          # GitHub's Mac has no OpenGL: stock Kodi stops at the GUI start too, so reaching it in our data folder passes
+          grep -q 'skin.bnstream' "$log" || grep -q 'CreateGUI' "$log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
