@@ -89,10 +89,12 @@ const L = {
        bn_win: 'Windows', bn_guide: 'Руководство', bn_kodi_how: 'В Kodi: Настройки → Файловый менеджер → Добавить источник → https://bennymat93.github.io/TeleNova/ → Дополнения → Установить из zip'},
 };
 // 3.0: texts added with the all-devices version
+// 11.12.0: tmdb_hint / s_store2 said the TMDb key and the site language stay in this browser - both travel with the sync
+// (twins 'tmdb', section "web" 'lang'); what stays is the dark/light mode and the display size (twins LOCAL)
 const X3 = {
-  he: {tmdb: 'מפתח TMDb אישי (רשות)', tmdb_hint: 'עם מפתח חינמי מ-themoviedb.org מתקבל הקטלוג המלא של סרטים וסדרות, בלי שרת. המפתח נשמר רק בדפדפן הזה.', install: 'התקן כאפליקציה במכשיר הזה'},
-  en: {tmdb: 'Your TMDb key (optional)', tmdb_hint: 'A free key from themoviedb.org gives the full movie and series catalogue with no server. The key stays in this browser only.', install: 'Install as an app on this device'},
-  ru: {tmdb: 'Ваш ключ TMDb (необязательно)', tmdb_hint: 'Бесплатный ключ с themoviedb.org открывает полный каталог без сервера. Ключ хранится только в этом браузере.', install: 'Установить как приложение'},
+  he: {tmdb: 'מפתח TMDb אישי (רשות)', tmdb_hint: 'עם מפתח חינמי מ-themoviedb.org מתקבל הקטלוג המלא של סרטים וסדרות, בלי שרת. עם סנכרון פעיל המפתח עובר גם למכשירים האחרים שלך.', install: 'התקן כאפליקציה במכשיר הזה'},
+  en: {tmdb: 'Your TMDb key (optional)', tmdb_hint: 'A free key from themoviedb.org gives the full movie and series catalogue with no server. With sync on, the key also reaches your other devices.', install: 'Install as an app on this device'},
+  ru: {tmdb: 'Ваш ключ TMDb (необязательно)', tmdb_hint: 'Бесплатный ключ с themoviedb.org открывает полный каталог без сервера. При включённой синхронизации ключ попадает и на другие ваши устройства.', install: 'Установить как приложение'},
 };
 // 4.2: texts added with users, history, the build's channels and the Telegram sync
 const X4 = {
@@ -109,7 +111,7 @@ const X4 = {
        u_delete_q: 'למחוק את המשתמש "%s"? ההיסטוריה, המועדפים והחיפושים שלו יימחקו מכל המכשירים. לחצו שוב לאישור.',
        u_exists: 'כבר יש משתמש בשם הזה', u_now: 'המשתמש הפעיל: %s', u_save: 'שמור', u_cancel: 'ביטול',
        s_user: 'המשתמש הפעיל', s_tmdb_synced: 'כרגע נעשה שימוש במפתח מההגדרות המסונכרנות של החשבון.',
-       s_store2: 'בלי חיבור לטלגרם ההגדרות, המשתמשים והרשימות נשמרים בדפדפן הזה בלבד. שפת האתר וערכת הצבעים נשארות תמיד בדפדפן הזה.',
+       s_store2: 'בלי חיבור לטלגרם ההגדרות, המשתמשים והרשימות נשמרים בדפדפן הזה בלבד. מצב כהה/בהיר וגודל התצוגה נשארים תמיד בדפדפן הזה.',
        tg_title: 'סנכרון עם BN Stream (טלגרם)',
        tg_about: 'חיבור לחשבון הטלגרם שלכם מסנכרן משתמשים, היסטוריה, מועדפים וחיפושים עם כל מכשירי BN Stream שמחוברים לאותו חשבון, בלי ללחוץ על דבר. המסמך המשותף נשמר חתום ב"הודעות שמורות" של החשבון; שום דבר לא נשלח לשרת אחר.',
        tg_connect: 'חיבור טלגרם', tg_offline: 'לא זמין ללא חיבור לאינטרנט',
@@ -143,7 +145,7 @@ const X4 = {
        u_delete_q: 'Delete the user "%s"? Their history, favourites and searches are removed from every device. Press again to confirm.',
        u_exists: 'A user with this name exists', u_now: 'Active user: %s', u_save: 'Save', u_cancel: 'Cancel',
        s_user: 'Active user', s_tmdb_synced: 'Right now the key from the account\'s synced settings is in use.',
-       s_store2: 'Without a Telegram connection, settings, users and lists are kept in this browser only. The site language and the theme always stay in this browser.',
+       s_store2: 'Without a Telegram connection, settings, users and lists are kept in this browser only. The dark/light mode and the display size always stay in this browser.',
        tg_title: 'Sync with BN Stream (Telegram)',
        tg_about: 'Connecting your Telegram account syncs users, history, favourites and searches with every BN Stream device logged in to the same account, with nothing to press. The shared document is kept sealed in the account\'s "Saved Messages"; nothing is sent to any other server.',
        tg_connect: 'Connect Telegram', tg_offline: 'Not available offline',
@@ -177,7 +179,7 @@ const X4 = {
        u_delete_q: 'Удалить пользователя «%s»? Его история, избранное и поиски будут удалены со всех устройств. Нажмите ещё раз для подтверждения.',
        u_exists: 'Пользователь с таким именем уже есть', u_now: 'Активный пользователь: %s', u_save: 'Сохранить', u_cancel: 'Отмена',
        s_user: 'Активный пользователь', s_tmdb_synced: 'Сейчас используется ключ из синхронизированных настроек аккаунта.',
-       s_store2: 'Без подключения Telegram настройки, пользователи и списки хранятся только в этом браузере. Язык сайта и тема всегда остаются в этом браузере.',
+       s_store2: 'Без подключения Telegram настройки, пользователи и списки хранятся только в этом браузере. Тёмный/светлый режим и размер интерфейса всегда остаются в этом браузере.',
        tg_title: 'Синхронизация с BN Stream (Telegram)',
        tg_about: 'Подключение вашего аккаунта Telegram синхронизирует пользователей, историю, избранное и поиски со всеми устройствами BN Stream с тем же аккаунтом - ничего нажимать не нужно. Общий документ хранится запечатанным в «Избранном» аккаунта; ни на какой другой сервер ничего не отправляется.',
        tg_connect: 'Подключить Telegram', tg_offline: 'Недоступно без интернета',
@@ -247,7 +249,9 @@ const scrubKeys = (k, s) => (k === 'mysrc_tokens' || !/api_key=|x-plex-token=|x-
 function put(k, v) {
   try {
     const s = scrubKeys(k, JSON.stringify(v));
-    try { localStorage.setItem('bn_' + k, s); } catch (e) {
+    // 11.12.0: a write that worked is not written a second time through safeStore (every put wrote the same text
+    // twice: the resume table every 5 s of playback, the settings, the caches); only a refused one is retried there
+    try { localStorage.setItem('bn_' + k, s); if (safeStore.wrote) { safeStore.wrote('bn_' + k); return; } } catch (e) {
       try { if (self.TNSafe && TNSafe.repairStorage) TNSafe.repairStorage({need: k.length + s.length + 3}); } catch (e2) {}
     }
     safeStore.setItem('bn_' + k, s);
@@ -567,8 +571,12 @@ function sharpList(u, w) {
   out.push(u);
   return out.filter((x, i) => out.indexOf(x) === i);
 }
+// 11.12.0: the copy that won for an address and a width is kept (at most 500), so a result list drawn again (every
+// new source in the hub) shows it at once instead of asking maxres / sd / hq again (a missing maxres = one 404 per card)
+const sharpWon = new Map();
 function loadSharp(el, u) {
-  const list = sharpList(u, el.clientWidth || 200);
+  const list = sharpList(u, el.clientWidth || 200), won = sharpWon.get(list[0] + '|' + u);
+  if (won && picOk.has(won)) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(won); return; }
   el.classList.add('ld');
   const next = (i) => {
     if (el._pic !== u) return;
@@ -577,6 +585,8 @@ function loadSharp(el, u) {
     im.onload = () => {
       if (/ytimg\.com/.test(v) && im.naturalWidth <= 120 && i < list.length - 1) { next(i + 1); return; }
       picSeen(v);
+      if (sharpWon.size >= 500) sharpWon.clear();
+      sharpWon.set(list[0] + '|' + u, v);
       if (el._pic === u) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(v); }
     };
     im.onerror = () => next(i + 1);
@@ -725,7 +735,11 @@ function favButton(item) {
   };
   label();
   b.onclick = () => { toggleFav(item); label(); };
-  const off = on('favs', (it) => { if (!b.isConnected) off(); else if (it && it.kind === item.kind && String(it.id) === String(item.id)) label(); });
+  // 11.12.0: the button of a page that was left also lets go at the next page change: before, it waited for the next
+  // favourite toggle, so every Home / title visit left one listener (and its detached button) behind for the session
+  const drop = () => { off(); offR(); };
+  const off = on('favs', (it) => { if (!b.isConnected) drop(); else if (it && it.kind === item.kind && String(it.id) === String(item.id)) label(); });
+  const offR = on('route', () => { if (!b.isConnected) drop(); });
   return b;
 }
 // every history entry gets Kodi's play address when it is a film, so a film started here starts in Kodi too
@@ -1835,7 +1849,9 @@ function zoomControl() {
   const inp = document.createElement('input');
   inp.type = 'text'; inp.inputMode = 'numeric'; inp.className = 'input zoominp'; inp.setAttribute('aria-label', N('set_zoom_pct')); inp.maxLength = 4; inp.dir = 'ltr';
   const show = () => {
+    const ae = document.activeElement;      // 11.12.0: − / + disabled at 50 % / 200 % under the focus: keep the focus in the control (TV)
     const z = zoomOf(cfg.zoom || 100); inp.value = z + '%'; minus.disabled = z <= ZOOM_MIN; plus.disabled = z >= ZOOM_MAX;
+    if (ae === minus && minus.disabled) focusEl(plus, true); else if (ae === plus && plus.disabled) focusEl(minus, true);
     if (V10) { const had = document.activeElement === reset; reset.hidden = z === 100; if (had && reset.hidden) focusEl(inp, true); }
   };
   const set = (z) => { cfg.zoom = zoomOf(z); put('cfg', cfg); applyZoom(); show(); emit('settings', 'zoom'); };
@@ -2489,7 +2505,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.11.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.12.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2897,11 +2913,12 @@ function selectBox(pairs, cur, onPick, label) {
   return s;
 }
 // 6.2.0: the "Sync" panel (Settings > Accounts): state of the account's document, "Sync now", what travels and what stays
+// 11.12.0: sy_local named the theme as staying on the device - the theme pack syncs (twins bn:theme_pack); dark/light stays
 I18N.add({
   he: {sy_title: 'סנכרון', sy_need_tg: 'כדי לסנכרן, התחברו לטלגרם (למעלה).', sy_nodoc: 'עדיין אין מסמך סנכרון בחשבון - הוא ייווצר בסנכרון הראשון.',
        sy_ok: 'מסונכרן. סנכרון אחרון: %s', sy_wait: 'מסנכרן...', sy_err: 'שגיאת סנכרון: %s', sy_now: 'סנכרן עכשיו',
        sy_shared: 'משותף בין כל המכשירים שלך: משתמשים, היסטוריה, מועדפים, נקודות המשך, חיפושים, הגדרות, IPTV, שרתי Stremio, Real-Debrid, מפתחות (TMDb, Gemini, Claude, OpenSubtitles)',
-       sy_local: 'נשאר במכשיר הזה: גודל מסך וערכת נושא, מהירות רשת, כניסה לטלגרם (כל מכשיר מתחבר בעצמו), כניסה ל-Google Drive',
+       sy_local: 'נשאר במכשיר הזה: גודל מסך ומצב כהה/בהיר, מהירות רשת, כניסה לטלגרם (כל מכשיר מתחבר בעצמו), כניסה ל-Google Drive',
        sy_update: 'מכשיר אחר כתב את מסמך הסנכרון בגרסה חדשה יותר. עדכנו את האתר/האפליקציה (רעננו את הדף) - עד אז הסנכרון כאן לקריאה בלבד.',
        sy_locked: 'המפתחות בסנכרון נעולים בסיסמת סנכרון. הקלידו כאן את אותה סיסמה שהוגדרה ב-Kodi (או שהסיסמה שהוקלדה שגויה).',
        sy_pass: 'סיסמת סנכרון', sy_pass_ph: 'הקלידו סיסמה', sy_pass_set: 'סיסמה שמורה בדפדפן הזה', sy_pass_save: 'שמור סיסמה', sy_pass_clear: 'מחק סיסמה',
@@ -2909,7 +2926,7 @@ I18N.add({
   en: {sy_title: 'Sync', sy_need_tg: 'To sync, connect Telegram (above).', sy_nodoc: 'No sync document in the account yet - the first sync creates it.',
        sy_ok: 'In sync. Last sync: %s', sy_wait: 'Syncing...', sy_err: 'Sync error: %s', sy_now: 'Sync now',
        sy_shared: 'Shared between all your devices: users, history, favourites, resume points, searches, settings, IPTV, Stremio servers, Real-Debrid, keys (TMDb, Gemini, Claude, OpenSubtitles)',
-       sy_local: 'Stays on this device: screen size and theme, network speed, Telegram login (each device logs in itself), Google Drive login',
+       sy_local: 'Stays on this device: screen size and dark/light mode, network speed, Telegram login (each device logs in itself), Google Drive login',
        sy_update: 'Another device wrote the sync document with a newer version. Update the site/app (reload the page) - until then sync here is read only.',
        sy_locked: 'The keys in the sync are locked with a sync passphrase. Type here the same passphrase set in Kodi (or the one typed is wrong).',
        sy_pass: 'Sync passphrase', sy_pass_ph: 'Type a passphrase', sy_pass_set: 'A passphrase is saved in this browser', sy_pass_save: 'Save passphrase', sy_pass_clear: 'Remove passphrase',
@@ -2917,7 +2934,7 @@ I18N.add({
   ru: {sy_title: 'Синхронизация', sy_need_tg: 'Для синхронизации подключите Telegram (выше).', sy_nodoc: 'В аккаунте ещё нет документа синхронизации - он появится при первой синхронизации.',
        sy_ok: 'Синхронизировано. Последний раз: %s', sy_wait: 'Синхронизация...', sy_err: 'Ошибка синхронизации: %s', sy_now: 'Синхронизировать сейчас',
        sy_shared: 'Общее для всех ваших устройств: пользователи, история, избранное, точки продолжения, поиски, настройки, IPTV, серверы Stremio, Real-Debrid, ключи (TMDb, Gemini, Claude, OpenSubtitles)',
-       sy_local: 'Остаётся на этом устройстве: размер экрана и тема, скорость сети, вход в Telegram (каждое устройство входит само), вход в Google Drive',
+       sy_local: 'Остаётся на этом устройстве: размер экрана и тёмный/светлый режим, скорость сети, вход в Telegram (каждое устройство входит само), вход в Google Drive',
        sy_update: 'Другое устройство записало документ синхронизации более новой версией. Обновите сайт/приложение (перезагрузите страницу) - до тех пор синхронизация здесь только для чтения.',
        sy_locked: 'Ключи в синхронизации закрыты паролем синхронизации. Введите здесь тот же пароль, что задан в Kodi (или введённый пароль неверен).',
        sy_pass: 'Пароль синхронизации', sy_pass_ph: 'Введите пароль', sy_pass_set: 'Пароль сохранён в этом браузере', sy_pass_save: 'Сохранить пароль', sy_pass_clear: 'Удалить пароль',
@@ -3103,7 +3120,8 @@ function pageSettings(arg) {
         el.innerHTML = `<b>${esc(N('hr_' + r.id))}</b>`;
         const sw = document.createElement('input');
         sw.type = 'checkbox'; sw.className = 'switch'; sw.setAttribute('role', 'switch'); sw.checked = r.on; sw.setAttribute('aria-label', N('hr_' + r.id));
-        sw.onchange = () => save(rows.map((x) => (x.id === r.id ? {id: x.id, on: sw.checked} : x)));
+        // 11.12.0: save() redraws the list, which removed the switch under the focus (a TV remote lost its place): focus the new one
+        sw.onchange = () => { save(rows.map((x) => (x.id === r.id ? {id: x.id, on: sw.checked} : x))); const b = hl.children[i]; if (b) focusEl(b.querySelector('input'), true); };
         const up = iconButton('iconbtn', 'up', N('set_up') + ': ' + N('hr_' + r.id), () => { save(SC.moveRow(rows, r.id, -1)); const b = hl.children[Math.max(0, i - 1)]; if (b) focusEl(b.querySelector('.iconbtn:not([disabled])') || b.querySelector('input'), true); });
         const down = iconButton('iconbtn', 'down', N('set_down') + ': ' + N('hr_' + r.id), () => { save(SC.moveRow(rows, r.id, 1)); const b = hl.children[Math.min(rows.length - 1, i + 1)]; if (b) focusEl(b.querySelectorAll('.iconbtn:not([disabled])')[1] || b.querySelector('.iconbtn:not([disabled])') || b.querySelector('input'), true); });
         up.disabled = i === 0; down.disabled = i === rows.length - 1;

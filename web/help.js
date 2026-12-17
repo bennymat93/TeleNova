@@ -432,8 +432,20 @@
     const head = el('div', 'tnh-head');
     const ib = (label, glyph, fn) => { const b = el('button', 'tnh-ib', glyph); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.addEventListener('click', fn); return b; };
     const rtl = wrap.dir === 'rtl';
-    const bBack = ib(t('tnh_back'), rtl ? '→' : '←', () => { const id = H.back(); if (id) show(id, true); });
-    const bFwd = ib(t('tnh_fwd'), rtl ? '←' : '→', () => { const id = H.fwd(); if (id) show(id, true); });
+    // 11.12.0: a press that reaches the first / last topic disables the pressed button, and a disabled button drops the
+    // focus to <body> (a TV remote lost its place): the focus moves to the other arrow, else the article
+    const navStep = (back) => {
+      const id = back ? H.back() : H.fwd();
+      if (!id) return;
+      show(id, true);
+      const me = back ? bBack : bFwd, other = back ? bFwd : bBack;
+      if (me.disabled) (other.disabled ? art : other).focus();
+    };
+    const bBack = ib(t('tnh_back'), rtl ? '→' : '←', () => navStep(true));
+    const bFwd = ib(t('tnh_fwd'), rtl ? '←' : '→', () => navStep(false));
+    // 11.12.0: nothing to go back / forward to until a topic is shown: open() puts the first focus on the first enabled
+    // head button 30 ms after the start, before the help file has loaded - it landed on Back, which setNav() disabled
+    bBack.disabled = true; bFwd.disabled = true;
     const bTree = ib(t('tnh_topics'), '☰', () => { wrap.classList.toggle('tree'); bTree.setAttribute('aria-expanded', String(wrap.classList.contains('tree'))); });
     bTree.setAttribute('aria-expanded', 'false');
     const nav = el('nav', 'tnh-crumbs'); nav.setAttribute('aria-label', t('tnh_where'));

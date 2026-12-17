@@ -99,6 +99,7 @@ def bmp_to_png(b):
         p0 = 14 + hs
         pal = [(b[p0 + i * 4 + 2], b[p0 + i * 4 + 1], b[p0 + i * 4]) for i in range(n) if p0 + i * 4 + 3 <= len(b)]
     rows = []
+    pb = [bytes(p) for p in pal]                    # 11.12.0: each palette entry as ready RGB bytes
     if comp in (0, 3) and bpp in (24, 32):
         bp = bpp // 8
         stride = (w * bp + 3) & ~3
@@ -107,14 +108,17 @@ def bmp_to_png(b):
             line = b[s:s + w * bp]
             if len(line) < w * bp:
                 raise ValueError('bad_file')
-            rows.append(bytes(v for x in range(w) for v in (line[x * bp + 2], line[x * bp + 1], line[x * bp])))
+            # 11.12.0: BGR(A) -> RGB by slices (a byte-by-byte generator took ~0.5 s for 1080p here, seconds on a TV box)
+            row = bytearray(w * 3)
+            row[0::3], row[1::3], row[2::3] = line[2::bp], line[1::bp], line[0::bp]
+            rows.append(bytes(row))
     elif comp == 0 and bpp == 8:
         stride = (w + 3) & ~3
         for y in range(h):
             line = b[off + y * stride:off + y * stride + w]
             if len(line) < w:
                 raise ValueError('bad_file')
-            rows.append(bytes(v for i in line for v in pal[i]))
+            rows.append(b''.join([pb[i] for i in line]))
     elif comp == 1 and bpp == 8:                    # RLE8
         grid = [[0] * w for _ in range(h)]
         x = y = 0
@@ -140,7 +144,7 @@ def bmp_to_png(b):
                         grid[y][x] = b[i + k]
                     x += 1
                 i += v + (v & 1)
-        rows = [bytes(v for p in r for v in pal[p]) for r in grid]
+        rows = [b''.join([pb[p] for p in r]) for r in grid]
     else:
         raise ValueError('fmt:bmp')
     if not top:
@@ -156,10 +160,9 @@ def _lzw_gif(data, min_size):
     prev = None
     bitpos, nbits = 0, len(data) * 8
     while bitpos + size <= nbits:
-        code = 0
-        for k in range(size):
-            if data[(bitpos + k) >> 3] >> ((bitpos + k) & 7) & 1:
-                code |= 1 << k
+        # 11.12.0: the code read from (at most) three bytes at once, not bit by bit (90 % of a GIF's time)
+        at = bitpos >> 3
+        code = (int.from_bytes(data[at:at + 3], 'little') >> (bitpos & 7)) & ((1 << size) - 1)
         bitpos += size
         if code == clear:
             size = min_size + 1
@@ -230,12 +233,10 @@ def gif_to_png(b):
             grid = [None] * h
             for i, yy in enumerate(order):
                 grid[yy] = idx[i * w:(i + 1) * w]
-            rows = []
-            for r in grid:
-                line = bytearray()
-                for p in r:
-                    line += bytes((255, 255, 255)) if p == trans or p >= len(ct) else bytes(ct[p])
-                rows.append(bytes(line))
+            # 11.12.0: one ready RGB entry per index (transparent / outside the table = white), joined per row
+            white = bytes((255, 255, 255))
+            tbl = [white if i == trans or i >= len(ct) else bytes(ct[i]) for i in range(256)]
+            rows = [b''.join([tbl[p] for p in r]) for r in grid]
             return _png(w, h, rows)
         else:
             break

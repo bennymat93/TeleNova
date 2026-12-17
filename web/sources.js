@@ -2180,7 +2180,14 @@
     if (!/^[\w.-]+$/.test(id || '')) return null;
     const u = 'https://archive.org/metadata/' + encodeURIComponent(id);
     // 7.0.3 (resilience N1): never hangs - 15 s, then the iframe page
-    const r = await withTimeout(TN.net && TN.net.fetch ? TN.net.fetch(u, {prio: 'play', init: {credentials: 'omit'}}) : fetch(u, {credentials: 'omit'}), 15000);
+    // 11.12.0: the request itself is aborted at 15 s too (a hung one kept its network slot until the browser gave up)
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const tm = setTimeout(() => { if (ctl) ctl.abort(); }, 15000);
+    let r = null;
+    try {
+      const sig = ctl ? {signal: ctl.signal} : {};
+      r = await withTimeout(TN.net && TN.net.fetch ? TN.net.fetch(u, {prio: 'play', init: Object.assign({credentials: 'omit'}, sig)}) : fetch(u, Object.assign({credentials: 'omit'}, sig)), 15000);
+    } catch (e) { r = null; } finally { clearTimeout(tm); }
     if (!r) return null;
     if (!r.ok) return null;
     const j = await r.json();

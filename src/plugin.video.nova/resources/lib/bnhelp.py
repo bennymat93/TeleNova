@@ -12,12 +12,14 @@ import re
 
 TOPICS = ('player', 'skip-intro', 'themes', 'settings', 'sources', 'subtitles', 'search', 'episodes', 'info', 'home', 'catalog')
 
+# 11.12.0: the catalogue texts name the settings category as settings.xml shows it (#30101 in strings.po: he
+# 'הקטלוג העולמי', ru 'Мировой каталог'; they said 'מאגר תוכן גלובלי' / 'Глобальный каталог', names no screen has)
 BUILTIN = {
     'he': {
         'catalog': ('הקטלוג הפתוח ונתוני המערכת', 'הקטלוג הפתוח: מאות אלפי סרטים וסדרות ממקורות פתוחים (Wikidata, TVmaze, '
                     'anime-offline-database, Internet Archive) לפי סוג, ז׳אנר, מדינה, שפה, עשור ושנה, וחיפוש בעברית, אנגלית '
                     'ורוסית. כותר עם מזהה TMDB נפתח כרגיל; אחר - תקציר ואז החיפוש הרגיל.\n\n'
-                    'הגדרות > "מאגר תוכן גלובלי": כבוי = התפריט והמספרים נעלמים והאפליקציה עובדת כמו קודם (TMDB/Cinemeta). '
+                    'הגדרות > "הקטלוג העולמי": כבוי = התפריט והמספרים נעלמים והאפליקציה עובדת כמו קודם (TMDB/Cinemeta). '
                     'מתחתיו מתג לכל חלק (Wikidata, TVmaze, אנימה, Internet Archive, ספירות TMDB). ההגדרות מסונכרנות בין המכשירים.\n\n'
                     'נתוני המערכת (הגדרות ומערכת): מספרים מדויקים - רק של החלקים הפעילים - ועוד ערוצים, רדיו, מקורות ותוספים '
                     'בקודי הזה. כשחלק כבוי, הספירות של הקטלוג מחושבות מחדש או מוסתרות - לעולם לא ניחוש.'),
@@ -50,7 +52,7 @@ BUILTIN = {
                     'источников (Wikidata, TVmaze, anime-offline-database, Internet Archive) по типу, жанру, стране, языку, '
                     'десятилетию и году, поиск на иврите, английском и русском. Название с id TMDB открывается как обычно; '
                     'иначе - описание, затем обычный поиск.\n\n'
-                    'Настройки > «Глобальный каталог»: выкл. = меню и числа исчезают, приложение работает как раньше '
+                    'Настройки > «Мировой каталог»: выкл. = меню и числа исчезают, приложение работает как раньше '
                     '(TMDB/Cinemeta). Под ним переключатель для каждой части (Wikidata, TVmaze, аниме, Internet Archive, '
                     'счётчики TMDB). Настройки синхронизируются между устройствами.\n\n'
                     'Данные системы (Настройки и система): точные числа только активных частей, а также каналы, радио, '
@@ -141,7 +143,9 @@ def parse(data, topic, lang='he'):
 
 
 def find(topic, addon_path, lang='he'):
-    for lg in (lang, 'he', 'en'):
+    # 11.12.0: the next language is English, then Hebrew (as the web help's pick()): an English / Russian viewer whose
+    # file lacks the topic was shown the Hebrew text before the English one
+    for lg in [x for i, x in enumerate((lang, 'en', 'he')) if x not in (lang, 'en', 'he')[:i]]:
         for p in candidates(addon_path, lg):
             if os.path.isfile(p):
                 try:

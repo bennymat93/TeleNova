@@ -106,6 +106,10 @@
     f.append(user, pass, TN.button('btn', t('aio_go'), null));
     f.onsubmit = async (e) => {
       e.preventDefault();
+      // 11.12.0: one try at a time - a second Enter / OK (a remote's repeat) ran the 310 000-round key and the vault
+      // lookup again, and each wrong try counts against the helper's few misses per hour
+      if (f.busy) return;
+      f.busy = true;
       msg.textContent = t('aio_wait');
       try {
         const got = await connect(user.value, pass.value);
@@ -114,7 +118,7 @@
         TN.emit('settings', 'aio');
         if (sessionStorage.getItem('bn_tg_auto')) { msg.textContent += ' ' + t('aio_tg'); setTimeout(() => TN.go('#/tglogin'), 2500); }
         if (opts.onDone) opts.onDone(got);
-      } catch (err) { msg.textContent = errText(err); pass.value = ''; pass.focus(); }
+      } catch (err) { msg.textContent = errText(err); pass.value = ''; pass.focus(); } finally { f.busy = false; }
     };
     box.append(f, msg);
     if (opts.withSave !== false) {
@@ -126,9 +130,11 @@
       f2.onsubmit = async (e) => {
         e.preventDefault();
         if (p2.value !== p3.value) { m2.textContent = t('aio_differ'); return; }
+        if (f2.busy) return;                                    // 11.12.0: one save at a time (as above)
+        f2.busy = true;
         m2.textContent = t('aio_saving');
         try { await save(u2.value, p2.value); m2.textContent = t('aio_saved'); p2.value = p3.value = ''; }
-        catch (err) { m2.textContent = errText(err); }
+        catch (err) { m2.textContent = errText(err); } finally { f2.busy = false; }
       };
       sv.append(f2, m2);
       box.append(sv);

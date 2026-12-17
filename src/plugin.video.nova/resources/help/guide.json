@@ -5,15 +5,15 @@
    "id": "start",
    "he": {
     "title": "התחלה ומסך הבית",
-    "body": "BN Stream נפתח במסך הבית. בצד ימין התפריט הראשי: סרטים, סדרות, טלוויזיה ורדיו, מועדפים, ידע וטכנולוגיה, אילוף כלבים, BN ועזרה.[CR]בחירה בפריט מציגה משמאל שורות תוכן (ויג'טים): חיפוש, המדורגים ביותר, קטגוריות, שנים ושפות.[CR]מתחת ללוגו: כיבוי, הגדרות, עדכון מערכת וחיפוש בכל המקורות.[CR]ליד הלוגו מופיעה גרסת ה-Build, וליד השעון התאריך והיום בשבוע.[CR]בתחתית המסך רצה שורת חדשות ומזג אוויר (אפשר לכבות: הגדרות NovaTV > General)."
+    "body": "BN Stream נפתח במסך הבית. בצד ימין התפריט הראשי: סרטים, סדרות, טלוויזיה ורדיו, מועדפים, ידע וטכנולוגיה, אילוף כלבים, BN ועזרה.[CR]בחירה בפריט מציגה משמאל שורות תוכן (ויג'טים): חיפוש, המדורגים ביותר, קטגוריות, שנים ושפות.[CR]מתחת ללוגו: כיבוי, הגדרות, עדכון מערכת וחיפוש בכל המקורות.[CR]ליד הלוגו מופיעה גרסת ה-Build, וליד השעון התאריך והיום בשבוע.[CR]בתחתית המסך רצה שורת חדשות ומזג אוויר (אפשר לכבות: הגדרות TeleNova > כללי)."
    },
    "en": {
     "title": "Getting started and the home screen",
-    "body": "BN Stream opens on the home screen. The main menu is on the side: Movies, TV shows, TV & Radio, Favourites, Knowledge & Technology, Dog Training, BN and Help.[CR]Selecting an item shows its content rows (widgets): search, top rated, categories, years and languages.[CR]Under the logo: power, settings, System Update and search in all sources.[CR]The build version is shown next to the logo; the date and weekday next to the clock.[CR]A news and weather ticker runs at the bottom (can be turned off: NovaTV settings > General)."
+    "body": "BN Stream opens on the home screen. The main menu is on the side: Movies, TV shows, TV & Radio, Favourites, Knowledge & Technology, Dog Training, BN and Help.[CR]Selecting an item shows its content rows (widgets): search, top rated, categories, years and languages.[CR]Under the logo: power, settings, System Update and search in all sources.[CR]The build version is shown next to the logo; the date and weekday next to the clock.[CR]A news and weather ticker runs at the bottom (can be turned off: TeleNova settings > General)."
    },
    "ru": {
     "title": "Начало работы и главный экран",
-    "body": "BN Stream открывается на главном экране. Сбоку главное меню: Фильмы, Сериалы, ТВ и радио, Избранное, Знания и технологии, Дрессировка собак, BN и Помощь.[CR]При выборе пункта показываются его ряды контента (виджеты): поиск, лучшие по рейтингу, категории, годы и языки.[CR]Под логотипом: выключение, настройки, Обновление системы и поиск по всем источникам.[CR]Рядом с логотипом показана версия сборки, рядом с часами - дата и день недели.[CR]Внизу бежит строка новостей и погоды (можно отключить: настройки NovaTV > General)."
+    "body": "BN Stream открывается на главном экране. Сбоку главное меню: Фильмы, Сериалы, ТВ и радио, Избранное, Знания и технологии, Дрессировка собак, BN и Помощь.[CR]При выборе пункта показываются его ряды контента (виджеты): поиск, лучшие по рейтингу, категории, годы и языки.[CR]Под логотипом: выключение, настройки, Обновление системы и поиск по всем источникам.[CR]Рядом с логотипом показана версия сборки, рядом с часами - дата и день недели.[CR]Внизу бежит строка новостей и погоды (можно отключить: настройки TeleNova > Общие)."
    }
   },
   {

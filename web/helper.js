@@ -36,8 +36,11 @@
     const ms = opts.timeout || 20000;
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
-    if (opts.signal) opts.signal.addEventListener('abort', () => ctl.abort(), {once: true});
-    return {signal: ctl.signal, done: () => clearTimeout(t)};
+    // 11.12.0: a signal that was already aborted fires no 'abort' event: the request ran on to its time limit. And the
+    // listener stayed on a long-lived signal (one search signal serves many requests) after the request had ended.
+    const stop = () => ctl.abort(), sig = opts.signal;
+    if (sig) { if (sig.aborted) ctl.abort(); else sig.addEventListener('abort', stop, {once: true}); }
+    return {signal: ctl.signal, done: () => { clearTimeout(t); if (sig) { try { sig.removeEventListener('abort', stop); } catch (e) { /* gone */ } } }};
   }
 
   async function viaHelper(base, url, opts, hops) {

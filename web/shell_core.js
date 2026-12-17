@@ -58,6 +58,8 @@
         catch (e) { mem.set(k, String(v)); if (onFallback) { try { onFallback(k); } catch (e2) { /* the notice is optional */ } } }
       },
       removeItem(k) { try { getLs().removeItem(k); } catch (e) { /* refused */ } mem.delete(k); },
+      // 11.12.0: the caller wrote k to the storage itself (app.js put()): only the memory copy of a refused write goes
+      wrote(k) { mem.delete(k); },
     };
   }
   function backdropSize(shell) { return shell === 'phone' ? 'w780' : 'w1280'; }

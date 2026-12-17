@@ -34,8 +34,8 @@
   {"he": ["הערוצים לא מופיעים", "שירות הטלוויזיה עדיין נטען (5,000+ ערוצים)", "המתינו כ-2 דקות אחרי הפעלה; עדכון מערכת > PVR"],
    "en": ["Channels missing", "The TV service is still loading (5,000+ channels)", "Wait ~2 minutes after start; System Update > PVR"],
    "ru": ["Каналы не появляются", "ТВ-сервис ещё загружается (5000+ каналов)", "Подождите ~2 минуты после запуска; Обновление системы > PVR"]},
-  {"he": ["שורת החדשות ריקה", "אין אינטרנט; המקור לא זמין", "השורה שומרת את הנתונים האחרונים ומתרעננת בין סבבים; כיבוי: הגדרות NovaTV > General"],
-   "en": ["News ticker empty", "No internet; source unavailable", "The ticker keeps the last data and refreshes between laps; turn off: NovaTV settings > General"],
-   "ru": ["Бегущая строка новостей пуста", "Нет интернета; источник недоступен", "Строка хранит последние данные и обновляется между кругами; выключить: настройки NovaTV > General"]}
+  {"he": ["שורת החדשות ריקה", "אין אינטרנט; המקור לא זמין", "השורה שומרת את הנתונים האחרונים ומתרעננת בין סבבים; כיבוי: הגדרות TeleNova > כללי"],
+   "en": ["News ticker empty", "No internet; source unavailable", "The ticker keeps the last data and refreshes between laps; turn off: TeleNova settings > General"],
+   "ru": ["Бегущая строка новостей пуста", "Нет интернета; источник недоступен", "Строка хранит последние данные и обновляется между кругами; выключить: настройки TeleNova > Общие"]}
  ]
 }

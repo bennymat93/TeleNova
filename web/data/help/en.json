@@ -251,7 +251,7 @@
         "Settings > General > Theme.",
         "Every theme is shown with a live preview; hovering it (or focusing it with the remote) shows how the screen will look.",
         "Click a theme to apply it at once.",
-        "If a theme has a light and a dark version, choose 'Automatic' to follow the device setting."
+        "If a theme has a light and a dark version, choose 'Device' in the light/dark row of Settings > General to follow the device setting."
       ],
       "options": [
         [
@@ -267,8 +267,8 @@
           "At least five more original themes (for example glass, neon, velvet, light, tiles, depth) - each with depth, animation, a layout for every device and readable contrast."
         ],
         [
-          "Light / dark / automatic",
-          "In themes that support it."
+          "Light / dark / device",
+          "In themes that support it. Set on each device separately."
         ]
       ],
       "tips": [
@@ -785,7 +785,7 @@
       "title": "Playing torrents from your own sources",
       "summary": "magnet/torrent links that come from sources you added play - first through Real-Debrid, otherwise through an engine on the device.",
       "steps": [
-        "Settings > Torrents > Enable on this device.",
+        "More > Accounts & services > All services and keys (advanced) > Real-Debrid > 'Play torrents on this device'.",
         "Read the IP notice and confirm (you may turn on your own VPN).",
         "Torrent links appear in the list with the same marks and scores.",
         "A tap plays: Real-Debrid first, then a local engine (Kodi: Torrest/TorrServer/Elementum; site: TorrServer)."
@@ -817,7 +817,7 @@
         ],
         [
           "I declined the IP notice",
-          "The tap ends without playing; enable it again in Settings when you want."
+          "The tap ends without playing; enable it again in Accounts & services > Real-Debrid when you want."
         ]
       ],
       "related": [
@@ -826,7 +826,7 @@
         "links",
         "privacy"
       ],
-      "kodi": "Kodi: Settings > Torrents; an installed engine is needed."
+      "kodi": "Kodi: TeleScope settings > Torrents (your own sources only); an installed engine is needed."
     },
     "player": {
       "title": "The player",
@@ -1655,31 +1655,39 @@
       "options": [
         [
           "General",
-          "Language, device type, display size."
+          "Theme, dark/light mode, language, dimming of episodes not aired yet, display size, Lite look, device type, Home screen rows."
         ],
         [
-          "Appearance",
-          "Theme, light/dark, contrast, reduced motion."
+          "Watching and listening",
+          "Channel list and radio country on open, skip intros automatically, subtitle settings."
         ],
         [
-          "Player",
-          "Auto start, skip intro, quality."
+          "Accounts and sync",
+          "The active user, TMDb key, Telegram, sync and the sync passphrase."
         ],
         [
-          "Subtitles",
-          "Size, colour, language."
-        ],
-        [
-          "Torrents",
-          "Engine and IP notice."
+          "Data",
+          "Clear favourites, history and search history."
         ],
         [
           "My sources",
-          "Add and manage."
+          "Add, check and remove your own sources."
         ],
         [
-          "Privacy",
-          "History, cache."
+          "System stats",
+          "The exact numbers of the catalogue and of this device."
+        ],
+        [
+          "Sleep watch",
+          "Noticing that you fell asleep while watching."
+        ],
+        [
+          "Phone remote",
+          "QR code, pairing code and trusted phones."
+        ],
+        [
+          "The app",
+          "Install, version, the new interface, device check, fault log and remote log, credits."
         ]
       ],
       "tips": [],

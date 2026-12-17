@@ -438,6 +438,15 @@
     host.appendChild(head);
     host.appendChild(el(doc, 'p', 'tp-desc', txt(UI.hint)));
     var grid = el(doc, 'div', 'tp-grid'); grid.setAttribute('role', 'radiogroup'); grid.setAttribute('aria-labelledby', h.id);
+    // radio-group arrows (RTL aware); the TV D-pad uses its own focus walk
+    var arrows = function (ev, b) {
+      var k = ev.key, rtl = (doc.documentElement.dir || '') === 'rtl', step = 0;
+      if (k === 'ArrowDown' || k === (rtl ? 'ArrowLeft' : 'ArrowRight')) step = 1;
+      if (k === 'ArrowUp' || k === (rtl ? 'ArrowRight' : 'ArrowLeft')) step = -1;
+      if (!step || remote()) return;
+      var all = Array.prototype.slice.call(grid.children), i = all.indexOf(b), nx = all[(i + step + all.length) % all.length];
+      ev.preventDefault(); nx.focus();
+    };
     if (uiOn()) {               // V10: Kav first; picking it hides the pack on this device (the synced pack is not changed)
       var isKav = kav(), kb = el(doc, 'button', 'tp-card'); kb.type = 'button'; kb.setAttribute('role', 'radio'); kb.setAttribute('data-theme-id', 'kav');
       kb.setAttribute('aria-checked', String(isKav)); kb.tabIndex = isKav || doc.documentElement.getAttribute('data-shell') === 'tv' ? 0 : -1;
@@ -447,6 +456,7 @@
       kb.appendChild(kn); kb.appendChild(el(doc, 'span', 'tp-desc', txt(KAV.desc)));
       var km = el(doc, 'span', 'tp-modes'); ['dark', 'light'].forEach(function (x) { km.appendChild(el(doc, 'span', null, txt(UI[x]))); }); kb.appendChild(km);
       kb.addEventListener('click', function () { writeKey(LOOK, 'kav'); apply(current()); refreshPickers(); var f = host.querySelector('[data-theme-id="kav"]'); if (f && f.focus) f.focus(); });
+      kb.addEventListener('keydown', function (ev) { arrows(ev, kb); });   // 11.12.0: Kav is a radio of the group too (it had no arrows: a keyboard reached no other theme)
       grid.appendChild(kb);
       cur = isKav ? '' : cur;
     }
@@ -458,14 +468,7 @@
       b.appendChild(n); b.appendChild(el(doc, 'span', 'tp-desc', txt(t.desc)));
       var md = el(doc, 'span', 'tp-modes'); modes(t).forEach(function (x) { md.appendChild(el(doc, 'span', null, txt(UI[x]))); }); b.appendChild(md);
       b.addEventListener('click', function () { var was = uiOn() && kav(); set(t.id); if (was) { apply(t.id); refreshPickers(); } var f = host.querySelector('[data-theme-id="' + t.id + '"]'); if (f && f.focus) f.focus(); });
-      b.addEventListener('keydown', function (ev) {    // radio-group arrows (RTL aware); the TV D-pad uses its own focus walk
-        var k = ev.key, rtl = (doc.documentElement.dir || '') === 'rtl', step = 0;
-        if (k === 'ArrowDown' || k === (rtl ? 'ArrowLeft' : 'ArrowRight')) step = 1;
-        if (k === 'ArrowUp' || k === (rtl ? 'ArrowRight' : 'ArrowLeft')) step = -1;
-        if (!step || remote()) return;
-        var all = Array.prototype.slice.call(grid.children), i = all.indexOf(b), nx = all[(i + step + all.length) % all.length];
-        ev.preventDefault(); nx.focus();
-      });
+      b.addEventListener('keydown', function (ev) { arrows(ev, b); });
       grid.appendChild(b);
     });
     host.appendChild(grid);

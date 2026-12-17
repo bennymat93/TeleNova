@@ -225,6 +225,14 @@ def main():
         run('t_debrid_1111.js (Node)', [node, os.path.join(HERE, 't_debrid_1111.js')], quiet=True)
         run('t_content1111.js (Node)', [node, os.path.join(HERE, 't_content1111.js')], quiet=True)
         run('t_update_1111.js (Node)', [node, os.path.join(HERE, 't_update_1111.js')], quiet=True)
+        # 11.12.0: QA rounds 13-16
+        run('t_security_1112.js (Node)', [node, os.path.join(HERE, 't_security_1112.js')], quiet=True)
+        run('t_perf_1112.js (Node)', [node, os.path.join(HERE, 't_perf_1112.js')], quiet=True)
+        run('t_settings_1112.js (Node)', [node, os.path.join(HERE, 't_settings_1112.js')], quiet=True)
+        run('t_home_ai_1112.js (Node)', [node, os.path.join(HERE, 't_home_ai_1112.js')], quiet=True)
+        run('security, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_security_1112.py')], quiet=True)
+        run('picture decoding speed, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_perf_kodi_1112.py')], quiet=True)
+        run('settings and help, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_settings_kodi_1112.py')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

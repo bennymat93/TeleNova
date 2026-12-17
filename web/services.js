@@ -463,7 +463,10 @@
     const U = root.TNAIUSAGE;
     if (U) {
       const s = U.summary();
-      use.textContent = s.tokens ? t('sv_usage', TN.fmtNum(s.tokens) /* 11.10.0: digits in the app's language */, s.usd.toFixed(2), Math.round(s.cacheHit * 100)) : t('sv_usage_none');
+      // 11.12.0: the cost too in the app's language ("0,42" in Russian; it was always "0.42")
+      let usd = s.usd.toFixed(2);
+      try { usd = s.usd.toLocaleString(TN.locale ? TN.locale() : undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); } catch (e) { /* toFixed */ }
+      use.textContent = s.tokens ? t('sv_usage', TN.fmtNum(s.tokens) /* 11.10.0: digits in the app's language */, usd, Math.round(s.cacheHit * 100)) : t('sv_usage_none');
       r.body.append(use);
     }
     // 11.6.0: the translation memory (tmem.js): on/off, review, this month's numbers, clear - loaded on demand

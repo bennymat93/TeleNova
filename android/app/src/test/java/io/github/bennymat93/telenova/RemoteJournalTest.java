@@ -23,6 +23,17 @@ public class RemoteJournalTest {
         return k;
     }
 
+    @Test
+    public void digitsAndLettersAreNotKept() {   // 11.12.0: a PIN typed on the remote's digit keys
+        for (int code : new int[]{7, 12, 16, 29, 54, 144, 153}) {
+            RemoteJournal.Key k = key(5, code, 7, false, "preIme", "pageFirst");
+            k.scan = 33;
+            String s = RemoteJournal.keyJson(k);
+            assertTrue(s, s.contains("\"code\":0") && s.contains("\"name\":\"char\"") && s.contains("\"scan\":0") && !s.contains("KEYCODE_"));
+        }
+        assertTrue(RemoteJournal.keyJson(key(5, 20, 7, false, "preIme", "pageFirst")).contains("\"code\":20"));
+    }
+
     @Test public void ringSurvivesRestartAndRotates() throws Exception {
         File dir = tmp.newFolder("rl");
         RemoteJournal j = new RemoteJournal(dir, Runnable::run);

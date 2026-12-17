@@ -408,16 +408,19 @@
   }
   async function middleFrame(u, mime, o) {
     if (!G.ImageDecoder) return null;
+    let d = null, f = null;
     try {
-      const d = new G.ImageDecoder({data: u, type: mime});
+      d = new G.ImageDecoder({data: u, type: mime});
       await d.tracks.ready;
       const n = d.tracks.selectedTrack ? d.tracks.selectedTrack.frameCount : 1;
-      if (n < 3) { d.close(); return null; }
-      const f = (await d.decode({frameIndex: Math.floor(n / 2)})).image;
-      const r = await draw(f, f.displayWidth, f.displayHeight, o);
-      f.close(); d.close();
-      return r;
-    } catch (e) { return null; }
+      if (n < 3) return null;
+      f = (await d.decode({frameIndex: Math.floor(n / 2)})).image;
+      return await draw(f, f.displayWidth, f.displayHeight, o);
+    } catch (e) { return null; } finally {
+      // 11.12.0: the frame and the decoder are closed on a failed draw too (they held the decoded pixels until GC)
+      try { if (f) f.close(); } catch (e) { /* */ }
+      try { if (d) d.close(); } catch (e) { /* */ }
+    }
   }
   async function codes(b64) {
     if (!G.BarcodeDetector || !G.createImageBitmap) return [];
@@ -523,7 +526,12 @@
         if (!d) break;
       }
       return {frames: out, secs: d, preview: out[0] ? 'data:image/jpeg;base64,' + out[0] : ''};
-    } finally { try { G.URL.revokeObjectURL(url); } catch (e) { /* */ } }
+    } finally {
+      try { G.URL.revokeObjectURL(url); } catch (e) { /* */ }
+      // 11.12.0: the <video> lets go of its decoder now, not at some later garbage collection (Android TV sticks have
+      // one or two hardware decoders: a held one could make the next film fail to start)
+      try { v.onloadeddata = v.onerror = v.onseeked = null; v.removeAttribute('src'); v.load(); } catch (e) { /* */ }
+    }
   }
   M.audio = async function (file, o) {
     o = Object.assign({maxSec: 60}, o || {});
@@ -532,21 +540,25 @@
     if (size > LIMIT_AUD) throw err('too_big', {limit: LIMIT_AUD});
     const u = await bytesOf(file);
     const AC = G.OfflineAudioContext || G.webkitOfflineAudioContext || G.AudioContext || G.webkitAudioContext;
+    let ctx = null;
     try {
       if (!AC) throw err('fmt');
-      const ctx = AC === G.OfflineAudioContext || AC === G.webkitOfflineAudioContext ? new AC(1, 16000, 16000) : new AC();
+      ctx = AC === G.OfflineAudioContext || AC === G.webkitOfflineAudioContext ? new AC(1, 16000, 16000) : new AC();
       const src = u.length > DECODE_AUD ? u.subarray(0, DECODE_AUD) : u;   // never the whole long track in PCM
       const buf = await timeout(new Promise((res, rej) => { const p = ctx.decodeAudioData(src.slice().buffer, res, rej); if (p && p.then) p.then(res, rej); }), 15000);
       const ch = [];
       const cut = Math.min(buf.length, Math.floor(o.maxSec * buf.sampleRate));
       for (let c = 0; c < buf.numberOfChannels; c++) ch.push(buf.getChannelData(c).subarray(0, cut));
-      try { if (ctx.close) ctx.close(); } catch (e) { /* */ }
       const x = M.resample(M.mixDown(ch), buf.sampleRate, 16000);
       return {wav: M.b64(M.wav(x, 16000)), secs: Math.round(cut / buf.sampleRate)};
     } catch (e) {
       if (u.length > RAW_AUD) throw err('fmt', {kind: 'audio'});
       const s = M.sniff(u);
       return {raw: {b64: M.b64(u), mime: s.kind === 'audio' ? s.mime : 'audio/mpeg'}, secs: 0};
+    } finally {
+      // 11.12.0: closed after a failed or timed-out decode too (a live AudioContext stayed open for the page's life;
+      // old Chromium allows only a handful at once, and the player's sound needs one)
+      try { if (ctx && ctx.close) { const p = ctx.close(); if (p && p.catch) p.catch(() => {}); } } catch (e) { /* */ }
     }
   };
   return M;

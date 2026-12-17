@@ -63,18 +63,24 @@
     if (G.TN && typeof G.TN.doSearch === 'function') G.TN.doSearch(text);
     return true;
   }
+  // 11.12.0: the words follow the page language. boot() runs before app.js sets <html lang> (index.html says "he"), so
+  // the button was named in Hebrew for every viewer, and a language change in Settings never renamed it
+  function micLabel(b) {
+    const d = G.document, lang = String((d && d.documentElement && d.documentElement.lang) || 'he').slice(0, 2);
+    b.title = WORD[lang] || WORD.en; b.setAttribute('aria-label', b.title);
+  }
   function micButton() {
     const d = G.document, f = d && d.getElementById('search');
     if (!f || d.getElementById('qvoice') || !G.TeleNovaNative || typeof G.TeleNovaNative.voice !== 'function') return;
-    const lang = (d.documentElement.lang || 'he').slice(0, 2), b = d.createElement('button');
+    const b = d.createElement('button');
     b.id = 'qvoice'; b.type = 'button'; b.className = 'iconbtn';
-    b.title = WORD[lang] || WORD.en; b.setAttribute('aria-label', b.title);
+    micLabel(b);
     b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>';
     b.addEventListener('click', () => { voiceSearch(); });
     const close = d.getElementById('sclose');
     f.insertBefore(b, close || null);
   }
-  const api = {describe, apply, voiceSearch, profile};
+  const api = {describe, apply, voiceSearch, profile, micLabel};
   G.TNDevice = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (!G.document || !G.addEventListener) return;
@@ -83,6 +89,13 @@
     micButton();
     G.addEventListener('tn-device', (e) => { apply(e && e.detail); micButton(); });
     G.addEventListener('tn-voice-key', () => { voiceSearch(); });
+    // 11.12.0: rename the microphone button whenever the page language changes (app start, Settings > General > Language)
+    if (typeof G.MutationObserver === 'function') {
+      try {
+        new G.MutationObserver(() => { const b = G.document.getElementById('qvoice'); if (b) micLabel(b); })
+          .observe(G.document.documentElement, {attributes: true, attributeFilter: ['lang']});
+      } catch (e) { /* the first name stays */ }
+    }
   };
   if (G.document.readyState === 'loading') G.document.addEventListener('DOMContentLoaded', boot); else boot();
 })(typeof self !== 'undefined' ? self : globalThis);

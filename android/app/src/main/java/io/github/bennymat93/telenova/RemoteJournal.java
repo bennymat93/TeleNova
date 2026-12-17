@@ -120,9 +120,13 @@ final class RemoteJournal {
     }
 
     // ------------------------------------------------------------------ entries
+    // 11.12.0: a digit or letter key is written as "char" with no code or scan code (a PIN typed with the remote's
+    // digit keys must not end up in the journal), as the web remotelog does
+    static boolean printable(int c) { return (c >= 7 && c <= 16) || (c >= 29 && c <= 54) || (c >= 144 && c <= 153); }
     static String keyJson(Key k) {
-        return new J().put("t", k.t).put("type", "key").put("code", k.code).put("name", k.name)
-                .put("action", k.action == 0 ? "down" : k.action == 1 ? "up" : "multi").put("repeat", k.repeat).put("scan", k.scan)
+        boolean ch = printable(k.code);
+        return new J().put("t", k.t).put("type", "key").put("code", ch ? 0 : k.code).put("name", ch ? "char" : k.name)
+                .put("action", k.action == 0 ? "down" : k.action == 1 ? "up" : "multi").put("repeat", k.repeat).put("scan", ch ? 0 : k.scan)
                 .put("source", "0x" + Integer.toHexString(k.source)).put("flags", "0x" + Integer.toHexString(k.flags))
                 .put("dev", k.dev).put("devName", k.devName).put("vendor", k.vendor).put("product", k.product)
                 .put("virtual", k.virtual).put("softKb", k.softKb).put("stage", k.stage).put("route", k.route)

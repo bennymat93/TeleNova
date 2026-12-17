@@ -76,7 +76,9 @@
       deleted: 'נמחק', devices_h: 'שעונים וצמידים', dev_live: 'דופק חי', dev_hrv: 'דופק + HRV', dev_delayed: 'מאוחר בלבד (לא מפעיל)', dev_app: 'דרך אפליקציית שידור',
       nv: 'לא אומת', setup_first: 'כדי להתחיל: הגדרה', reconnect_chip: 'חבר מחדש את החיישן',
       mark_tip: 'נרדמת כאן', sync_marks: 'לסנכרן את סימוני "נרדמתי כאן" בין המכשירים שלי', sync_marks_t: 'רק הסימון עצמו עובר לחשבון שלך: שם הכותר, המיקום בסרטון והשעה. דופק, נתוני חיישן, כיול והיומן אף פעם לא יוצאים מהמכשיר הזה.', sync_other: 'מהמכשירים האחרים שלי', set_t: 'זיהוי הירדמות בזמן צפייה עם שעון או צמיד, והמשך מהרגע שבו נרדמת.', set_on: 'פעיל', set_off: 'כבוי', set_open: 'פתח את מעקב הערנות',
-      set_marks: 'כותרים עם סימן הירדמות', next_held: 'הפרק הבא לא יתחיל לבד: נראה שנרדמת'
+      set_marks: 'כותרים עם סימן הירדמות', next_held: 'הפרק הבא לא יתחיל לבד: נראה שנרדמת',
+      // 11.12.0: texts that were English in every language (the countdown, the calibration length) or a bare "?"
+      sec_left: '%s שנ\'', cal_min: 'דקות לכל תנוחה', hub_bad: 'הקוד לא תקין. הקלידו את הקוד שמוצג במרכז החיישנים.'
     },
     en: {
       title: 'Sleep watch', tab_asleep: 'Fell asleep', tab_setup: 'Setup', tab_log: 'Table', tab_acc: 'Accuracy', tab_hub: 'Sensor hub', tab_data: 'Data',
@@ -129,7 +131,8 @@
       deleted: 'Deleted', devices_h: 'Watches and bands', dev_live: 'Live HR', dev_hrv: 'HR + HRV', dev_delayed: 'Delayed only (cannot trigger)', dev_app: 'through a broadcast app',
       nv: 'not verified', setup_first: 'To start: Setup', reconnect_chip: 'Reconnect the sensor',
       mark_tip: 'You fell asleep here', sync_marks: 'Sync my "fell asleep here" marks between my devices', sync_marks_t: 'Only the mark itself goes to your account: the title, the position in the video and the time. Heart rate, sensor data, calibration and the log never leave this device.', sync_other: 'From my other devices', set_t: 'Notices when you fall asleep while watching (watch or band) and continues from that moment.', set_on: 'On', set_off: 'Off', set_open: 'Open Sleep watch',
-      set_marks: 'Titles with a sleep mark', next_held: 'The next episode will not start by itself: you seem to be asleep'
+      set_marks: 'Titles with a sleep mark', next_held: 'The next episode will not start by itself: you seem to be asleep',
+      sec_left: '%s s', cal_min: 'Minutes per posture', hub_bad: 'That code is not valid. Type the code the sensor hub shows.'
     },
     ru: {
       title: 'Контроль сна', tab_asleep: 'Уснул', tab_setup: 'Настройка', tab_log: 'Таблица', tab_acc: 'Точность', tab_hub: 'Хаб датчиков', tab_data: 'Данные',
@@ -182,7 +185,8 @@
       deleted: 'Удалено', devices_h: 'Часы и браслеты', dev_live: 'Пульс вживую', dev_hrv: 'Пульс + ВСР', dev_delayed: 'Только с задержкой (не запускает)', dev_app: 'через приложение трансляции',
       nv: 'не проверено', setup_first: 'Чтобы начать: Настройка', reconnect_chip: 'Переподключите датчик',
       mark_tip: 'Здесь вы уснули', sync_marks: 'Синхронизировать отметки «уснул здесь» между моими устройствами', sync_marks_t: 'В ваш аккаунт уходит только сама отметка: название, позиция в видео и время. Пульс, данные датчиков, калибровка и журнал никогда не покидают это устройство.', sync_other: 'С других моих устройств', set_t: 'Замечает, что вы уснули во время просмотра (часы или браслет), и продолжает с этого момента.', set_on: 'Включено', set_off: 'Выключено', set_open: 'Открыть контроль сна',
-      set_marks: 'Названия с отметкой сна', next_held: 'Следующая серия не начнётся сама: похоже, вы уснули'
+      set_marks: 'Названия с отметкой сна', next_held: 'Следующая серия не начнётся сама: похоже, вы уснули',
+      sec_left: '%s с', cal_min: 'Минут на позу', hub_bad: 'Неверный код. Введите код, который показывает хаб датчиков.'
     }
   };
   const lang = () => { try { const l = root.TN && root.TN.lang && root.TN.lang(); return T[l] ? l : 'en'; } catch (e) { return 'en'; } };
@@ -1303,11 +1307,13 @@
       box.className = 'tnsl_prompt';
       box.setAttribute('role', 'alertdialog');
       box.setAttribute('aria-live', 'assertive');
-      box.style.cssText = 'position:absolute;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);color:#fff;font-family:system-ui,sans-serif;text-align:center';
+      // 11.12.0: top/right/bottom/left and button margins - no `inset` / flex `gap` before Chromium 87 / 84 (Android TV
+      // WebView 69-86): the question did not cover the player and its two buttons touched
+      box.style.cssText = 'position:absolute;top:0;right:0;bottom:0;left:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);color:#fff;font-family:system-ui,sans-serif;text-align:center';
       box.innerHTML = '<div style="max-width:560px;padding:24px"><div style="font-size:42px">☾</div><h2 style="font-size:30px;margin:8px 0">' + esc(t('prompt_q')) + '</h2>' +
         '<p style="font-size:18px;opacity:.9">' + esc(t('prompt_t')) + '</p><p class="tnsl_cd" style="font-size:28px;font-weight:700"></p>' +
-        '<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><button type="button" class="tnsl_awake" style="min-height:48px;padding:10px 22px;font:inherit;font-size:18px;border-radius:12px;border:0;background:#fff;color:#111">' + esc(t('prompt_awake')) + '</button>' +
-        '<button type="button" class="tnsl_other" style="min-height:48px;padding:10px 22px;font:inherit;border-radius:12px;border:1px solid #fff;background:transparent;color:#fff">' + esc(t('prompt_other')) + '</button></div></div>';
+        '<div style="display:flex;justify-content:center;flex-wrap:wrap"><button type="button" class="tnsl_awake" style="margin:6px;min-height:48px;padding:10px 22px;font:inherit;font-size:18px;border-radius:12px;border:0;background:#fff;color:#111">' + esc(t('prompt_awake')) + '</button>' +
+        '<button type="button" class="tnsl_other" style="margin:6px;min-height:48px;padding:10px 22px;font:inherit;border-radius:12px;border:1px solid #fff;background:transparent;color:#fff">' + esc(t('prompt_other')) + '</button></div></div>';
       (ctx.host || doc.body).appendChild(box);
       box.querySelector('.tnsl_awake').onclick = (e) => { e.stopPropagation(); answer('button'); };
       box.querySelector('.tnsl_other').onclick = (e) => { e.stopPropagation(); answer('other'); };
@@ -1340,7 +1346,7 @@
       const p = sess.prompt;
       if (!p || !alive()) return;
       const left = Math.max(0, Math.ceil((p.end - nowM()) / 1000));
-      const cd = p.box.querySelector('.tnsl_cd'); if (cd) cd.textContent = left + 's';
+      const cd = p.box.querySelector('.tnsl_cd'); if (cd) cd.textContent = t('sec_left').replace('%s', left);   // 11.12.0: was "90s" in every language
       if (left > 0) { p.timer = setTimeout(tickPrompt, 1000); return; }
       // timeout: act only if every gate still holds, data is fresh and at most one high epoch came during the prompt
       const g = gates().filter((x) => x !== 'input');
@@ -1367,15 +1373,16 @@
       explain(r);
       if (cc.action === 'pause_screen') setTimeout(() => { try { root.TN.go('#/sleep/asleep'); } catch (e) { /* stay */ } }, 1500);
     }
+    // 11.12.0: left/right (no `inset-inline` before Chromium 87: the box lost its place on old Android TV WebViews)
     function explain(r) {
       const box = doc.createElement('div');
       box.className = 'tnsl_paused';
       box.setAttribute('role', 'dialog');
-      box.style.cssText = 'position:absolute;inset-inline:0;bottom:12%;margin:auto;max-width:600px;z-index:2147483000;background:rgba(20,22,30,.94);color:#fff;border-radius:16px;padding:20px;font-family:system-ui,sans-serif';
+      box.style.cssText = 'position:absolute;left:0;right:0;bottom:12%;margin:auto;max-width:600px;z-index:2147483000;background:rgba(20,22,30,.94);color:#fff;border-radius:16px;padding:20px;font-family:system-ui,sans-serif';
       box.innerHTML = '<h2 style="margin:0 0 8px;font-size:22px">☾ ' + esc(t('paused_h')) + '</h2><p style="margin:0 0 14px;line-height:1.5">' + esc(t('paused_t')) + '</p>' +
         '<p style="opacity:.8;margin:0 0 14px">' + esc(t('onset')) + ': ' + esc(hm(r.onset && r.onset.clock)) + ' (' + esc(clockPos(r.onset && r.onset.pos)) + ') · ' + esc(t('stopped')) + ': ' + esc(clockPos(r.action.pos)) + '</p>' +
-        '<div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="tnsl_res" style="min-height:44px;padding:8px 18px;border-radius:10px;border:0;background:#fff;color:#111;font:inherit;font-weight:600">' + esc(t('paused_resume')) + '</button>' +
-        '<button type="button" class="tnsl_cl" style="min-height:44px;padding:8px 18px;border-radius:10px;border:1px solid #fff;background:transparent;color:#fff;font:inherit">' + esc(t('close')) + '</button></div>';
+        '<div style="display:flex;flex-wrap:wrap"><button type="button" class="tnsl_res" style="margin:0 5px 6px;min-height:44px;padding:8px 18px;border-radius:10px;border:0;background:#fff;color:#111;font:inherit;font-weight:600">' + esc(t('paused_resume')) + '</button>' +
+        '<button type="button" class="tnsl_cl" style="margin:0 5px 6px;min-height:44px;padding:8px 18px;border-radius:10px;border:1px solid #fff;background:transparent;color:#fff;font:inherit">' + esc(t('close')) + '</button></div>';
       (ctx.host || doc.body).appendChild(box);
       box.querySelector('.tnsl_cl').onclick = () => box.remove();
       box.querySelector('.tnsl_res').onclick = () => {
@@ -1645,7 +1652,7 @@
       sum.warnings.forEach((w) => s5.appendChild(el('p', {class: 'mid'}, esc(t(w)))));
       const caf = el('label', null), cafI = el('input', {type: 'checkbox'}); caf.appendChild(cafI); caf.appendChild(root.document.createTextNode(t('cal_caf')));
       s5.appendChild(caf);
-      const durL = el('label', null, esc('min')), durI = el('input', {type: 'number', min: '3', max: '10', value: String(lsGet('calmin', 5))});
+      const durL = el('label', null, esc(t('cal_min'))), durI = el('input', {type: 'number', min: '3', max: '10', value: String(lsGet('calmin', 5))});   // 11.12.0: the label said "min" in every language
       durI.onchange = () => { durI.value = clamp(Number(durI.value) || 5, 3, 10); lsPut('calmin', Number(durI.value)); };
       durL.appendChild(durI); s5.appendChild(durL);
       ['sit', 'lie', 'closed', 'recline'].forEach((p) => {
@@ -1655,7 +1662,10 @@
         r.appendChild(el('span', null, '<b>' + esc(t('p_' + p)) + '</b>' + (sum[p] ? ' · ' + Math.round(sum[p].med) + ' bpm ±' + (Math.round(sum[p].sd * 10) / 10) + ' (' + sum[p].sessions + ')' : '') +
           (last && !last.ok ? ' ' + last.errors.map((x) => badge(false, t(x))).join('') : '')));
         const stat = el('span', {class: 'muted'});
-        r.appendChild(btn(ss.length ? t('cal_redo') : t('cal_start'), () => {
+        const label = ss.length ? t('cal_redo') : t('cal_start');
+        // 11.12.0: the button says Stop while its posture is measured (it stopped silently under "Start"), and a run that
+        // ends after the viewer left this page no longer redraws the page now open (TN.route() re-ran the player / Home)
+        const cb = btn(label, () => {
           if (!E.src) { toast(t('cal_need'), 'err'); return; }
           if (calRun) { calRun.stop(); return; }
           const mins = clamp(Number(durI.value) || 5, 3, 10), from = Date.now(), buf = [];
@@ -1666,15 +1676,19 @@
             if (!left) done();
           }, 1000);
           const done = () => {
-            clearInterval(iv); off(); calRun = null;
+            clearInterval(iv); off(); calRun = null; cb.textContent = label;
+            if (!E.src) return;                                 // the sensor was forgotten meanwhile
             const res = calibPosture(buf, {caffeine: cafI.checked});
             const cur = calibFor(E.src.id) || {postures: {}, sensor: E.src.id};
             cur.postures[p] = (cur.postures[p] || []).concat([res]).slice(-5);
             cur.at = Date.now();
-            lsPut(calibKey(E.src.id), cur); recalc(); root.TN.route();
+            lsPut(calibKey(E.src.id), cur); recalc();
+            if (stat.isConnected) root.TN.route();
           };
-          calRun = {stop: () => { clearInterval(iv); off(); calRun = null; stat.textContent = ''; }};
-        }));
+          calRun = {stop: () => { clearInterval(iv); off(); calRun = null; stat.textContent = ''; cb.textContent = label; }};
+          cb.textContent = t('cal_stop');
+        });
+        r.appendChild(cb);
         r.appendChild(stat); s5.appendChild(r);
       });
       s5.appendChild(el('p', {class: 'muted'}, esc(t('cal_more'))));
@@ -1711,7 +1725,7 @@
     r.appendChild(btn(t('hub_link'), () => {
       const typed = i.value;
       linkId(typed).then((id) => {
-        if (!/^[0-9a-f]{32}$/.test(id)) { toast('?', 'err'); return; }
+        if (!/^[0-9a-f]{32}$/.test(id)) { toast(t('hub_bad'), 'err'); return; }   // 11.12.0: the toast said only "?"
         setCfg({remoteId: id, remoteCode: normCode(typed).length === 32 ? '' : typed.toUpperCase(), method: 'hub'}); useSource(RemoteHubSource(id)); E.src.start(); root.TN.route();
       });
     }));

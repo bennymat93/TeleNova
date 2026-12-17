@@ -60,7 +60,7 @@
   const isAi = (x) => !!(x && (x.ai || x.source === 'subs_ai' || x.source === 'ai_audio' || x.source === 'subsrv'));
   function usable(x, want) {
     if (!x || isAi(x) || !readable(x)) return false;
-    const l = normLang(x.lang);
+    const l = normLang(x.realLang || x.lang);   // 11.12.0: the same language decide() uses (a mislabelled track)
     if (l && l === normLang(want)) return false;
     return x.vtt != null || typeof x.fetchVtt === 'function' || typeof x.srcVtt === 'function';
   }

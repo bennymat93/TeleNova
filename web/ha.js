@@ -423,7 +423,8 @@
     ha_forget: ['ניתוק', 'Disconnect', 'Отключить'], ha_refresh: ['רענון', 'Refresh', 'Обновить'],
     ha_bad_url: ['הכתובת לא תקינה. צריך כתובת https (למשל Nabu Casa או reverse proxy).', 'Not a valid address. An https address is needed (for example Nabu Casa or a reverse proxy).', 'Неверный адрес. Нужен адрес https (например Nabu Casa или reverse proxy).'],
     ha_bad_token: ['זה לא נראה כמו token של Home Assistant', 'This does not look like a Home Assistant token', 'Это не похоже на токен Home Assistant'],
-    ha_e_token: ['Home Assistant דחה את ה-token. צרו token חדש והדביקו אותו שוב.', 'Home Assistant refused the token. Create a new token and paste it again.', 'Home Assistant отклонил токен. Создайте новый токен и вставьте его снова.'],
+    // 11.12.0: there is no token field since 11.5 (sign-in with user + password): the old text asked to paste a new token
+    ha_e_token: ['Home Assistant דחה את הכניסה. היכנסו שוב עם שם משתמש וסיסמה.', 'Home Assistant refused the sign-in. Sign in again with your user name and password.', 'Home Assistant отклонил вход. Войдите снова с именем и паролем.'],
     ha_e_network: ['אין תשובה מ-Home Assistant. בדקו שהכתובת נפתחת בדפדפן, שהיא https, ושהאתר הזה מאושר ב-cors_allowed_origins (ההסבר למטה).', 'No answer from Home Assistant. Check that the address opens in a browser, that it is https, and that this site is allowed in cors_allowed_origins (steps below).', 'Нет ответа от Home Assistant. Проверьте, что адрес открывается в браузере, что это https и что этот сайт разрешён в cors_allowed_origins (шаги ниже).'],
     ha_e_http: ['Home Assistant ענה בשגיאה (%s)', 'Home Assistant answered with an error (%s)', 'Home Assistant ответил ошибкой (%s)'],
     ha_ok: ['מחובר', 'Connected', 'Подключено'], ha_wait: ['מתחבר...', 'Connecting...', 'Подключение...'],
@@ -558,7 +559,14 @@
   const stateWord = (s) => (STATE_TX[s] ? t(STATE_TX[s]) : str(s).replace(/_/g, ' '));
   const HVAC = {heat: 'ha_heat', heating: 'ha_heat', cool: 'ha_cool', cooling: 'ha_cool', heat_cool: 'ha_auto', auto: 'ha_auto', dry: 'ha_dry', drying: 'ha_dry',
     fan_only: 'ha_fan', fan: 'ha_fan', off: 'ha_off', idle: 'ha_idle'};
-  const fmtT = (n) => String(Math.round(Number(n) * 10) / 10);
+  // 11.12.0: a plain number in the app's language ("21,5" in Russian; it showed Home Assistant's "21.5" everywhere).
+  // Only a bare decimal number changes, with no thousands grouping (a year, a code or a count of steps stays as it is)
+  const nf = (x) => {
+    const s = str(x);
+    if (!/^-?\d+(\.\d+)?$/.test(s)) return s;
+    try { return Number(s).toLocaleString(TN.locale ? TN.locale() : undefined, {useGrouping: false, maximumFractionDigits: 3}); } catch (e) { return s; }
+  };
+  const fmtT = (n) => nf(String(Math.round(Number(n) * 10) / 10));
 
   // ------------------------------------------------------------ the drawings (line art, 64 x 64, currentColor)
   const P = {
@@ -768,6 +776,7 @@ html:not(.lite) .ha-art .lit{filter:drop-shadow(0 0 6px var(--accent))}
 .ha-form input{min-height:var(--ha-hit);padding:10px 12px;border:1px solid var(--line-strong);border-radius:var(--r-s);background:var(--bg);color:var(--text);font-size:16px;direction:ltr;text-align:left}
 html[data-shell="tv"] .ha-form input{font-size:var(--fs-3)}
 .ha-form .btn{min-height:var(--ha-hit)}
+.ha-form .btn[aria-busy="true"]{opacity:.6}
 .ha-form .hint{color:var(--text2);font-size:var(--fs-2)}
 .ha-msg{min-height:1.2em;margin:var(--sp-2) 0;color:var(--accent-text)}.ha-msg.ok{color:var(--ok)}
 .ha-how{margin-top:var(--sp-4);color:var(--text2);font-size:var(--fs-2);line-height:1.55}
@@ -825,8 +834,8 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
       }
       case 'cover': return {line: v.pos != null && v.state !== 'closed' ? [sw, ' · ', [v.pos + '%']] : [sw]};
       case 'media_player': return {line: v.title ? [[v.title + (v.artist ? ' · ' + v.artist : '')]] : [sw]};
-      case 'sensor': return v.unit || /^-?\d/.test(v.value) ? {big: v.value, unit: v.unit} : {line: [[v.value]]};
-      case 'weather': return {big: v.unit ? v.value : '', unit: v.unit, line: [[sw + (v.hum != null ? ' · ' + v.hum + '%' : '')]]};
+      case 'sensor': return v.unit || /^-?\d/.test(v.value) ? {big: nf(v.value), unit: v.unit} : {line: [[v.value]]};   // 11.12.0: nf
+      case 'weather': return {big: v.unit ? nf(v.value) : '', unit: v.unit, line: [[sw + (v.hum != null ? ' · ' + nf(v.hum) + '%' : '')]]};
       case 'binary_sensor': {
         const dc = v.sub, on = v.state === 'on';
         if (/^(door|window|garage_door|opening)$/.test(dc)) return {line: [t(on ? 'ha_open' : 'ha_closed')]};
@@ -998,7 +1007,10 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
     f.onsubmit = async (e) => {
       e.preventDefault();
       const xt = xf(), user = u.value.trim(), pass = p.value;
-      go.disabled = true;
+      // 11.12.0: busy, not disabled - a disabled button that has the focus (OK pressed on "Sign in" with a remote) drops
+      // it to the page, and a failed try left the TV remote nowhere; a second OK meanwhile started a second sign-in
+      if (go.getAttribute('aria-busy') === 'true') return;
+      go.setAttribute('aria-busy', 'true');
       try {
         if (flowId) {                                           // the two-step code
           const st = await mfaStep(base, flowId, code.value, xt);
@@ -1036,7 +1048,7 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
         if (er && er.code === 'bad_code') { say(errText(er)); code.value = ''; code.focus(); }
         else { flowId = ''; codeLab.hidden = true; code.hidden = true; say(errText(er)); if (er && er.code === 'bad_login') { p.value = ''; p.focus(); } }
         if (!er || er.code === 'network') offerOpen();
-      } finally { go.disabled = false; }
+      } finally { go.removeAttribute('aria-busy'); }
     };
     box.append(f, msg, adv);
     setTimeout(() => { try { (u.value ? p : u).focus(); } catch (e) { /* none */ } }, 0);
@@ -1086,8 +1098,8 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
     if (s.lights != null) pill('bulb', t('ha_s_lights', s.lights), s.lights ? 'hk-warm on' : '');
     if (s.power != null) pill('plug', t('ha_s_power', s.power), s.power ? 'hk-power on' : '');
     if (s.open != null) pill('door', s.open ? t('ha_s_open', s.open) : t('ha_s_closed'), s.open ? 'hk-alert on' : 'hk-green on');
-    if (s.temp) pill('thermo', s.temp.value + (s.temp.unit ? ' ' + s.temp.unit : ''), 'hk-cool on', t('ha_temp') + ' · ' + s.temp.name);
-    if (s.hum) pill('drop', s.hum.value + (s.hum.unit || '%'), 'hk-cool on', t('ha_hum') + ' · ' + s.hum.name);
+    if (s.temp) pill('thermo', nf(s.temp.value) + (s.temp.unit ? ' ' + s.temp.unit : ''), 'hk-cool on', t('ha_temp') + ' · ' + s.temp.name);   // 11.12.0: nf
+    if (s.hum) pill('drop', nf(s.hum.value) + (s.hum.unit || '%'), 'hk-cool on', t('ha_hum') + ' · ' + s.hum.name);
   }
   // 11.6.0: the loading shape: two section titles and six tiles, breathing (no bare "Connecting...")
   function skeletonInto(grid) {
@@ -1149,7 +1161,7 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
     nb.append(msg, more); note.append(nb);
     note.hidden = true;
     const say = (s) => { msg.textContent = s; note.hidden = !s; };
-    let my = 0, busy = false, retried = false, dead = null, again = null;
+    let my = 0, busy = false, retried = false, dead = null, again = null, halted = false;   // 11.12.0: halted = polling stopped (sign-in needed)
     // 11.6.0: the saved address does not answer here: say so (not "type the address below", there is no such field
     // on this page) and keep a way to open the interface anyway
     const unreach = (b) => {
@@ -1178,8 +1190,11 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
         if (!keyNow) grid.textContent = '';                   // 11.6.0: no skeleton left under a message
         // 11.6.0: the sign-in expired (refresh token refused and cleared): stop polling and offer the sign-in. The next
         // tick used to replace "sign-in expired" with "not found" (the client fell back to an empty long-lived token)
-        if ((e && e.code === 'expired') || !ready()) {
-          clearInterval(my); say(t('ha_e_expired'));
+        // 11.12.0: + a refused pass (401 / 403 even after a fresh one, or an old long-lived token): the page kept asking
+        // every 8 s with it - Home Assistant counts each as a failed login (ip_ban) - and offered no way to sign in
+        const refused = e && e.code === 'token';
+        if ((e && e.code === 'expired') || refused || !ready()) {
+          clearInterval(my); halted = true; say(t(refused ? 'ha_e_token' : 'ha_e_expired'));
           if (!again) { again = TN.button('btn', t('ha_signin'), () => TN.go('#/ha/setup')); more.append(again); }
           return;
         }
@@ -1228,7 +1243,7 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
     skeletonInto(grid);
     draw.force = true;
     await draw();
-    if (!live() || !ready()) return;
+    if (!live() || !ready() || halted) return;   // 11.12.0: + halted (a refused pass is not asked again every 8 s)
     clearInterval(timer);
     my = timer = setInterval(() => { if (!document.hidden) draw(); }, 8000);
   }

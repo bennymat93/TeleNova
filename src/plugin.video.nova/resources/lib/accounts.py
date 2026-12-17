@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """One screen for every login / key, with a live test and a clear fix hint."""
+import re
 import time
 
 import xbmc
@@ -135,8 +136,21 @@ def check(k):
                 return False, '; '.join(st['errors'])[:120]
             return (st.get('channels', 0) > 0, '%s %s' % (st.get('channels', 0), T('channels')))
     except Exception as e:
-        return False, str(e)[:120]
+        # 11.12.0: a network error of requests names the address it asked, and the TMDb check sends its key in the
+        # query (?api_key=...): the key stood on the Accounts screen (label, plot, error dialog). Hidden here.
+        return False, scrub(e, ADDON.getSetting('tmdb_key'))[:120]
     return None, ''
+
+
+def scrub(text, *secrets):
+    """11.12.0: an error text that is safe to show: the given secrets and every key / token value in an address
+    (api_key=, key=, token=, access_token=) become ***"""
+    s = str(text)
+    for v in secrets:
+        v = (v or '').strip()
+        if len(v) >= 6:
+            s = s.replace(v, '***')
+    return re.sub(r'(?i)\b((?:api_?)?key|(?:access_|refresh_)?token)=[^&\s)\'"]+', r'\1=***', s)
 
 
 ROWS = [('telegram', 'Telegram (TeleScope AI)'), ('gdrive', 'Google Drive'), ('iptv', 'IPTV (M3U + EPG)'), ('server', 'AI Subtitle Server'),

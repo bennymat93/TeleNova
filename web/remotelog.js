@@ -75,7 +75,10 @@
   // the page's view of one keydown (pure: tests call it with plain objects)
   function keyEntry(e, ctx) {
     const tgt = e.target || null;
-    const typed = editable(tgt) && typeof e.key === 'string' && e.key.length === 1;
+    // 11.12.0: a digit / letter pressed outside a text box was kept with its key, code and keyCode. The profile / owner
+    // PIN pad (users_ui.js) takes the remote's digit keys on a BUTTON, so a PIN stood in this log (localStorage, sent to
+    // the PC server / shared). Every printable character is "char" now, wherever it was pressed (a space only in a box).
+    const typed = typeof e.key === 'string' && /^.$/u.test(e.key) && (e.key !== ' ' || editable(tgt));
     return {type: 'key', key: typed ? 'char' : String(e.key || ''), code: typed ? '' : String(e.code || ''), keyCode: typed ? 0 : (e.keyCode || 0),
       repeat: !!e.repeat, via: ctx.via, target: desc(tgt), remoteNav: ctx.remoteNav, shell: ctx.shell, route: ctx.route || ''};
   }
