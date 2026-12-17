@@ -9,7 +9,7 @@ As a module: bump(root, new, news='') - the test runs it on a copy of the tree. 
 import io, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ADDONS = ('plugin.video.nova', 'plugin.video.telescope', 'plugin.program.novawizard', 'repository.telenova')
+ADDONS = ('plugin.video.nova', 'plugin.video.telescope', 'plugin.program.novawizard', 'repository.telenova', 'resource.uisounds.nova')
 VERSION_RX = re.compile(r'^\d+\.\d+\.\d+$')
 ZIP_RX = r'repository\.telenova-\d+\.\d+\.\d+\.zip'
 # web/version.js: the one line the page and the service worker read
@@ -57,7 +57,7 @@ def bump(root, new, news='', log=print):
          lambda s: re.sub(r'"TeleNova \d+\.\d+\.\d+`n"', '"TeleNova %s`n"' % new, s))
     edit('README.md', lambda s: re.sub(ZIP_RX, 'repository.telenova-%s.zip' % new,
                                        re.sub(r'(\| `(?:plugin\.video\.nova|plugin\.video\.telescope|plugin\.program\.novawizard|'
-                                              r'repository\.telenova)`[^|]*\| )\d+\.\d+\.\d+', r'\g<1>' + new, s)))
+                                              r'repository\.telenova|resource\.uisounds\.nova)`[^|]*\| )\d+\.\d+\.\d+', r'\g<1>' + new, s)))
     for rel in ('index.html', os.path.join('web', 'app.js')):
         edit(rel, lambda s: re.sub(ZIP_RX, 'repository.telenova-%s.zip' % new, s))
     edit(os.path.join('web', 'version.js'), lambda s: web_version(s, new))

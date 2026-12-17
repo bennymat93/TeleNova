@@ -380,7 +380,7 @@ I18N.add({
        set_unaired: 'Приглушать невышедшие серии', set_unaired_txt: 'Серии и сезоны, которые ещё не вышли, показаны чуть бледнее, с датой выхода.',
        set_unaired_lvl: 'Степень приглушения', set_dim_light: 'Слабая', set_dim_medium: 'Средняя', set_dim_strong: 'Сильная'},
 });
-// the mark's line ("Airs 18 Dec 2026"), the toast of Play on such an episode, and the CSS values on the root (no redraw)
+// the mark's line ("Airs 18 Dec 2026"), the toast of Play on such an episode (11.14.1: the lists no longer show it: no Play there), and the CSS values on the root (no redraw)
 const airText = (d, isSeason) => (d ? N(isSeason ? 'air_s_on' : 'air_on', AIR.label(d, locale())) : N(isSeason ? 'air_s_unknown' : 'air_unknown'));
 const airToast = (d) => toast(d ? N('air_toast_d', AIR.label(d, locale())) : N('air_toast'), {ms: 3500});
 function applyUnaired() {
@@ -2537,7 +2537,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3789,6 +3789,8 @@ const TN = Object.freeze({
   // texts
   i18n: I18N, t: N, lang: () => cfg.lang, rtl: () => cfg.lang === 'he', locale, fmtNum, fmtDate, fmtTime,
   // 11.8.1: the not-aired mark for the episode lists (catalog.js): the pure rules, the line and the Play toast
+  // 11.14.1 (owner): such an episode / film has no Play any more (catalog.js episodeRow, sources.js title Play and
+  // nextEpisode use unaired / episodes / season); the toast stays for any other caller
   air: Object.freeze({today: AIR.today, day: AIR.day, unaired: AIR.unaired, episodes: AIR.episodes, season: AIR.season, lastOf: AIR.lastOf, text: airText, toast: airToast}),
   // storage: per browser (bn_ prefix, JSON); the user's synced lists are in store
   get, put(k, v) {
@@ -4514,61 +4516,105 @@ window.addEventListener('online', () => netState(false));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { HTML.classList.toggle('kbd', window.visualViewport.height < window.innerHeight - 140); });
 }
 
-// ---------------------------------------------------------------- the other open tabs follow a new version
-// 11.14.0: owner's decision ("refresh automatically"): when one tab installs a new version (Update everything, the "new version"
-// notice, About, Status > Update now, Device check > Reload), every other open tab of the site reloads itself onto it,
-// without asking and without a popup. Two signals, so it works in desktop browsers, Safari / WKWebView and the Android
-// WebView alike: (1) the service worker's controllerchange, which every controlled tab gets when the new worker takes
-// over (a first install - no controller before - is not an update); (2) localStorage 'tn_webver' (outside the bn_* keys,
-// so no backup / sync carries it): each tab that starts writes its version, and a tab that sees a NEWER one reloads -
-// the path without a service worker. A tab that plays (the player open, a <video> / <audio> sounding, the radio) is not
-// reloaded mid-play: it reloads as soon as playback stops or the player closes (checked every 2 s).
-// --- tabfollow (t_tabs_1114.js runs this block)
+// ---------------------------------------------------------------- a new version: "Update now / Later"
+// 5.0 - 11.13: the tab that found a new version showed the "new version - Reload" line and the viewer decided (owner:
+// "no pop-up, the user decides"). 11.14.0: owner's decision ("refresh automatically"): when one tab installed a new
+// version (Update everything, the notice, About, Status > Update now, Device check > Reload), every other open tab of
+// the site reloaded itself onto it, without asking - never mid-play.
+// 11.14.1 (owner): "If the user is in the middle of watching, don't interrupt in the middle, also when paused. If
+// nothing is playing, show a message where the user chooses whether to do it now or later. And on every entry to the
+// app, an update pop-up appears until the user updates." So no tab reloads by itself any more; every signal of a new
+// version leads to one prompt (confirmBox: Update now / Later), in this tab and in every other open tab alike:
+//   (1) a new worker installed and waiting (swSetup: at every start while one waits, and when one finishes installing);
+//   (2) the service worker's controllerchange in a tab that did not ask for it (another tab, Status or Device check made
+//       the new version take over; a first install - no controller before - is not an update);
+//   (3) localStorage 'tn_webver' (outside the bn_* keys, so no backup / sync carries it): each tab that starts writes its
+//       version, and a tab that sees a NEWER one knows it runs an old one (the path without a service worker).
+// While a player session is open - the player (playing OR paused), the app's own player, picture in picture, the radio
+// bar (sounding or paused) or any <video> / <audio> that sounds - nothing is shown and nothing reloads: the prompt comes
+// once it closes (checked every 2 s). It also waits while another dialog / menu / the on-screen keyboard is open (it
+// would close it). Later: not again in this page session; the next start of the app (any load) asks again while the
+// new version still waits. Update now: the waiting worker is asked to take over (SKIP_WAITING) and the page reloads
+// (at once when the new version already took over). Remote: the focus starts on Update now; Back = Later.
+I18N.add({he: {core_upd_title: 'יש גרסה חדשה של האפליקציה', core_upd_text: 'העדכון טוען מחדש את האפליקציה (כמה שניות). בחירה ב"אחר כך" תציג את ההודעה שוב בפתיחה הבאה של האפליקציה.', core_upd_now: 'עדכון עכשיו', core_upd_later: 'אחר כך'},
+  en: {core_upd_title: 'A new version of the app is ready', core_upd_text: 'Updating reloads the app (a few seconds). If you choose Later, this message shows again the next time you open the app.', core_upd_now: 'Update now', core_upd_later: 'Later'},
+  ru: {core_upd_title: 'Готова новая версия приложения', core_upd_text: 'Обновление перезагрузит приложение (несколько секунд). Если выбрать «Позже», это сообщение появится снова при следующем запуске приложения.', core_upd_now: 'Обновить сейчас', core_upd_later: 'Позже'}});
+// --- tabfollow (t_tabs_1114.js and t_update_prompt_1141.js run this block)
 function verNewer(a, b) {                          // is version a newer than b? ('11.14.0' > '11.13.2')
   const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = pa[i] || 0, y = pb[i] || 0; if (x !== y) return x > y; }
   return false;
 }
-// env: {doc, playing() -> bool (the player / the radio), reload(), setInterval, clearInterval}
+// env: {doc, playing() -> bool (an open player session, paused too), blocked() -> bool (another dialog is open),
+//       ask(now, later) (shows the prompt and calls one of the two), apply() (the update), setInterval, clearInterval}
+// -> {offer() (a new version is there), busy(), pending, later, open}
 function tabFollow(env) {
-  let asked = false, iv = null;
+  let have = false, later = false, open = false, iv = null;
   const busy = () => {
     try { if (env.playing()) return true; } catch (e) { /* not known: the media check below */ }
     const ms = env.doc.querySelectorAll('video, audio');
     for (let i = 0; i < ms.length; i++) if (!ms[i].paused && !ms[i].ended) return true;
     return false;
   };
-  const go = () => {
-    if (busy()) return false;
-    if (iv !== null) { env.clearInterval(iv); iv = null; }
-    env.reload();
+  const stop = () => { if (iv !== null) { env.clearInterval(iv); iv = null; } };
+  const show = () => {
+    if (!have || later || open) { stop(); return true; }
+    let wait = busy();
+    try { wait = wait || !!(env.blocked && env.blocked()); } catch (e) { /* not known: shown */ }
+    if (wait) return false;
+    stop();
+    open = true;
+    let answered = false;
+    const end = (now) => { if (answered) return; answered = true; open = false; if (now) env.apply(); else later = true; };
+    try { env.ask(() => end(true), () => end(false)); } catch (e) { open = false; later = true; }
     return true;
   };
-  return {busy, get asked() { return asked; }, reload() { if (asked) return; asked = true; if (!go()) iv = env.setInterval(go, 2000); }};
+  return {busy, get pending() { return have; }, get later() { return later; }, get open() { return open; },
+    offer() { have = true; if (!show() && iv === null) iv = env.setInterval(show, 2000); },
+    // 11.14.1: back to the app after a while counts as a new entry (the apps keep the page; the owner asked for the
+    // message "on every entry until the user updates"): "Later" is forgotten and the message comes again
+    again() { if (!have || open) return; later = false; this.offer(); }};
 }
 // --- end tabfollow
-const tabUpd = tabFollow({doc: document, reload: () => { try { location.reload(); } catch (e) { /* stays */ } },
+let swReg = null;                                  // swSetup's registration: Update now asks the worker that waits then
+function updApply() {
+  swAsked = true;                                  // swSetup's controllerchange reloads at once
+  const w = swReg && swReg.waiting;
+  if (w) { try { w.postMessage({type: 'SKIP_WAITING'}); } catch (e) { /* the reload below still runs */ } setTimeout(() => location.reload(), 3000); return; }
+  try { location.reload(); } catch (e) { /* stays */ }
+}
+const tabUpd = tabFollow({doc: document, apply: updApply,
   setInterval: (f, ms) => setInterval(f, ms), clearInterval: (i) => clearInterval(i),
-  playing: () => HTML.classList.contains('immersive') || HTML.classList.contains('nplay') || (!audio.paused && !audio.ended)});
+  playing: () => HTML.classList.contains('immersive') || HTML.classList.contains('nplay') || !!document.querySelector('.pl-root') ||
+    !!document.pictureInPictureElement || (!!radioNow && !radioBar.hidden) || (!audio.paused && !audio.ended),
+  blocked: () => popOpen || !!oskEl(),
+  ask: (now, later) => { confirmBox({title: N('core_upd_title'), text: N('core_upd_text'), ok: N('core_upd_now'), cancel: N('core_upd_later')}).then((yes) => (yes ? now() : later())); }});
 function tabSync() {
   const K = 'tn_webver';
   try { const seen = localStorage.getItem(K); if (!seen || verNewer(WEB_VERSION, seen)) localStorage.setItem(K, WEB_VERSION); } catch (e) { /* no storage: the worker's signal still works */ }
-  window.addEventListener('storage', (e) => { if (e.key === K && e.newValue && verNewer(e.newValue, WEB_VERSION)) tabUpd.reload(); });
+  window.addEventListener('storage', (e) => { if (e.key === K && e.newValue && verNewer(e.newValue, WEB_VERSION)) tabUpd.offer(); });
 }
 
-// ---------------------------------------------------------------- the service worker: offline shell and the "new version" notice
-// The new worker waits; the page tells the viewer and, when they press Reload, asks the worker to take over
+// 11.14.1: away 5 minutes or more (the app in the background, another tab) and back: a new entry for tabUpd
+(function () {
+  let away = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { away = Date.now(); return; }
+    if (away && Date.now() - away >= 300000) setTimeout(() => tabUpd.again(), 1500);
+    away = 0;
+  });
+})();
+
+// ---------------------------------------------------------------- the service worker: offline shell and the new version
+// The new worker waits; the page asks the viewer (tabUpd above) and, on Update now, asks the worker to take over
 // (SKIP_WAITING) and reloads once it did. A first install announces nothing.
 // 6.5.1: the registration waits for the page's load + 3 s (15 s at most: a stalled picture holds `load` back), so the
 // worker's precache (about 50 files) does not compete with the requests and posters of the first screen.
 function swSetup() {
   if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
-  // 11.11.0: the press asks the worker that waits NOW (reg.waiting): a notice shown hours ago (a TV left on) held a worker
-  // that a newer one had made redundant, so Reload only reloaded the old version and the notice came back
-  const offer = (w, reg) => {
-    if (!w || !navigator.serviceWorker.controller) return;
-    toast(N('pwa_update'), {ms: 0, action: {label: N('pwa_reload'), onClick: () => { swAsked = true; const cur = (reg && reg.waiting) || w; try { cur.postMessage({type: 'SKIP_WAITING'}); } catch (e) {} setTimeout(() => location.reload(), 3000); }}});
-  };
+  // 11.11.0: Update now asks the worker that waits NOW (reg.waiting, updApply): a notice shown hours ago (a TV left on)
+  // held a worker that a newer one had made redundant, so Reload only reloaded the old version and the notice came back
+  const offer = (w) => { if (w && navigator.serviceWorker.controller) tabUpd.offer(); };
   let done = false;
   const reg1 = () => {
     if (done) return;
@@ -4577,10 +4623,11 @@ function swSetup() {
     // default ('imports') took version.js from the browser cache (GitHub Pages: 10 minutes), so a check right after a
     // release ("Update everything", Status > Update now) found no new worker and the new version was missed
     navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then((reg) => {
-      if (reg.waiting) offer(reg.waiting, reg);
+      swReg = reg;
+      if (reg.waiting) offer(reg.waiting);           // 11.14.1: every start while a new version waits asks again
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
-        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w, reg); });
+        if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
       });
       setInterval(() => { reg.update().catch(() => {}); }, 3600000);       // a tab that stays open for days (a TV)
     }).catch(() => {});
@@ -4588,15 +4635,17 @@ function swSetup() {
   if (document.readyState === 'complete') setTimeout(reg1, 3000); else window.addEventListener('load', () => setTimeout(reg1, 3000), {once: true});
   setTimeout(reg1, 15000);
   let reloaded = false;
-  // 11.14.0: a worker that takes over in a tab that did not ask for it (another tab installed the new version, or
-  // Status / Device check here) reloads this tab too - after playback; a first install (no controller before) does not
+  // 11.14.0 / 11.14.1: a worker that takes over in a tab that did not ask for it (another tab installed the new version,
+  // or Status / Device check here) means this tab runs an old version: the prompt (after the player closes), never a
+  // reload by itself; a first install (no controller before) asks nothing. 2 s later, so a Status / Device check update
+  // in this tab (which reloads by itself right after the change) shows no prompt for a moment.
   let hadCtl = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     const had = hadCtl;
     hadCtl = !!navigator.serviceWorker.controller;
     if (swHold || reloaded) return;
     if (swAsked) { reloaded = true; location.reload(); return; }
-    if (had) tabUpd.reload();
+    if (had) setTimeout(() => { if (!swHold && !swAsked) tabUpd.offer(); }, 2000);
   });
 }
 

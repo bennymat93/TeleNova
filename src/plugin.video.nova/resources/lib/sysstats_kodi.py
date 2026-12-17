@@ -27,7 +27,7 @@ L = {
     'radio': (u'תחנות רדיו שלי', 'My radio stations', u'Мои радиостанции'),
     'mysrc': (u'מקורות שלי', 'My sources', u'Мои источники'),
     'providers': (u'ספקי חיפוש', 'Search providers', u'Поставщики поиска'),
-    'tn_addons': (u'תוספי TeleNova', 'TeleNova add-ons', u'Дополнения TeleNova'),
+    'tn_addons': (u'תוספי BN Stream', 'BN Stream add-ons', u'Дополнения BN Stream'),
     'ext_addons': (u'תוספים מותקנים', 'Installed add-ons', u'Установленные дополнения'),
     'partial': (u'חלקי %d%%', 'partial %d%%', u'частично %d%%'),
     'asof': (u'נכון ל-%s', 'as of %s', u'на %s'),

@@ -114,7 +114,8 @@ function swEnv(o) {
 
   // ---- app.js: the update flow (source checks of the small fixes)
   ok(/register\('sw\.js', \{updateViaCache: 'none'\}\)/.test(APP), 'sw.js and version.js are checked past the HTTP cache');
-  ok(/const cur = \(reg && reg\.waiting\) \|\| w;/.test(APP) && /offer\(reg\.waiting, reg\)/.test(APP) && /offer\(w, reg\)/.test(APP), 'the notice asks the worker that waits now');
+  // 11.14.1: the notice is the Update now / Later prompt (t_update_prompt_1141.js); Update now asks reg.waiting at the press
+  ok(/const w = swReg && swReg\.waiting;/.test(APP) && /swReg = reg;/.test(APP) && /offer\(reg\.waiting\)/.test(APP) && /offer\(w\)/.test(APP), 'the notice asks the worker that waits now');
   ok(/await clearCaches\(ctl \? \(k\) => k\.indexOf\('bn-web-'\) === 0 && k !== 'bn-web-' \+ WEB_VERSION : null\);/.test(APP), 'fullUpdate keeps the new version\'s precache');
   const cc = new Function('caches', 'emit', APP.slice(APP.indexOf('async function clearCaches(keep)'), APP.indexOf('\nlet swAsked')) + '\nreturn clearCaches;');
   const names = ['bn-web-11.10.0', 'bn-web-11.11.0', 'bn-vendor-1', 'pv:abc'], gone = [];

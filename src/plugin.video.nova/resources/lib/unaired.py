@@ -17,6 +17,12 @@ TEXTS = {
     'en': (u'Not aired yet', u'Airs %s', u"This episode hasn't aired yet", u"This episode hasn't aired yet (%s)"),
     'ru': (u'Ещё не в эфире', u'Выход: %s', u'Эта серия ещё не вышла', u'Эта серия ещё не вышла (%s)'),
 }
+# 11.14.1 (owner): a film that is not out yet has no search either; its notification (no day / with its day)
+MOVIE_TEXTS = {
+    'he': (u'הסרט הזה עוד לא יצא', u'הסרט הזה עוד לא יצא (%s)'),
+    'en': (u"This movie hasn't been released yet", u"This movie hasn't been released yet (%s)"),
+    'ru': (u'Этот фильм ещё не вышел', u'Этот фильм ещё не вышел (%s)'),
+}
 
 
 def today(now=None):
@@ -77,6 +83,27 @@ def marks(eps, td, season=None, last=None):
     return out
 
 
+def future(v, td):
+    """11.14.1 (owner: "If the video does not exist anywhere yet, there is no need for a search button."): one date (a
+    film's release_date) -> (off, day): off when its local day is after td. No day (none, a bare year) -> (False, ''):
+    unknown counts as out, as before"""
+    d = day(v)
+    return (bool(d) and d > td), d
+
+
+def off_at(eps, td, season, episode, last=None):
+    """11.14.1: (off, day) of one episode by the lists' rule (marks); eps = [(number, date)] of its season. Not in the
+    list: by the show's last aired episode when known, else (False, '') - unknown counts as out"""
+    want = int(episode or 0)
+    for (n, _d), mk in zip(eps, marks(eps, td, season, last)):
+        if int(n or 0) == want:
+            return mk
+    if last is not None and season is not None:
+        s = int(season)
+        return (not (s < last[0] or (s == last[0] and want <= last[1]))), ''
+    return False, ''
+
+
 def colour(level):
     """the setting's value ('0' / '1' / '2') -> the label colour; anything else = Medium"""
     try:
@@ -102,8 +129,11 @@ def note(d, lang):
     return t[1] % date_text(d, lang) if d else t[0]
 
 
-def toast(d, lang):
-    """the notification when such an episode is opened"""
+def toast(d, lang, kind='episode'):
+    """the notification when such an episode (11.14.1: or film, kind='movie') is opened"""
+    if kind == 'movie':
+        t = MOVIE_TEXTS.get(lang, MOVIE_TEXTS['en'])
+        return t[1] % date_text(d, lang) if day(d) else t[0]
     t = TEXTS.get(lang, TEXTS['en'])
     return t[3] % date_text(d, lang) if day(d) else t[2]
 

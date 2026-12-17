@@ -2,6 +2,8 @@
 """11.8.1: Kodi's mark of episodes that have not aired yet (resources/lib/unaired.py, the web's AIR rules): the day
 boundary, undated episodes, the grey label by level, the "(Airs <day>)" line in he / en / ru, the notification instead
 of the search, and the two settings (unaired_dim, unaired_dim_lvl) with their strings. Python 3.8, no Kodi, no network.
+11.14.1: no search for an episode / film not out yet (future, off_at, the film notification; the player's Next at the end,
+with the fake Kodi modules of tn_fakekodi).
     python src/qa/t_unaired_kodi.py"""
 import datetime
 import importlib.util
@@ -90,5 +92,42 @@ if hasattr(__import__('time'), 'tzset'):
         os.environ['TZ'] = _old
     _t.tzset()
 check(U.day('2026-12-18') == '2026-12-18' and U.day('nope') == '' and U.day(None) == '', 'a bare day / no date')
+# 11.14.1 (owner: "If the video does not exist anywhere yet, there is no need for a search button.") - no search for an
+# episode or film not out yet, whatever the dimming setting: the rules, the listings, the title window, the player's Next
+check(U.future('2026-12-18', td) == (True, '2026-12-18') and U.future('2026-12-17', td) == (False, '2026-12-17'), 'future: a film by its local day')
+check(U.future('2027', td) == (False, '') and U.future('', td) == (False, '') and U.future(None, td) == (False, ''), 'future: a bare year / no date = out')
+eps = [(1, '2026-12-01'), (2, ''), (3, ''), (4, '2027-01-07')]
+check([U.off_at(eps, td, 1, e, (1, 2))[0] for e in (1, 2, 3, 4)] == [False, False, True, True], 'off_at: the same rule as the marks')
+check(U.off_at(eps, td, 1, 4, (1, 2)) == (True, '2027-01-07'), 'off_at: with its day')
+check(U.off_at([], td, 2, 1, (1, 8)) == (True, '') and U.off_at([], td, 1, 3, (1, 8)) == (False, ''), 'off_at: not listed - by the last aired episode')
+check(U.off_at([], td, 2, 1, None) == (False, '') and U.off_at([(1, '2026-12-01')], td, 1, 5) == (False, ''), 'off_at: unknown = out')
+check(U.toast('2027-02-01', 'en', 'movie') == "This movie hasn't been released yet (Feb 1, 2027)" and U.toast('', 'ru', 'movie') == u'Этот фильм ещё не вышел', 'the film\'s notification')
+check(U.toast('', 'he', 'movie') == u'הסרט הזה עוד לא יצא' and U.toast('2026-12-24', 'he') == u'הפרק הזה עוד לא שודר (24/12/2026)', 'he: film / episode notification')
+check(sorted(U.MOVIE_TEXTS) == ['en', 'he', 'ru'] and all(len(v) == 2 and '%s' in v[1] for v in U.MOVIE_TEXTS.values()), 'film texts: he / en / ru, the day in the second')
+d = rd('default.py')
+check("if not off:                 # 11.14.1 (owner): not out yet - no search from the context menu either" in d, 'episodes(): no search items in the context menu')
+check("off, rday = unaired.future(it.get('release_date'), unaired.today())" in d and "target = url(a='unaired', d=rday, k='movie')" in d, 'film lists: no search for a film not out')
+check(".toast(p.get('d', ''), ui_lang(), p.get('k') or 'episode')" in d, 'router: the film notification')
+t = rd('resources', 'lib', 'bnwin_title.py')
+check("self.set_off(unaired.future(d.get('release_date'), unaired.today())[0])" in t and "self.set_off(unaired.off_at(pairs, td, s, te, last)[0])" in t,
+      'BN title window: Play / All links hidden for a film / target not out (src/qa/t_bnwin_windows.py drives it)')
+pm = rd('resources', 'lib', 'player_menus.py')
+check('off, aday = next_off(tmdb_id, s, e + 1)' in pm, "player menu Next: checked first")
+# the player's Next with fake Kodi modules (no network: a fake TMDb answer)
+sys.path.insert(0, HERE)
+import tn_fakekodi  # noqa: E402
+tn_fakekodi.install()
+sys.path.insert(0, NOVA)
+from resources.lib import player_menus as PM  # noqa: E402
+SEAS = {'episodes': [{'episode_number': 1, 'air_date': '2011-01-01'}, {'episode_number': 2, 'air_date': '2099-01-01'}, {'episode_number': 3, 'air_date': ''}]}
+
+
+def _boom(p):
+    raise IOError('offline')
+
+
+check(PM.next_off(1, 1, 2, fetch=lambda p: SEAS) == (True, '2099-01-01'), 'Next: a later day - not out')
+check(PM.next_off(1, 1, 1, fetch=lambda p: SEAS)[0] is False and PM.next_off(1, 1, 3, fetch=lambda p: SEAS) == (True, ''), 'Next: aired / undated after the last aired')
+check(PM.next_off(1, 1, 9, fetch=lambda p: SEAS) == (False, '') and PM.next_off(1, 1, 2, fetch=_boom) == (False, ''), 'Next: not listed / no answer = as before')
 print('UNAIRED KODI %s' % ('OK' if not bad else 'FAILED: %d' % len(bad)))
 sys.exit(1 if bad else 0)

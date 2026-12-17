@@ -180,8 +180,8 @@ addon_name = re.search(r'<addon id="plugin.video.nova" name="([^"]+)"', read(NOV
 check(addon_name == 'TeleNova', 'the main add-on is called TeleNova')
 for d in sorted(os.listdir(SRC)):
     p = os.path.join(SRC, d, 'addon.xml')
-    # 11.14.0: the sounds pack keeps its 1.0.0 metadata until it is re-zipped (package.py does not re-zip it)
-    if os.path.isfile(p) and d != 'resource.uisounds.nova':
+    # the sounds pack is named BN Stream too now (its repository zip keeps the old name until it is re-zipped)
+    if os.path.isfile(p):
         head = re.search(r'<addon [^>]*>', read(p)).group(0)
         check('NovaTV' not in head, '%s: no NovaTV in name / provider-name' % d)
         check('NovaTV' not in re.sub(r'<news>.*?</news>|<!--.*?-->', '', read(p), flags=re.S), '%s: no NovaTV in summary / description' % d)

@@ -801,11 +801,15 @@
   }
   const epKey = (id, s, e) => `tv:${id}:${s}:${e}`;
   // one row of an episode list: still, "1x05. name", date / runtime / rating, the watched mark (green dot + date), the plot
-  // 11.8.1: o.air = {off, day}: an episode that has not aired yet is dimmed (class unaired, the root's --unaired-dim),
-  // says "Airs <day>" in place of the bare date, stays focusable, and Play shows a toast instead of searching
+  // 11.8.1: o.air = {off, day}: an episode that has not aired yet is dimmed (class unaired, the root's --unaired-dim) and
+  // says "Airs <day>" in place of the bare date
+  // 11.14.1 (owner): "If the video does not exist anywhere yet, there is no need for a search button." Such a row is no
+  // longer a button (it was one that showed a toast): a plain block with the same still, name, day and plot, no press,
+  // not in the remote's focus order (Down past the last aired row scrolls the page on to it). The same whether the
+  // dimming is on or off (the switch only changes the look). No mark (unknown day, no TN.air) = a Play row as before
   function episodeRow(o) {
     const e = o.e, h = o.h, off = !!(o.air && o.air.off && AIR);
-    const b = document.createElement('button');
+    const b = document.createElement(off ? 'div' : 'button');
     b.className = 'hrow cat-ep' + (off ? ' unaired' : '');
     b.innerHTML = '<div class="img"></div><div>' +
       `<b dir="auto">${h ? `<span class="w" title="${esc(t('cat_watched'))}">● </span>` : ''}${esc(`${o.s}x${String(e.episode_number).padStart(2, '0')}. ${e.name || ''}`)}</b>` +
@@ -813,9 +817,9 @@
                          h ? `${t('cat_watched')} ${h.when || ''}` : ''].filter(Boolean).join(' · '))}</small>` +
       (o.plot ? `<p dir="auto">${esc(o.plot)}${o.tr ? ` <small>(${esc(t('cat_plot_tr'))})</small>` : ''}</p>` : '') + '</div>';
     TN.paint(b.querySelector('.img'), o.still);
+    if (off) return b;                              // 11.14.1: its text is read as it is (no label on a plain block)
     if (h) b.setAttribute('aria-label', `${o.s}x${e.episode_number} ${e.name || ''} - ${t('cat_watched')}`);
-    else if (off) b.setAttribute('aria-label', `${o.s}x${e.episode_number} ${e.name || ''} - ${AIR.text(o.air.day)}`);
-    b.onclick = off ? () => AIR.toast(o.air.day) : o.play;
+    b.onclick = o.play;
     return b;
   }
   // 11.8.1: the marks of one season's episodes (TMDb: by the show's last aired episode too)
@@ -861,7 +865,9 @@
       });
       if (!list.children.length) list.innerHTML = `<p class="msg">${esc(t('cat_empty'))}</p>`;
       TN.view().append(list);
-      const back = at >= 0 ? list.children[at] : null;
+      // 11.14.1: a not-aired row takes no focus: the nearest Play row above it (else below) gets it back
+      const rows = Array.prototype.slice.call(list.children), can = (x) => !!x && /^button$/i.test(x.tagName);
+      const back = at >= 0 ? (can(rows[at]) ? rows[at] : rows.slice(0, at).reverse().find(can) || rows.slice(at).find(can)) : null;
       if (back) { if (TN.focus) TN.focus(back); else back.focus(); }
     };
     draw({}, false);

@@ -73,7 +73,8 @@
     const root = rootEl(), v = h.video;
     ok(root && root.getAttribute('role') === 'dialog' && root.getAttribute('aria-modal') === 'true' && !v.controls && getComputedStyle(root).position === 'fixed', 'A: an overlay of its own over the window, no native controls');
     ok(['.pl-play', '.pl-rew', '.pl-fwd', '.pl-seek', '.pl-mute', '.pl-vol', '.pl-subs', '.pl-audio', '.pl-gear', '.pl-full', '.pl-back', '.pl-other'].every((c) => root.querySelector(c)), 'A: every control exists');
-    ok(Array.from(root.querySelectorAll('.pl-btn')).every((b) => b.getAttribute('aria-label')), 'A: every button has a name for screen readers');
+    const noName = Array.from(root.querySelectorAll('.pl-btn')).filter((b) => !b.getAttribute('aria-label')).map((b) => b.className);
+    ok(!noName.length, 'A: every button has a name for screen readers' + (noName.length ? ' (none on: ' + noName.join(', ') + ')' : ''));
     ok(root.querySelector('.pl-titles b').textContent === 'Test film' && root.querySelector('.pl-titles span').textContent === '2020', 'A: title and second line');
     ok(hist.length === 0, 'A: no history entry before the picture starts');
     ok(await until(() => !v.paused && v.currentTime > 0.2), 'A: it plays');
@@ -968,7 +969,8 @@
         ok(tools.length > 0 && tops.every((x) => near(x, tops[0])), tag + when + 'every tool button on one line');
         const pr = d.querySelector('.pl-play').getBoundingClientRect();
         ok(near(pr.left + pr.width / 2, rr.left + rr.width / 2), tag + when + 'play on the centre line');
-        ok(all.every((b) => { const r = b.getBoundingClientRect(); return r.width >= 43.5 && r.height >= 43.5; }), tag + when + 'every button at least 44 x 44');
+        const small = all.filter((b) => { const r = b.getBoundingClientRect(); return !(r.width >= 43.5 && r.height >= 43.5); }).map((b) => { const r = b.getBoundingClientRect(); return b.className + ' ' + Math.round(r.width) + 'x' + Math.round(r.height); });
+        ok(!small.length, tag + when + 'every button at least 44 x 44' + (small.length ? ' (smaller: ' + small.join(', ') + ')' : ''));
         ok(tools.every((b) => (b.querySelector('.pl-lbl') || {}).textContent), tag + when + 'every tool button has a label');
         const row = d.querySelector('.pl-row');
         ok(row.scrollWidth <= row.clientWidth + 1, tag + when + 'the row does not overflow');

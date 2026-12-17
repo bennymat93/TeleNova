@@ -813,7 +813,7 @@ msgid "No Telegram login on this device - settings only."
 msgstr ""
 
 msgctxt "#30164"
-msgid "This is not a valid TeleNova configuration file, or it is damaged. Nothing was changed."
+msgid "This is not a valid BN Stream configuration file, or it is damaged. Nothing was changed."
 msgstr ""
 
 msgctxt "#30165"

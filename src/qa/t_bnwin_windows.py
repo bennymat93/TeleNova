@@ -31,6 +31,7 @@ st.Item.getLabel = lambda self: self.label
 class Ctl(object):
     def __init__(self, cid):
         self.cid, self.items, self.sel, self.label, self.down = cid, [], -1, '', None
+        self.visible, self.left, self.right, self.up = True, None, None, None
 
     def reset(self):
         self.items, self.sel = [], -1
@@ -52,6 +53,15 @@ class Ctl(object):
 
     def controlUp(self, c):
         self.up = c.cid
+
+    def controlLeft(self, c):           # 11.14.1: the moves around a hidden Play
+        self.left = c.cid
+
+    def controlRight(self, c):
+        self.right = c.cid
+
+    def setVisible(self, v):
+        self.visible = bool(v)
 
 
 class WindowXML(object):
@@ -209,6 +219,63 @@ check('more like this', len(m.ctls[TT.MORE].items), 2)
 del st.EVENTS[:]
 m.onClick(TT.PLAY)
 check('movie play', args_of(builtins()[0])['q'], 'The Matrix 1999')
+check('released film: Play and All links shown', (m.off, m.ctls[TT.PLAY].visible, m.ctls[TT.LINKS].visible), (False, True, True))
+
+# ---- 11.14.1 (owner: "If the video does not exist anywhere yet, there is no need for a search button.")
+# a film not out yet: no Play / All links (hidden), the moves that led there go to the favourite, no search on a press
+_tmdb_was = TT.tmdb
+TT.tmdb = lambda path, **k: dict(MOVIE, release_date='2099-05-01') if path.startswith('/movie/') else _tmdb_was(path, **k)
+ua = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'movie', 'id': '605'})
+ua.onInit()
+check('unreleased film: Play and All links hidden', (ua.off, ua.ctls[TT.PLAY].visible, ua.ctls[TT.LINKS].visible), (True, False, False))
+check('unreleased film: the focus on the favourite', ua.focus_id, TT.FAV)
+uside = 'right' if ua.rtl else 'left'
+check('unreleased film: Back / the rail / the favourite move to the favourite',
+      (ua.ctls[B.BACK_BUTTON].down, getattr(ua.ctls[B.BACK_BUTTON], uside), ua.ctls[TT.MORE].up, getattr(ua.ctls[TT.FAV], uside)), (TT.FAV, TT.FAV, TT.FAV, TT.FAV))
+del st.EVENTS[:]
+n_open = len(opened)
+ua.onClick(TT.PLAY)
+ua.onClick(TT.LINKS)
+check('unreleased film: a stale press searches nothing', (builtins(), len(opened) - n_open), ([], 0))
+ua.focus(TT.PLAY)
+check('unreleased film: focus never on a hidden button', ua.focus_id, TT.FAV)
+check('unreleased film: the page keeps its meta', ua.props.get('meta'), u'2099 · 2:16 · Action')
+for d in ('2099', ''):          # a bare year / no date: unknown = out
+    TT.tmdb = lambda path, **k: dict(MOVIE, release_date=d) if path.startswith('/movie/') else _tmdb_was(path, **k)
+    ud = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'movie', 'id': '606'})
+    ud.onInit()
+    check('film with date %r: Play shown' % d, (ud.off, ud.ctls[TT.PLAY].visible), (False, True))
+# a series whose Play target (the next episode) has not aired: hidden; its row's menu key opens no ladder
+SEASON3 = {'episodes': [{'episode_number': 1, 'name': 'A', 'air_date': '2011-05-01'}, {'episode_number': 2, 'name': 'B', 'air_date': '2011-05-08'},
+                        {'episode_number': 3, 'name': 'C', 'air_date': '2099-05-15'}]}
+SHOW3 = dict(SHOW, seasons=[{'season_number': 1, 'episode_count': 3}])
+TT.tmdb = lambda path, **k: SEASON3 if '/season/' in path else SHOW3
+_load_was = TT.load
+TT.load = lambda name, default: [{'key': 'tv:77:1:2', 'pct': 100}]
+ub = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'tv', 'id': '77'})
+ub.onInit()
+check('series, next episode not aired: target', ub.target, (1, 3, 'next'))
+check('series, next episode not aired: Play / All links hidden, focus on the favourite',
+      (ub.off, ub.ctls[TT.PLAY].visible, ub.ctls[TT.LINKS].visible, ub.focus_id), (True, False, False, TT.FAV))
+check('series: the not-aired row is marked', ub.ctls[TT.EPISODES].items[2].getProperty('unaired'), '1')
+del st.EVENTS[:]
+n_open = len(opened)
+ub.ctls[TT.EPISODES].sel = 2
+ub.focus_id = TT.EPISODES
+ub.onAction(types.SimpleNamespace(getId=lambda: 117))
+ub.onClick(TT.EPISODES)
+check('series: menu key / press on a not-aired row: a note, no ladder, no play',
+      (len(opened) - n_open, builtins(), [e[0] for e in st.EVENTS]), (0, [], ['note', 'note']))
+del st.EVENTS[:]
+ub.ctls[TT.EPISODES].sel = 1
+ub.onClick(TT.EPISODES)
+check('series: an aired row still plays', args_of(builtins()[0])['e'], '2')
+# the same series once the episode is out (a day in the past): shown again, the moves lead to Play
+SEASON3['episodes'][2]['air_date'] = '2011-05-15'
+uc = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'tv', 'id': '77'})
+uc.onInit()
+check('series, next episode aired: Play shown, Back leads to it', (uc.off, uc.ctls[TT.PLAY].visible, uc.ctls[B.BACK_BUTTON].down), (False, True, TT.PLAY))
+TT.tmdb, TT.load = _tmdb_was, _load_was
 
 # ---- Ladder
 prov = types.ModuleType('resources.lib.providers')

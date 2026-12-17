@@ -48,7 +48,8 @@ jobs:
         # skip themselves ("Telethon is not installed here"); with Telethon installed one of them
         # (test_every_link_is_tested_dead_and_sample_dropped) fails: it still expects a dead link to be dropped, while
         # sources.py lists it as untested since 7.0.3. pyyaml: ios-app/Tests/check.py reads project.yml.
-        run: python -m pip install requests pyyaml
+        # 11.14.1: Pillow for t_v8kodi (it draws and checks the skin's images)
+        run: python -m pip install requests pyyaml pillow
       - uses: actions/setup-node@v4
         with:
           node-version: '22'       # run_web_tests needs Node 18+ (WebCrypto)

@@ -251,6 +251,9 @@ def main():
         for name in ('t_xfer_1114', 't_best_resume_1114', 't_linkscroll_1114', 't_restore_profile_1114', 't_tabs_1114', 't_tg_retire_1114', 't_wasm_own_1114'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('Kodi settings wired (Python)', [sys.executable, os.path.join(HERE, '..', 't_settings_wire_1114.py')], quiet=True)
+        # 11.14.1: the owner's six answers (best card rule, update prompt, unaired items)
+        for name in ('t_best_1141', 't_update_prompt_1141', 't_unaired_1141'):
+            run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         # 11.13.0: tests that existed and passed but that nothing ran (web twins and their Kodi sides, pure Kodi modules)
         for name in ('t_ai_hold', 't_ai_warm', 't_asia_play', 't_audio_lang', 't_freetr_subpos', 't_gdrive_late', 't_playladder',
                      't_remote_keys', 't_searchiq', 't_subs_tracks', 't_trailer', 't_web_fixes', 't_ytstream', 't_transfer_kodi'):

@@ -627,8 +627,27 @@ def subtitles():
                 return
 
 
+def next_off(tmdb_id, s, e, fetch=None):
+    """11.14.1 (owner: "If the video does not exist anywhere yet, there is no need for a search button."): (off, day)
+    of episode e of season s by the lists' not-aired rule (unaired.py). Not in TMDb's season, or no answer: (False, '')
+    - unknown counts as out, as before. fetch = common.tmdb (tests pass their own)"""
+    from . import unaired
+    try:
+        if fetch is None:
+            from .common import tmdb as fetch
+        season = fetch('/tv/%s/season/%s' % (tmdb_id, s)) or {}
+        pairs = [(x.get('episode_number'), x.get('air_date')) for x in season.get('episodes') or [] if isinstance(x, dict)]
+    except Exception as er:     # (network / key): the old behaviour
+        log('next episode: no air date (%s)' % type(er).__name__)
+        return False, ''
+    if not any(int(n or 0) == int(e) for n, _d in pairs):
+        return False, ''
+    return unaired.off_at(pairs, unaired.today(), s, e)
+
+
 def next_episode():
-    """'הפרק הבא': the next playlist item, else the next episode by TMDb (plays through NovaTV)"""
+    """'הפרק הבא': the next playlist item, else the next episode by TMDb (plays through NovaTV; 11.14.1: not one that
+    has not aired yet)"""
     if xbmc.getCondVisibility('Integer.IsGreater(Playlist.Length(video),1)') and \
             xbmc.getInfoLabel('Playlist.Position(video)') != xbmc.getInfoLabel('Playlist.Length(video)'):
         xbmc.executebuiltin('PlayerControl(Next)')
@@ -640,6 +659,11 @@ def next_episode():
     tmdb_id, s, e = uid(tag), tag.getSeason(), tag.getEpisode()
     if not (tmdb_id and s > 0 and e > 0):
         _note(_t('אין פרק הבא'))
+        return
+    off, aday = next_off(tmdb_id, s, e + 1)
+    if off:                     # 11.14.1 (owner): not out yet - say so (with its day), no search
+        from . import unaired
+        _note(unaired.toast(aday, ui_lang()), 4000)
         return
     from urllib.parse import urlencode
     xbmc.executebuiltin('RunPlugin(plugin://plugin.video.nova/?%s)' % urlencode(
