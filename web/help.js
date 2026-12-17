@@ -215,24 +215,25 @@
   const TNHelp = Object.assign({}, core);
   root.TNHelp = TNHelp;
   // without the app (a test page): the button and the viewer still work, in Hebrew, without the router
+  // 11.10.0: hp_found / tnh_found as 'label: n' in he / en too (like ru): '1 נושאים' / '1 topics' was wrong for one hit
   const I = {
     he: {hp_search: 'חיפוש במדריך...', hp_guide: 'מדריך למשתמש', hp_trouble: 'פתרון בעיות', hp_cause: 'סיבות', hp_fix: 'פתרון',
          hp_none: 'לא נמצא דבר', hp_clear: 'ניקוי החיפוש', hp_fail: 'המדריך לא נטען. בדקו את החיבור ונסו שוב.', hp_retry: 'נסו שוב',
          hp_tools: 'כלים', hp_status: 'מצב המערכת ובדיקת מהירות', hp_devcheck: 'בדיקת מכשיר', hp_faults: 'יומן תקלות', hp_services: 'שירותים וחיבורים', hp_about: 'אודות', hp_kodi: 'האפליקציה ב-Kodi',
-         hp_lang: 'שפת המדריך', hp_ver: 'גרסת האתר: %s', hp_found: '%s תוצאות',
+         hp_lang: 'שפת המדריך', hp_ver: 'גרסת האתר: %s', hp_found: 'תוצאות: %s',
          tnh_title: 'עזרה', tnh_btn: 'עזרה: %s', tnh_back: 'הנושא הקודם', tnh_fwd: 'הנושא הבא', tnh_close: 'סגירת העזרה',
          tnh_search: 'חיפוש בעזרה', tnh_topics: 'נושאים', tnh_how: 'איך משתמשים', tnh_opts: 'אפשרויות', tnh_tips: 'טיפים',
          tnh_limits: 'מגבלות', tnh_trouble: 'פתרון תקלות', tnh_related: 'נושאים קשורים', tnh_kodi: 'ב-Kodi',
-         tnh_guide: 'פתיחת המדריך המלא', tnh_none: 'לא נמצא נושא. נסו מילה אחרת.', tnh_found: '%s נושאים',
+         tnh_guide: 'פתיחת המדריך המלא', tnh_none: 'לא נמצא נושא. נסו מילה אחרת.', tnh_found: 'נושאים שנמצאו: %s',
          tnh_where: 'מיקום', tnh_next: 'הבא: %s', tnh_prev: 'הקודם: %s', tnh_problem: 'בעיה', tnh_solution: 'מה עושים'},
     en: {hp_search: 'Search the guide...', hp_guide: 'User guide', hp_trouble: 'Troubleshooting', hp_cause: 'Causes', hp_fix: 'Fix',
          hp_none: 'Nothing found', hp_clear: 'Clear the search', hp_fail: 'The guide did not load. Check the connection and try again.', hp_retry: 'Try again',
          hp_tools: 'Tools', hp_status: 'System status and speed test', hp_devcheck: 'Device check', hp_faults: 'Fault log', hp_services: 'Services and connections', hp_about: 'About', hp_kodi: 'The Kodi app',
-         hp_lang: 'Guide language', hp_ver: 'Site version: %s', hp_found: '%s results',
+         hp_lang: 'Guide language', hp_ver: 'Site version: %s', hp_found: 'Results: %s',
          tnh_title: 'Help', tnh_btn: 'Help: %s', tnh_back: 'Previous topic', tnh_fwd: 'Next topic', tnh_close: 'Close help',
          tnh_search: 'Search help', tnh_topics: 'Topics', tnh_how: 'How to use', tnh_opts: 'Options', tnh_tips: 'Tips',
          tnh_limits: 'Limits', tnh_trouble: 'Troubleshooting', tnh_related: 'Related topics', tnh_kodi: 'In Kodi',
-         tnh_guide: 'Open the full guide', tnh_none: 'No topic found. Try another word.', tnh_found: '%s topics',
+         tnh_guide: 'Open the full guide', tnh_none: 'No topic found. Try another word.', tnh_found: 'Topics found: %s',
          tnh_where: 'You are here', tnh_next: 'Next: %s', tnh_prev: 'Previous: %s', tnh_problem: 'Problem', tnh_solution: 'What to do'},
     ru: {hp_search: 'Поиск в руководстве...', hp_guide: 'Руководство', hp_trouble: 'Решение проблем', hp_cause: 'Причины', hp_fix: 'Решение',
          hp_none: 'Ничего не найдено', hp_clear: 'Очистить поиск', hp_fail: 'Руководство не загрузилось. Проверьте соединение и попробуйте снова.', hp_retry: 'Повторить',
@@ -298,7 +299,8 @@
       '.tnh-page{position:relative;display:flex;flex-direction:column}',
       '.tnh-page .tnh-panel{opacity:1;transform:none;border-radius:var(--r-l,18px);min-block-size:70vh}',
       '.tnh-head{display:flex;align-items:center;gap:var(--sp-2,8px);padding:var(--sp-3,12px) var(--sp-4,16px);border-bottom:1px solid var(--line);flex:none}',
-      '.tnh-grab{position:absolute;inset-block-start:6px;inset-inline-start:50%;inline-size:40px;block-size:4px;margin-inline-start:-20px;border-radius:4px;background:var(--line-strong,var(--line))}',
+      // 11.10.0: physical top / left (Chromium < 87 - Android 7-9 WebView, older TVs - has no inset-*: the handle sat in a corner)
+      '.tnh-grab{position:absolute;top:6px;left:50%;inline-size:40px;block-size:4px;margin-left:-20px;border-radius:4px;background:var(--line-strong,var(--line))}',
       '.tnh-ib{display:inline-grid;place-items:center;flex:none;min-inline-size:var(--ctl,44px);min-block-size:var(--ctl,44px);padding:0 var(--sp-2,8px);border:1px solid transparent;',
       'border-radius:var(--r,14px);background:transparent;color:var(--text);font:inherit;font-size:1.15em;cursor:pointer}',
       '.tnh-ib:hover{background:var(--s3)}.tnh-ib[disabled]{opacity:.35;cursor:default}',
@@ -328,8 +330,10 @@
       '.tnh-art p,.tnh-art li,.tnh-art dd{color:var(--text)}.tnh-lead{font-size:1.08em;color:var(--text2)}',
       '.tnh-art ol{padding-inline-start:0;list-style:none;counter-reset:s}',
       '.tnh-art ol li{counter-increment:s;position:relative;padding-inline-start:2.4em;margin:var(--sp-2,8px) 0}',
-      '.tnh-art ol li::before{content:counter(s);position:absolute;inset-inline-start:0;inset-block-start:.1em;inline-size:1.7em;block-size:1.7em;border-radius:50%;',
+      // 11.10.0: left / right, not inset-inline-start (Chromium < 87 ignored it: the step number covered the first words)
+      '.tnh-art ol li::before{content:counter(s);position:absolute;left:0;top:.1em;inline-size:1.7em;block-size:1.7em;border-radius:50%;',
       'display:grid;place-items:center;font-size:.85em;font-weight:var(--fw-b,700);background:var(--accent);color:var(--on-accent);box-shadow:var(--e1,none)}',
+      '[dir=rtl] .tnh-art ol li::before,.tnh[dir=rtl] .tnh-art ol li::before,.tnh-page[dir=rtl] .tnh-art ol li::before{left:auto;right:0}',
       '.tnh-art ul{padding-inline-start:1.2em}',
       '.tnh-art dl{display:grid;gap:var(--sp-2,8px);margin:0}',
       '.tnh-art dl>div{padding:var(--sp-2,8px) var(--sp-3,12px);border:1px solid var(--line);border-radius:var(--r-s,10px);background:var(--s1)}',
@@ -341,7 +345,8 @@
       '.tnh-pn{display:flex;justify-content:space-between;gap:var(--sp-2,8px);margin-top:var(--sp-5,24px);flex-wrap:wrap}',
       '.tnh-guide{display:inline-block;margin-top:var(--sp-5,24px);color:var(--accent-text,var(--accent));min-block-size:var(--ctl,44px);line-height:var(--ctl,44px)}',
       '.tnh-hit{display:block;inline-size:100%;text-align:start;border-radius:var(--r,14px);margin:var(--sp-2,8px) 0;padding:var(--sp-2,8px) var(--sp-3,12px)}',
-      '.tnh-hit b{display:block}.tnh-hit small{display:block;color:var(--text2);font-size:var(--fs-2,14px)}.tnh-hit i{font-style:normal;color:var(--text3);font-size:var(--fs-1,12px)}',
+      '.tnh-hit b{display:block}.tnh-hit small{display:block;color:var(--text2);font-size:var(--fs-2,14px)}.tnh-hit i{font-style:normal;color:var(--text2);font-size:var(--fs-1,12px)}',
+      // 11.10.0: the group name of a search hit uses --text2: --text3 on the hit's --s3 face was under 4.5:1 (classic light 4.4, nova 4.1)
       '.tnh-msg{color:var(--text2)}',
       '.tnh [tabindex]:focus-visible,.tnh button:focus-visible,.tnh input:focus-visible,.tnh a:focus-visible,.tnh-page button:focus-visible,.tnh-page a:focus-visible',
       '{outline:var(--focus-w,3px) solid var(--focus);outline-offset:var(--focus-off,2px)}',
@@ -472,7 +477,9 @@
       nav.textContent = '';
       const c = crumbs(D, cur, t('tnh_title'));
       c.forEach((x, i) => {
-        if (i) nav.appendChild(el('span', 'sep', rtl ? '‹' : '›')).setAttribute('aria-hidden', 'true');
+        // 11.10.0: '›' in both directions - it is a mirrored character, so an RTL line draws it as '‹' by itself (the old
+        // rtl ? '‹' : '›' was mirrored back and pointed the wrong way in Hebrew)
+        if (i) nav.appendChild(el('span', 'sep', '›')).setAttribute('aria-hidden', 'true');
         if (i === c.length - 1) { const s = el('span', '', x.label); s.setAttribute('aria-current', 'location'); nav.appendChild(s); }
         else if (x.id === '') { const b = el('button', '', x.label); b.type = 'button'; b.addEventListener('click', () => { wrap.classList.add('tree'); const f = treeBox.querySelector('button'); if (f) f.focus(); }); nav.appendChild(b); }
         else nav.appendChild(el('span', '', x.label));
@@ -687,6 +694,7 @@
       for (const [k, name] of [['he', 'עברית'], ['en', 'English'], ['ru', 'Русский']]) {
         const b = TN.button('chip' + (k === gLang ? ' on' : ''), name, () => { gLang = k; chips(); draw(inp.value); const again = chipBox.querySelector('.chip.on'); if (again) again.focus(); });
         b.setAttribute('aria-pressed', String(k === gLang));
+        b.lang = k;                                      // 11.10.0: a screen reader reads 'English' / 'Русский' in that language
         c.append(b);
       }
       chipBox.append(c);

@@ -215,6 +215,12 @@ def main():
         run('Kodi routes and play names (Python)', [sys.executable, os.path.join(HERE, '..', 't_nova_routes.py')], quiet=True)
         run('search quality, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_search_quality.py')], quiet=True)
         run('Kodi compatibility and wizard (Python)', [sys.executable, os.path.join(HERE, '..', 't_kodi_compat.py')], quiet=True)
+        # 11.10.0: QA rounds 5-8
+        run('t_i18n_a11y_1110.js (Node)', [node, os.path.join(HERE, 't_i18n_a11y_1110.js')], quiet=True)
+        run('t_android_1110.js (Node)', [node, os.path.join(HERE, 't_android_1110.js')], quiet=True)
+        run('t_apple_1110.js (Node)', [node, os.path.join(HERE, 't_apple_1110.js')], quiet=True)
+        run('Android CI network verdict (Python)', [sys.executable, os.path.join(HERE, '..', 't_android_ci_net.py')], quiet=True)
+        run('Telegram sign-in, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_tgauth.py')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
         run('t_linkmatch.js (Node)', [node, os.path.join(HERE, 't_linkmatch.js')], quiet=True)

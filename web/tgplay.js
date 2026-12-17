@@ -67,19 +67,19 @@
     he: {tgplay_nosw: 'הדפדפן לא מאפשר הזרמה מטלגרם כאן', tgplay_nosw_reload: 'הדף נטען בלי מנגנון ההזרמה - טען את הדף מחדש (רענון רגיל)', tgplay_codec: 'הדפדפן לא מצליח לנגן את הקובץ הזה (MKV / HEVC / AC3 מתנגנים לרוב רק ב-Kodi)',
       tgplay_open_tg: 'פתח בטלגרם', tgplay_download: 'הורד ונגן', tgplay_nofile: 'בהודעה אין קובץ וידאו',
       tgplay_login: 'צריך להתחבר לטלגרם כדי לנגן את הקובץ', tgplay_other_tab: 'טלגרם פתוח בלשונית אחרת של האתר. סגרו אותה או נגנו שם.', tgplay_offline: 'אין חיבור לטלגרם כרגע. בדקו את הרשת ונסו שוב.',
-      tgplay_flood: 'טלגרם מבקש להמתין %s שניות', tgplay_flood_one: 'טלגרם מבקש להמתין שנייה אחת', tgplay_flood_few: 'טלגרם מבקש להמתין %s שניות', tgplay_private: 'הערוץ פרטי או שההודעה נמחקה', tgplay_gone: 'ההזרמה נסגרה. פתחו את הקובץ שוב.', tgplay_cdn: 'הקובץ מוגש משרת ה-CDN של טלגרם ואי אפשר להזרים אותו כאן - פתחו אותו בטלגרם',
+      tgplay_flood: 'טלגרם מבקש להמתין %s שניות', tgplay_flood_one: 'טלגרם מבקש להמתין שנייה אחת', tgplay_flood_few: 'טלגרם מבקש להמתין %s שניות', tgplay_flood_n1: 'טלגרם מבקש להמתין %s שניות', tgplay_private: 'הערוץ פרטי או שההודעה נמחקה', tgplay_gone: 'ההזרמה נסגרה. פתחו את הקובץ שוב.', tgplay_cdn: 'הקובץ מוגש משרת ה-CDN של טלגרם ואי אפשר להזרים אותו כאן - פתחו אותו בטלגרם',
       tgplay_saving: 'שומר למכשיר... %s%', tgplay_saved: 'הקובץ נשמר', tgplay_too_big: 'הקובץ גדול מדי להורדה בדפדפן הזה (%s). פתחו אותו בטלגרם.', tgplay_save: 'שמור למכשיר',
       tgplay_err: 'שגיאת טלגרם: %s', tgplay_timeout: 'טלגרם לא עונה (פג הזמן)'},
     en: {tgplay_nosw: 'This browser cannot stream from Telegram here', tgplay_nosw_reload: 'The page loaded without its streaming helper - reload the page (a normal reload)', tgplay_codec: 'This browser cannot play this file (MKV / HEVC / AC3 usually play only in Kodi)',
       tgplay_open_tg: 'Open in Telegram', tgplay_download: 'Download and play', tgplay_nofile: 'The message has no video file',
       tgplay_login: 'Connect Telegram to play this file', tgplay_other_tab: 'Telegram is open in another tab of this site. Close it or play there.', tgplay_offline: 'No connection to Telegram right now. Check the network and try again.',
-      tgplay_flood: 'Telegram asks to wait %s seconds', tgplay_flood_one: 'Telegram asks to wait 1 second', tgplay_flood_few: 'Telegram asks to wait %s seconds', tgplay_private: 'The channel is private or the message was deleted', tgplay_gone: 'The stream was closed. Open the file again.', tgplay_cdn: 'This file is served from the Telegram CDN and cannot be streamed here - open it in Telegram',
+      tgplay_flood: 'Telegram asks to wait %s seconds', tgplay_flood_one: 'Telegram asks to wait 1 second', tgplay_flood_few: 'Telegram asks to wait %s seconds', tgplay_flood_n1: 'Telegram asks to wait %s seconds', tgplay_private: 'The channel is private or the message was deleted', tgplay_gone: 'The stream was closed. Open the file again.', tgplay_cdn: 'This file is served from the Telegram CDN and cannot be streamed here - open it in Telegram',
       tgplay_saving: 'Saving to the device... %s%', tgplay_saved: 'The file was saved', tgplay_too_big: 'The file is too large to download in this browser (%s). Open it in Telegram.', tgplay_save: 'Save to device',
       tgplay_err: 'Telegram error: %s', tgplay_timeout: 'Telegram does not answer (timed out)'},
     ru: {tgplay_nosw: 'Этот браузер не может транслировать из Telegram', tgplay_nosw_reload: 'Страница загрузилась без модуля трансляции - перезагрузите её (обычная перезагрузка)', tgplay_codec: 'Браузер не может воспроизвести этот файл (MKV / HEVC / AC3 обычно играют только в Kodi)',
       tgplay_open_tg: 'Открыть в Telegram', tgplay_download: 'Скачать и смотреть', tgplay_nofile: 'В сообщении нет видеофайла',
       tgplay_login: 'Подключите Telegram, чтобы воспроизвести файл', tgplay_other_tab: 'Telegram открыт в другой вкладке сайта. Закройте её или смотрите там.', tgplay_offline: 'Сейчас нет связи с Telegram. Проверьте сеть и попробуйте снова.',
-      tgplay_flood: 'Telegram просит подождать %s секунд', tgplay_flood_one: 'Telegram просит подождать 1 секунду', tgplay_flood_few: 'Telegram просит подождать %s секунды', tgplay_private: 'Канал закрытый или сообщение удалено', tgplay_gone: 'Трансляция закрыта. Откройте файл снова.', tgplay_cdn: 'Файл раздаётся через CDN Telegram и не может воспроизводиться здесь - откройте его в Telegram',
+      tgplay_flood: 'Telegram просит подождать %s секунд', tgplay_flood_one: 'Telegram просит подождать 1 секунду', tgplay_flood_few: 'Telegram просит подождать %s секунды', tgplay_flood_n1: 'Telegram просит подождать %s секунду', tgplay_private: 'Канал закрытый или сообщение удалено', tgplay_gone: 'Трансляция закрыта. Откройте файл снова.', tgplay_cdn: 'Файл раздаётся через CDN Telegram и не может воспроизводиться здесь - откройте его в Telegram',
       tgplay_saving: 'Сохраняем на устройство... %s%', tgplay_saved: 'Файл сохранён', tgplay_too_big: 'Файл слишком большой для скачивания в этом браузере (%s). Откройте его в Telegram.', tgplay_save: 'Сохранить на устройство',
       tgplay_err: 'Ошибка Telegram: %s', tgplay_timeout: 'Telegram не отвечает (время вышло)'},
   });
@@ -90,6 +90,7 @@
     if (!(n > 0)) return TN.t('tgplay_flood', '?');
     if (n === 1) return TN.t('tgplay_flood_one');
     const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return TN.t('tgplay_flood_n1', n);   // 11.10.0: ru 21 / 31 / 41 / 51 'секунду' (was 'секунд')
     return TN.t(m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14) ? 'tgplay_flood_few' : 'tgplay_flood', n);
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -267,6 +268,9 @@
     const cold = !!open && !s.got && start < PART;
     end = Math.min(end, s.size - 1, start + 4 * PART - 1);
     if (cold) end = Math.min(end, PART - 1);
+    // 11.10.0: a read at or past the end (the app's native player asks bridgeRead there) is the end of the file, not
+    // a RangeError from a negative-length array that failed the player's read
+    if (!(end >= start)) return new Uint8Array(0);
     const first = Math.floor(start / PART), last = Math.floor(end / PART);
     const idx = []; for (let i = first; i <= last; i++) idx.push(i);
     const ids = idx.map((i) => key + ':' + i);

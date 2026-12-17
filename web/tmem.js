@@ -903,8 +903,9 @@
       };
       const paint = () => {
         const U = G.TNAIUSAGE, m = U && typeof U.tmMonth === 'function' ? U.tmMonth() : total;
-        st.textContent = ents.size ? tx.stat.replace('%e', ents.size.toLocaleString()).replace('%d', String(m.direct || 0)).replace('%a', String(m.api || 0))
-          .replace('%s', Number(m.saved || 0).toLocaleString()) : tx.none;
+        const fmtN = (x) => { try { return G.TN && G.TN.fmtNum ? G.TN.fmtNum(x) : Number(x).toLocaleString(); } catch (e) { return String(x); } };
+        st.textContent = ents.size ? tx.stat.replace('%e', fmtN(ents.size) /* 11.10.0: digits in the app's language */).replace('%d', String(m.direct || 0)).replace('%a', String(m.api || 0))
+          .replace('%s', fmtN(m.saved || 0)) : tx.none;
       };
       box.append(h, p, sw(tx.on, enabled, setEnabled), sw(tx.review, () => cfgGet('tm_review') === '1', (v) => cfgSet('tm_review', v ? '1' : '')), st, btn);
       el.append(box);

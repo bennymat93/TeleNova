@@ -517,12 +517,18 @@
   function openUrl(url) {
     const w = root, n = w.TeleNovaNative, sh = w.TNShell, a = w.TNAndroid;
     const o = {url, title: t('ha_title'), service: 'ha'};
+    const tab = () => { try { w.open(url, '_blank', 'noopener'); } catch (e) { location.href = url; } };
     try {
-      if (n && typeof n.official === 'function') { n.official(o); return; }
+      if (n && typeof n.official === 'function') {
+        // 11.10.0: the iOS / Mac app answers false for an address it refuses; nothing opened then
+        const r = n.official(o);
+        if (r && typeof r.then === 'function') r.then((ok) => { if (ok === false) tab(); }, () => {});
+        return;
+      }
       if (sh && typeof sh.official === 'function') { sh.official(o); return; }
       if (sh && sh.android === true && a && typeof a.postMessage === 'function') { a.postMessage(JSON.stringify({op: 'official', url, title: o.title, service: 'ha'})); return; }
     } catch (e) { /* the tab below */ }
-    try { w.open(url, '_blank', 'noopener'); } catch (e) { location.href = url; }
+    tab();
   }
   // 11.6.0: in the apps the saved address is probed first (through the app relay, as at sign-in). It was opened
   // unchecked: off the tailnet the view showed Home Assistant's own cached page "Unable to connect to Home Assistant.

@@ -324,7 +324,8 @@
       gc_parts: 'Parts of the catalogue', gc_wikidata: 'Wikidata (films and series, CC0)', gc_tvmaze: 'TVmaze (series and episodes)', gc_animedb: 'Anime (anime-offline-database)',
       gc_archive: 'Internet Archive (public domain)', gc_tmdb: 'TMDB (export counts and browsing with your key)', gc_off: 'The global catalogue is off in Settings.', gc_open_set: 'Open settings'},
     ru: {mi_title: 'Открытый каталог', mi_all: 'Все', mi_m: 'Фильмы', mi_s: 'Сериалы', mi_a: 'Аниме', mi_p: 'Свободная классика', mi_genre: 'Жанр', mi_country: 'Страна',
-      mi_lang: 'Язык', mi_decade: 'Десятилетие', mi_year: 'Год', mi_he: 'С названием на иврите', mi_total: '%s названий', mi_asof: 'на %s', mi_atleast: 'не менее %s',
+      // 11.10.0: a count as 'label: n' - the Russian noun after a number changes with it (21 названий, 22 оценок were wrong)
+      mi_lang: 'Язык', mi_decade: 'Десятилетие', mi_year: 'Год', mi_he: 'С названием на иврите', mi_total: 'Названий: %s', mi_asof: 'на %s', mi_atleast: 'не менее %s',
       mi_src_open: 'Открытый индекс', mi_src_tmdb: 'TMDB', mi_by_year: 'Продолжить по годам', mi_top10k: 'TMDB показывает только 10 000 результатов по популярности. Продолжаем по годам, от новых к старым.',
       mi_none: 'Ничего не найдено', mi_off: 'Открытый каталог сейчас недоступен (нет связи или индекс ещё строится).', mi_q: 'Поиск в открытом каталоге...',
       mi_translate: 'Перевести', mi_auto_tr: 'Автоперевод', mi_from: 'Источник: %s', mi_full: 'Полная страница', mi_find: 'Найти источники', mi_eps: 'Эпизоды', mi_cast: 'Актёры',

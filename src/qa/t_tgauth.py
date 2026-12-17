@@ -60,6 +60,7 @@ check(E(asyncio.TimeoutError())['error'] == 'network' and E(ConnectionResetError
 check(E(ValueError('x')) == {'error': 'other', 'detail': 'ValueError'}, 'unknown error keeps its name')
 W = tgauth.wait_text
 check(W(40, 'en') == '40 seconds' and W(600, 'en') == '10 minutes' and W(7300, 'en') == '2 hours' and u'דקות' in W(600), 'waiting time in words')
+check(W(1, 'en') == '1 second' and W(1) == u'שנייה אחת' and W(1, 'ru') == u'1 секунду', '11.10.0: one second is singular')
 
 
 # ---- the engine's steps against a stand-in client

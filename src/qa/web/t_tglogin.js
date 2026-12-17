@@ -336,6 +336,57 @@ const SIGNED = Object.assign({tg_session: 'OLD-SESSION'}, API);
     await b.TG.login('qr', true);
     ok(b.made.length === 0 && b.TG.error() === 'tgx_local', 'http://127.0.0.1: TG.login opens no client and says why');
   }
+  // ---- 11.10.0: a FLOOD_WAIT on a code request is kept: no new SendCode / ResendCode until it ends (also after a reload)
+  {
+    const ss = memStore();
+    let sends = 0, flood = true;
+    const fw = () => Object.assign(rpc('FLOOD_WAIT'), {seconds: 600});
+    const b = boot({invoke: (c, r) => {
+      if (r.className === 'auth.SendCode') { sends++; return flood ? Promise.reject(fw()) : Promise.resolve({className: 'auth.SentCode', phoneCodeHash: 'H', type: {className: 'auth.SentCodeTypeApp', length: 5}, nextType: {className: 'auth.CodeTypeSms'}}); }
+      return Promise.resolve({});
+    }}, {kv: API, ss});
+    b.TG.login('phone', true);
+    await b.advance(10);
+    b.TG.answer('0541234567');
+    await b.advance(10);
+    ok(sends === 1 && b.TG.step().step === 'phone' && /^tge_flood_for:/.test(b.TG.error()), 'a code request answered FLOOD_WAIT: back to the number with the wait');
+    ok(Number(ss.getItem('bn_tg_flood')) > b.now(), 'the wait is kept in bn_tg_flood (it was never written)');
+    b.TG.answer('0541234567');
+    await b.advance(10);
+    ok(sends === 1 && /^tge_flood_for:/.test(b.TG.error()), 'during the wait no second SendCode is sent (it would make the block longer)');
+    ok(b.TG.floodAny() === 0, 'a sign-in flood does not hold the background line (link tests, source checks)');
+    await b.TG.cancel();
+    const k = boot({invoke: (c, r) => { if (r.className === 'auth.SendCode') sends++; return Promise.resolve({}); }}, {kv: API, ss});
+    k.TG.login('phone', true);
+    await k.advance(10);
+    k.TG.answer('0541234567');
+    await k.advance(10);
+    ok(sends === 1 && /^tge_flood_for:/.test(k.TG.error()), 'after a reload of the tab the wait still holds');
+    await k.TG.cancel();
+    flood = false;
+    const m = boot({invoke: (c, r) => { if (r.className === 'auth.SendCode') sends++; return Promise.resolve({className: 'auth.SentCode', phoneCodeHash: 'H', type: {className: 'auth.SentCodeTypeApp', length: 5}}); }}, {kv: API, ss: (ss.setItem('bn_tg_flood', String(Date.now() - 1000)), ss)});
+    m.TG.login('phone', true);
+    await m.advance(10);
+    m.TG.answer('0541234567');
+    await m.advance(10);
+    ok(sends === 2 && m.TG.step().step === 'code', 'once the wait is over the code is asked for again');
+  }
+  // ---- 11.10.0: a new sign-in that is not kept wins over an older kept login still stored
+  {
+    const b = boot({invoke: (c, r) => (r.className === 'auth.SendCode' ? Promise.resolve({className: 'auth.SentCode', phoneCodeHash: 'H', type: {className: 'auth.SentCodeTypeApp', length: 5}}) : Promise.resolve({}))}, {kv: SIGNED});
+    b.TG.login('phone', false);
+    await b.advance(10);
+    b.TG.answer('0541234567');
+    await b.advance(10);
+    b.TG.answer('12345');
+    await b.advance(10);
+    ok(b.TG.state() === 'on' && !b.kv.has('tg_session'), 'not kept: the superseded stored login is removed');
+    const sessNew = b.made[b.made.length - 1].session.save();
+    await b.TG.reconnect();
+    await b.advance(10);
+    const last = b.made[b.made.length - 1];
+    ok(last.sess === sessNew && last.sess !== 'OLD-SESSION', 'a rebuild connects with the new login, not the old stored one (' + last.sess + ')');
+  }
   console.log(fails ? 't_tglogin FAILED ' + fails + ' of ' + n : 't_tglogin OK (' + n + ' checks)');
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e && e.stack); process.exit(1); });

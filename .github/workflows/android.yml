@@ -176,15 +176,30 @@ jobs:
               r = json.load(open(f, encoding="utf-8"))
               lines.append("## %s / %s - %s  (%s)" % (f.split("/")[-3], f.split("/")[-2], "OK" if r.get("ok") else "FAILED", json.dumps(r.get("device"), ensure_ascii=False)))
               for c in r.get("checks", []):
-                  lines.append("- %s %s: `%s`" % ("PASS" if c["ok"] else "FAIL", c["name"], json.dumps(c["info"], ensure_ascii=False)[:500]))
+                  lines.append("- %s %s: `%s`" % ("SKIP" if c.get("skipped") else "PASS" if c["ok"] else "FAIL", c["name"], json.dumps(c["info"], ensure_ascii=False)[:500]))
               lines.append("")
+          # 11.10.0: a check may be SKIPPED on an emulator that had no network of its own (android/ci/smoke.py netcheck);
+          # the release still needs each Telegram check really PASSED on at least one of phone / tablet / TV
+          need = ["Telegram: diagnose() - browser, clock, network, DCs", "Telegram: MTProto connect + auth key + server answer"]
+          seen = {n: [] for n in need}
+          for f in glob.glob("android/ci/reports/*/*/report.json"):
+              if f.split("/")[-3] not in ("phone", "tablet", "tv"):
+                  continue
+              for c in json.load(open(f, encoding="utf-8")).get("checks", []):
+                  if c.get("name") in seen and c.get("ok") and not c.get("skipped"):
+                      seen[c["name"]].append(f.split("/")[-3] + "/" + f.split("/")[-2])
+          missing = [n for n in need if not seen[n]]
+          lines.append("network checks really passed on: " + json.dumps(seen, ensure_ascii=False) + ("" if not missing else "  - MISSING: " + ", ".join(missing)))
           open("android/ci/reports/README.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          open("net_gate", "w").write("ok" if not missing else "missing")
           EOF
-          if [ "$SIGNED" = "true" ] && [ "$EMU" = "success" ] && [ -f dl/apks/TeleNova.apk ]; then
+          GATE=$(cat net_gate 2>/dev/null); rm -f net_gate
+          if [ "$GATE" != "ok" ]; then echo "::warning::no required emulator really passed the Telegram checks (offline emulators): no APK is published"; fi
+          if [ "$SIGNED" = "true" ] && [ "$EMU" = "success" ] && [ "$GATE" = "ok" ] && [ -f dl/apks/TeleNova.apk ]; then
             cp dl/apks/TeleNova.apk dl/apks/version.json apk/ && cp dl/apks/build.gradle android/app/build.gradle
             MSG="Android app $VER: signed APK built by GitHub Actions, emulator checks passed (phone / tablet / TV, Telegram)"
           else
-            MSG="Android CI report (signed: $SIGNED, emulator: $EMU) - no APK published"
+            MSG="Android CI report (signed: $SIGNED, emulator: $EMU, network checks: $GATE) - no APK published"
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

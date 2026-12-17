@@ -83,6 +83,11 @@ jobs:
           V="$(bash mac-app/build.sh version)"
           git config user.name "telenova-mac"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 11.10.0: as ios-app.yml (11.5.2) - start from gh-pages as it is NOW: a build that started earlier may have
+          # committed its zip since, and swapping the file on top of this run's old checkout made the rebase below stop
+          # on a rename / add conflict (back-to-back releases). mac-app/build/ is ignored by git and stays.
+          git fetch -q origin gh-pages
+          git reset -q --hard origin/gh-pages
           mkdir -p mac
           for f in mac/BN-Stream-macOS-*.zip; do [ -e "$f" ] && git rm -q --cached "$f" && rm -f "$f"; done
           cp "mac-app/build/BN-Stream-macOS-$V.zip" mac/

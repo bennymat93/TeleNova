@@ -157,8 +157,9 @@ final class Updater {
     private static void install(final Activity a, File apk) {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             pending = apk;
+            keep(a, true);
             new AlertDialog.Builder(a).setTitle(R.string.upd_title).setMessage(R.string.upd_allow)
-                    .setNegativeButton(R.string.upd_no, (d, w) -> pending = null)
+                    .setNegativeButton(R.string.upd_no, (d, w) -> { pending = null; keep(a, false); })
                     .setPositiveButton(R.string.ok, (d, w) -> {
                         try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); }
                         catch (Exception e) {
@@ -170,6 +171,7 @@ final class Updater {
             return;
         }
         pending = null;
+        keep(a, false);
         // 10.0.2: a PackageInstaller session (works on TV boxes and head units that have no handler for the VIEW intent
         // and tells the app how it ended); the system still asks the person. The old intent is the fallback.
         // The copy into the session (30-45 MB) runs off the UI thread: on a slow box it takes seconds (no ANR).
@@ -185,6 +187,11 @@ final class Updater {
     }
 
     private static volatile boolean installing;
+
+    /** 11.10.0: "a checked update waits for the install permission" survives the end of the process (see resume). */
+    private static void keep(Activity a, boolean on) {
+        try { a.getSharedPreferences("upd", Activity.MODE_PRIVATE).edit().putBoolean("pending", on).apply(); } catch (Exception e) { /* no storage */ }
+    }
 
     /** The system's own installer screen for the checked file (the way before 10.0.2, and the fallback). -> false: no such screen */
     static boolean view(android.content.Context c, File apk) {
@@ -227,6 +234,15 @@ final class Updater {
 
     /** Back in the app after "allow installing apps": the checked file goes to the installer. */
     static void resume(Activity a) {
+        // 11.10.0: Android 11 ends the app's process when "install unknown apps" is allowed for it: the checked file
+        // waiting for that (only in memory) was forgotten and the update needed a second download. It is remembered.
+        if (pending == null && a.getSharedPreferences("upd", Activity.MODE_PRIVATE).getBoolean("pending", false)) {
+            File c = cached(a);
+            android.content.pm.PackageInfo pi = null;
+            try { pi = c == null ? null : a.getPackageManager().getPackageArchiveInfo(c.getPath(), 0); } catch (Exception e) { pi = null; }
+            @SuppressWarnings("deprecation") long code = pi == null ? 0 : (Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
+            if (code > BuildConfig.VERSION_CODE) pending = c; else keep(a, false);     // only a file that is still newer
+        }
         final File p = pending;
         if (p == null || !p.isFile()) return;
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) return;

@@ -248,7 +248,7 @@
       "title": "Themes",
       "summary": "Choose the look of the whole app: colours, depth, icons and animation. Nova Night is the default; Classic keeps the previous look.",
       "steps": [
-        "Settings > Appearance > Theme.",
+        "Settings > General > Theme.",
         "Every theme is shown with a live preview; hovering it (or focusing it with the remote) shows how the screen will look.",
         "Click a theme to apply it at once.",
         "If a theme has a light and a dark version, choose 'Automatic' to follow the device setting."
@@ -286,7 +286,7 @@
         ],
         [
           "Text is hard to read",
-          "Try another theme or turn on 'High contrast' in Settings > Appearance."
+          "Try another theme, or turn on high contrast in the device's accessibility settings - the app follows it by itself."
         ]
       ],
       "related": [
@@ -1008,7 +1008,7 @@
         ],
         [
           "Auto skip",
-          "Settings > Playback > Skip intros automatically - skips without pressing once the intro is sure (a chapter, or two of your own skips)."
+          "Settings > Watching and listening > Skip intros automatically - skips without pressing once the intro is sure (a chapter, or two of your own skips)."
         ]
       ],
       "tips": [
@@ -1036,7 +1036,7 @@
         "In the player press the subtitles button.",
         "Choose a subtitle from the list; the best one is marked.",
         "No matching subtitle? Turn on AI.",
-        "Size, colour and position - Settings > Subtitles."
+        "Size, colour and position - Settings > Watching and listening > Subtitle settings."
       ],
       "options": [
         [
@@ -1731,7 +1731,7 @@
       "steps": [
         "Press the heart on a title, channel or station.",
         "Home > Favourites or History.",
-        "To remove - the item's menu > Remove, or clear all history in Settings > Privacy."
+        "To remove - the item's menu > Remove, or clear all history in Settings > Data."
       ],
       "options": [
         [
@@ -1833,7 +1833,7 @@
         ],
         [
           "The look changed after the update",
-          "V8.0 moved to Nova Night; Settings > Appearance > Classic restores the previous look."
+          "V8.0 moved to Nova Night; Settings > General > Theme > Classic restores the previous look."
         ],
         [
           "Telegram signed out",
@@ -1851,9 +1851,9 @@
       "title": "Privacy",
       "summary": "History, favourites and settings stay on your device and in your own accounts; keys are stored encrypted; no ads and no tracking.",
       "steps": [
-        "Settings > Privacy.",
+        "Settings > Data.",
         "Clear watch and search history.",
-        "Clear the cache.",
+        "Clear the cache: About & update > Clear cache.",
         "Disconnect a service: Accounts & services > Disconnect."
       ],
       "options": [
@@ -2034,7 +2034,7 @@
       "title": "Credits and licences",
       "summary": "Where the data comes from and under which licence: TMDB, Wikidata, Wikipedia, TVmaze, anime-offline-database, the Internet Archive and more.",
       "steps": [
-        "Settings > App, or at the bottom of System stats.",
+        "Settings > The app, or at the bottom of System stats.",
         "Every source with a link and its licence."
       ],
       "options": [

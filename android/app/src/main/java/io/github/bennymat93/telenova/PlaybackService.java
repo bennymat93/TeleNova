@@ -32,15 +32,29 @@ public class PlaybackService extends Service {
 
     static void attach(MainActivity a) { host = new WeakReference<>(a); }
 
-    /** Starts (or refreshes) the service for audio that plays behind the app. Never throws. */
-    static void start(Context c) {
+    // 11.10.0: a start asked for with startForegroundService() MUST reach startForeground(): stopping the service before
+    // that (back in the app a moment after leaving it: onStop -> start, onStart -> stop) crashed the app on Android 8+
+    // ("Context.startForegroundService() did not then call Service.startForeground()"). Such a stop is remembered and done
+    // by onStartCommand right after startForeground.
+    private static boolean starting, stopWanted;
+
+    /** Starts (or refreshes) the service for audio that plays behind the app. Never throws.
+     *  -> false: the system refused the start (Android 12+ from the background) - the caller pauses the sound. */
+    static boolean start(Context c) {
         try {
             Intent i = new Intent(c, PlaybackService.class);
+            stopWanted = false;
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
-        } catch (Exception e) { /* background start refused: the player simply pauses with the app */ }
+            starting = true;
+            return true;
+        } catch (Exception e) { return false; }   // 11.10.0: said to the caller (ForegroundServiceStartNotAllowedException)
     }
 
+    /** 11.10.0: started (or on its way) and not asked to stop: a second start is not needed (and may be refused). */
+    static boolean running() { return (starting && !stopWanted) || (!starting && live != null); }
+
     static void stop(Context c) {
+        if (starting) { stopWanted = true; return; }          // 11.10.0: onStartCommand stops it after startForeground
         PlaybackService s = live;
         if (s != null) s.shutdown(); else { try { c.stopService(new Intent(c, PlaybackService.class)); } catch (Exception e) { /* not running */ } }
     }
@@ -74,14 +88,20 @@ public class PlaybackService extends Service {
 
     @Override public int onStartCommand(Intent in, int flags, int startId) {
         String act = in == null ? null : in.getAction();
+        boolean stop = ACT_STOP.equals(act);
         if (ACT_PLAY.equals(act)) cmd("play");
         else if (ACT_PAUSE.equals(act)) cmd("pause");
-        else if (ACT_STOP.equals(act)) { MainActivity a = host.get(); if (a != null) a.stopBackgroundAudio(); shutdown(); return START_NOT_STICKY; }
+        else if (stop) { MainActivity a = host.get(); if (a != null) a.stopBackgroundAudio(); }
+        // 11.10.0: startForeground first, ALWAYS (also for Stop and for a stop asked for meanwhile): every start of this
+        // service is a startForegroundService (the notification buttons too), and one that never reaches it crashes
         Notification n = build();
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(NID, n);
-        } catch (Exception e) { stopSelf(); return START_NOT_STICKY; }   // not allowed to run as a foreground service
+        } catch (Exception e) { starting = false; stopWanted = false; stopSelf(); return START_NOT_STICKY; }   // not allowed to run as a foreground service
+        boolean late = starting && stopWanted;
+        starting = false; stopWanted = false;
+        if (stop || late) shutdown();
         return START_NOT_STICKY;
     }
 
@@ -127,6 +147,7 @@ public class PlaybackService extends Service {
 
     @Override public void onDestroy() {
         if (live == this) live = null;
+        starting = false; stopWanted = false;
         if (session != null) { try { session.setActive(false); session.release(); } catch (Exception e) { /* released */ } session = null; }
         super.onDestroy();
     }

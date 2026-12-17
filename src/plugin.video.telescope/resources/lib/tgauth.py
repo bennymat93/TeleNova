@@ -110,6 +110,8 @@ def wait_text(seconds, lang='he'):
     s = max(0, int(seconds or 0))
     if not s:                      # Telegram did not say for how long (PHONE_NUMBER_FLOOD): usually up to a day
         return {'he': u'כמה שעות', 'ru': u'несколько часов'}.get(lang, 'a few hours')
+    if s == 1:                     # 11.10.0: not '1 seconds' / '1 שניות' (the web's tge_w_sec1)
+        return {'he': u'שנייה אחת', 'ru': u'1 секунду'}.get(lang, '1 second')
     if s < 90:
         n, unit = max(1, s), {'he': u'שניות', 'ru': u'сек.'}.get(lang, 'seconds')
     elif s < 5400:

@@ -83,6 +83,13 @@ final class NativePlayer {
         return p != null && p.getPlaybackState() == Player.STATE_READY && !p.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO);
     }
     boolean wantsPlay() { return v != null ? v.wantsPlay() : p != null && p.getPlayWhenReady(); }
+    /** 11.10.0: the player plays or will as soon as it can (buffering, a short focus loss): what keeps the screen on -
+     *  the same rule as Media3's own PlayerView (ready or buffering, and play wanted). */
+    private boolean keepOn() {
+        if (p == null) return false;
+        int st = p.getPlaybackState();
+        return p.getPlayWhenReady() && (st == Player.STATE_READY || st == Player.STATE_BUFFERING);
+    }
     boolean playing() { return v != null ? v.playing() : p != null && p.isPlaying(); }
 
     // ------------------------------------------------------------------ 11.4.0: libVLC, the second engine
@@ -368,8 +375,12 @@ final class NativePlayer {
                 if (s == Player.STATE_BUFFERING) ev(me, "state", "state", "buffering");
                 else if (s == Player.STATE_READY) { sendReady(me); ev(me, "state", "state", p.getPlayWhenReady() ? "playing" : "paused"); }
                 else if (s == Player.STATE_ENDED) ev(me, "ended", null, null);
+                host.nativeState(true, keepOn());              // 11.10.0: see keepOn
             }
-            @Override public void onIsPlayingChanged(boolean on) { if (me == id) { tick(); host.nativeState(true, on); } }
+            // 11.10.0: "playing" for the activity (screen on, PiP, lock-screen state) is keepOn(), not isPlaying(): isPlaying is
+            // false while the player buffers, so the screen went dark in the middle of a film that waited for the network
+            @Override public void onIsPlayingChanged(boolean on) { if (me == id) { tick(); host.nativeState(true, keepOn()); } }
+            @Override public void onPlayWhenReadyChanged(boolean pwr, int reason) { if (me == id) host.nativeState(true, keepOn()); }
             @Override public void onVideoSizeChanged(VideoSize vs) { if (me == id && vs.width > 0) { w = vs.width; h = vs.height; fit(); } }
             @Override public void onRenderedFirstFrame() {
                 if (me != id || frameSent) return;

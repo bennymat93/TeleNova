@@ -29,7 +29,8 @@ function page() {
     addEventListener(n, f) { (listeners[n] = listeners[n] || []).push(f); },
     removeEventListener(n, f) { listeners[n] = (listeners[n] || []).filter((x) => x !== f); },
     dispatchEvent(e) { (listeners[e.type] || []).forEach((f) => f(e)); return true; },
-    open() { return null; }, setTimeout, btoa: (s) => Buffer.from(s, "binary").toString("base64"),
+    open() { return null; }, setTimeout, clearTimeout, btoa:   // 11.10.0: nativeplay.js (11.7.0) clears its seek timer through G.clearTimeout
+      (s) => Buffer.from(s, "binary").toString("base64"),
     fetch() { return Promise.resolve(null); }
   };
   win.window = win; win.self = win;
@@ -41,7 +42,7 @@ function page() {
     HTMLAnchorElement: function () {}, Blob: function () {}, Map, Set, Promise, JSON, Object, Array, String, Number, Math, isFinite, Error,
     CustomEvent: function (type, o) { this.type = type; this.detail = o && o.detail; },
     Event: function (type) { this.type = type; },
-    setInterval(f) { intervals.push(f); return intervals.length; }, clearInterval() {}, setTimeout, btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    setInterval(f) { intervals.push(f); return intervals.length; }, clearInterval() {}, setTimeout, clearTimeout, btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
     atob: (s) => Buffer.from(s, 'base64').toString('binary'), Uint8Array, DOMException: Error, Request: function () {}, Response: function () {}
   };
   ctx.HTMLAnchorElement.prototype.click = function () {};

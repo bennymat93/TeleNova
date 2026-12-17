@@ -339,7 +339,18 @@ public class MainActivity extends Activity {
         if (official != null && official.isOpen()) official.close();
         cancelRelays();
         abortSaves();
-        if (customView != null) { rootView.removeView(customView); customView = null; customCb = null; officialFs = false; }
+        if (customView != null) {
+            rootView.removeView(customView); customView = null; customCb = null; officialFs = false;
+            // 11.10.0: what the full screen changed goes back with it (onHideCustomView is not called for a dead renderer):
+            // the phone stayed turned sideways, the system bars hidden and the picture under the camera cut-out
+            immersive(false);
+            if (orientationSet) { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); orientationSet = false; }
+            if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams wa = getWindow().getAttributes();
+                wa.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                getWindow().setAttributes(wa);
+            }
+        }
         WebView old = web;
         if (old != null) { rootView.removeView(old); try { old.destroy(); } catch (Exception e) { /* gone */ } }
         web = new TnWebView(this);
@@ -388,6 +399,7 @@ public class MainActivity extends Activity {
         setIntent(intent);
         String hash = readIntent(intent);
         if (!hash.isEmpty()) { startHash = hash; web.loadUrl(BASE + hash); }   // a "#..." change: the page handles it itself
+        pendingTries = 0;                                       // 11.10.0: a new link gets its own tries (an earlier one used them up)
         deliverLink();
     }
 
@@ -399,6 +411,7 @@ public class MainActivity extends Activity {
             // 6.5.1: Telegram checks its socket at once (a dead one is reconnected) instead of waiting for its own ping
             web.evaluateJavascript("try{window.TG&&TG.wake&&TG.wake(true)}catch(e){}", null);
         }
+        PlaybackService.stop(this);                             // 11.10.0: started in onPause (a dialog, the shade): in front again
         Updater.resume(this);                                   // back from "allow installing apps": install now
         if (web != null) web.postDelayed(() -> journalSnapshot("resume"), 800);   // 11.4.4: remote log session snapshot
         // remote / D-pad devices: the focus is always inside the page when the app comes back
@@ -521,17 +534,36 @@ public class MainActivity extends Activity {
         hr.onPermissions(ok);
     }
 
+    /** 11.10.0: sound that goes on behind the screen: the app's own player with audio only, or the page's radio / music. */
+    private boolean backgroundAudioWanted() {
+        if (isChangingConfigurations() || isFinishing()) return false;   // leaving the app (Back twice, Exit): the player goes with it
+        if (nplay != null && nplay.active()) return nplay.audioOnly() && nplay.wantsPlay();
+        return pageAudio;
+    }
+
+    // 11.10.0: Android 12+ refuses a foreground service started from the background, and onStop already counts as the
+    // background on many devices (the radio then stopped - or was frozen by the system - a few seconds after Home or the
+    // power key). onPause is still in the foreground: the service starts here; back in the app (onResume / onStart)
+    // it stops again. onStop below starts it too (older Android, a pause that did not come through here).
+    @Override protected void onPause() {
+        super.onPause();
+        boolean inPip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode();
+        if (!inPip && backgroundAudioWanted()) PlaybackService.start(this);
+    }
+
     @Override protected void onStop() {
         super.onStop();
         boolean inPip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode();
         if (official != null) official.onStop(inPip);
         if (inPip) return;   // the small window goes on playing
         // radio / music of the app's own player goes on behind the screen (foreground service + lock-screen controls)
-        if (nplay != null && nplay.active() && nplay.audioOnly() && nplay.wantsPlay() && !isChangingConfigurations()) PlaybackService.start(this);
-        else {
+        if (nplay != null && nplay.active() && nplay.audioOnly() && nplay.wantsPlay() && !isChangingConfigurations() && !isFinishing()) {
+            if (!PlaybackService.running() && !PlaybackService.start(this)) nplay.pause();   // 11.10.0: refused by the system: it pauses with the app, as said
+        } else {
             if (nplay != null) nplay.pause();
             // the page's radio / music: the same service keeps the process alive and shows the controls
-            if (pageAudio && !nativeBg() && !isChangingConfigurations()) PlaybackService.start(this);
+            if (pageAudio && !nativeBg() && !isChangingConfigurations() && !isFinishing() && !PlaybackService.running() && !PlaybackService.start(this) && web != null)
+                web.evaluateJavascript("try{window.__tnAudio&&__tnAudio('pause')}catch(e){}", null);   // 11.10.0: refused: paused
         }
         // a video does not go on playing behind the screen; radio (audio) does
         if (web != null) web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{if(v.videoWidth>0)v.pause()}catch(e){}})", null);
@@ -546,6 +578,9 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (official != null) official.close();
         if (nplay != null) nplay.shutdown();
+        // 11.10.0: the service holds no player of its own: with the activity gone its notification only showed a Play that
+        // did nothing (Exit / Back twice while the radio played)
+        if (!isChangingConfigurations()) PlaybackService.stop(this);
         if (hr != null) hr.stop();
         if (remote != null) remote.stop();
         if (foldTracker != null) { try { foldTracker.removeWindowLayoutInfoListener(foldListener); } catch (Throwable t) { /* gone */ } foldTracker = null; }

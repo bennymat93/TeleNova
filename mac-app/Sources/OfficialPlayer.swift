@@ -51,7 +51,8 @@ final class OfficialPlayerView: NSView, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func isAllowed(_ u: URL?) -> Bool {
-        guard let u = u, u.scheme == "https", let h = u.host?.lowercased() else { return false }
+        // 11.10.0: + http for Home Assistant (service "ha"), as the iOS view: its home / Tailscale address is often http
+        guard let u = u, u.scheme == "https" || (service == "ha" && u.scheme == "http"), let h = u.host?.lowercased() else { return false }
         return allowed.contains { h == $0 || h.hasSuffix("." + $0) }
     }
 

@@ -107,13 +107,14 @@
   const TN = G.TN;
   if (!TN) return;
 
+  // 11.10.0: ll_found as 'label: n' in he / en (like ru): one link read 'נמצאו 1 קישורים' / '1 links found'
   TN.i18n.add({
     he: {ll_best: 'הכי מתאים למכשיר הזה', ll_play: 'נגן', ll_resume: 'המשך מ-%s', ll_look: 'מחפש את הקישור הטוב ביותר…',
       ll_s_now: 'מתחיל מיד', ll_s_soon: 'אמור להתחיל מיד', ll_s_check: 'נבדק עכשיו', ll_s_prep: 'דורש הכנה', ll_s_p2p: 'טורנט, מתחיל לאט', ll_s_slow: 'איטי, עלול להיעצר', ll_s_doubt: 'אולי לא יתנגן כאן', ll_s_app: 'באפליקציה אחרת',
       ll_sub: 'כתוביות בעברית', ll_sub_q: 'יש עברית', ll_src_n: '%s מקורות', ll_guess: 'כנראה %s', ll_lang_no: 'שפה לא ידועה',
       ll_f: 'סינון וסדר הקישורים', ll_ready: 'מוכן עכשיו', ll_q: 'איכות', ll_lang: 'שפה', ll_from: 'מקור', ll_any: 'הכול', ll_clear: 'נקה סינון',
       ll_sort: 'סדר', ll_o_rec: 'מומלץ קודם', ll_o_quality: 'איכות גבוהה קודם', ll_o_small: 'הקטן קודם', ll_o_big: 'הגדול קודם',
-      ll_none: 'אין קישור שמתאים לסינון הזה.', ll_none_b: 'הצג את כל הקישורים (%s)', ll_found: 'נמצאו %s קישורים', ll_in: 'נמצאו %s · מחפש ב-%s', ll_in0: 'מחפש ב-%s', ll_etc: '%s ועוד %s',
+      ll_none: 'אין קישור שמתאים לסינון הזה.', ll_none_b: 'הצג את כל הקישורים (%s)', ll_found: 'קישורים שנמצאו: %s', ll_in: 'נמצאו %s · מחפש ב-%s', ll_in0: 'מחפש ב-%s', ll_etc: '%s ועוד %s',
       ll_bad: 'לא מוכנים או לא מתנגנים כאן', ll_bad_b: 'הצג את הקישורים האלה (%s)', ll_more: 'עוד פעולות: %s', ll_less: 'סגור פעולות', ll_playing: 'מתנגן עכשיו', ll_last: 'נוגן לאחרונה', ll_tried: 'נוסה ולא עבד',
       ll_open: 'פותח…', ll_cancel: 'בטל', ll_test: 'בדוק את הקישור', ll_copy: 'העתק שם קובץ', ll_tg: 'פתח את ההודעה', ll_save: 'שמור במכשיר', ll_mark: 'סמן כלא עובד', ll_unmark: 'בטל סימון "לא עובד"', ll_only: 'רק מהמקור הזה', ll_copies: 'אותו קובץ ממקום אחר:', ll_many: 'בחירת כמה מקורות', ll_nomsg: 'אי אפשר לפתוח את ההודעה הזאת'},
     en: {ll_best: 'Best for this device', ll_play: 'Play', ll_resume: 'Resume from %s', ll_look: 'Looking for the best link…',
@@ -121,7 +122,7 @@
       ll_sub: 'Hebrew subtitles', ll_sub_q: 'Has Hebrew', ll_src_n: '%s sources', ll_guess: 'Probably %s', ll_lang_no: 'Language unknown',
       ll_f: 'Filter and sort the links', ll_ready: 'Ready now', ll_q: 'Quality', ll_lang: 'Language', ll_from: 'Source', ll_any: 'All', ll_clear: 'Clear filters',
       ll_sort: 'Sort', ll_o_rec: 'Recommended first', ll_o_quality: 'Best quality first', ll_o_small: 'Smallest first', ll_o_big: 'Largest first',
-      ll_none: 'No link fits these filters.', ll_none_b: 'Show all links (%s)', ll_found: '%s links found', ll_in: '%s found · searching in %s', ll_in0: 'Searching in %s', ll_etc: '%s and %s more',
+      ll_none: 'No link fits these filters.', ll_none_b: 'Show all links (%s)', ll_found: 'Links found: %s', ll_in: '%s found · searching in %s', ll_in0: 'Searching in %s', ll_etc: '%s and %s more',
       ll_bad: 'Not ready or not playable here', ll_bad_b: 'Show these links (%s)', ll_more: 'More actions: %s', ll_less: 'Close actions', ll_playing: 'Playing now', ll_last: 'Played last', ll_tried: 'Tried, did not work',
       ll_open: 'Opening…', ll_cancel: 'Cancel', ll_test: 'Test this link', ll_copy: 'Copy file name', ll_tg: 'Open the message', ll_save: 'Save to device', ll_mark: 'Mark as not working', ll_unmark: 'Undo "not working"', ll_only: 'Only this source', ll_copies: 'The same file from another place:', ll_many: 'Choose several sources', ll_nomsg: 'This message cannot be opened'},
     ru: {ll_best: 'Лучше всего для этого устройства', ll_play: 'Смотреть', ll_resume: 'Продолжить с %s', ll_look: 'Ищем лучшую ссылку…',

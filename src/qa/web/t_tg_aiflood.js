@@ -96,6 +96,12 @@ function telegram() {
     const seq = tg.log.parts.slice(order0);
     ok(seq.indexOf(3) >= 0 && (seq.indexOf(5) < 0 || seq.indexOf(3) < seq.indexOf(5)), 'the video\'s part was asked before the AI\'s (' + seq + ')');
     // a playback flood is still told (the start screen may show it) with correct grammar
+    // 11.10.0: the app's native player reading at / past the end gets no bytes (was a RangeError -> a failed read)
+    let past = null;
+    try { past = await tp.bridgeRead(h.key, tg.SIZE, tg.SIZE + 1000); } catch (e) { past = e; }
+    ok(past instanceof Uint8Array && past.length === 0, '11.10.0: bridgeRead past the end -> 0 bytes, not an error (' + (past && past.message) + ')');
+    const tail = await tp.bridgeRead(h.key, tg.SIZE - 10, tg.SIZE + 1000);
+    ok(tail.length === 10, '11.10.0: bridgeRead across the end -> the last bytes only');
     tg.log.floodNext = 1;
     tp.close(h.url);
   }
@@ -107,6 +113,7 @@ function telegram() {
     ok(tp.floodText(3) === 'tgplay_flood_few:3', '3 -> few');
     ok(tp.floodText(12) === 'tgplay_flood:12', '12 -> plural');
     ok(tp.floodText(22) === 'tgplay_flood_few:22', '22 -> few');
+    ok(tp.floodText(21) === 'tgplay_flood_n1:21' && tp.floodText(51) === 'tgplay_flood_n1:51' && tp.floodText(11) === 'tgplay_flood:11', '11.10.0: 21 / 51 -> the ru one-form (21 секунду), 11 -> plural');
     const src = fs.readFileSync(path.join(WEB, 'tgplay.js'), 'utf8');
     ok(/tgplay_flood_one: 'טלגרם מבקש להמתין שנייה אחת'/.test(src), 'he singular text');
     ok(/tgplay_flood_one: 'Telegram просит подождать 1 секунду'/.test(src), 'ru singular text');

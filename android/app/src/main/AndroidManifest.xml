@@ -74,6 +74,7 @@
         android:banner="@drawable/banner"
         android:theme="@style/AppTheme"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
         android:resizeableActivity="true">

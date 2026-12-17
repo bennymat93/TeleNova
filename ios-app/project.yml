@@ -87,6 +87,9 @@ targets:
         NSLocalNetworkUsageDescription: "הרשת המקומית משמשת לשליטה ב-BN Stream מטלפון בבית (שלט מהטלפון)."
         NSBonjourServices: [_telenova._tcp]
         NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (צימוד, העברה וסנכרון)."
+        # 11.10.0: "Share / save elsewhere" on a saved file (a video in Downloads, an image) offers the system's
+        # "Save Video" / "Save Image"; without this key iOS ends the app at that tap (privacy access with no description)
+        NSPhotoLibraryAddUsageDescription: "הגישה לתמונות משמשת רק לשמירת סרטון או תמונה שבחרתם לשמור מתוך BN Stream."
         LSApplicationQueriesSchemes: [tg]
         CFBundleURLTypes:
           - CFBundleURLName: io.github.bennymat93.telenova

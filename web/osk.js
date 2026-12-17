@@ -29,11 +29,14 @@
   const t = (k) => TN.t(k);
 
   // ---------------------------------------------------------------- layouts
+  // 11.10.0: en gained @ : / (and _ as shift + -): a TV in the app types only here, and an address (Home Assistant, a
+  // server, an e-mail) could not be typed at all; ru gained ъ and ё (words like 'подъезд' could not be typed)
   const LAYOUTS = {
     he: {name: 'עב', rows: ['1234567890', '/\'קראטוןםפ', 'שדגכעיחלךף', 'זסבהנמצתץ.'], shift: false},
-    en: {name: 'EN', rows: ['1234567890', 'qwertyuiop', 'asdfghjkl\'', 'zxcvbnm,.-'], shift: true},
-    ru: {name: 'RU', rows: ['1234567890', 'йцукенгшщзх', 'фывапролджэ', 'ячсмитьбю.'], shift: true},
+    en: {name: 'EN', rows: ['1234567890', 'qwertyuiop@', 'asdfghjkl:\'', 'zxcvbnm,.-/'], shift: true},
+    ru: {name: 'RU', rows: ['1234567890', 'йцукенгшщзхъ', 'фывапролджэё', 'ячсмитьбю.'], shift: true},
   };
+  const SHIFTED = {'-': '_'};                                // a shifted key that is not just the capital letter
   const ORDER = ['he', 'en', 'ru'];
   const ls = {
     get(k, d) { try { const v = root.localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -164,7 +167,7 @@
       const row = doc.createElement('div');
       row.className = 'osk_row';
       for (const ch of r) {
-        const c = shift && L.shift ? ch.toUpperCase() : ch;
+        const c = shift && L.shift ? (SHIFTED[ch] || ch.toUpperCase()) : ch;
         row.append(btn('osk_k', c, () => { insert(c); if (shift) { shift = false; drawKbd(); } }));
       }
       kbd.append(row);

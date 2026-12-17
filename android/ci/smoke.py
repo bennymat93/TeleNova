@@ -15,6 +15,9 @@ Run by .github/workflows/android.yml on each emulator of its matrix (phone, tabl
   3. opens the Telegram sign-in page (#/tglogin) and checks that it draws;
   4. with a release APK: installs it too and checks that it starts (same key as the published app when signed).
 The result goes to <report.json>; a screenshot of each step next to it. Exit code 1 when a check failed.
+11.10.0: the checks that need the internet are judged with the emulator's own network (net_verdict): an emulator that
+is offline by itself (after its network was brought back once) gets SKIP, never the app; a SKIP does not fail the run,
+and .github/workflows/android.yml publishes only when phone / tablet / TV really passed the Telegram checks somewhere.
 """
 import json, os, re, subprocess, sys, time, urllib.request
 
@@ -32,6 +35,107 @@ def adb(*a, check=True, timeout=120):
     if check and r.returncode != 0:
         raise RuntimeError("adb %s: %s %s" % (" ".join(a), r.stdout[-400:], r.stderr[-400:]))
     return r.stdout
+
+
+# --- 11.10.0: the emulator's OWN network, judged outside the app ------------------------------------------------------
+# A CI emulator sometimes boots without a working network (seen on the phone image, API 35: "Telegram diagnose ...
+# offline", "MTProto connect ... offline" while every other emulator passed), and that blocked the release. The checks
+# that need the internet now look at the device itself when they fail: Android's own verdict (the default network is
+# VALIDATED by the system's connectivity check) or a plain TCP connection / ping from the device shell. Only when the
+# device itself is offline - after trying to bring its network back - is such a check SKIPPED; a device that is online
+# while the app's check fails is a real FAIL, and so is an app error that is not about the network.
+NET_TARGETS = [("149.154.167.51", 443), ("1.1.1.1", 443)]          # Telegram DC 2, Cloudflare
+
+
+def validated(dump):
+    """True when `dumpsys connectivity` shows a connected network the system has VALIDATED (reached the internet).
+    Only the networks' own lines count (NetworkAgentInfo): requests that merely ask for VALIDATED do not. Pure."""
+    for line in (dump or "").splitlines():
+        if "NetworkAgentInfo" in line and re.search(r"(?<![A-Za-z_])VALIDATED(?![A-Za-z_])", line):
+            return True
+    return False
+
+
+def device_net():
+    """{online, how}: the emulator's own network now (never the app's)."""
+    how = []
+    try:
+        if validated(adb("shell", "dumpsys", "connectivity", check=False, timeout=60)):
+            return {"online": True, "how": "validated"}
+        how.append("not validated")
+    except Exception as e:
+        how.append("dumpsys: " + str(e)[:80])
+    for host, port in NET_TARGETS:
+        try:
+            out = adb("shell", "(toybox nc -w 5 -q 1 %s %d </dev/null >/dev/null 2>&1 || nc -w 5 -q 1 %s %d </dev/null >/dev/null 2>&1) && echo TN_NET_OK"
+                      % (host, port, host, port), check=False, timeout=30)
+            if "TN_NET_OK" in out:
+                return {"online": True, "how": "tcp %s:%d" % (host, port)}
+        except Exception:
+            pass
+    try:
+        if " 0% packet loss" in adb("shell", "ping", "-c", "1", "-W", "5", "8.8.8.8", check=False, timeout=30):
+            return {"online": True, "how": "ping"}
+    except Exception:
+        pass
+    how.append("no tcp / ping")
+    return {"online": False, "how": ", ".join(how)}
+
+
+def revive_net():
+    """Asks the emulator to bring its network back (Wi-Fi off / on, mobile data on, airplane mode off)."""
+    for cmd in (["svc", "wifi", "disable"], ["svc", "wifi", "enable"], ["svc", "data", "enable"],
+                ["cmd", "connectivity", "airplane-mode", "disable"]):
+        try:
+            adb("shell", *cmd, check=False, timeout=30)
+        except Exception:
+            pass
+        time.sleep(2)
+
+
+def wait_net(budget):
+    """The device's network, waiting up to `budget` seconds (and reviving it once half of that has passed)."""
+    end, revived, st = time.time() + budget, False, device_net()
+    while not st["online"] and time.time() < end:
+        if not revived and time.time() > end - budget / 2:
+            revive_net()
+            revived = True
+        time.sleep(5)
+        st = device_net()
+    st["revived"] = revived
+    return st
+
+
+NET_WORDS = re.compile(r"offline|network|timeout|timed out|connect|socket|fetch|websocket|dns|unreachable|refused|reset|"
+                       r"ERR_|ECONN|ENET|EHOST|abort|load|502|503|504", re.I)
+
+
+def net_verdict(run, judge, probe=None, wait=None):
+    """11.10.0: runs a check that needs the internet -> (verdict, info, result). Passed: "pass". Failed with an error of
+    the page itself, or while the device is online: "fail". Failed while the device is offline: its network is brought
+    back (up to 90 s) and the check runs once more - that try decides; still offline: "skip" (the emulator, not the app).
+    probe / wait: device_net / wait_net (replaced in the unit test)."""
+    probe = probe or device_net
+    wait = wait or wait_net
+    r = run()
+    if judge(r):
+        return "pass", r, r
+    if app_error(r):
+        return "fail", r, r
+    st = probe()
+    if st.get("online"):
+        return "fail", {"result": r, "device_net": st}, r
+    st = wait(90)
+    if not st.get("online"):
+        return "skip", {"result": r, "device_net": st}, r
+    r2 = run()
+    return ("pass" if judge(r2) else "fail"), {"result": r2, "first_try_offline": r, "device_net": st}, r2
+
+
+def app_error(r):
+    """An error of the page itself (a script error, a missing function) rather than of the network: never skipped. Pure."""
+    err = str((r or {}).get("__err", "")) if isinstance(r, dict) else ""
+    return bool(err) and not err.startswith("lost:") and not NET_WORDS.search(err)
 
 
 def shot(outdir, name):
@@ -228,12 +332,27 @@ def main():
         rep["checks"].append({"name": name, "ok": bool(ok), "info": info})
         print(("PASS " if ok else "FAIL ") + name + ": " + json.dumps(info, ensure_ascii=False)[:600], flush=True)
 
+    def skip(name, info):
+        rep["checks"].append({"name": name, "ok": False, "skipped": True, "info": info})
+        print("SKIP " + name + " (the emulator itself has no network): " + json.dumps(info, ensure_ascii=False)[:600], flush=True)
+
+    def netcheck(name, run, judge):
+        """11.10.0: a check that needs the internet (see net_verdict)."""
+        v, info, r = net_verdict(run, judge)
+        if v == "skip":
+            skip(name, info)
+        else:
+            check(name, v == "pass", info)
+        return r
+
     try:
         rep["device"] = {k: adb("shell", "getprop", p).strip() for k, p in
                          [("api", "ro.build.version.sdk"), ("abi", "ro.product.cpu.abi"), ("model", "ro.product.model"),
                           ("characteristics", "ro.build.characteristics")]}
         rep["device"]["webview"] = (re.search(r"versionName=(\S+)", adb("shell", "dumpsys", "package", "com.google.android.webview", check=False)) or [None, ""])[1]
         print("device:", rep["device"], flush=True)
+        rep["net"] = wait_net(120)                           # 11.10.0: the emulator's own network before the app starts
+        print("device network:", rep["net"], flush=True)
         adb("install", "-r", "-g", debug_apk, timeout=300)
         adb("shell", "pm", "clear", PKG_DEBUG, check=False)          # every run from a fresh install state
         rep["mode"] = "bundled" if BUNDLED else "live"
@@ -265,19 +384,18 @@ def main():
                 want = re.search(r"WEB_VERSION\s*=\s*'([^']+)'", f.read()).group(1)
             check("built-in copy shown (web of this commit)", r.get("web") == want, {"want": want, "got": r.get("web")})
         shot(outdir, "1-home")
-        d = page.js(JS_DIAG, 90)
-        check("Telegram: diagnose() - browser, clock, network, DCs", not d.get("__err") and d.get("reason") is None and len(d.get("reachable") or []) >= 1, d)
-        m = page.js(JS_MTPROTO, 150)
-        ans = str(m.get("answer", ""))
-        check("Telegram: MTProto connect + auth key + server answer", m.get("connected") and m.get("authKey") and ("API_ID_INVALID" in ans or ans.startswith("ok:")), m)
-        sw = page.js(JS_SW, 45)
-        check("service worker active", sw.get("sw"), sw)
-        hp = page.js(JS_HELPER, 40)
-        check("built-in helper (Real-Debrid clock through HelperRelay)", hp.get("status") == 200 and str(hp.get("body", "")).strip()[:2].isdigit(), hp)
-        pl = page.js(JS_PLAY, 60)
-        check("player plays a public HLS stream", (pl.get("time") or 0) > 1 or pl.get("native"), pl)
-        rt = page.js(JS_ROUTES, 200)
-        check("every page draws, no new errors", not rt.get("__err") and not rt.get("empty") and not rt.get("errs") and not rt.get("faults"), rt)
+        # 11.10.0: the checks below need the internet: netcheck() tells an offline emulator from a failing app
+        D = lambda x: x if isinstance(x, dict) else {}
+        netcheck("Telegram: diagnose() - browser, clock, network, DCs", lambda: page.js(JS_DIAG, 90),
+                 lambda d: not D(d).get("__err") and D(d).get("reason") is None and len(D(d).get("reachable") or []) >= 1)
+        netcheck("Telegram: MTProto connect + auth key + server answer", lambda: page.js(JS_MTPROTO, 150),
+                 lambda m: bool(D(m).get("connected") and D(m).get("authKey") and ("API_ID_INVALID" in str(D(m).get("answer", "")) or str(D(m).get("answer", "")).startswith("ok:"))))
+        netcheck("service worker active", lambda: page.js(JS_SW, 45), lambda sw: bool(D(sw).get("sw")))
+        netcheck("built-in helper (Real-Debrid clock through HelperRelay)", lambda: page.js(JS_HELPER, 40),
+                 lambda hp: D(hp).get("status") == 200 and str(D(hp).get("body", "")).strip()[:2].isdigit())
+        netcheck("player plays a public HLS stream", lambda: page.js(JS_PLAY, 60), lambda pl: (D(pl).get("time") or 0) > 1 or bool(D(pl).get("native")))
+        netcheck("every page draws, no new errors", lambda: page.js(JS_ROUTES, 200),
+                 lambda rt: not D(rt).get("__err") and not D(rt).get("empty") and not D(rt).get("errs") and not D(rt).get("faults") and bool(D(rt).get("pages")))
         shot(outdir, "1b-after-pages")
         lp = page.js(JS_LOGIN_PAGE, 60)
         check("Telegram: sign-in page draws", lp.get("hash", "").startswith("#/tglogin") and lp.get("len", 0) > 80, lp)
@@ -295,10 +413,13 @@ def main():
             check("release APK installs and starts", ok, (r2.stdout + r2.stderr)[-300:])
     except Exception as e:
         check("smoke run", False, str(e)[:800])
-    rep["ok"] = bool(rep["checks"]) and all(c["ok"] for c in rep["checks"])
+    # 11.10.0: a check skipped because the emulator had no network does not fail the run (the publish step still wants
+    # the Telegram checks really passed on at least one of phone / tablet / TV)
+    rep["skipped"] = [c["name"] for c in rep["checks"] if c.get("skipped")]
+    rep["ok"] = bool(rep["checks"]) and all(c["ok"] or c.get("skipped") for c in rep["checks"])
     with open(report, "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False, indent=1)
-    print("SMOKE " + ("OK" if rep["ok"] else "FAILED"), flush=True)
+    print("SMOKE " + ("OK" if rep["ok"] else "FAILED") + (" (%d skipped: no network on the emulator)" % len(rep["skipped"]) if rep["skipped"] else ""), flush=True)
     sys.exit(0 if rep["ok"] else 1)
 
 

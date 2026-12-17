@@ -248,6 +248,9 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        // 11.10.0: 102 = "frame load interrupted" - a page link that became a download (a .zip / .apk the window cannot
+        // show) or our own cancel; it is no load failure (as on iOS): the window stays on the live site
+        if e.domain == "WebKitErrorDomain" && e.code == 102 { return }
         if mode == .live { goLocal() } else { showLoadError() }
     }
 
@@ -486,7 +489,11 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
     private weak var official: OfficialPlayerView?
 
     private func openOfficial(_ body: [String: Any]) -> Bool {
-        guard let s = body["url"] as? String, let u = URL(string: s), u.scheme == "https", u.host != nil else { return false }
+        // 11.10.0: as on iOS (11.5) - the viewer's Home Assistant (service "ha", web/ha.js) may be http on a home /
+        // Tailscale address; https only refused it and the page's "open Home Assistant" did nothing on the Mac
+        let isHome = (body["service"] as? String) == "ha"
+        guard let s = body["url"] as? String, let u = URL(string: s), let h = u.host?.lowercased(),
+              u.scheme == "https" || (isHome && u.scheme == "http" && HelperRelay.homeHost(h)) else { return false }
         if let old = official { old.onClose = nil; old.finish("replace") }      // a new channel replaces the open one
         let top: CGFloat = view.window.map { max(0, $0.frame.height - $0.contentLayoutRect.height) } ?? 28
         let o = OfficialPlayerView(frame: view.bounds, url: u, service: (body["service"] as? String) ?? "",

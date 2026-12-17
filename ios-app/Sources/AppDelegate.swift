@@ -10,6 +10,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         FileStore.prepare()
+        AppDelegate.keepWebDataOffBackups()
         // sound keeps playing with the silent switch on and when the app is in the background (UIBackgroundModes: audio)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
         let w = UIWindow(frame: UIScreen.main.bounds)
@@ -19,6 +20,21 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         w.makeKeyAndVisible()
         window = w
         return true
+    }
+
+    // 11.10.0: the page's storage (Library/WebKit: localStorage, IndexedDB) holds the Telegram session. In an iCloud or
+    // Finder backup it would be restored onto a second iPhone too, and two devices on one Telegram session end both
+    // logins (AUTH_KEY_DUPLICATED). The folder is kept out of backups; after a restore the user signs in again.
+    static func keepWebDataOffBackups() {
+        let fm = FileManager.default
+        guard let lib = fm.urls(for: .libraryDirectory, in: .userDomainMask).first else { return }
+        for name in ["WebKit", "Cookies"] {
+            var dir = lib.appendingPathComponent(name, isDirectory: true)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            var v = URLResourceValues()
+            v.isExcludedFromBackup = true
+            try? dir.setResourceValues(v)
+        }
     }
 
     // telenova://... links, and files sent to the app from another app ("Open in TeleNova" / share sheet)

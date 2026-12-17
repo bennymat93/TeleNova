@@ -164,7 +164,8 @@
       set_up: 'העלאה', set_down: 'הורדה', set_home_rows: 'שורות מסך הבית', set_home_rows_txt: 'בחרו אילו שורות יופיעו במסך הבית ובאיזה סדר. נשמר בדפדפן הזה.',
       set_more: 'עוד', set_show: 'הצגה / הסתרה',
       title_cast: 'שחקנים', title_date: 'תאריך יציאה', title_details: 'פרטים', title_eps_n: '%s פרקים', title_genres: 'ז׳אנרים', title_ia_none: 'לא נמצא עותק חופשי ב-Internet Archive.',
-      title_lang: 'שפות', title_original: 'שם מקורי', title_season_n: 'עונה %s', title_seasons: 'עונות ופרקים', title_seasons_n: '%s עונות', title_similar: 'אולי תאהבו גם', title_status: 'סטטוס',
+      // 11.10.0: title_season_1 / title_ep_1 - one season / episode ('1 עונות', '1 seasons' before)
+      title_lang: 'שפות', title_original: 'שם מקורי', title_season_n: 'עונה %s', title_seasons: 'עונות ופרקים', title_seasons_n: '%s עונות', title_season_1: 'עונה אחת', title_ep_1: 'פרק אחד', title_similar: 'אולי תאהבו גם', title_status: 'סטטוס',
       tv_offer: 'נראה שאתם משתמשים בשלט. לעבור לתצוגת טלוויזיה?',
     },
     en: {
@@ -198,7 +199,7 @@
       set_up: 'Move up', set_down: 'Move down', set_home_rows: 'Home screen rows', set_home_rows_txt: 'Choose which rows Home shows and in which order. Kept in this browser.',
       set_more: 'More', set_show: 'Show / hide',
       title_cast: 'Cast', title_date: 'Release date', title_details: 'Details', title_eps_n: '%s episodes', title_genres: 'Genres', title_ia_none: 'No free copy was found on Internet Archive.',
-      title_lang: 'Languages', title_original: 'Original title', title_season_n: 'Season %s', title_seasons: 'Seasons and episodes', title_seasons_n: '%s seasons', title_similar: 'You may also like', title_status: 'Status',
+      title_lang: 'Languages', title_original: 'Original title', title_season_n: 'Season %s', title_seasons: 'Seasons and episodes', title_seasons_n: '%s seasons', title_season_1: '1 season', title_ep_1: '1 episode', title_similar: 'You may also like', title_status: 'Status',
       tv_offer: 'It looks like you are using a remote. Switch to the TV layout?',
     },
     ru: {
@@ -232,7 +233,7 @@
       set_up: 'Выше', set_down: 'Ниже', set_home_rows: 'Ряды главного экрана', set_home_rows_txt: 'Выберите, какие ряды показывать на главном экране и в каком порядке. Хранится в этом браузере.',
       set_more: 'Ещё', set_show: 'Показать / скрыть',
       title_cast: 'В ролях', title_date: 'Дата выхода', title_details: 'Подробности', title_eps_n: 'Серий: %s', title_genres: 'Жанры', title_ia_none: 'Бесплатной копии в Internet Archive не найдено.',
-      title_lang: 'Языки', title_original: 'Оригинальное название', title_season_n: 'Сезон %s', title_seasons: 'Сезоны и серии', title_seasons_n: 'Сезонов: %s', title_similar: 'Вам может понравиться', title_status: 'Статус',
+      title_lang: 'Языки', title_original: 'Оригинальное название', title_season_n: 'Сезон %s', title_seasons: 'Сезоны и серии', title_seasons_n: 'Сезонов: %s', title_season_1: '1 сезон', title_ep_1: '1 серия', title_similar: 'Вам может понравиться', title_status: 'Статус',
       tv_offer: 'Похоже, вы пользуетесь пультом. Переключиться на ТВ-раскладку?',
     },
   });

@@ -1,15 +1,15 @@
 {
  "name": "TeleNova",
- "version": "11.9.0",
+ "version": "11.10.0",
  "kodi": "21",
  "kodi_min": 21,
  "kodi_max": 22,
- "unpacked": 128779610,
+ "unpacked": 128780912,
  "parts": [
-  "https://bennymat93.github.io/TeleNova/build/TeleNova-11.9.0.zip.part0",
-  "https://bennymat93.github.io/TeleNova/build/TeleNova-11.9.0.zip.part1"
+  "https://bennymat93.github.io/TeleNova/build/TeleNova-11.10.0.zip.part0",
+  "https://bennymat93.github.io/TeleNova/build/TeleNova-11.10.0.zip.part1"
  ],
- "url": "https://bennymat93.github.io/TeleNova/build/TeleNova-11.9.0.zip.part0",
- "size": 103627813,
- "sha256": "7e4334474b415870512b29e004adc1a678b183daba4719bef4e557f8b160b0d4"
+ "url": "https://bennymat93.github.io/TeleNova/build/TeleNova-11.10.0.zip.part0",
+ "size": 103628192,
+ "sha256": "94a868f02814ac9d6948cf29f655634d7c324d4f7c2ec80c9f1dce820105fdc2"
 }

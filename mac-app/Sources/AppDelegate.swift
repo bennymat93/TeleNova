@@ -6,6 +6,7 @@ import Cocoa
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
     var web: MacWebController!
+    private var early: [URL] = []                          // 11.10.0: links that came before the window was made
 
     static func main() {
         let app = NSApplication.shared
@@ -28,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         w.minSize = NSSize(width: 720, height: 520)
         w.collectionBehavior.insert(.fullScreenPrimary)
         w.contentViewController = web
+        early.forEach { web.handleIncoming($0.absoluteString) }   // 11.10.0: the page takes them once it has loaded
+        early = []
         w.delegate = self
         w.center()
         w.setFrameAutosaveName("BNStreamMain")                 // the size and place are remembered between launches
@@ -41,7 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // telenova:// and bnstream:// links (pairing, "move the setup to this device", the Google sign-in answer)
     func application(_ application: NSApplication, open urls: [URL]) {
-        for u in urls { web?.handleIncoming(u.absoluteString) }
+        // 11.10.0: an app started BY a link (a scanned pairing / "move the setup" link, telenova://) gets it before
+        // applicationDidFinishLaunching, when there is no controller yet: web?. dropped it without a word
+        guard let w = web else { early += urls; return }
+        for u in urls { w.handleIncoming(u.absoluteString) }
     }
 
     // ------------------------------------------------------------------ menu

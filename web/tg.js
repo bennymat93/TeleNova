@@ -81,6 +81,11 @@
   function setFlood(until) {
     try { if (until) sessionStorage.setItem('bn_tg_flood', String(Number(until) || 0)); else sessionStorage.removeItem('bn_tg_flood'); } catch (e) { /* no storage */ }
   }
+  // 11.10.0: the stored wait was never written nor read: a code was asked again during Telegram's FLOOD_WAIT (which
+  // makes the block longer), also after a reload. Seconds left of it, 0 when none (tgauth.LoginState.flood_left)
+  function floodWaitLeft() {
+    try { const u = Number(sessionStorage.getItem('bn_tg_flood')) || 0; return u > Date.now() ? Math.ceil((u - Date.now()) / 1000) : 0; } catch (e) { return 0; }
+  }
   function set(s, patch) { state = s; Object.assign(info, patch || {}); draw(); }
 
   // a promise that settles within ms: else it rejects with Error(code)
@@ -315,6 +320,7 @@
     return floodAll;
   }
   const isPartRead = (req) => /^upload\.Get(Cdn)?File$/i.test(String((req && req.className) || ''));
+  const isAuthReq = (req) => /^auth\./i.test(String((req && req.className) || ''));   // 11.10.0
   const floodLeft = () => Math.max(0, floodAll - Date.now());
   function floodOf(e) {
     const m = e && /FLOOD_(?:PREMIUM_)?WAIT_?(\d+)?/.exec(String(e.errorMessage || e.message || ''));
@@ -328,7 +334,9 @@
     // 7.0.3 (harmony 1B): floodSleepThreshold is 0, so GramJS never sleeps inside a call (holding a slot): every FLOOD
     // reaches here at once and fails fast; only the play class waits it out - tgplay for its part reads, and TG.line
     // 'play' before it takes its slot
-    cl.invoke = (req, ...rest) => raw(req, ...rest).catch((e) => { const sec = floodOf(e); if (sec) noteFlood(sec, !isPartRead(req)); throw e; });
+    // 11.10.0: a sign-in request's flood (auth.SendCode ... : per phone number, up to an hour) is not the account's
+    // request rate: it held every link test / source check after a QR sign-in for that hour. It gates code requests only.
+    cl.invoke = (req, ...rest) => raw(req, ...rest).catch((e) => { const sec = floodOf(e); if (sec && !isAuthReq(req)) noteFlood(sec, !isPartRead(req)); throw e; });
     cl.__tnWrapped = true;
     return cl;
   }
@@ -706,11 +714,14 @@
   }
   // 6.5.1: the session is stored FIRST (an authorization Telegram just accepted is never lost to a failing getMe),
   // then the account's name is asked, within 15 s
-  async function signedIn(keep) {
+  // fresh (11.10.0): a new sign-in (not a resume). Not kept while an older kept login was still stored, the new
+  // login was dropped: savedSession() gave the old one, so every reconnect / rebuild / reload went back to it (and
+  // "kept" was shown). The new login now wins; the superseded stored one is removed.
+  async function signedIn(keep, fresh) {
     dropPending(); setFlood(0);
     const c = client;
     const s = c.session.save();
-    if (keep) { A.put('tg_session', s); memSession = ''; } else if (!A.get('tg_session', '')) memSession = s;
+    if (keep) { A.put('tg_session', s); memSession = ''; } else if (fresh) { memSession = s; if (A.get('tg_session', '') !== s) A.drop('tg_session'); } else if (!A.get('tg_session', '')) memSession = s;
     info.kept = !!A.get('tg_session', '');
     const user = await withTimeout(c.getMe(), T_ME, 'TG_TIMEOUT');
     if (client !== c) throw new Error('TG_OFFLINE');
@@ -888,6 +899,8 @@
   }
   const isCls = (o, name) => !!(o && (o.className === name || (G().Api.auth[name.replace(/^auth\./, '')] && o instanceof G().Api.auth[name.replace(/^auth\./, '')])));
 
+  // 11.10.0: a FLOOD_WAIT answer to a code request is kept (this tab, bn_tg_flood) until it ends
+  const codeFlood = (e) => { const sec = Math.min(floodOf(e), 86400); if (sec > 0) setFlood(Date.now() + sec * 1000); };
   async function phoneFlow(apiCreds, password, onError, pend, keep) {
     const Api = G().Api;
     const remember = (phone, hash, where) => { try { setPending({how: 'phone', phone, hash, where, keep: !!keep, session: String(client.session.save() || '')}); } catch (e) { /* not kept */ } };
@@ -901,11 +914,14 @@
         const chk = checkPhone(raw);
         phone = chk.phone;
         if (!phone) { info.error = chk.why ? tx('e_phone_' + chk.why) : A.X('e_phone'); continue; }
+        // 11.10.0: Telegram's wait still runs: no request (it would make the block longer), the time left is said
+        const left = floodWaitLeft();
+        if (left) { info.error = tx('tge_flood_for', waitText(left)); continue; }
         let sent;
         try {
           // 6.5.1: 30 s, then back to the number with "no connection" - never re-sent by itself (a new request cancels the code)
           sent = await withTimeout(client.invoke(new Api.auth.SendCode({phoneNumber: phone, apiId: apiCreds.apiId, apiHash: apiCreds.apiHash, settings: new Api.CodeSettings({})})), T_STEP, 'TG_TIMEOUT');
-        } catch (e) { if (await onError(e)) throw new Error('AUTH_USER_CANCEL'); continue; }
+        } catch (e) { codeFlood(e); if (await onError(e)) throw new Error('AUTH_USER_CANCEL'); continue; }
         if (isCls(sent, 'auth.SentCodeSuccess')) return;
         hash = sent.phoneCodeHash; where = sentInfo(sent);
         remember(phone, hash, where);
@@ -914,12 +930,14 @@
         const code = await ask('code', Object.assign({phone}, where));
         if (code === BACK) { dropPending(); break; }
         if (code === RESEND) {
+          const left = floodWaitLeft();                // 11.10.0 (as for the first request above)
+          if (left) { info.error = tx('tge_flood_for', waitText(left)); continue; }
           try {
             const r = await withTimeout(client.invoke(new Api.auth.ResendCode({phoneNumber: phone, phoneCodeHash: hash})), T_STEP, 'TG_TIMEOUT');
             if (isCls(r, 'auth.SentCodeSuccess')) return;
             hash = r.phoneCodeHash; where = sentInfo(r); info.error = '';
             remember(phone, hash, where);
-          } catch (e) { if (await onError(e)) throw new Error('AUTH_USER_CANCEL'); }
+          } catch (e) { codeFlood(e); if (await onError(e)) throw new Error('AUTH_USER_CANCEL'); }
           continue;
         }
         try {
@@ -1047,7 +1065,7 @@
       } else await phoneFlow(apiCreds, password, onError, pend, keep);
       if (gen !== loginGen) return;
       loginUi = null; cancelLogin = null;
-      try { await signedIn(keep); } catch (e) {
+      try { await signedIn(keep, true); } catch (e) {
         // the sign-in was accepted and its session is already stored: the connection is made again from it
         if (dead(e)) { await forget(); return set('off', {error: A.X('e_session')}); }
         await close();

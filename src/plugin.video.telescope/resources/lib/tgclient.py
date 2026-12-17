@@ -107,6 +107,10 @@ class TG(object):
                 # 4.2: a client whose session was closed (an older logout, a deleted session file) cannot connect
                 # again - a fresh one can
                 self.log('reconnect failed (%s): a fresh Telegram client' % type(exc).__name__)
+                try:        # 11.10.0: the old client was never closed, so its sockets and tasks stayed alive beside the new one
+                    await self.client.disconnect()
+                except Exception:
+                    pass
                 await self._connect()
                 return True
         if self.me is None and await self.client.is_user_authorized():

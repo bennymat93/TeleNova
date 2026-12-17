@@ -2489,7 +2489,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.9.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.10.0.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2540,7 +2540,8 @@ async function pageTitle(arg, ctx) {
     else { const rs = (d.content_ratings.results || []); const r = rs.find((x) => x.iso_3166_1 === 'IL') || rs.find((x) => x.iso_3166_1 === 'US'); cert = (r && r.rating) || ''; }
   } catch (e) {}
   const genres = (d.genres || []).map((g) => g.name).slice(0, 3).join(', ');
-  const meta = [year, mins ? mins + ' ' + N('core_min') : '', type === 'tv' && d.number_of_seasons ? N('title_seasons_n', d.number_of_seasons) : '', cert, genres];
+  // 11.10.0: one season / one episode in the singular (title_season_1 / title_ep_1)
+  const meta = [year, mins ? mins + ' ' + N('core_min') : '', type === 'tv' && d.number_of_seasons ? N(d.number_of_seasons === 1 ? 'title_season_1' : 'title_seasons_n', d.number_of_seasons) : '', cert, genres];
   head.querySelector('h1').textContent = title;
   setTitle(title);
   if (poster) store.setArt(kind, id, poster);
@@ -2582,7 +2583,7 @@ async function pageTitle(arg, ctx) {
     // 11.8.1: a season that has not aired yet is dimmed and says when it airs (still opens: its episodes are listed)
     const airO = {last: AIR.lastOf(d)};
     d.seasons.filter((s) => s.season_number > 0 || d.seasons.length === 1).forEach((s) => { const off = AIR.season(s, airO); sc.append(card(s.poster_path ? tmdbImg(s.poster_path, 'auto') : poster, s.name || N('title_season_n', s.season_number),
-      off ? airText(AIR.day(s.air_date), true) : s.episode_count ? N('title_eps_n', s.episode_count) : '', null, off ? 'unaired' : '', '', {href: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id, s: String(s.season_number)}), key: 's:' + id + ':' + s.season_number})); });
+      off ? airText(AIR.day(s.air_date), true) : s.episode_count ? N(s.episode_count === 1 ? 'title_ep_1' : 'title_eps_n', s.episode_count) : '', null, off ? 'unaired' : '', '', {href: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id, s: String(s.season_number)}), key: 's:' + id + ':' + s.season_number})); });
   }
   const cast = ((d.credits && d.credits.cast) || []).slice(0, 20);
   if (cast.length) {
@@ -2605,7 +2606,8 @@ async function pageTitle(arg, ctx) {
 I18N.add({
   he: {gem_label: 'דירוג %s מתוך 10', gem_votes: '%s דירוגים', gem_few: 'מעט דירוגים', gem_none: 'אין דירוג', ep_nosyn: 'עדיין אין תקציר לפרק זה', ep_n: 'פרק %s', syn_more: 'עוד', syn_less: 'פחות', s_themepack: 'ערכת נושא', s_themepack_txt: 'בחרו מראה. השינוי נשמר ומסתנכרן בין המכשירים.', gem_tier: 'דירוג', cine_src: 'מידע מ-Cinemeta (בלי מפתח TMDb)', rownav_prev: 'הקודם', rownav_next: 'הבא', set_autoskip: 'דילוג אוטומטי על הפתיח', set_autoskip_txt: 'מדלג לבד על פתיח שזוהה בוודאות (פרק בקובץ, או אחרי שדילגתם פעמיים באותה עונה)'},
   en: {gem_label: 'Rating %s out of 10', gem_votes: '%s ratings', gem_few: 'Few ratings', gem_none: 'No rating', ep_nosyn: 'No synopsis for this episode yet', ep_n: 'Episode %s', syn_more: 'More', syn_less: 'Less', s_themepack: 'Theme', s_themepack_txt: 'Pick a look. It is saved and synced across your devices.', gem_tier: 'Rating', cine_src: 'Info from Cinemeta (no TMDb key)', rownav_prev: 'Previous', rownav_next: 'Next', set_autoskip: 'Skip intros automatically', set_autoskip_txt: 'Skips an intro found for sure (a chapter in the file, or after you skipped twice in the same season)'},
-  ru: {gem_label: 'Рейтинг %s из 10', gem_votes: '%s оценок', gem_few: 'Мало оценок', gem_none: 'Нет рейтинга', ep_nosyn: 'Описания этой серии пока нет', ep_n: 'Серия %s', syn_more: 'Ещё', syn_less: 'Свернуть', s_themepack: 'Тема оформления', s_themepack_txt: 'Выберите оформление. Оно сохраняется и синхронизируется между устройствами.', gem_tier: 'Рейтинг', cine_src: 'Данные Cinemeta (без ключа TMDb)', rownav_prev: 'Назад', rownav_next: 'Вперёд', set_autoskip: 'Пропускать заставку автоматически', set_autoskip_txt: 'Пропускает заставку, найденную наверняка (глава в файле или после двух ваших пропусков в одном сезоне)'}
+  // 11.10.0: a count as 'label: n' - the Russian noun after a number changes with it (21 названий, 22 оценок were wrong)
+  ru: {gem_label: 'Рейтинг %s из 10', gem_votes: 'Оценок: %s', gem_few: 'Мало оценок', gem_none: 'Нет рейтинга', ep_nosyn: 'Описания этой серии пока нет', ep_n: 'Серия %s', syn_more: 'Ещё', syn_less: 'Свернуть', s_themepack: 'Тема оформления', s_themepack_txt: 'Выберите оформление. Оно сохраняется и синхронизируется между устройствами.', gem_tier: 'Рейтинг', cine_src: 'Данные Cinemeta (без ключа TMDb)', rownav_prev: 'Назад', rownav_next: 'Вперёд', set_autoskip: 'Пропускать заставку автоматически', set_autoskip_txt: 'Пропускает заставку, найденную наверняка (глава в файле или после двух ваших пропусков в одном сезоне)'}
 });
 // TNHelp.button(topic) when help.js offers it (one line per tool / screen / group); nothing otherwise
 function helpBtn(topic, into) {
