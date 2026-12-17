@@ -207,7 +207,8 @@ def youtube_mode(log):
     demuxer"), so there is no fallback; make sure YouTube uses it, and say so in the log when it is missing"""
     import xbmc
     import xbmcaddon
-    if not xbmc.getCondVisibility('System.HasAddon(plugin.video.youtube)'):
+    # enabled, not only known: a disabled or half-installed YouTube makes Addon() raise (seen on a fresh Kodi 21.3)
+    if not xbmc.getCondVisibility('System.AddonIsEnabled(plugin.video.youtube)'):
         return
     if not xbmc.getCondVisibility('System.AddonIsEnabled(inputstream.adaptive)'):
         log('YouTube cannot play: inputstream.adaptive is not available on this device', xbmc.LOGWARNING)

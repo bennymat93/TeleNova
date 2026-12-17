@@ -40,7 +40,8 @@ if ($LASTEXITCODE -ne 0) { Write-Warning 'rcedit could not set the icon; the sho
 
 $vcArg = ''
 if ($vc) { Copy-Item $vc.FullName "$work\vcredist_x64.exe"; $vcArg = "/DVCREDIST=$work\vcredist_x64.exe" }
-New-Item -ItemType Directory -Force $Out | Out-Null
+# ISCC reads a relative OutputDir from the .iss folder: give it the full path
+$Out = (New-Item -ItemType Directory -Force $Out).FullName
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
 & $iscc /Qp "/DAPPVER=$Version" "/DSTAGE=$stage" "/DICON=$stage\bnstream.ico" "/DOUTDIR=$Out" $vcArg "$PSScriptRoot\bnstream.iss"

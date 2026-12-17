@@ -246,16 +246,40 @@ jobs:
         run: |
           mkdir -p out
           bash kodi-bn/mac.sh kodi.dmg payload "out/BN-Stream-Kodi-Mac-${{ needs.payload.outputs.version }}-${{ matrix.label }}.zip"
-      - name: Start it once
+      - name: Start it once (stock Kodi first, to tell a runner limit from our change)
         if: matrix.arch == 'arm64'
         continue-on-error: true
         run: |
+          crash() {   # the newest crash report of this run, crashed thread first
+            f=$(ls -t "$HOME/Library/Logs/DiagnosticReports"/*.ips 2>/dev/null | head -1 || true)
+            [ -n "$f" ] && { echo "--- $f"; python3 - "$f" <<'PY' || head -c 4000 "$f"; }
+          import json, sys
+          t = open(sys.argv[1]).read().split('\n', 1)
+          d = json.loads(t[1])
+          print(d.get('exception'), d.get('termination', {}).get('indicator'))
+          th = d['threads'][d.get('faultingThread', 0)]
+          imgs = d.get('usedImages', [])
+          for fr in th.get('frames', [])[:25]:
+              im = imgs[fr['imageIndex']] if fr.get('imageIndex') is not None and fr['imageIndex'] < len(imgs) else {}
+              print(' ', im.get('name', '?'), fr.get('symbol', ''), fr.get('imageOffset'))
+          PY
+          }
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/kmnt kodi.dmg >/dev/null
+          stock=$(ls -d /tmp/kmnt/*.app | head -1)
+          "$stock/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$stock/Contents/Info.plist")" > stock.txt 2>&1 &
+          sp=$!; sleep 60; kill $sp 2>/dev/null || true; sleep 2
+          echo "=== stock Kodi"; tail -5 stock.txt
+          grep -E 'load skin from|ERROR|EXCEPTION' "$HOME/Library/Logs/kodi.log" | head -10 || echo "(no stock Kodi log)"
+          crash
+          rm -f "$HOME/Library/Logs/DiagnosticReports"/*.ips 2>/dev/null || true
           app=$(cat out/*.zip.app)
           "$app/Contents/MacOS/bnstream" > run.txt 2>&1 &
           pid=$!
           sleep 120
           log="$HOME/Library/Application Support/BN Stream/Library/Logs/kodi.log"
-          grep -E 'load skin from|CLangInfo: loading|service ready|EXCEPTION' "$log" | head -30 || true
+          echo "=== BN Stream"; tail -15 run.txt
+          grep -E 'load skin from|CLangInfo: loading|service ready|EXCEPTION|ERROR' "$log" | head -30 || echo "(no BN Stream log)"
+          crash
           screencapture -x shot.png || true
           kill $pid 2>/dev/null || true; pkill -f "BN Stream.app" || true
           grep -q 'skin.bnstream' "$log"
