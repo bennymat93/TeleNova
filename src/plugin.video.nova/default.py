@@ -769,11 +769,21 @@ def episodes(tv_id, s):
     history = {h.get('key'): h for h in load('history.json', [])}
     plots = hebrew_plots(tv_id, s, season)
     tg_on = providers.telegram_on()
-    for e in season.get('episodes', []):
+    # 11.8.1: episodes that have not aired yet: a grey label by the dimming setting, "(Airs <day>)", and opening one
+    # says so instead of searching (resources/lib/unaired.py, the web's rule)
+    from resources.lib import unaired
+    eps = season.get('episodes', [])
+    td = unaired.today()
+    air = unaired.marks([(e.get('episode_number'), e.get('air_date')) for e in eps], td, s, unaired.last_of(show, td))
+    from resources.lib.common import ADDON as _A
+    dim_on, dim_lvl = _A.getSetting('unaired_dim') != 'false', _A.getSetting('unaired_dim_lvl')
+    for e, (off, aday) in zip(eps, air):
         key = 'tv:%s:%s:%s' % (tv_id, s, e['episode_number'])
         seen = history.get(key)
         label = '%dx%02d. %s' % (int(s), e['episode_number'], e.get('name') or '')
-        if seen:
+        if off:
+            label = unaired.label(label, aday, ui_lang(), dim_on, dim_lvl)
+        elif seen:
             label = '[COLOR limegreen]●[/COLOR] %s  [COLOR grey](%s %s)[/COLOR]' % (label, T('watched_at'), seen['when'])
         li = xbmcgui.ListItem(label)
         a = art(e)
@@ -805,6 +815,8 @@ def episodes(tv_id, s):
                                                                                          s=s, e=e['episode_number']))])
         target = url(a='play', m='episode', id=tv_id, s=s, e=e['episode_number'], q=show.get('name') or '',
                      alt=show.get('original_name') if show.get('original_name') != show.get('name') else '')
+        if off:                     # 11.8.1: no search for an episode that is not out yet (the context menu still can)
+            target = url(a='unaired', d=aday)
         xbmcplugin.addDirectoryItem(HANDLE, target, li, False)
     end('episodes', cache=False)
 
@@ -864,8 +876,14 @@ def asia_kl_episodes(imdb, name, s):
     from resources.lib import asia
     meta = asia.fetch_meta(imdb, _asia_get)
     name = meta.get('name') or name
-    for ep in asia.meta_episodes(meta, s):
-        li = xbmcgui.ListItem('%dx%02d. %s' % (ep['s'], ep['e'], ep['name']))
+    from resources.lib import unaired           # 11.8.1: the not-aired mark, as in episodes()
+    rows = asia.meta_episodes(meta, s)
+    air = unaired.marks([(ep['e'], ep['aired']) for ep in rows], unaired.today())
+    from resources.lib.common import ADDON as _A
+    dim_on, dim_lvl = _A.getSetting('unaired_dim') != 'false', _A.getSetting('unaired_dim_lvl')
+    for ep, (off, aday) in zip(rows, air):
+        text = '%dx%02d. %s' % (ep['s'], ep['e'], ep['name'])
+        li = xbmcgui.ListItem(unaired.label(text, aday, ui_lang(), dim_on, dim_lvl) if off else text)
         if ep['thumb'] or meta.get('poster'):
             li.setArt({'thumb': ep['thumb'] or meta.get('poster'), 'poster': meta.get('poster') or '',
                        'fanart': meta.get('background') or ''})
@@ -879,7 +897,7 @@ def asia_kl_episodes(imdb, name, s):
         tag.setFirstAired(ep['aired'])
         tag.setUniqueIDs({'imdb': imdb}, 'imdb')
         li.setProperty('IsPlayable', 'false')
-        xbmcplugin.addDirectoryItem(HANDLE, url(a='play', m='episode', id='', s=ep['s'], e=ep['e'], q=name), li, False)
+        xbmcplugin.addDirectoryItem(HANDLE, url(a='unaired', d=aday) if off else url(a='play', m='episode', id='', s=ep['s'], e=ep['e'], q=name), li, False)
     end('episodes', cache=False, title=name)
 
 
@@ -1069,6 +1087,9 @@ def router(p):
         'radio_tags': lambda: radio.tags(HANDLE, url, folder, end),
         'radio_list': lambda: radio.listing(HANDLE, url, end, **p),
         'noop': lambda: HANDLE >= 0 and xbmcplugin.endOfDirectory(HANDLE, succeeded=True, cacheToDisc=False),
+        # 11.8.1: an episode that has not aired yet was opened: say so (with its day) instead of searching
+        'unaired': lambda: xbmcgui.Dialog().notification('BN Stream', __import__('resources.lib.unaired', fromlist=['x']).toast(p.get('d', ''), ui_lang()),
+                                                         xbmcgui.NOTIFICATION_INFO, 4000),
         'libs': lambda: (category(providers.s('library')), providers.library(HANDLE, url)),
         'lib_cat': lambda: providers.library_cat(HANDLE, url, p['cat']),
         'lib_open': lambda: providers.open_provider(HANDLE, p['id'], p.get('q', '')),

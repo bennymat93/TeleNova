@@ -164,6 +164,20 @@ ROWS = [
      u'מסכי BN החדשים - תצוגה מוקדמת (בית, חיפוש, דף כותר, קישורים, החלפת מקור בנגן). כבוי = המסכים הנוכחיים',
      u'Новые экраны BN - предпросмотр (главная, поиск, страница, ссылки, смена источника). Выкл. = нынешние экраны'),
     ('Open the new BN home', u'פתיחת מסך הבית החדש', u'Открыть новую главную BN'),
+    # 11.8.1: #30204-#30209 were added by hand to the strings.po (providers.SKIP_PO, kept by kept_blocks); written here
+    # with the same numbers and texts, so a new row below no longer takes their numbers
+    ('Telegram: %d chats not read (%s)', u"טלגרם: %d צ'אטים לא נקראו (%s)", u'Telegram: не прочитано чатов: %d (%s)'),
+    ('no access', u'אין גישה', u'нет доступа'),
+    ('not found', u'לא נמצא', u'не найдено'),
+    ('flood wait', u'המתנת הצפה', u'ожидание (flood)'),
+    ('time is up', u'נגמר הזמן', u'время вышло'),
+    ('error', u'שגיאה', u'ошибка'),
+    # 11.8.1: episodes that have not aired yet (appearance)
+    ('Dim episodes that have not aired yet', u'עמעום פרקים שעוד לא שודרו', u'Приглушать невышедшие серии'),
+    ('   Dimming level', u'   עוצמת העמעום', u'   Степень приглушения'),
+    ('Light', u'קלה', u'Слабая'),
+    ('Medium', u'בינונית', u'Средняя'),
+    ('Strong', u'חזקה', u'Сильная'),
 ]
 ALIAS = {'New BN screens - preview (home, title page, link ladder). Off = the current screens':
          'New BN screens - preview (home, search, title page, link ladder, player strip). Off = the current screens'}

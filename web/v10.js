@@ -333,6 +333,7 @@
     else if (!K.tmdbKey()) { const slot = el('div'); rootEl.append(slot); K.homeWelcome(slot, ctx); }      // the first-run card of 9.4.9 (one decision)
     else if (K.featured) K.featured(rootEl, ctx);                                                        // 11.0: this week's top title as a banner
     quick(rootEl, cont, K);
+    if (K.marksRow) K.marksRow(rootEl);              // 11.8.1: the marked Continue watching row (owner's answer 1), under the deck
     K.homeBanners(rootEl, cont, ctx);
     // 11.0 (owner 14/12): continue, "because you watched", movies, series, Israeli first; the time chips after them
     let chipsAt = null;

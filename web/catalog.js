@@ -12,6 +12,7 @@
 (function (TN) {
   if (!TN) return;
   const esc = TN.esc, t = (k, ...a) => TN.t(k, ...a);
+  const AIR = TN.air || null;                      // 11.8.1: the not-aired mark (app.js); none = no mark, Play as before
 
   TN.i18n.add({
     he: {cat_search: 'חיפוש', cat_trending: 'חם השבוע', cat_popular: 'פופולרי', cat_top: 'המדורגים ביותר',
@@ -224,6 +225,7 @@
       const s = Number(v.season), e = Number(v.episode != null ? v.episode : v.number);
       if (!(s >= 0) || !(e > 0)) continue;
       (out[s] = out[s] || []).push({episode_number: e, name: v.name || v.title || '', air_date: String(v.released || v.firstAired || '').slice(0, 10),
+        aired_at: String(v.released || v.firstAired || ''),       // 11.8.1: the whole time, for the viewer's local day (not-aired mark)
         overview: v.overview || v.description || '', still: TN.httpsOnly(v.thumbnail || ''), vote_average: Number(v.rating) || 0,
         runtime: Number(String(v.runtime || '').replace(/\D+/g, '')) || 0});
     }
@@ -717,11 +719,16 @@
     // 11.8.0: the specials (season 0) after the numbered seasons, as on the key-less page (TMDb lists them first, so a
     // remote landed on "Specials" before season 1); a season with no year has no dangling " · "
     const seasons = (show.seasons || []).slice().sort((a, b) => (a.season_number === 0) - (b.season_number === 0) || a.season_number - b.season_number);
+    const airO = {last: AIR ? AIR.lastOf(show) : null};
     for (const s of seasons) {
       if (s.season_number === 0 && !s.episode_count) continue;
       const name = s.name || `${t('cat_season')} ${s.season_number}`;
-      const a = TN.card(s.poster_path ? TN.tmdbImg(s.poster_path) : showPoster, name, s.episode_count ? [s.episode_count, (s.air_date || '').slice(0, 4)].filter(Boolean).join(' · ') : '',
+      // 11.8.1: a season that has not aired yet: dimmed, "Airs <day>" in place of the count (it still opens)
+      const off = !!AIR && AIR.season(s, airO);
+      const a = TN.card(s.poster_path ? TN.tmdbImg(s.poster_path) : showPoster, name, off ? AIR.text(AIR.day(s.air_date), true)
+                        : s.episode_count ? [s.episode_count, (s.air_date || '').slice(0, 4)].filter(Boolean).join(' · ') : '',
                         () => TN.go(link({m: 'tv', v: 'episodes', id, s: String(s.season_number)})));
+      if (off) a.classList.add('unaired');
       g.append(a);
     }
     if (!g.children.length) TN.empty(g, t('cat_empty'));
@@ -782,20 +789,26 @@
   }
   const epKey = (id, s, e) => `tv:${id}:${s}:${e}`;
   // one row of an episode list: still, "1x05. name", date / runtime / rating, the watched mark (green dot + date), the plot
+  // 11.8.1: o.air = {off, day}: an episode that has not aired yet is dimmed (class unaired, the root's --unaired-dim),
+  // says "Airs <day>" in place of the bare date, stays focusable, and Play shows a toast instead of searching
   function episodeRow(o) {
-    const e = o.e, h = o.h;
+    const e = o.e, h = o.h, off = !!(o.air && o.air.off && AIR);
     const b = document.createElement('button');
-    b.className = 'hrow cat-ep';
+    b.className = 'hrow cat-ep' + (off ? ' unaired' : '');
     b.innerHTML = '<div class="img"></div><div>' +
       `<b dir="auto">${h ? `<span class="w" title="${esc(t('cat_watched'))}">● </span>` : ''}${esc(`${o.s}x${String(e.episode_number).padStart(2, '0')}. ${e.name || ''}`)}</b>` +
-      `<br><small>${esc([e.air_date || '', e.runtime ? e.runtime + "'" : '', e.vote_average ? '★ ' + Number(e.vote_average).toFixed(1) : '',
+      `<br><small>${esc([off ? AIR.text(o.air.day) : e.air_date || '', e.runtime ? e.runtime + "'" : '', e.vote_average ? '★ ' + Number(e.vote_average).toFixed(1) : '',
                          h ? `${t('cat_watched')} ${h.when || ''}` : ''].filter(Boolean).join(' · '))}</small>` +
       (o.plot ? `<p dir="auto">${esc(o.plot)}${o.tr ? ` <small>(${esc(t('cat_plot_tr'))})</small>` : ''}</p>` : '') + '</div>';
     TN.paint(b.querySelector('.img'), o.still);
     if (h) b.setAttribute('aria-label', `${o.s}x${e.episode_number} ${e.name || ''} - ${t('cat_watched')}`);
-    b.onclick = o.play;
+    else if (off) b.setAttribute('aria-label', `${o.s}x${e.episode_number} ${e.name || ''} - ${AIR.text(o.air.day)}`);
+    b.onclick = off ? () => AIR.toast(o.air.day) : o.play;
     return b;
   }
+  // 11.8.1: the marks of one season's episodes (TMDb: by the show's last aired episode too)
+  const airMarks = (eps, s, show, key) => (AIR ? AIR.episodes(eps.map((e) => ({n: e.episode_number, date: key ? e[key] || e.air_date : e.air_date})),
+    {season: Number(s), last: show && AIR.lastOf(show)}) : eps.map(() => ({off: false, day: ''})));
   async function playEpisode(show, id, s, e) {
     const svc = await TN.provider('sources').catch(() => null);
     const q = {type: 'tv', id: String(id), title: show.name || '', original: show.original_name || '', season: Number(s), episode: Number(e.episode_number),
@@ -829,10 +842,11 @@
       const list = document.createElement('div');
       list.className = 'hlist cat-eps';
       const still = (e) => (e.still_path ? TN.tmdbImg(e.still_path, 'w300') : show.backdrop_path ? TN.tmdbImg(show.backdrop_path, 'w300') : 'icon.png');
-      for (const e of season.episodes || []) {
+      const eps = season.episodes || [], marks = airMarks(eps, s, show);
+      eps.forEach((e, i) => {
         list.append(episodeRow({id, s, e, h: seen[epKey(id, s, e.episode_number)], plot: e.overview || plots[e.episode_number] || '',
-          tr: !e.overview && tr && !!plots[e.episode_number], still: still(e), play: () => playEpisode(show, id, s, e)}));
-      }
+          tr: !e.overview && tr && !!plots[e.episode_number], still: still(e), air: marks[i], play: () => playEpisode(show, id, s, e)}));
+      });
       if (!list.children.length) list.innerHTML = `<p class="msg">${esc(t('cat_empty'))}</p>`;
       TN.view().append(list);
       const back = at >= 0 ? list.children[at] : null;
@@ -874,8 +888,12 @@
     const by = cineSeasons(meta);
     const nums = Object.keys(by).map(Number).sort((a, b) => (a === 0) - (b === 0) || a - b);
     for (const n of nums) {
-      g.append(TN.card(show.poster || 'icon.png', `${t('cat_season')} ${n}`, [by[n].length, (by[n][0].air_date || '').slice(0, 4)].filter(Boolean).join(' · '),   // 11.8.0: no dangling " · " 
-        () => TN.go(link({m: 'tv', v: 'cepisodes', id, s: String(n)}))));
+      // 11.8.1: a season none of whose episodes has aired yet: dimmed, "Airs <day of its first episode>"
+      const mk = airMarks(by[n], n, null, 'aired_at'), off = mk.length > 0 && mk.every((x) => x.off);
+      const c = TN.card(show.poster || 'icon.png', `${t('cat_season')} ${n}`, off ? AIR.text(mk[0].day, true) : [by[n].length, (by[n][0].air_date || '').slice(0, 4)].filter(Boolean).join(' · '),   // 11.8.0: no dangling " · " 
+        () => TN.go(link({m: 'tv', v: 'cepisodes', id, s: String(n)})));
+      if (off) c.classList.add('unaired');
+      g.append(c);
     }
     if (!g.children.length) TN.empty(g, t('cat_empty'));
   }
@@ -895,8 +913,9 @@
     const seen = Object.fromEntries((TN.store.history() || []).filter((h) => h && h.key).map((h) => [h.key, h]));
     const list = document.createElement('div');
     list.className = 'hlist cat-eps';
-    for (const e of eps) list.append(episodeRow({id, s, e, h: seen[epKey(id, s, e.episode_number)], plot: e.overview, tr: false, still: e.still || show.backdrop || show.poster || 'icon.png',
-      play: () => playEpisode({name: show.name, original_name: show.name, first_air_date: show.first_air_date, external_ids: {imdb_id: id}}, id, s, e)}));
+    const marks = airMarks(eps, s, null, 'aired_at');          // 11.8.1: the not-aired mark
+    eps.forEach((e, i) => list.append(episodeRow({id, s, e, h: seen[epKey(id, s, e.episode_number)], plot: e.overview, tr: false, still: e.still || show.backdrop || show.poster || 'icon.png',
+      air: marks[i], play: () => playEpisode({name: show.name, original_name: show.name, first_air_date: show.first_air_date, external_ids: {imdb_id: id}}, id, s, e)})));
     if (!list.children.length) list.innerHTML = `<p class="msg">${esc(t('cat_empty'))}</p>`;
     TN.view().append(list);
   }

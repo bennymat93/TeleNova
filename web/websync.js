@@ -110,6 +110,22 @@
         if (!p || !q) { if (p || q) hist[k] = p || q; continue; }
         hist[k] = Object.assign({}, mkNum(q.last) > mkNum(p.last) ? q : p, {stops: mkStops(p.stops, q.stops)});
       }
+      // 11.8.1: the Google Drive outbox (out: finished viewings, marks.js outbox) and what Drive already took (sent
+      // {key: done ms}): an entry Drive has stays out on every device, and so does the History of that viewing
+      const xo = isDict(x.out) ? x.out : {}, yo = isDict(y.out) ? y.out : {}, sent = {}, out = {};
+      for (const g of [x.sent, y.sent]) if (isDict(g)) for (const k of Object.keys(g)) if (mkNum(g[k]) > mkNum(sent[k])) sent[k] = mkNum(g[k]);
+      for (const k of Object.keys(xo).concat(Object.keys(yo))) {
+        if (k in out) continue;
+        const p = isDict(xo[k]) ? xo[k] : null, q = isDict(yo[k]) ? yo[k] : null;
+        const e = p && q ? Object.assign({}, mkNum(q.done) > mkNum(p.done) ? q : p, {stops: mkStops(p.stops, q.stops)}) : p || q;
+        if (e && mkNum(sent[k]) < mkNum(e.done)) out[k] = e;
+      }
+      for (const k of Object.keys(hist)) {
+        const fin = Math.max(isDict(out[k]) ? mkNum(out[k].done) : 0, mkNum(sent[k]));
+        if (!fin) continue;
+        if (mkNum(hist[k].last) <= fin) delete hist[k];                                       // that viewing ended
+        else hist[k] = Object.assign({}, hist[k], {stops: (Array.isArray(hist[k].stops) ? hist[k].stops : []).filter((s) => isDict(s) && mkNum(s.at) > fin)});   // watched again since
+      }
       const items = {};
       for (const k of Object.keys(xi).concat(Object.keys(yi))) {
         if (k in items) continue;
@@ -118,13 +134,17 @@
         if (!it) continue;
         if (mkNum(gone[k]) >= mkCh(it)) continue;                        // removed / finished after its last change
         if (isDict(hist[k]) && mkNum(hist[k].done) >= mkCh(it)) continue;  // (a copy of before 11.8.0: no tombstone)
+        if (isDict(out[k]) && mkNum(out[k].done) >= mkCh(it)) continue;    // 11.8.1: finished (its History is in the outbox)
         items[k] = it;
       }
       // old tombstones go (120 days), at most 300 (the newest)
       const gk = Object.keys(gone).filter((k) => !(now && now - gone[k] > MK_GONE_MS)).sort((a, b) => gone[b] - gone[a]).slice(0, MK_GONE_N);
       const g2 = {};
       for (const k of gk) g2[k] = gone[k];
-      return {items, hist, gone: g2};
+      const sk = Object.keys(sent).filter((k) => !(now && now - sent[k] > MK_GONE_MS)).sort((a, b) => sent[b] - sent[a]).slice(0, MK_GONE_N);   // 11.8.1: like gone
+      const s2 = {};
+      for (const k of sk) s2[k] = sent[k];
+      return {items, hist, gone: g2, out, sent: s2};
     }
     // deleted: ids of profiles deleted on this browser (store.js dropMarks removed their marks: they do not come back)
     function marksMerge(cur, inc, deleted, now) {
@@ -152,7 +172,12 @@
           const hist = {}, items = {};
           for (const k of hk) hist[k] = Object.assign({}, xh[k], {stops: (Array.isArray(xh[k].stops) ? xh[k].stops : []).slice(-ns)});
           for (const k of ik) items[k] = xi[k];
-          out.u[uid] = {items, hist, gone: isDict(x.gone) ? x.gone : {}};
+          // 11.8.1: the Drive outbox travels like History (the newest finished first, fewer stops), sent whole (<= 300)
+          const xo = isDict(x.out) ? x.out : {}, ob = {};
+          for (const k of Object.keys(xo).filter((k) => isDict(xo[k])).sort((p, q) => mkNum(xo[q].done) - mkNum(xo[p].done) || (p < q ? -1 : 1)).slice(0, nh)) {
+            ob[k] = Object.assign({}, xo[k], {stops: (Array.isArray(xo[k].stops) ? xo[k].stops : []).slice(-ns)});
+          }
+          out.u[uid] = {items, hist, gone: isDict(x.gone) ? x.gone : {}, out: ob, sent: isDict(x.sent) ? x.sent : {}};
         }
         if (mkLen(out) <= cap) return out;
       }
@@ -169,6 +194,14 @@
         const xi = isDict(x.items) ? x.items : {}, yi = isDict(y.items) ? y.items : {}, xh = isDict(x.hist) ? x.hist : {}, yh = isDict(y.hist) ? y.hist : {};
         const xg = isDict(x.gone) ? x.gone : {}, yg = isDict(y.gone) ? y.gone : {};
         for (const k of Object.keys(xg)) if (mkNum(xg[k]) > mkNum(yg[k])) return true;
+        // 11.8.1: what Drive took, and the outbox (an entry older than all of r's is only missing from r's short copy)
+        const xs = isDict(x.sent) ? x.sent : {}, ys = isDict(y.sent) ? y.sent : {}, xo = isDict(x.out) ? x.out : {}, yo = isDict(y.out) ? y.out : {};
+        for (const k of Object.keys(xs)) if (mkNum(xs[k]) > mkNum(ys[k])) return true;
+        const yok = Object.keys(yo).filter((k) => isDict(yo[k])), minDone = yok.length ? Math.min.apply(null, yok.map((k) => mkNum(yo[k].done))) : 0;
+        for (const k of Object.keys(xo)) {
+          if (!isDict(xo[k])) continue;
+          if (isDict(yo[k]) ? mkNum(xo[k].done) > mkNum(yo[k].done) : mkNum(xo[k].done) > minDone && !(mkNum(ys[k]) >= mkNum(xo[k].done))) return true;
+        }
         const yik = Object.keys(yi).filter((k) => isDict(yi[k])), minAt = yik.length >= 10 ? Math.min.apply(null, yik.map((k) => mkNum(yi[k].at))) : 0;
         for (const k of Object.keys(xi)) {
           if (!isDict(xi[k])) continue;

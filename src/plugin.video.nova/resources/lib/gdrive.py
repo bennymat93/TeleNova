@@ -290,3 +290,112 @@ def prune(files, keep):
     """backups to delete: all but the newest `keep` (files as returned by list(): newest first)"""
     backups = [f for f in files if f.get('name', '').endswith('.zip')]
     return backups[keep:]
+
+
+# ------------------------------------------------------------ 11.8.1: the Sync folder layout (owner answer 7), pure
+# "A shared folder with an internal division per user":
+#   BN Stream/Sync/              shared by the household: users_index.json, the whole-file settings (iptv.json,
+#                                providers.json) and the flat files of layout 1 (kept, never deleted)
+#   BN Stream/Sync/<user id>/    one user: favourites.json, history.json, favourites_removed.json, continue-history.json
+# A folder is named by the user id (users.py: u1 or u + 8 hex - never renamed, never shared by two users); the
+# readable name is in users_index.json: {layout: 2, users: {<id>: {label, at}}, migrated: {flat: {to, at, by, files}}}.
+# The same names and format as web/gdrive.js (src/qa/t_drive_layout.py runs both).
+SYNC_DIR = 'Sync'
+LAYOUT = 2
+INDEX_FILE = 'users_index.json'
+CONT_FILE = 'continue-history.json'
+USER_FILES = ('favourites.json', 'history.json', 'favourites_removed.json')
+HOUSE_FILES = ('iptv.json', 'providers.json')
+
+
+def uid_ok(uid):
+    import re
+    return isinstance(uid, str) and re.match(r'^[A-Za-z0-9]{1,16}\Z', uid) is not None
+
+
+def user_path(uid):
+    return SYNC_DIR + '/' + uid if uid_ok(uid) else ''
+
+
+def _whole(v):
+    import math
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+        return 0
+    return int(math.floor(v))
+
+
+def clean_label(v):
+    """a readable name: no control characters, trimmed, up to 40 characters"""
+    import re
+    if not isinstance(v, str):
+        return ''
+    return re.sub('[\x00-\x1f\x7f-\x9f\ufeff]', '', v).strip()[:40]
+
+
+def norm_index(d):
+    d = d if isinstance(d, dict) else {}
+    out = {k: v for k, v in d.items() if k not in ('layout', 'users', 'migrated', '__proto__')}   # a later version's keys stay
+    src = d.get('users') if isinstance(d.get('users'), dict) else {}
+    users = {}
+    for k in sorted(src):
+        if uid_ok(k) and isinstance(src[k], dict):
+            users[k] = {'label': clean_label(src[k].get('label')), 'at': _whole(src[k].get('at'))}
+    m = d.get('migrated') if isinstance(d.get('migrated'), dict) else {}
+    mig = {}
+    f = m.get('flat')
+    if isinstance(f, dict):
+        fs = f.get('files') if isinstance(f.get('files'), dict) else {}
+        mig['flat'] = {'to': f.get('to') if uid_ok(f.get('to')) else '', 'at': _whole(f.get('at')),
+                       'by': f.get('by') if f.get('by') in ('web', 'kodi') else '',
+                       'files': {n: _whole(fs[n]) for n in USER_FILES if n in fs}}
+    out.update({'layout': LAYOUT, 'users': users, 'migrated': mig})
+    return out
+
+
+def index_user(d, uid, label, now):
+    """-> (doc, changed): the user's readable name in the index (an empty name never replaces a known one)"""
+    d = norm_index(d)
+    if not uid_ok(uid):
+        return d, False
+    label = clean_label(label)
+    cur = d['users'].get(uid)
+    if cur and (cur['label'] == label or not label):
+        return d, False
+    d['users'][uid] = {'label': label, 'at': _whole(now)}
+    return d, True
+
+
+def flat_pending(d):
+    return not norm_index(d)['migrated'].get('flat')
+
+
+def index_flat(d, to, now, by, files):
+    """the layout-1 files (BN Stream/Sync/*.json) were copied into user `to` ('' = there were none) and checked"""
+    d = norm_index(d)
+    files = files if isinstance(files, dict) else {}
+    d['migrated']['flat'] = {'to': to if uid_ok(to) else '', 'at': _whole(now), 'by': by if by in ('web', 'kodi') else '',
+                             'files': {n: _whole(files[n]) for n in USER_FILES if n in files}}
+    return d
+
+
+def cont_entries(d):
+    if isinstance(d, list):
+        return d
+    if isinstance(d, dict) and isinstance(d.get('entries'), list):
+        return d['entries']
+    return []
+
+
+def _cont_stamp(e):
+    return max(_whole(e.get('last')), _whole(e.get('done')), _whole(e.get('first')))
+
+
+def merge_continue(old, entries):
+    """continue-history.json {v: 1, entries}: merged by key, the newest (last / done / first) wins, nothing dropped"""
+    best = {}
+    for e in cont_entries(old) + (list(entries) if isinstance(entries, (list, tuple)) else []):
+        if not isinstance(e, dict) or not isinstance(e.get('key'), str) or not e['key']:
+            continue
+        if e['key'] not in best or _cont_stamp(e) >= _cont_stamp(best[e['key']]):
+            best[e['key']] = e
+    return {'v': 1, 'entries': sorted(best.values(), key=lambda e: (-_cont_stamp(e), e['key']))}

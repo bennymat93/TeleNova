@@ -132,15 +132,24 @@ class Title(B.BNWindow):
             season = {}
         ts, te, why = self.target
         rows = []
-        for ep in season.get('episodes') or []:
+        # 11.8.1: episodes that have not aired yet: grey by the dimming setting, "(Airs <day>)", a press says so
+        from . import unaired
+        from .common import ADDON as _A, ui_lang
+        eps = season.get('episodes') or []
+        td = unaired.today()
+        air = unaired.marks([(ep.get('episode_number'), ep.get('air_date')) for ep in eps], td, s,
+                            unaired.last_of(getattr(self, 'd', None) or {}, td))
+        dim_on, dim_lvl = _A.getSetting('unaired_dim') != 'false', _A.getSetting('unaired_dim_lvl')
+        for ep, (off, aday) in zip(eps, air):
             n = ep.get('episode_number')
             mark = ''
             if ts == s and te == n and why in ('resume', 'next'):
                 mark = 'bn_rd_dot.png' if why == 'resume' else 'bn_rd_arc.png'
             a = art(ep)
-            rows.append(B.item(u'%s · %s' % (core.se_code(s, n), ep.get('name') or ''),
+            text = u'%s · %s' % (core.se_code(s, n), ep.get('name') or '')
+            rows.append(B.item(unaired.label(text, aday, ui_lang(), dim_on, dim_lvl) if off else text,
                                ep.get('air_date') or '', art={'thumb': a.get('thumb', '')},
-                               props={'e': str(n), 'mark': mark,
+                               props={'e': str(n), 'mark': mark, 'unaired': '1' if off else '', 'aday': aday,
                                       'plot': B.T((ep.get('overview') or '')[:200])}))
         self.set_rail(EPISODES, rows, select_first=False)
         if ts == s:
@@ -165,7 +174,12 @@ class Title(B.BNWindow):
                 B.run_bg(self.fill_episodes, int(li.getProperty('s')))
         elif cid == EPISODES:
             _i, li = self.picked(EPISODES)
-            if li and li.getProperty('e'):
+            if li and li.getProperty('unaired') == '1':       # 11.8.1: not out yet - say so, no search
+                from . import unaired
+                from .common import ui_lang
+                import xbmcgui
+                xbmcgui.Dialog().notification('BN Stream', unaired.toast(li.getProperty('aday'), ui_lang()), xbmcgui.NOTIFICATION_INFO, 4000)
+            elif li and li.getProperty('e'):
                 B.run_url(play_url('tv', self.tid, getattr(self, 'q', ''), self.season, int(li.getProperty('e')),
                                    getattr(self, 'alt', '')))
         elif cid == MORE:

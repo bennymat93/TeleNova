@@ -443,3 +443,23 @@ msgstr ""
 msgctxt "#30209"
 msgid "error"
 msgstr ""
+
+msgctxt "#30210"
+msgid "Dim episodes that have not aired yet"
+msgstr ""
+
+msgctxt "#30211"
+msgid "   Dimming level"
+msgstr ""
+
+msgctxt "#30212"
+msgid "Light"
+msgstr ""
+
+msgctxt "#30213"
+msgid "Medium"
+msgstr ""
+
+msgctxt "#30214"
+msgid "Strong"
+msgstr ""

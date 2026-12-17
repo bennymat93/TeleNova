@@ -516,7 +516,9 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
         {id: 'vid0000001', name: 'holiday.mp4', mimeType: 'video/mp4', size: '1000', modifiedTime: '2026-11-01T10:00:00Z', webViewLink: 'https://drive.google.com/file/d/vid0000001/view'},
         {id: 'doc0000001', name: 'notes.txt', mimeType: 'text/plain', size: '10'}],
       folderBK123: [{id: 'zip0000001', name: 'bn_backup_web_20261101_1000.zip', mimeType: 'application/zip', size: '2048', modifiedTime: '2026-11-01T10:00:00Z'}],
-      folderSY123: [{id: 'fav0000001', name: 'favourites.json', mimeType: 'application/json'}],
+      // 11.8.1: layout 2 - the user's own folder inside Sync (owner answer 7); the flat favourites.json of layout 1 is moved into it once
+      folderSY123: [{id: 'fav0000001', name: 'favourites.json', mimeType: 'application/json'}, {id: 'folderU1123', name: 'u1', mimeType: 'application/vnd.google-apps.folder'}],
+      folderU1123: [],
     };
     const res = (body, status) => ({ok: (status || 200) < 300, status: status || 200, json: async () => body, text: async () => JSON.stringify(body),
       arrayBuffer: async () => (body instanceof Uint8Array ? body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) : new TextEncoder().encode(JSON.stringify(body)).buffer), headers: {get: () => null}});
@@ -574,7 +576,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     const nums = await G.syncNow();
     eq(nums[0], 1, 'drive sync: the favourite kept on Drive is counted');
     ok(T.TN.store.favs().some((f) => f.id === 11), 'drive sync: the favourite from Drive is in the store');
-    ok(calls.slice(before).filter((c) => /^(PATCH|POST) \/upload/.test(c)).length === 3, 'drive sync: the three files are written back');
+    ok(calls.slice(before).filter((c) => /^(PATCH|POST) \/upload/.test(c)).length === 4, 'drive sync: the three files are written back (11.8.1: + the users index)');
     // an expired token is an explained state, never a crash
     session.tn_gd = JSON.stringify({token: 'ya29.TESTTOKENTESTTOKENTESTTOKEN', until: Date.now() - 1});
     const T2 = makeTN({lang: 'he', fetch: fetchDrive, session, cfg: {gdrive_web_client: '1234567890-abcdefgh1234.apps.googleusercontent.com'}});

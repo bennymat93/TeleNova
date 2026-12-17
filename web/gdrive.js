@@ -111,7 +111,70 @@
     if (nat && (nat.noBrowser === true || (nat.device && nat.device.type === 'tv'))) return true;
     return !!(tnshell && tnshell.hasBrowser === false);
   }
-  const core = {tvConfig, deviceBody, pollBody, refreshBody, parseDevice, pollStep, wantDevice, DEVICE_URL, TOKEN_URL, lateAnswer, SCOPE, APPDATA_SCOPE, SCOPES, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText};
+  // 11.8.1: the layout of the Drive Sync folder (owner answer 7: "a shared folder with an internal division per user").
+  //   BN Stream/Sync/                     shared by the household: users_index.json; Kodi's whole-file settings
+  //                                       (iptv.json, providers.json); the flat files of layout 1 (kept, never deleted)
+  //   BN Stream/Sync/<user id>/           one user: favourites.json, history.json, favourites_removed.json,
+  //                                       continue-history.json (finished Continue watching entries, marks.js)
+  // A folder is named by the user id (users.py / store.js: u1 or u + 8 hex - never renamed, never shared by two users);
+  // the readable name is in users_index.json: {layout: 2, users: {<id>: {label, at}}, migrated: {flat: {to, at, by,
+  // files}}}. The same names and format in Kodi: resources/lib/gdrive.py (src/qa/t_drive_layout.py runs both).
+  const SYNC_DIR = 'Sync', LAYOUT = 2, INDEX_FILE = 'users_index.json', CONT_FILE = 'continue-history.json';
+  const USER_FILES = ['favourites.json', 'history.json', 'favourites_removed.json'], HOUSE_FILES = ['iptv.json', 'providers.json'];
+  const uidOk = (u) => typeof u === 'string' && /^[A-Za-z0-9]{1,16}$/.test(u);
+  const userPath = (uid) => (uidOk(uid) ? SYNC_DIR + '/' + uid : '');
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const whole = (v) => (typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  // a readable name: no control characters, trimmed, up to 40 characters (code points, as Python counts them)
+  const cleanLabel = (v) => (typeof v === 'string' ? Array.from(v.replace(/[\u0000-\u001f\u007f-\u009f\ufeff]/g, '').trim()).slice(0, 40).join('') : '');
+  function normIndex(d) {
+    d = isObj(d) ? d : {};
+    const out = {};
+    for (const k of Object.keys(d)) if (!/^(layout|users|migrated|__proto__)$/.test(k)) out[k] = d[k];   // (a later version's keys stay)
+    const users = {}, src = isObj(d.users) ? d.users : {};
+    for (const k of Object.keys(src).sort()) if (uidOk(k) && isObj(src[k])) users[k] = {label: cleanLabel(src[k].label), at: whole(src[k].at)};
+    const mig = {}, m = isObj(d.migrated) ? d.migrated : {}, f = m.flat;
+    if (isObj(f)) {
+      const files = {}, fs = isObj(f.files) ? f.files : {};
+      for (const n of USER_FILES) if (Object.prototype.hasOwnProperty.call(fs, n)) files[n] = whole(fs[n]);
+      mig.flat = {to: uidOk(f.to) ? f.to : '', at: whole(f.at), by: f.by === 'web' || f.by === 'kodi' ? f.by : '', files};
+    }
+    out.layout = LAYOUT; out.users = users; out.migrated = mig;
+    return out;
+  }
+  // -> [doc, changed]: the user's readable name in the index (an empty name never replaces a known one)
+  function indexUser(d, uid, label, now) {
+    d = normIndex(d);
+    if (!uidOk(uid)) return [d, false];
+    label = cleanLabel(label);
+    const cur = d.users[uid];
+    if (cur && (cur.label === label || !label)) return [d, false];
+    d.users[uid] = {label, at: whole(now)};
+    return [d, true];
+  }
+  const flatPending = (d) => !normIndex(d).migrated.flat;
+  // the layout-1 files (BN Stream/Sync/*.json) were copied into user `to` ('' = there were none) and checked
+  function indexFlat(d, to, now, by, files) {
+    d = normIndex(d);
+    const fs = {}, src = isObj(files) ? files : {};
+    for (const n of USER_FILES) if (Object.prototype.hasOwnProperty.call(src, n)) fs[n] = whole(src[n]);
+    d.migrated.flat = {to: uidOk(to) ? to : '', at: whole(now), by: by === 'web' || by === 'kodi' ? by : '', files: fs};
+    return d;
+  }
+  // continue-history.json: {v: 1, entries: [...]} - merged by key, the newest (last / done / first) wins, nothing dropped
+  const contEntries = (d) => (Array.isArray(d) ? d : isObj(d) && Array.isArray(d.entries) ? d.entries : []);
+  const contStamp = (e) => Math.max(whole(e.last), whole(e.done), whole(e.first));
+  function mergeContinue(old, entries) {
+    const best = Object.create(null);
+    for (const e of contEntries(old).concat(Array.isArray(entries) ? entries : [])) {
+      if (!isObj(e) || typeof e.key !== 'string' || !e.key) continue;
+      if (!Object.prototype.hasOwnProperty.call(best, e.key) || contStamp(e) >= contStamp(best[e.key])) best[e.key] = e;
+    }
+    const out = Object.keys(best).map((k) => best[k]).sort((a, b) => (contStamp(b) - contStamp(a)) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    return {v: 1, entries: out};
+  }
+  const layout = {SYNC_DIR, LAYOUT, INDEX_FILE, CONT_FILE, USER_FILES, HOUSE_FILES, uidOk, userPath, cleanLabel, normIndex, indexUser, flatPending, indexFlat, contEntries, mergeContinue};
+  const core = {tvConfig, deviceBody, pollBody, refreshBody, parseDevice, pollStep, wantDevice, DEVICE_URL, TOKEN_URL, lateAnswer, SCOPE, APPDATA_SCOPE, SCOPES, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText, layout};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -129,7 +192,7 @@
          gd_backups: 'גיבויים ב-Drive', gd_restore: 'שחזור', gd_files: 'הקבצים שלי', gd_none: 'אין כאן קבצים', gd_done: 'בוצע', gd_wait: 'רגע...', gd_fail: 'לא הצליח: %s',
          gd_popup: 'הדפדפן חסם את חלון הכניסה. אפשרו חלונות קופצים לאתר, או בחרו "כניסה באותה לשונית".', gd_bad_client: 'זה לא נראה כמו מזהה לקוח של Google',
          gd_acc: 'מחובר: %s', gd_space: '%s מתוך %s בשימוש', gd_keep: 'גיבויים לשמור', gd_auto: 'גיבוי שבועי אוטומטי', gd_auto_hint: 'כשעמוד זה נפתח ואתם מחוברים, נוצר גיבוי אם האחרון בן יותר משבוע (דפדפן לא רץ ברקע).',
-         gd_on: 'פעיל', gd_off: 'כבוי', gd_sync: 'סנכרון עכשיו', gd_synced: 'סונכרנו %s מועדפים ו-%s פריטי היסטוריה', gd_sync_hint: 'ממזג את המועדפים וההיסטוריה של המשתמש הפעיל עם התיקייה "BN Stream/Sync".',
+         gd_on: 'פעיל', gd_off: 'כבוי', gd_sync: 'סנכרון עכשיו', gd_synced: 'סונכרנו %s מועדפים ו-%s פריטי היסטוריה', gd_sync_hint: 'ממזג את המועדפים וההיסטוריה של המשתמש הפעיל עם התיקייה האישית שלו בתוך "BN Stream/Sync". לכל משתמש תיקייה משלו.',
          gd_upload: 'העלאת סרטון', gd_uploading: 'מעלה... %s%', gd_up: 'תיקייה למעלה', gd_play: 'נגן', gd_loading: 'טוען את הסרטון... %s%', gd_open_drive: 'פתיחה ב-Google Drive', gd_copy_link: 'העתקת הקישור ב-Drive', gd_copied: 'הקישור הועתק', gd_no_play: 'הנגן לא נטען או שגודל הקובץ לא ידוע. נסו שוב.', gd_download: 'הורדה',
          gd_too_big: 'הדפדפן הזה לא יכול להזרים את הקובץ (אין Service Worker) והוא גדול מדי לטעינה מלאה. אפשר להעתיק את הקישור שלו ב-Drive.',
          gd_expired: 'החיבור ל-Google פג (הוא תקף לשעה). התחברו שוב.', gd_closed: 'חלון הכניסה נסגר', gd_denied: 'הכניסה לא אושרה',
@@ -143,7 +206,7 @@
          gd_backups: 'Backups on Drive', gd_restore: 'Restore', gd_files: 'My files', gd_none: 'No files here', gd_done: 'Done', gd_wait: 'One moment...', gd_fail: 'Did not work: %s',
          gd_popup: 'The browser blocked the sign-in window. Allow pop-ups for this site, or choose "Sign in in this tab".', gd_bad_client: 'This does not look like a Google client id',
          gd_acc: 'Signed in: %s', gd_space: '%s of %s used', gd_keep: 'Backups to keep', gd_auto: 'Automatic weekly backup', gd_auto_hint: 'When this page opens and you are signed in, a backup is made if the last one is older than a week (a browser does not run in the background).',
-         gd_on: 'On', gd_off: 'Off', gd_sync: 'Sync now', gd_synced: 'Synced %s favourites and %s history items', gd_sync_hint: 'Merges the active user\'s favourites and history with the "BN Stream/Sync" folder.',
+         gd_on: 'On', gd_off: 'Off', gd_sync: 'Sync now', gd_synced: 'Synced %s favourites and %s history items', gd_sync_hint: 'Merges the active user\'s favourites and history with that user\'s own folder inside "BN Stream/Sync". Every user has a folder of their own.',
          gd_upload: 'Upload a video', gd_uploading: 'Uploading... %s%', gd_up: 'Up one folder', gd_play: 'Play', gd_loading: 'Loading the video... %s%', gd_open_drive: 'Open in Google Drive', gd_copy_link: 'Copy the Drive link', gd_copied: 'Link copied', gd_no_play: 'The player did not load, or the file size is unknown. Try again.', gd_download: 'Download',
          gd_too_big: 'This browser cannot stream the file (no service worker) and it is too large to load whole. Its Drive link can be copied.',
          gd_expired: 'The Google sign-in expired (it lasts one hour). Sign in again.', gd_closed: 'The sign-in window was closed', gd_denied: 'The sign-in was not approved',
@@ -157,7 +220,7 @@
          gd_backups: 'Копии в Drive', gd_restore: 'Восстановить', gd_files: 'Мои файлы', gd_none: 'Здесь нет файлов', gd_done: 'Готово', gd_wait: 'Минутку...', gd_fail: 'Не получилось: %s',
          gd_popup: 'Браузер заблокировал окно входа. Разрешите всплывающие окна или выберите «Войти в этой вкладке».', gd_bad_client: 'Это не похоже на идентификатор клиента Google',
          gd_acc: 'Вход выполнен: %s', gd_space: 'Занято %s из %s', gd_keep: 'Сколько копий хранить', gd_auto: 'Автоматическая еженедельная копия', gd_auto_hint: 'Когда эта страница открыта и вход выполнен, копия создаётся, если последней больше недели (браузер не работает в фоне).',
-         gd_on: 'Вкл', gd_off: 'Выкл', gd_sync: 'Синхронизировать', gd_synced: 'Синхронизировано: избранное — %s, история — %s', gd_sync_hint: 'Объединяет избранное и историю активного пользователя с папкой «BN Stream/Sync».',
+         gd_on: 'Вкл', gd_off: 'Выкл', gd_sync: 'Синхронизировать', gd_synced: 'Синхронизировано: избранное — %s, история — %s', gd_sync_hint: 'Объединяет избранное и историю активного пользователя с его личной папкой внутри «BN Stream/Sync». У каждого пользователя своя папка.',
          gd_upload: 'Загрузить видео', gd_uploading: 'Загрузка... %s%', gd_up: 'На папку выше', gd_play: 'Смотреть', gd_loading: 'Загрузка видео... %s%', gd_open_drive: 'Открыть в Google Drive', gd_copy_link: 'Скопировать ссылку Drive', gd_copied: 'Ссылка скопирована', gd_no_play: 'Плеер не загрузился или размер файла неизвестен. Попробуйте ещё раз.', gd_download: 'Скачать',
          gd_too_big: 'Этот браузер не может передавать файл потоком (нет service worker), а для полной загрузки он слишком велик. Можно скопировать его ссылку Drive.',
          gd_expired: 'Вход в Google истёк (он действует один час). Войдите снова.', gd_closed: 'Окно входа закрыто', gd_denied: 'Вход не подтверждён',
@@ -183,6 +246,14 @@
     tok = {token: answer.token, until: Date.now() + (answer.expires || 3600) * 1000};
     try { sessionStorage.setItem('tn_gd', JSON.stringify(tok)); } catch (x) {}
   }
+  // 11.8.1: the folder ids found belong to one Google account: a sign-out or a new sign-in (maybe another account)
+  // forgets them - before, the next account's backup / sync went to the first account's folder ids (404)
+  const folderIds = {}, indexed = {};
+  const forget = () => { for (const o of [folderIds, indexed]) for (const k of Object.keys(o)) delete o[k]; };
+  // 11.8.1: TN.emit('gdrive', 'signin') once a sign-in completed (pop-up, same tab, app sheet, TV code) - marks.js
+  // retries its Continue watching outbox then
+  const announce = () => { try { TN.emit('gdrive', 'signin'); } catch (x) {} };
+  function signedIn(answer) { forget(); keep(answer); announce(); }
 
   // ---- the device flow (TV). The refresh token is kept in localStorage (a TV app restarts often and has no browser to
   // sign in again); it is sent only to oauth2.googleapis.com and revoked on sign-out.
@@ -229,7 +300,7 @@
       await new Promise((ok) => setTimeout(ok, wait * 1000));
       if (stop && stop()) throw fail('cancel', '');
       let a; try { a = pollStep(await postForm(TOKEN_URL, pollBody(c, d.device))); } catch (e) { continue; }
-      if (a.s === 'ok') { keep(a); setRt(a.refresh); return true; }
+      if (a.s === 'ok') { setRt(a.refresh); signedIn(a); return true; }   // 11.8.1: signedIn (was keep)
       if (a.s === 'slow') wait += 5;
       else if (a.s === 'denied') throw fail('denied', t('gd_denied'));
       else if (a.s === 'expired') break;
@@ -262,14 +333,14 @@
         if (e.origin !== location.origin || !e.data || e.data.type !== 'tn_gdrive') return;
         window.removeEventListener('message', done); clearInterval(watch);
         if (e.data.state !== state || !e.data.token) return reject(fail('denied', t('gd_denied')));
-        keep({token: String(e.data.token), expires: Number(e.data.expires) || 3600});
+        signedIn({token: String(e.data.token), expires: Number(e.data.expires) || 3600});   // 11.8.1: signedIn (was keep)
         resolve(true);
       };
       window.addEventListener('message', done);
       watch = setInterval(() => {
         if (!w.closed) return;
         clearInterval(watch);
-        setTimeout(() => { window.removeEventListener('message', done); loadTok(); if (ready()) resolve(true); else reject(fail('closed', t('gd_closed'))); }, 600);
+        setTimeout(() => { window.removeEventListener('message', done); loadTok(); if (ready()) { forget(); announce(); resolve(true); } else reject(fail('closed', t('gd_closed'))); }, 600);   // 11.8.1: + forget, announce
       }, 700);
     });
   }
@@ -291,11 +362,11 @@
     if (!a) return;
     try { localStorage.removeItem('tn_gd_pend'); } catch (x) {}
     if (ready()) return;                             // the pop-up flow already took it
-    keep(a);
+    signedIn(a);                                     // 11.8.1: signedIn (was keep)
     try { if (/^#\/gdrive/.test(location.hash)) TN.route(); else TN.go('#/gdrive'); } catch (x) {}
   });
   function signOut() {
-    const old = tok; tok = null;
+    const old = tok; tok = null; forget();           // 11.8.1: forget the account's folder ids
     try { sessionStorage.removeItem('tn_gd'); } catch (e) {}
     const rt = getRt(); setRt('');
     if (rt) fetch('https://oauth2.googleapis.com/revoke', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'token=' + encodeURIComponent(rt), credentials: 'omit'}).catch(() => {});
@@ -339,17 +410,24 @@
     const j = await (await call(API + '?' + p, {signal})).json();
     return (j.files || []).filter((f) => f && f.id && f.mimeType !== FOLDER);
   }
-  const folderIds = {};
-  async function folder(path) {                      // id of BN Stream[/path], created when missing
+  // 11.8.1: the lookup itself is shared - two callers at once (the page's folder('') and the weekly backup's
+  // folder('Backups'), a sync and a Continue watching archive) used to create "BN Stream" / a user folder twice
+  function folder(path) {                            // id of BN Stream[/path], created when missing
     const key = path || '';
-    if (folderIds[key]) return folderIds[key];
-    let parent = 'root';
-    for (const name of [ROOT].concat(key ? key.split('/') : [])) {
-      const found = (await list(parent, true, name))[0];
-      if (found) parent = found.id;
-      else parent = (await (await call(API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, mimeType: FOLDER, parents: [parent]})})).json()).id;
+    if (!folderIds[key]) {
+      const p = folderIds[key] = (async () => {
+        let parent = 'root';
+        for (const name of [ROOT].concat(key ? key.split('/') : [])) {
+          const found = (await list(parent, true, name))[0];
+          if (found) parent = found.id;
+          else parent = (await (await call(API, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, mimeType: FOLDER, parents: [parent]})})).json()).id;
+        }
+        if (!idOk(parent)) throw fail('drive', 'bad id');
+        return parent;
+      })();
+      p.catch(() => { if (folderIds[key] === p) delete folderIds[key]; });
     }
-    return (folderIds[key] = parent);
+    return folderIds[key];
   }
   async function upload(parent, name, blob) {
     const meta = new Blob([JSON.stringify({name, parents: [parent]})], {type: 'application/json'});
@@ -371,7 +449,10 @@
   async function readJson(parent, name) {
     const f = (await list(parent, false, name))[0];
     if (!f) return {id: '', data: null};
-    try { return {id: f.id, data: JSON.parse(new TextDecoder().decode(await bytes(f.id)))}; } catch (e) { return {id: f.id, data: null}; }
+    // 11.8.1: only a file that is not JSON reads as empty; a failed download (network, 5xx, expired) is thrown - it
+    // used to read as an empty file, and the sync then wrote this device's lists over the other devices' copy
+    const raw = await bytes(f.id);
+    try { return {id: f.id, data: JSON.parse(new TextDecoder().decode(raw))}; } catch (e) { return {id: f.id, data: null}; }
   }
   async function writeJson(parent, name, id, data) {
     const blob = new Blob([JSON.stringify(data)], {type: 'application/json'});
@@ -431,20 +512,93 @@
     TN.put('gdrive_last', Date.now());
   }
   // ---- sync (K07): the active user's favourites / history / removed marks, merged both ways with BN Stream/Sync
+  // 11.8.1: owner answer 7 - each user syncs with BN Stream/Sync/<user id>/ (the layout above). The flat files of
+  // layout 1 (BN Stream/Sync/*.json, written by whichever user was active) are merged ONCE into the user active at
+  // the first sync of the new layout, read back and compared, and only then marked in users_index.json; they are
+  // never deleted (an older Kodi / app keeps reading them until it is updated). Every step that writes into Sync
+  // runs one at a time (a sync, a Continue watching archive), so two of them never write the index at once.
+  const nowSec = () => Math.floor(Date.now() / 1000);
+  let syncLine = Promise.resolve();
+  function inLine(job) { const run = syncLine.then(job); syncLine = run.catch(() => {}); return run; }
+  const userLabel = (uid) => { const u = ((TN.store && TN.store.users && TN.store.users()) || []).filter((x) => x && x.id === uid)[0]; return u ? String(u.name || '') : ''; };
+  async function editIndex(top, fn) {                // read, change, write users_index.json (written only when it changed)
+    const cur = await readJson(top, INDEX_FILE);     // (a damaged index is rebuilt: it holds names and one mark, no user's lists)
+    const r = fn(normIndex(cur.data));
+    if (r[1]) await writeJson(top, INDEX_FILE, cur.id, r[0]);
+    return r[0];
+  }
+  async function userFolderNow(uid) {
+    if (!uidOk(uid)) throw fail('no_user', 'no user');
+    const top = await folder(SYNC_DIR), id = await folder(userPath(uid));
+    if (!indexed[uid]) { await editIndex(top, (d) => indexUser(d, uid, userLabel(uid), nowSec())); indexed[uid] = true; }
+    return id;
+  }
+  const userFolder = (uid) => inLine(() => userFolderNow(uid));
   async function syncNow() {
     if (!TN.store.current()) return [0, 0];   // 11.8.0: no active profile (every user PIN-locked): store.data('') is no user's lists - nothing to merge or write
-    const dir = await folder('Sync'), SD = TN.SyncDoc, store = TN.store, uid = store.current();
-    const [fav, his, rem] = await Promise.all(['favourites.json', 'history.json', 'favourites_removed.json'].map((n) => readJson(dir, n)));
-    const arr = (x) => (Array.isArray(x.data) ? x.data : []);
-    const local = store.data(uid);
-    const merged = SD.merge_user_data(local, Object.assign({}, local, {favourites: arr(fav), history: arr(his), removed: arr(rem)}));
-    store.putData(uid, merged);
-    const now = store.data(uid);
-    await writeJson(dir, 'favourites.json', fav.id, now.favourites || []);
-    await writeJson(dir, 'history.json', his.id, now.history || []);
-    await writeJson(dir, 'favourites_removed.json', rem.id, now.removed || []);
-    return [(now.favourites || []).length, (now.history || []).length];
+    return inLine(() => syncUser(TN.store.current()));
   }
+  async function syncUser(uid) {
+    const SD = TN.SyncDoc, store = TN.store;
+    if (!uidOk(uid)) return [0, 0];
+    const top = await folder(SYNC_DIR), dir = await userFolderNow(uid);
+    const mine = await Promise.all(USER_FILES.map((n) => readJson(dir, n)));
+    const arr = (x) => (Array.isArray(x.data) ? x.data : []);
+    const lists = (r) => ({favourites: arr(r[0]), history: arr(r[1]), removed: arr(r[2])});
+    let remote = lists(mine), flat = null;
+    const pending = flatPending((await readJson(top, INDEX_FILE)).data);
+    if (pending) {
+      const old = await Promise.all(USER_FILES.map((n) => readJson(top, n)));
+      if (old.some((x) => x.id)) { flat = old; remote = SD.merge_user_data(remote, lists(old)); }
+    }
+    const local = store.data(uid);
+    store.putData(uid, SD.merge_user_data(local, Object.assign({}, local, {favourites: remote.favourites, history: remote.history, removed: remote.removed})));
+    const now = store.data(uid), out = [now.favourites || [], now.history || [], now.removed || []];
+    for (let i = 0; i < USER_FILES.length; i++) await writeJson(dir, USER_FILES[i], mine[i].id, out[i]);
+    if (pending) {
+      let same = true;
+      if (flat) {
+        const back = await Promise.all(USER_FILES.map((n) => readJson(dir, n)));
+        same = back.every((b, i) => b.data !== null && SD.canon(b.data) === SD.canon(out[i]));
+      }
+      const files = {};
+      if (flat) USER_FILES.forEach((n, i) => { files[n] = arr(flat[i]).length; });
+      if (same) await editIndex(top, (d) => (flatPending(d) ? [indexFlat(d, flat ? uid : '', nowSec(), 'web', files), true] : [d, false]));
+    }
+    return [out[0].length, out[1].length];
+  }
+  // SHARED INTERFACE (marks.js): finished Continue watching entries -> BN Stream/Sync/<uid>/continue-history.json.
+  // -> {ok: true, count} | {ok: false, why: 'signed_out' | 'no_user' | 'offline' | 'error'}; never throws.
+  function archiveMarks(uid, entries) {
+    return inLine(() => archiveNow(uid, entries)).catch(() => ({ok: false, why: 'error'}));
+  }
+  async function archiveNow(uid, entries) {
+    const known = ((TN.store && TN.store.users && TN.store.users()) || []).some((u) => u && u.id === uid);
+    if (!uidOk(uid) || !known) return {ok: false, why: 'no_user'};
+    if (!ready() && !getRt()) return {ok: false, why: 'signed_out'};
+    if (root.navigator && root.navigator.onLine === false) return {ok: false, why: 'offline'};
+    const add = (Array.isArray(entries) ? entries : []).filter((e) => isObj(e) && typeof e.key === 'string' && e.key);
+    if (!add.length) return {ok: true, count: 0};
+    try {
+      const dir = await userFolderNow(uid);
+      const files = await list(dir, false, CONT_FILE);
+      let doc = null;
+      for (const f of files) {                       // (two devices that created the file at once: both copies are read)
+        const raw = await bytes(f.id);
+        let d; try { d = JSON.parse(new TextDecoder().decode(raw)); } catch (e) { d = undefined; }
+        if (d === undefined && f === files[0]) return {ok: false, why: 'error'};   // the file written to is never replaced unread
+        doc = mergeContinue(doc, contEntries(d));
+      }
+      await writeJson(dir, CONT_FILE, files.length ? files[0].id : '', mergeContinue(doc, add));
+      return {ok: true, count: add.length};
+    } catch (e) {
+      if (e && e.code === 'expired') return {ok: false, why: 'signed_out'};
+      if ((root.navigator && root.navigator.onLine === false) || e instanceof TypeError) return {ok: false, why: 'offline'};   // (fetch's own network failure)
+      return {ok: false, why: 'error'};
+    }
+  }
+  core.userFolder = userFolder;
+  core.archiveMarks = archiveMarks;
 
   // ---- play (K08): Range requests with the header -> the page's stream proxy -> the site player
   let lastStream = null;
@@ -492,7 +646,8 @@
     });
   }
 
-  TN.registerProvider('gdrive', {kinds: ['service'], label: 'Google Drive', ready, signIn, signInHere, signOut, about, folder, list, search, upload, bytes, range, play, backupNow, syncNow});
+  TN.registerProvider('gdrive', {kinds: ['service'], label: 'Google Drive', ready, signIn, signInHere, signOut, about, folder, list, search, upload, bytes, range, play, backupNow, syncNow, userFolder, archiveMarks});
+  if (ready() || getRt()) setTimeout(announce, 0);   // 11.8.1: signed in already (the same-tab sign-in came back, a TV's refresh token): marks.js may retry
 
   // ------------------------------------------------------------ the page
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
