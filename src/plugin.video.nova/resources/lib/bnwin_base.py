@@ -46,6 +46,8 @@ STR = {
     'r_movies': (u'סרטים חמים השבוע', u'Trending movies', u'Популярные фильмы недели'),
     'r_series': (u'סדרות חמות השבוע', u'Trending series', u'Популярные сериалы недели'),
     'r_top': (u'הסרטים המדורגים ביותר', u'Top rated movies', u'Лучшие фильмы'),
+    'minutes': (u'%d דק׳', u'%d min', u'%d мин'),
+    'watched': (u'נצפה', u'Watched', u'Просмотрено'),
     'cast': (u'שחקנים: %s', u'Cast: %s', u'В ролях: %s'),
     'director': (u'במאי: %s', u'Director: %s', u'Режиссёр: %s'),
     'creators': (u'יוצרים: %s', u'Created by: %s', u'Создатели: %s'),

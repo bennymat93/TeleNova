@@ -35,6 +35,28 @@ def path_lang_en():
     return tmdb_lang().startswith('en')
 
 
+def watched_eps(history, tid, s):
+    """episode numbers of season s that history holds (keys 'tv:<id>:<s>:<e>')"""
+    out = set()
+    for h in history or []:
+        k = (h.get('key') or '').split(':') if isinstance(h, dict) else []
+        if len(k) == 4 and k[0] == 'tv' and k[1] == str(tid) and k[2] == str(s) and k[3].isdigit():
+            out.add(int(k[3]))
+    return out
+
+
+def episode_facts(ep, seen=False):
+    """the line under an episode's name, like the web: air date · length · rating · watched"""
+    facts = [ep.get('air_date') or '']
+    if ep.get('runtime'):
+        facts.append(B.s('minutes', int(ep['runtime'])))
+    if ep.get('vote_average'):
+        facts.append(u'★ %.1f' % float(ep['vote_average']))
+    if seen:
+        facts.append(u'✓ ' + B.s('watched'))
+    return u' · '.join(x for x in facts if x)
+
+
 def certification(d, countries=('IL', 'US')):
     """the age rating TMDb keeps for Israel, else the US one ('' when none)"""
     rows = {}
@@ -191,6 +213,7 @@ class Title(B.BNWindow):
         if ts == s:                     # 11.14.1: the Play target (resume / next / first) by the same rule
             self.set_off(unaired.off_at(pairs, td, s, te, last)[0])
         dim_on, dim_lvl = _A.getSetting('unaired_dim') != 'false', _A.getSetting('unaired_dim_lvl')
+        seen = watched_eps(load('history.json', []), self.tid, s)
         for ep, (off, aday) in zip(eps, air):
             n = ep.get('episode_number')
             mark = ''
@@ -199,7 +222,7 @@ class Title(B.BNWindow):
             a = art(ep)
             text = u'%s · %s' % (core.se_code(s, n), ep.get('name') or '')
             rows.append(B.item(unaired.label(text, aday, ui_lang(), dim_on, dim_lvl) if off else text,
-                               ep.get('air_date') or '', art={'thumb': a.get('thumb', '')},
+                               B.T(episode_facts(ep, n in seen)), art={'thumb': a.get('thumb', '')},
                                props={'e': str(n), 'mark': mark, 'unaired': '1' if off else '', 'aday': aday,
                                       'plot': B.T((ep.get('overview') or '')[:200])}))
         self.set_rail(EPISODES, rows, select_first=False)

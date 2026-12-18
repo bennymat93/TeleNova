@@ -218,6 +218,12 @@ check('play label = next episode', t.ctls[TT.PLAY].label, 'Play S01E04')
 check('buttons lead down to seasons', t.ctls[TT.PLAY].down, TT.SEASONS)
 check('episodes listed', len(t.ctls[TT.EPISODES].items), 5)
 check('next episode selected + marked', (t.ctls[TT.EPISODES].sel, t.ctls[TT.EPISODES].items[3].getProperty('mark')), (3, 'bn_rd_arc.png'))
+check('watched episode says so (history S01E03)', t.ctls[TT.EPISODES].items[2].label2, u'2011-05-03 · ✓ ' + B.s('watched'))
+check('unwatched episode: air date only', t.ctls[TT.EPISODES].items[0].label2, u'2011-05-01')
+check('episode facts: length and rating', TT.episode_facts({'air_date': '2020-01-01', 'runtime': 52, 'vote_average': 8.25}),
+      u'2020-01-01 · ' + B.s('minutes', 52) + u' · ★ 8.2')
+check('watched_eps reads only that series and season', TT.watched_eps(
+    [{'key': 'tv:1399:1:3'}, {'key': 'tv:1399:2:1'}, {'key': 'tv:13:1:5'}, {'key': 'movie:603'}, 'x'], 1399, 1), {3})
 del st.EVENTS[:]
 t.onClick(TT.PLAY)
 a = args_of(builtins()[0])
