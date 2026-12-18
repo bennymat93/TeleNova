@@ -3,7 +3,8 @@
 //  1. "קישור עם כתוביות מובנות בעברית וגם איכות ומהירות בינונית ומעלה יהיה בכרטיס 'הכי טוב'" - a link with Hebrew
 //     subtitles inside the file whose picture (720p+) and speed (recOf's speed points >= 12.5 of 25) are medium or better
 //     takes the best card (web/sources.js heCardOk / heCardPick; the Kodi ladder's best mark: bnwin_core.best_index);
-//     none qualifies -> the card's old choice.
+//     none qualifies -> the card's old choice. 11.14.1: without Hebrew subtitles 1080p+ qualifies too, and a speed must
+//     be measured (t_best_1141.js).
 //  2. "רגע בו הניגון נעצר יהיה תמיד הכי חזק" - the newest stop wins: a resume point of the player saved after the mark's
 //     last stop beats the lock (web/marks.js 'start', placeOf), a stop / Mark after it is newer again.
 // No network, no browser. Ends with "t_best_resume_1114 OK".
@@ -21,14 +22,18 @@ const rd = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
 // ---- 1. the best card (sources.js)
 const S = require(path.join(WEB, 'sources.js'));
 S.bestRows([], '', 0, 0);                         // no measured connection, no running time
-const he = (o) => Object.assign({label: 'Movie.2023.1080p.WEB-DL HebSub.mkv', quality: 1080, status: 'tg', size: 0}, o);
-ok(S.heCardOk(he()), '1080p, Hebrew subtitles inside, speed not measured (medium): qualifies');
+// 11.14.1 (owner): no more guessing - a speed must be measured (a test's rate), and a link without Hebrew subtitles inside
+// takes the card at 1080p or more (t_best_1141.js has the whole new rule); the rows here carry a measured fast test
+const he = (o) => Object.assign({label: 'Movie.2023.1080p.WEB-DL HebSub.mkv', quality: 1080, status: 'tg', size: 0, probe: {ok: true, mbit: 20}}, o);
+ok(S.heCardOk(he()), '1080p, Hebrew subtitles inside, measured fast: qualifies');
+ok(!S.heCardOk(he({probe: null})), '11.14.1: speed not measured yet: not before the check answers');
 ok(S.heCardOk(he({label: 'Movie.2023.720p מתורגם', quality: 720})), '720p is medium');
 ok(S.heCardOk(he({label: 'Movie.2023.2160p HebSub', quality: 2160})), '4K is above medium');
 ok(!S.heCardOk(he({label: 'Movie.2023.480p HebSub', quality: 480})), '480p is below medium');
 ok(!S.heCardOk(he({label: 'Movie.2023 HebSub', quality: 0})), 'a quality the name does not give is not known to be medium');
-ok(!S.heCardOk(he({label: 'Movie.2023.1080p.WEB-DL.mkv'})), 'no Hebrew subtitles inside: not this rule');
-ok(!S.heCardOk(he({label: 'Movie.2023.1080p ללא תרגום'})), '"no subtitles" in the name: not this rule');
+ok(S.heCardOk(he({label: 'Movie.2023.1080p.WEB-DL.mkv'})), '11.14.1: no Hebrew subtitles inside, but 1080p (high): qualifies');
+ok(!S.heCardOk(he({label: 'Movie.2023.720p.WEB-DL.mkv', quality: 720})), '11.14.1: no Hebrew subtitles inside and 720p: not enough');
+ok(!S.heCardOk(he({label: 'Movie.2023.720p ללא תרגום', quality: 720})), '"no subtitles" in the name and 720p: not enough');
 ok(!S.heCardOk(he({probe: {ok: true, mbit: 1}})), 'measured far slower than a 1080p file needs (6 Mbit): below medium');
 ok(S.heCardOk(he({probe: {ok: true, mbit: 7}})), 'measured a bit faster than the file needs: medium');
 ok(S.heCardOk(he({probe: {ok: true, mbit: 20}})), 'measured fast: above medium');
@@ -36,22 +41,27 @@ ok(!S.heCardOk(he({dead: true})), 'a dead link never');
 eq(S.recOf(he({probe: {ok: true, mbit: 20}}), '', 0, 0).speed, 25, 'recOf gives its speed points');
 S.bestRows([], '', 2e6, 0);                       // this connection: 2 Mbit/s - a 1080p file (6 Mbit) is too slow
 ok(!S.heCardOk(he()), 'a slow connection: the speed is below medium');
+eq(S.heCardState(he({probe: null})), 'no', 'a connection known to be too slow decides without a check');
 ok(S.heCardOk(he({label: 'Movie.2023.720p HebSub', quality: 720, probe: {ok: true, mbit: 20}})) === false, '720p needs 3 Mbit: 2 Mbit is below medium');
 S.bestRows([], '', 0, 0);
 {
   const plain = {label: 'Movie.2023.2160p.REMUX.mkv', quality: 2160, status: 'tg', probe: {ok: true, mbit: 50}};
   const low = he({label: 'Movie.2023.480p HebSub', quality: 480});
-  const a = he({label: 'Movie.2023.1080p HebSub A'}), b = he({label: 'Movie.2023.720p HebSub B', quality: 720, probe: {ok: true, mbit: 9}});
-  eq(S.heCardPick([plain, low, a, b], () => true), b, 'among the qualifying rows the tested-good one first');
-  eq(S.heCardPick([plain, low, a], () => true), a, 'else the first qualifying row in the list order');
-  eq(S.heCardPick([plain, low], () => true), null, 'none qualifies: null (the card keeps its old choice)');
+  // a: its rate measured on this device's torrent engine (a verified swarm), not tested; b: tested good
+  const a = he({label: 'Movie.2023.1080p HebSub A', probe: null, status: 'torrent', hash: 'aa', p2p: {state: 'verified', rate: 3e6}});
+  const b = he({label: 'Movie.2023.720p HebSub B', quality: 720, probe: {ok: true, mbit: 9}});
+  ok(S.heCardOk(a), 'a measured swarm rate is a measured speed');
+  eq(S.heCardPick([plain, low, a, b], () => true), b, 'among the qualifying Hebrew rows the tested-good one first');
+  eq(S.heCardPick([plain, low, a], () => true), a, '11.14.1: Hebrew subtitles inside first, then the list order (the 4K row without them waits)');
+  eq(S.heCardPick([plain, low], () => true), plain, '11.14.1: no Hebrew row qualifies: a 4K row without subtitles does');
+  eq(S.heCardPick([low], () => true), null, 'none qualifies: null (the card keeps its old choice)');
   eq(S.heCardPick([a, b], (r) => r !== b), a, 'a row the card may not take (not usable) is skipped');
 }
 {
   const src = rd('sources.js');
-  ok(/const heBest = heCardPick\(ar\.one \? ar\.top \|\| \[\] : cardPool, usable\);\s*\n\s*const best = heBest \|\| \(/.test(src), 'the card: the Hebrew rule first, the old choice when none qualifies');
+  ok(/const hePool = ar\.one \? ar\.top \|\| \[\] : cardPool;/.test(src) && /const heBest = heCardPick\(hePool, usable\);\s*\n\s*const best = heBest \|\| \(/.test(src), 'the card: the Hebrew rule first, the old choice when none qualifies');
   ok(/cardPool = bestRowsNow\.concat\(rest\.filter/.test(src), 'the pool: the rows on the screen first, then the ones behind "show more"');
-  ok(/const early = heBest \? \(heBest\.probe && heBest\.probe\.ok === true \? heBest : null\) : shown\.find/.test(src), 'automatic play follows the card');
+  ok(/const early = heWait\.length \? null : heBest \? \(heBest\.probe && heBest\.probe\.ok === true \? heBest : null\) : shown\.find/.test(src), 'automatic play follows the card (11.14.1: not while it waits on a check)');
   ok(src.indexOf('// 11.14.0') > 0, 'the change is marked');
 }
 

@@ -840,8 +840,9 @@
     const pipB = btn('pl-pip', 'pip', t('pl_pip'), () => pip());
     const fullB = btn('pl-full', 'full', t('pl_full'), () => fullscreen(), t('pl_l_full'));
     // 11.6.0 (owner's ask): Mark - this video goes to Continue watching from here (web/marks.js); left of Links. Shown once
-    // the module is there, for a video with a place (a key, not live)
-    const markB = btn('pl-mark', 'mark', '', () => { const r = markEv(s, 'mark'); if (r && r.text) flash(r.text, 2500); else markB.hidden = !s.key || s.live; poke(); }, ' '); markB.hidden = true;
+    // the module is there, for a video with a place (a key, not live). 11.14.1: named "Continue watching" until marks.js
+    // names it (a screen reader had an empty name)
+    const markB = btn('pl-mark', 'mark', t('m_continue'), () => { const r = markEv(s, 'mark'); if (r && r.text) flash(r.text, 2500); else markB.hidden = !s.key || s.live; poke(); }, ' '); markB.hidden = true;
     const markShow = () => {
       const M = G.TNMarks;
       if (!alive() || !M || typeof M.label !== 'function') return;
@@ -905,7 +906,7 @@
     function poke() {
       root.classList.remove('pl-idle');
       clearTimeout(idleT);
-      idleT = setTimeout(() => { if (alive() && !busy()) { if (bottom.contains(doc.activeElement) || top.contains(doc.activeElement)) root.focus({preventScroll: true}); root.classList.add('pl-idle'); } }, tv ? 5000 : 3000);
+      idleT = setTimeout(() => { if (alive() && !busy()) { const a = doc.activeElement; if (bottom.contains(a) || top.contains(a) || (!tv && a && a.tagName === 'IFRAME' && root.contains(a) && root.classList.contains('pl-embed-tap'))) root.focus({preventScroll: true}); root.classList.add('pl-idle'); } }, tv ? 5000 : 3000);
     }
     s.cleanup.push(() => clearTimeout(idleT));
     const hidden = () => root.classList.contains('pl-idle');
@@ -914,6 +915,10 @@
     let touchAt = 0;
     ['touchstart', 'touchend'].forEach((k) => on(root, k, () => { touchAt = Date.now(); }, {capture: true, passive: true}));
     on(root, 'mousemove', () => { if (Date.now() - touchAt > 700) poke(); }); on(root, 'focusin', poke);
+    // 11.14.1: while the taps go into an embedded player (pl-embed-tap), our tap layer gets none, so once the controls hid
+    // there was no way back to them (Back included). A tap inside the frame moves the focus into it: the window's blur
+    // tells us, and the controls come back; when they hide again the focus returns here, so the next tap blurs again.
+    on(G, 'blur', () => setTimeout(() => { if (alive() && root.classList.contains('pl-embed-tap') && doc.activeElement && doc.activeElement.tagName === 'IFRAME' && root.contains(doc.activeElement)) poke(); }, 0));
     // V10 INPUT: after a mouse click on a control the keys are the film's again (Space = pause, the arrows = seek)
     on(root, 'click', (e) => { if (e.detail > 0 && !tv) setTimeout(() => { const a = doc.activeElement; if (alive() && panel.hidden && card.hidden && a && a !== root && (top.contains(a) || row.contains(a))) root.focus({preventScroll: true}); }, 0); }, true);
 

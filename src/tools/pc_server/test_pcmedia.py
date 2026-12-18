@@ -89,7 +89,9 @@ class Pure(unittest.TestCase):
     def test_outside_cannot_sign_inside(self):
         h = FakeH('/media/sign?u=' + urllib.parse.quote('http://192.168.1.1/a.mkv', safe=''), external=True)
         pcmedia.handle(h)
-        self.assertEqual(h.code, 403 if pcmedia.available() else 503)
+        # 11.14.1: the inside-address check comes first, so an outside caller gets 403 with or without ffmpeg
+        # (GitHub's runner has no ffmpeg on PATH; the old expectation of 503 there was wrong)
+        self.assertEqual(h.code, 403)
 
     def test_ff_args(self):
         a = pcmedia.ff_args('https://h/x.mkv', 'copy', 'aac', 1, 12.5)

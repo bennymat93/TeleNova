@@ -555,10 +555,17 @@ def media_item(m, it, d=None):
         orig = it.get('original_title') or ''
         target = url(a='play', m='movie', id=it['id'], q=('%s %s' % (title, year)).strip(),
                      alt=('%s %s' % (orig, year)).strip() if orig and orig != title else '')
-        if providers.telegram_on():
-            ctx.append((providers.s('tg_src'), 'PlayMedia(%s)' % providers.telegram_url('movie', it['id'], title=title,
-                                                                                      mode='play', year=year, select=1)))
-        ctx.append((providers.s('hub_search'), 'Container.Update(%s)' % url(a='hub_search', q=title)))
+        # 11.14.1 (owner): "If the video does not exist anywhere yet, there is no need for a search button." A film whose
+        # release day is after today: opening it says so (with its day), and the context menu has no search items
+        from resources.lib import unaired
+        off, rday = unaired.future(it.get('release_date'), unaired.today())
+        if off:
+            target = url(a='unaired', d=rday, k='movie')
+        else:
+            if providers.telegram_on():
+                ctx.append((providers.s('tg_src'), 'PlayMedia(%s)' % providers.telegram_url('movie', it['id'], title=title,
+                                                                                          mode='play', year=year, select=1)))
+            ctx.append((providers.s('hub_search'), 'Container.Update(%s)' % url(a='hub_search', q=title)))
         li.addContextMenuItems(ctx)
         xbmcplugin.addDirectoryItem(HANDLE, target, li, False)
     else:
@@ -835,12 +842,13 @@ def episodes(tv_id, s):
         tgctx = [(providers.s('tg_src'), 'PlayMedia(%s)' % providers.telegram_url(
             'episode', tv_id, s, e['episode_number'], show.get('name') or '', mode='play', select=1,
             ert=e.get('runtime') or 0))] if tg_on else []
-        li.addContextMenuItems(tgctx + [
-                                (providers.s('hub_search'), 'Container.Update(%s)' % url(a='hub_search', q=show.get('name') or '',
-                                                                                         s=s, e=e['episode_number']))])
+        if not off:                 # 11.14.1 (owner): not out yet - no search from the context menu either
+            li.addContextMenuItems(tgctx + [
+                                    (providers.s('hub_search'), 'Container.Update(%s)' % url(a='hub_search', q=show.get('name') or '',
+                                                                                             s=s, e=e['episode_number']))])
         target = url(a='play', m='episode', id=tv_id, s=s, e=e['episode_number'], q=show.get('name') or '',
                      alt=show.get('original_name') if show.get('original_name') != show.get('name') else '')
-        if off:                     # 11.8.1: no search for an episode that is not out yet (the context menu still can)
+        if off:                     # 11.8.1: no search for an episode that is not out yet (11.14.1: nor its context menu)
             target = url(a='unaired', d=aday)
         xbmcplugin.addDirectoryItem(HANDLE, target, li, False)
     end('episodes', cache=False)
@@ -1117,8 +1125,8 @@ def router(p):
         'radio_tags': lambda: radio.tags(HANDLE, url, folder, end),
         'radio_list': lambda: radio.listing(HANDLE, url, end, **p),
         'noop': lambda: HANDLE >= 0 and xbmcplugin.endOfDirectory(HANDLE, succeeded=True, cacheToDisc=False),
-        # 11.8.1: an episode that has not aired yet was opened: say so (with its day) instead of searching
-        'unaired': lambda: xbmcgui.Dialog().notification('BN Stream', __import__('resources.lib.unaired', fromlist=['x']).toast(p.get('d', ''), ui_lang()),
+        # 11.8.1: an episode that has not aired yet was opened: say so (with its day) instead of searching (11.14.1: k=movie, a film)
+        'unaired': lambda: xbmcgui.Dialog().notification('BN Stream', __import__('resources.lib.unaired', fromlist=['x']).toast(p.get('d', ''), ui_lang(), p.get('k') or 'episode'),
                                                          xbmcgui.NOTIFICATION_INFO, 4000),
         'libs': lambda: (category(providers.s('library')), providers.library(HANDLE, url)),
         'lib_cat': lambda: providers.library_cat(HANDLE, url, p['cat']),

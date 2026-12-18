@@ -1501,7 +1501,7 @@ html[data-shell="tv"] .mk-cell>.mk-rm{min-height:48px;font-size:1rem}
    v10.css (both load around this file). Room is kept for one more button in the end group. */
 html[data-shell="tv"] body .pl-root .pl-bottom,html.tv body .pl-root .pl-bottom{padding:2.5rem 4vw max(2.5vh,var(--safe-b,0px));background:linear-gradient(to top,rgba(0,0,0,.82) 0,rgba(0,0,0,.6) 55%,rgba(0,0,0,0) 100%)}
 html[data-shell="tv"] body .pl-root .pl-top,html.tv body .pl-root .pl-top{padding:max(2.5vh,var(--safe-t,0px)) 4vw 2.5rem;background:linear-gradient(to bottom,rgba(0,0,0,.75) 0,rgba(0,0,0,0) 100%)}
-html[data-shell="tv"] body .pl-root .pl-top .pl-btn,html.tv body .pl-root .pl-top .pl-btn{min-width:4rem;height:4rem}
+html[data-shell="tv"] body .pl-root .pl-top .pl-btn,html.tv body .pl-root .pl-top .pl-btn{min-width:max(44px,4rem);height:max(44px,4rem)}
 html[data-shell="tv"] body .pl-root .pl-titles b,html.tv body .pl-root .pl-titles b{font-size:1.05em}
 html[data-shell="tv"] body .pl-root .pl-status:empty,html.tv body .pl-root .pl-status:empty{min-height:0;margin:0}
 html[data-shell="tv"] body .pl-root .pl-seekrow,html.tv body .pl-root .pl-seekrow{gap:1.25rem;font-size:1.5rem;line-height:1}
@@ -1537,6 +1537,8 @@ html[data-shell="tv"] body .pl-root:not(.pl-idle) .cp-cues,html.tv body .pl-root
 .unaired>.img,.unaired>.ep-still{opacity:var(--unaired-dim,.6);transition:opacity .15s}
 .cat-ep.unaired>div:not(.img),.card.unaired>.t,.card.unaired>.s,.eprow.unaired>.ep-body{opacity:var(--unaired-text,.8);transition:opacity .15s}
 html .unaired.unaired.unaired:focus>*,html .unaired.unaired.unaired:focus-visible>*,html .unaired.unaired.unaired:focus-within>*{opacity:1}
+/* 11.14.1 (owner): a not-aired episode row is a plain block with no Play (catalog.js episodeRow): no hand, no hover */
+div.hrow.cat-ep.unaired{cursor:default}html[data-input="pointer"] div.hrow.cat-ep.unaired:hover{background:none}
 /* 11.8.1: Continue watching History: the line about finished videos waiting for Google Drive, with its link */
 .mk-wait{display:flex;flex-wrap:wrap;align-items:center}
 .mk-wait>.mk-wait-go{margin-inline-start:8px;min-height:36px;padding:4px 12px;display:inline-flex;align-items:center}

@@ -71,7 +71,7 @@ function context(fetchImpl, extra) {
   const cat = rd('catalog.js');
   ok(/if \(shown\.has\(kind \+ ':' \+ it\.id\)\) continue;/.test(cat), 'catalogue: each title once in an endless list');
   ok(/\(a\.season_number === 0\) - \(b\.season_number === 0\)/.test(cat), 'catalogue: specials after the seasons');
-  ok(/const back = at >= 0 \? list\.children\[at\] : null;/.test(cat), 'catalogue: the episode row keeps the focus when plots come');
+  ok(/const back = at >= 0 \? \(can\(rows\[at\]\) \? rows\[at\] : rows\.slice\(0, at\)\.reverse\(\)\.find\(can\) \|\| rows\.slice\(at\)\.find\(can\)\) : null;/.test(cat), 'catalogue: the episode row keeps the focus when plots come (11.14.1: a not-aired row hands it to the nearest Play row)');
   ok(/if \(page > 1 && !fresh && page < pages && ctx\.current\(\)\) setTimeout\(/.test(cat), 'catalogue: a page of titles all shown already asks for the next one');
   ok(/catch \(e\) \{ bad = true; \}/.test(cat) && /if \(bad\) failed\(ctx\);/.test(cat), 'catalogue: a failed search shows the error, not "nothing found"');
   ok(!/\$\{by\[n\]\.length\} · /.test(cat), 'catalogue: key-less seasons: no dangling " · "');

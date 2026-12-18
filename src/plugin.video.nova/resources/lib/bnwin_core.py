@@ -75,10 +75,17 @@ _HEB_SUBS = re.compile(u'(?i)(תרגום|hebsub|מתורגם|heb[ ._-]?sub)')
 QUALITY_RANK = {'2160': 4, '1080': 3, '720': 2, '480': 1, '': 0}
 # 11.14.0 (owner: "a link with built-in Hebrew subtitles AND medium-or-better quality and speed is the best one"): the
 # web's rule (sources.js heCardOk). Medium picture = 720p or more (a quality the name does not give is not known to be
-# medium); speed: this list measures none, and the web counts a speed not measured as medium, so speed holds no row
-# back here. "Built in" = the name says the file is translated (_HEB_SUBS), not when it says "no subtitles" (_HEB_NOSUB).
+# medium); speed: this list measures none, and the web then counted a speed not measured as medium (no longer since
+# 11.14.1), so speed holds no row back here. "Built in" = the name says the file is translated (_HEB_SUBS), not when it says "no subtitles" (_HEB_NOSUB).
 _HEB_NOSUB = re.compile(u'(?i)(ללא (?:תרגום|כתוביות)|בלי (?:תרגום|כתוביות)|לא מתורגם|\\bno[ ._-]?subs?\\b)')
 BEST_HE_Q = 2
+# 11.14.1 (owner: "If there are subtitles then the quality condition is medium and up ... if there are, medium quality
+# is enough; if not, high quality only."): a row WITHOUT Hebrew subtitles inside takes the mark at 1080p or more (high);
+# with them 720p is enough (as above). Kodi reads no file header and measures no rate for this list, so it decides on
+# what is known only: the quality and the subtitles the name / plot states (a quality the name does not give never
+# qualifies; subtitles the name does not state count as none, so such a row needs 1080p). Speed still holds no row back
+# here (nothing measured; the web now checks it before its card). Hebrew-subtitle rows first, as on the web card.
+BEST_HIGH_Q = 3
 
 
 def he_subs_in(text):
@@ -87,12 +94,21 @@ def he_subs_in(text):
     return bool(_HEB_SUBS.search(text)) and not _HEB_NOSUB.search(text)
 
 
+def best_ok(r):
+    """11.14.1: the row may take the "best" mark: ready / checking, and 720p or more with Hebrew subtitles inside or
+    1080p or more without them"""
+    q = QUALITY_RANK.get(r.get('quality') or '', 0)
+    return r.get('state') in ('ready', 'checking') and q >= (BEST_HE_Q if r.get('hesub') else BEST_HIGH_Q)
+
+
 def best_index(rows):
     """11.14.0: which ranked row gets the "best" mark: the first ready / checking row with Hebrew subtitles inside and
-    720p or more; none -> the first row when it is ready / checking (as before); else -1"""
-    for i, r in enumerate(rows):
-        if r['state'] in ('ready', 'checking') and r.get('hesub') and QUALITY_RANK.get(r['quality'], 0) >= BEST_HE_Q:
-            return i
+    720p or more; 11.14.1: else the first ready / checking row of 1080p or more (best_ok); none -> the first row when it
+    is ready / checking (as before); else -1"""
+    for want_he in (True, False):
+        for i, r in enumerate(rows):
+            if bool(r.get('hesub')) == want_he and best_ok(r):
+                return i
     return 0 if rows and rows[0]['state'] in ('ready', 'checking') else -1
 # readiness (rule 4: shape + word, never colour only): mark texture and word key of each state
 READY = {'ready': ('bn_rd_dot.png', 'rd_ready'), 'checking': ('bn_rd_arc.png', 'rd_checking'),
@@ -158,7 +174,7 @@ def ladder_rows(groups):
     order = {'ready': 0, 'checking': 1, 'unknown': 2, 'failed': 3}
     rows.sort(key=lambda r: (order[r['state']], r['group'], -QUALITY_RANK[r['quality']],
                              0 if r['audio'] == 'dub' else 1, -r['size'], r['n']))
-    top = best_index(rows)                  # 11.14.0 (owner): a Hebrew-subtitles row of 720p+ takes the best mark
+    top = best_index(rows)                  # 11.14.0 / 11.14.1 (owner): Hebrew subtitles + 720p, else 1080p, take the best mark
     for i, r in enumerate(rows):
         r['rank'] = i + 1
         r['best'] = i == top

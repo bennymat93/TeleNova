@@ -84,6 +84,19 @@ check('filter all', len(C.filter_rows(rows, 'all')), 6)
 C.mark_failed(rows, 'http://t/4', 'did not start')
 check('failed stays in place', (rows[0]['state'], rows[0]['reason'], rows[0]['best'], len(rows)), ('failed', 'did not start', False, 6))
 check('every state has a mark + word', sorted(C.READY), ['checking', 'failed', 'ready', 'unknown'])
+# 11.14.1 (owner): Hebrew subtitles inside -> 720p is enough; without them only 1080p or more; Hebrew-subtitle rows first
+_b = lambda gs: [r['label'] for r in C.ladder_rows(gs) if r['best']]
+check('best: subs + 720p', _b([('telescope', 'TG', [{'label': u'Film 720p מתורגם', 'file': 'a'}]), ('telescope', 'TG2', [{'label': 'Film 1080p', 'file': 'b'}])]),
+      [u'Film 720p מתורגם'])
+check('best: no subs + 720p skipped for 1080p', _b([('telescope', 'TG', [{'label': u'Film 720p ללא תרגום', 'file': 'a'}]), ('telescope', 'TG2', [{'label': 'Film 1080p', 'file': 'b'}])]),
+      ['Film 1080p'])
+check('best: subs not stated + 720p needs 1080p', _b([('telescope', 'TG', [{'label': 'Film 720p', 'file': 'a'}]), ('telescope', 'TG2', [{'label': 'Film 1080p', 'file': 'b'}])]),
+      ['Film 1080p'])
+check('best: no quality never qualifies (first row as before)', _b([('telescope', 'TG', [{'label': u'Film מתורגם', 'file': 'a'}]), ('telescope', 'TG2', [{'label': 'Film 720p', 'file': 'b'}])]),
+      [u'Film מתורגם'])
+check('best_ok', [C.best_ok({'state': 'ready', 'quality': q, 'hesub': h}) for q, h in (('720', True), ('720', False), ('1080', False), ('', True), ('2160', False))],
+      [True, False, True, False, True])
+check('best_ok unknown state', C.best_ok({'state': 'unknown', 'quality': '1080', 'hesub': True}), False)
 
 # next episode from history
 seasons = [(0, 5), (1, 10), (2, 8)]

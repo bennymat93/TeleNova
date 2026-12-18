@@ -13,6 +13,7 @@ except ImportError:                     # pragma: no cover
 from . import bnwin_base as B
 from . import bnwin_core as core
 from . import bnwin_routes as routes
+from . import unaired
 from .common import load, tmdb, art, IMG
 
 PLAY, LINKS, FAV = 301, 302, 303
@@ -32,6 +33,7 @@ def play_url(m, tid, q, s=None, e=None, alt=''):
 class Title(B.BNWindow):
     RAILS = (SEASONS, MORE)
     DEFAULT_FOCUS = PLAY
+    off = False                 # 11.14.1: the film / the series' target episode is not out yet (Play and All links hidden)
 
     def fill(self):
         self.m = 'movie' if self.args.get('m') == 'movie' else 'tv'
@@ -84,6 +86,7 @@ class Title(B.BNWindow):
         meta += [g.get('name') for g in (d.get('genres') or [])[:3] if g.get('name')]
         self.setProperty('meta', B.T(u' · '.join(x for x in meta if x)))
         if self.m == 'movie':
+            self.set_off(unaired.future(d.get('release_date'), unaired.today())[0])     # 11.14.1: a film not out yet
             self.fill_more(d)
         else:
             self.fill_series(d)
@@ -133,12 +136,14 @@ class Title(B.BNWindow):
         ts, te, why = self.target
         rows = []
         # 11.8.1: episodes that have not aired yet: grey by the dimming setting, "(Airs <day>)", a press says so
-        from . import unaired
         from .common import ADDON as _A, ui_lang
         eps = season.get('episodes') or []
         td = unaired.today()
-        air = unaired.marks([(ep.get('episode_number'), ep.get('air_date')) for ep in eps], td, s,
-                            unaired.last_of(getattr(self, 'd', None) or {}, td))
+        last = unaired.last_of(getattr(self, 'd', None) or {}, td)
+        pairs = [(ep.get('episode_number'), ep.get('air_date')) for ep in eps]
+        air = unaired.marks(pairs, td, s, last)
+        if ts == s:                     # 11.14.1: the Play target (resume / next / first) by the same rule
+            self.set_off(unaired.off_at(pairs, td, s, te, last)[0])
         dim_on, dim_lvl = _A.getSetting('unaired_dim') != 'false', _A.getSetting('unaired_dim_lvl')
         for ep, (off, aday) in zip(eps, air):
             n = ep.get('episode_number')
@@ -158,8 +163,40 @@ class Title(B.BNWindow):
             except (RuntimeError, TypeError):
                 pass
 
+    # --- 11.14.1 (owner): "If the video does not exist anywhere yet, there is no need for a search button."
+    def set_off(self, off):
+        """a film, or the series' Play target, that is not out yet: Play (301) and All links (302) are hidden, whatever
+        the dimming setting; the page keeps its name, plot, meta and episodes. The moves that led to them (Back 900,
+        the rails' Up, the favourite's sideways move) go to the favourite (303) instead, and back when it is out"""
+        self.off = bool(off)
+        for cid in (PLAY, LINKS):
+            try:
+                self.getControl(cid).setVisible(not self.off)
+            except (RuntimeError, TypeError, AttributeError):
+                pass
+        side = 'controlRight' if self.rtl else 'controlLeft'        # towards Play (bn_title.xml / bn_title_ltr.xml)
+        to = FAV if self.off else PLAY
+        for cid, how, dest in ((B.BACK_BUTTON, 'controlDown', to), (B.BACK_BUTTON, side, to), (MORE, 'controlUp', to),
+                               (SEASONS, 'controlUp', to), (FAV, side, FAV if self.off else LINKS)):
+            try:
+                getattr(self.getControl(cid), how)(self.getControl(dest))
+            except (RuntimeError, TypeError, AttributeError):
+                pass
+        if self.off and self.getFocusId() in (PLAY, LINKS):
+            self.focus(FAV)
+
+    def focus(self, cid):
+        B.BNWindow.focus(self, FAV if self.off and cid in (PLAY, LINKS) else cid)   # 11.14.1: never a hidden button
+
+    def toast_off(self, d, kind='episode'):
+        from .common import ui_lang
+        import xbmcgui
+        xbmcgui.Dialog().notification('BN Stream', unaired.toast(d, ui_lang(), kind), xbmcgui.NOTIFICATION_INFO, 4000)
+
     # --- presses
     def click(self, cid):
+        if cid in (PLAY, LINKS) and self.off:       # 11.14.1: hidden (a stale touch / mouse press): no search
+            return
         if cid == PLAY:
             self.play_target()
         elif cid == LINKS:
@@ -175,10 +212,7 @@ class Title(B.BNWindow):
         elif cid == EPISODES:
             _i, li = self.picked(EPISODES)
             if li and li.getProperty('unaired') == '1':       # 11.8.1: not out yet - say so, no search
-                from . import unaired
-                from .common import ui_lang
-                import xbmcgui
-                xbmcgui.Dialog().notification('BN Stream', unaired.toast(li.getProperty('aday'), ui_lang()), xbmcgui.NOTIFICATION_INFO, 4000)
+                self.toast_off(li.getProperty('aday'))
             elif li and li.getProperty('e'):
                 B.run_url(play_url('tv', self.tid, getattr(self, 'q', ''), self.season, int(li.getProperty('e')),
                                    getattr(self, 'alt', '')))
@@ -191,7 +225,9 @@ class Title(B.BNWindow):
         """the menu key on an episode: its ladder"""
         if cid == EPISODES:
             _i, li = self.picked(EPISODES)
-            if li and li.getProperty('e'):
+            if li and li.getProperty('unaired') == '1':       # 11.14.1: not out yet - its ladder (a search) neither
+                self.toast_off(li.getProperty('aday'))
+            elif li and li.getProperty('e'):
                 self.open_ladder(self.season, int(li.getProperty('e')))
 
     def play_target(self):

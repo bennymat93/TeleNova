@@ -36,7 +36,7 @@ S = {
 ADDONS = [('plugin.video.nova', 'TeleNova'), ('plugin.video.telescope', 'Telegram engine'), ('plugin.video.idanplus', 'Idan+'),
           ('plugin.video.youtube', 'YouTube'), ('service.subtitles.All_Subs', 'All Subs'),
           ('pvr.iptvsimple', 'IPTV Simple (TV)'), ('inputstream.adaptive', 'InputStream Adaptive'),
-          ('skin.fentastic', 'BN skin'), ('plugin.program.novawizard', 'TeleNova Wizard')]
+          ('skin.fentastic', 'BN skin'), ('plugin.program.novawizard', 'BN Stream Wizard')]
 
 
 def s(k):

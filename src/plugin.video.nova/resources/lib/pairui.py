@@ -113,9 +113,9 @@ def device_name():
                             ('System.Platform.IOS', 'iPhone / iPad'), ('System.Platform.OSX', 'Mac'),
                             ('System.Platform.Linux', 'Linux')):
             if xbmc.getCondVisibility(cond):
-                name = 'TeleNova %s' % label
+                name = 'BN Stream %s' % label
                 break
-    return (name or 'TeleNova')[:60]
+    return (name or 'BN Stream')[:60]
 
 
 # ------------------------------------------------------------------ adapters

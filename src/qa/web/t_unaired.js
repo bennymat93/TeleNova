@@ -1,6 +1,6 @@
 'use strict';
 // 11.8.1 (owner answer 2): episodes and seasons that have not aired yet are dimmed and say when they air; Play on such
-// an episode shows a toast instead of searching; Settings > General has a switch (default on) and a level (Light 0.75 /
+// an episode shows a toast instead of searching (11.14.1: no Play at all, src/qa/web/t_unaired_1141.js); Settings > General has a switch (default on) and a level (Light 0.75 /
 // Medium 0.6 / Strong 0.4, default Medium). The day boundary is the viewer's local day (Asia/Jerusalem here), across
 // midnight and both DST changes.     node src/qa/web/t_unaired.js
 const path = require('path'), fs = require('fs'), vm = require('vm'), assert = require('assert');
@@ -130,10 +130,10 @@ const TZ = 'Asia/Jerusalem', at = (iso) => Date.parse(iso);
   const [r1, r2, r3] = list.children;
   ok(!/unaired/.test(r1.className) && !/unaired/.test(r2.className), 'aired, and airing today (local day): not dimmed');
   ok(r3.classList.contains('unaired') && /E:2026-12-24/.test(r3.innerHTML), 'not aired: class "unaired" and its "Airs" line');
-  ok(r3.tagName === 'button' && /E:2026-12-24/.test(r3.attrs['aria-label'] || ''), 'stays a focusable button, the screen reader hears the day');
-  r3.onclick();
-  await new Promise((r) => setTimeout(r, 5));
-  eq(toasts, ['2026-12-24'], 'Play on a not-aired episode: the toast with its day');
+  // 11.14.1 (owner: "If the video does not exist anywhere yet, there is no need for a search button."): the row is a
+  // plain block now (no Play, no toast, not focusable) - was: a focusable button whose press showed a toast
+  ok(r3.tagName === 'div' && !r3.onclick && !r3.attrs['aria-label'], 'not aired: a plain block, no press, no label (its text is read)');
+  eq(toasts, [], 'no toast either');
   eq(opened.length, 0, '... and no source search');
   r2.onclick();
   await new Promise((r) => setTimeout(r, 5));
@@ -148,7 +148,7 @@ const TZ = 'Asia/Jerusalem', at = (iso) => Date.parse(iso);
   const cat = rd('catalog.js');
   ok(/const eps = season\.episodes \|\| \[\], marks = airMarks\(eps, s, show\);/.test(cat) && /air: marks\[i\], play: \(\) => playEpisode\(show, id, s, e\)/.test(cat), 'TMDb episodes: the same mark');
   ok(/const off = !!AIR && AIR\.season\(s, airO\);/.test(cat) && /const airO = \{last: AIR \? AIR\.lastOf\(show\) : null\};/.test(cat), 'TMDb seasons: the same mark');
-  ok(/b\.onclick = off \? \(\) => AIR\.toast\(o\.air\.day\) : o\.play;/.test(cat), 'the Play guard');
+  ok(/if \(off\) return b;[^\n]*\n[^\n]*\n    b\.onclick = o\.play;/.test(cat), 'the Play guard (11.14.1: no press at all)');
   // without TN.air (an older shell) nothing is marked and Play works as before
   ok(/const AIR = TN\.air \|\| null;/.test(cat) && /off = !!\(o\.air && o\.air\.off && AIR\)/.test(cat), 'no TN.air: no mark');
   // app.js: the title page's seasons and the key-less episode list

@@ -227,7 +227,9 @@
     const slow = src > 0 && src < need;
     if (slow) { flags.push('slow'); pct = Math.min(pct, 69); }
     // 11.14.0: + speed (the 0-25 "plays now" points above): the best card's speed test (heCardOk)
-    return {pct, tier: slow ? (pct >= 50 ? 'fair' : 'low') : pct >= 85 ? 'top' : pct >= 70 ? 'good' : pct >= 50 ? 'fair' : 'low', flags, safe, slow, speed};
+    // 11.14.1: + speedBy = what the points stand on: 'link' (this link's own rate was measured, min'd with the line),
+    // 'line' (only this connection's speed is known), '' (nothing measured: the 13 in the middle is a guess)
+    return {pct, tier: slow ? (pct >= 50 ? 'fair' : 'low') : pct >= 85 ? 'top' : pct >= 70 ? 'good' : pct >= 50 ? 'fair' : 'low', flags, safe, slow, speed, speedBy: src ? 'link' : line ? 'line' : ''};
   }
   const REC_TEXT = {top: 'src_rec_top', good: 'src_rec_good', fair: 'src_rec_fair', low: 'src_rec_low'};
   let netBps = 0, runtimeSec = 0;                  // this connection's speed (bits / s) and the title's length, 0 = unknown
@@ -408,14 +410,29 @@
     out.he = /\x22\xb5\x9c\x83heb|\x22\xb5\x9d\x82he|Hebrew|×¢×\u0091×¨×\u0099×ª/.test(s);
     // 11.6.0: the track list itself, for the row's subtitles mark: trk = the header's track list was read (so "no
     // subtitle track" is known), slang = the languages of the subtitle tracks ('' = not stated)
-    const mk = mkvSubs(b);
+    // 11.14.1: + w / h = the picture's size in pixels from the header (Matroska PixelWidth / PixelHeight, MP4 tkhd),
+    // absent when these bytes do not hold it (an MP4 whose index sits at the end, AVI, TS): the best card's quality check
+    const dims = {};
+    const mk = mkvSubs(b, dims);
     if (mk) { out.trk = true; out.slang = mk; } else if (/^(?:mp4|mov)$/.test(out.container) && /moov[\s\S]*trak/.test(s)) out.trk = true;
+    if (!dims.h && /^(?:mp4|mov)$/.test(out.container)) mp4Dims(b, s, dims);
+    if (dims.h > 0) { out.w = dims.w; out.h = dims.h; }
     return out;
+  }
+  // 11.14.1: the largest track size an MP4 header states (tkhd width / height, 16.16 fixed point; sound tracks say 0)
+  function mp4Dims(b, s, dims) {
+    for (let i = s.indexOf('tkhd'); i >= 4; i = s.indexOf('tkhd', i + 4)) {
+      const p = i + 4, o = p + 4 + (b[p] === 1 ? 32 : 20) + 52;
+      if (o + 8 > b.length) break;
+      const w = b[o] * 256 + b[o + 1], h = b[o + 4] * 256 + b[o + 5];
+      if (w >= 16 && h >= 16 && w <= 16384 && h <= 16384 && h > (dims.h || 0)) { dims.w = w; dims.h = h; }
+    }
   }
   // 11.6.0: a Matroska header -> the language codes of its subtitle tracks (TrackType 0x11), '' for a track without one;
   // null = no track list in these bytes (the same reader as matcher.mkvAudio)
+  // 11.14.1: dims (an object, optional) gets {w, h} = the pixel size of the first video track (the best card's quality check)
   const SUB_ISO = {eng: 'en', heb: 'he', rus: 'ru', ukr: 'uk', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', por: 'pt', pol: 'pl', tur: 'tr', ara: 'ar', hin: 'hi', kor: 'ko', jpn: 'ja', chi: 'zh', zho: 'zh', und: ''};
-  function mkvSubs(b) {
+  function mkvSubs(b, dims) {
     if (!b || b.length < 64 || b[0] !== 0x1a || b[1] !== 0x45 || b[2] !== 0xdf || b[3] !== 0xa3) return null;
     const id = (p) => { const f = b[p], n = f >= 0x80 ? 1 : f >= 0x40 ? 2 : f >= 0x20 ? 3 : f >= 0x10 ? 4 : 0; let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[p + i]; return n && p + n <= b.length ? [v, p + n] : null; };
     const size = (p) => { const f = b[p]; let n = 1, k = 0x80; while (n <= 8 && !(f & k)) { k >>= 1; n++; } if (n > 8 || p + n > b.length) return null; let v = f & (k - 1); for (let i = 1; i < n; i++) v = v * 256 + b[p + i]; return [v, p + n]; };
@@ -430,9 +447,11 @@
       each(z[1], z[1] + z[0], (k, x, y) => {
         if (k !== 0xae) return;
         seen = true;
-        let type = 0, lang = '', bcp = '';
+        let type = 0, lang = '', bcp = '', w = 0, h = 0;
+        const num = (u, v) => { let x2 = 0; for (let i = u; i < v && i < u + 4; i++) x2 = x2 * 256 + b[i]; return x2; };
         each(x, y, (k2, u, v) => {
           if (k2 === 0x83) type = b[u];
+          else if (k2 === 0xe0) each(u, v, (k3, u3, v3) => { if (k3 === 0xb0) w = num(u3, v3); else if (k3 === 0xba) h = num(u3, v3); });      // Video: PixelWidth / PixelHeight
           else if (k2 === 0x22b59c || k2 === 0x22b59d) {
             const l = String.fromCharCode.apply(null, b.subarray(u, Math.min(v, u + 12))).replace(/\0/g, '').toLowerCase().split('-')[0];
             if (k2 === 0x22b59d) bcp = l; else lang = l;
@@ -440,6 +459,7 @@
         });
         const l = bcp || lang, c = Object.prototype.hasOwnProperty.call(SUB_ISO, l) ? SUB_ISO[l] : /^[a-z]{2}$/.test(l) ? l : '';
         if (type === 0x11) out.push(c);
+        else if (type === 1 && dims && !dims.h && w > 0 && h > 0) { dims.w = w; dims.h = h; }
       });
       if (seen) return out;
     }
@@ -496,17 +516,57 @@
   // the list already uses: picture = 720p or more (r.quality, the same steps as recOf's picture points: 720p = 7 of 10;
   // a quality the name does not give is not known to be medium); speed = recOf's "plays now" points 12.5 of 25 or more,
   // i.e. the measured rate of the link and this connection carry the file at least as fast as it plays (k >= 1, not
-  // "slow"); a speed not measured yet scores 13 there (the middle) and counts as medium.
-  const HE_CARD_Q = 720, HE_CARD_SPEED = 12.5;
-  function heCardOk(r) {
-    if (!r || !heEmbedded(r) || !((Number(r.quality) || 0) >= HE_CARD_Q)) return false;
-    return (Number(recOf(r, '', netBps, runtimeSec).speed) || 0) >= HE_CARD_SPEED;
+  // "slow"); a speed not measured yet scores 13 there (the middle) and counts as medium (until 11.14.1, below).
+  // 11.14.1 (owner: "If there are subtitles then the quality condition is medium and up. Define a mechanism that checks
+  // the quality, checks whether there are built-in Hebrew subtitles; if there are, medium quality is enough; if not,
+  // high quality only."): the card is no longer only for Hebrew-subtitle links. A link takes it when its speed is medium
+  // or better (as above) and its picture is 720p or more WITH Hebrew subtitles inside, or 1080p or more without them
+  // (a 1080p link qualifies whatever its subtitles are). Nothing is guessed any more: a quality, Hebrew subtitles or a
+  // speed that is not known yet is "wait" (heCardState), and the sheet runs the link test on the first few such links
+  // (heCardWait: the file's header gives the picture size and the subtitle tracks, the read gives the link's rate);
+  // until that check answers the link does not take the card, and the card is drawn again when it answers. A check
+  // that answered and still could not read a value (no CORS, an MP4 whose index sits at the end) leaves the link out.
+  // The picture: the size the file's header states (sniff w / h) when the test read it, else the name's quality.
+  // Among the links that qualify, those with Hebrew subtitles inside come first (11.6.0 heFirst: "for the card" too),
+  // then the card's own preference as before.
+  const HE_CARD_Q = 720, HE_CARD_HIGH = 1080, HE_CARD_SPEED = 12.5, HE_CARD_CHECKS = 6;
+  // a picture size -> the quality steps of the names (a wide film keeps its step: 1920x800 is 1080p, 1280x536 720p)
+  const qOfSize = (w, h) => (!(h > 0) ? 0 : w >= 3200 || h >= 1800 ? 2160 : w >= 1700 || h >= 1000 ? 1080 : w >= 1200 || h >= 700 ? 720 : w >= 640 || h >= 400 ? 480 : 360);
+  function heCardQ(r) {
+    const sn = r && r.probe && r.probe.sniff;
+    return (sn && sn.h > 0 ? qOfSize(Number(sn.w) || 0, Number(sn.h)) : 0) || Number(r && r.quality) || 0;
   }
-  // the best card among those: the card's own preference (tested good, then known to play, then the first usable one,
-  // in the list's order); none passes -> null (the card keeps the choice it had before 11.14.0)
+  // -> {q: the quality (0 = not known), he: 'yes' | 'no' | '' (Hebrew subtitles inside; '' = not known),
+  // sp: 'yes' | 'no' | '' (speed medium or better; '' = not measured)}
+  function heCardParts(r) {
+    const p = r.probe, answered = !!(p && p.ok === true && p.sniff);
+    const he = heEmbedded(r) ? 'yes' : embSubs(r).st === 'no' || answered ? 'no' : '';
+    const x = recOf(r, '', netBps, runtimeSec), fast = (Number(x.speed) || 0) >= HE_CARD_SPEED;
+    // only the link's own measured rate says "fast enough"; a known connection that is too slow already says "no"
+    const sp = x.speedBy === 'link' ? (fast ? 'yes' : 'no') : x.speedBy === 'line' && !fast ? 'no' : '';
+    return {q: heCardQ(r), he, sp};
+  }
+  // -> 'yes' (takes the card), 'no' (never, on what is known), 'wait' (a check may still decide)
+  function heCardState(r) {
+    if (!r || r.dead || (r.probe && r.probe.ok === false)) return 'no';
+    const x = heCardParts(r);
+    if (x.sp === 'no' || (x.q && x.q < HE_CARD_Q) || (x.q && x.q < HE_CARD_HIGH && x.he === 'no')) return 'no';
+    return x.q && (x.q >= HE_CARD_HIGH || x.he === 'yes') && x.sp === 'yes' ? 'yes' : 'wait';
+  }
+  const heCardOk = (r) => heCardState(r) === 'yes';
+  // the best card among those: Hebrew subtitles inside first, then the card's own preference (tested good, then known
+  // to play, then the first usable one, in the list's order); none passes -> null (the card keeps the choice it had
+  // before 11.14.0)
   function heCardPick(rows, usable) {
     const c = (rows || []).filter((r) => r && (!usable || usable(r)) && heCardOk(r));
-    return c.find((r) => r.probe && r.probe.ok === true) || c.find((r) => r.verified) || c[0] || null;
+    const first = (l) => l.find((r) => r.probe && r.probe.ok === true) || l.find((r) => r.verified) || l[0] || null;
+    return first(c.filter(heEmbedded)) || first(c);
+  }
+  // 11.14.1: the links the card waits on: among the first n (HE_CARD_CHECKS) usable links in the list's order, those
+  // whose state is "wait" and that a check can still answer (canCheck: testable, not tested yet). The sheet tests them
+  // (the same test as "Test links"), and automatic play does not start while one is still unanswered.
+  function heCardWait(rows, usable, canCheck, n) {
+    return (rows || []).filter((r) => r && (!usable || usable(r))).slice(0, n || HE_CARD_CHECKS).filter((r) => heCardState(r) === 'wait' && (!canCheck || canCheck(r)));
   }
   // 11.6.0 (owner): rows with Hebrew subtitles inside the file come first, everything else keeps its order
   function heFirst(rows, isHe) {
@@ -1452,7 +1512,7 @@
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
   const pure = {norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
-    LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, mkvSubs, putMark,
+    LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, heCardState, heCardParts, heCardWait, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -1766,13 +1826,22 @@
     const s = Number(req.season), e = Number(req.episode);
     try {
       const season = await TN.tmdb(`/tv/${req.id}/season/${s}`);
-      const today = new Date().toISOString().slice(0, 10);
-      const eps = (season.episodes || []).filter((x) => !x.air_date || x.air_date <= today).map((x) => x.episode_number);
+      // 11.14.1 (owner): "If the video does not exist anywhere yet, there is no need for a search button." The next
+      // episode (title page "Next episode", the player's Next button, card and countdown) is only one that has aired, by
+      // the rule of the lists' not-aired mark (TN.air: the viewer's local day; an undated one after the show's last aired
+      // episode); without TN.air the old test (the UTC day, no date = aired)
+      const A = TN.air || null, list = season.episodes || [], today = new Date().toISOString().slice(0, 10);
+      let marks = A ? A.episodes(list.map((x) => ({n: x.episode_number, date: x.air_date})), {season: s, last: req.show ? A.lastOf(req.show) : null}) : null;
+      if (!Array.isArray(marks) || marks.length !== list.length) marks = null;     // (not the real TN.air: the old test)
+      const eps = list.filter((x, i) => (marks ? !marks[i].off : !x.air_date || x.air_date <= today)).map((x) => x.episode_number);
       if (eps.includes(e + 1)) return Object.assign({}, req, {episode: e + 1, resumeKey: ''}, req.abs ? {abs: Number(req.abs) + 1} : {});
       const show = req.show || await TN.tmdb('/tv/' + req.id);
       const nx = Array.isArray(show.seasons) ? nextInShow(show, s, Math.max(e, eps.length ? Math.max.apply(null, eps) : e))
         : (show.number_of_seasons || 0) > s ? {season: s + 1, episode: 1} : null;
       if (nx && nx.season !== s) {
+        // 11.14.1: a next season that has not aired yet (first day after today, or undated after the last aired one) is no next
+        const ns = (Array.isArray(show.seasons) ? show.seasons : []).find((x) => x && x.season_number === nx.season) || {season_number: nx.season};
+        if (marks && A.season(ns, {last: A.lastOf(show)}) === true) return null;
         const out = Object.assign({}, req, nx, {resumeKey: ''});
         if (req.abs) out.abs = absEpisode(show, nx.season, nx.episode) || Number(req.abs) + 1;
         if (req.id) out.seasonKey = 'tv:' + req.id + ':' + nx.season;
@@ -3735,6 +3804,10 @@
     // 6.7.1: link tests run in the background from the first rows on: 3 at a time, each result kept by the link
     // (6 h when it works, 20 min when not), the row patched in place - nothing moves under the viewer
     const probes = new Map(), testingKeys = new Set();
+    // 11.14.1: heDone = the links whose test ended (whatever it answered): the best card waits on no link twice;
+    // heHold = "Stop" was pressed: the card starts no more checks of its own
+    const heDone = new Set();
+    let heHold = false;
     let tester = null, testN = 0, testOf = 0, testPg = null, redrawT = 0;
     const later = () => { if (!redrawT) redrawT = setTimeout(() => { redrawT = 0; if (alive() && last) draw(last); }, 250); };
     const patch = (r) => {
@@ -3749,7 +3822,7 @@
       testingKeys.add(k); r.testing = true; view(() => patch(r));
       let p = null;
       try { p = await testRow(r, ctl.signal); } catch (e) { p = null; }
-      testingKeys.delete(k); r.testing = false;
+      testingKeys.delete(k); r.testing = false; heDone.add(k);
       if (!alive()) return;
       if (p && p.soft) { p = null; }                                   // 7.0.2: flood / offline: not cached, no health note
       if (p) { probes.set(k, p); links.put(k, p); r.probe = p; if (p.ok === true || p.ok === false) health.note(r.from, p.ok === true); if (p.why && p.why !== 'account') mem.put(k, false, p.why); }
@@ -3769,7 +3842,7 @@
       if (testPg) testPg.set(testN, testOf);
       tester.add(rows, rowKey);
     }
-    function stopTests() { if (tester) tester.stop(); tester = newTester(); testingKeys.clear(); shown.forEach((r) => { r.testing = false; }); if (testPg) { testPg.done(false); testPg = null; } }
+    function stopTests() { heHold = true; if (tester) tester.stop(); tester = newTester(); testingKeys.clear(); shown.forEach((r) => { r.testing = false; }); if (testPg) { testPg.done(false); testPg = null; } }
     ctl.signal.addEventListener('abort', () => { if (tester) tester.stop(); clearTimeout(redrawT); clearTimeout(fillT); }, {once: true});
 
     // keyed rows: one element per link, kept between draws; the order once drawn is frozen (new rows join below)
@@ -4020,7 +4093,12 @@
       // 6.7.5: when every link left needs the compatibility engine, the first of those (it plays, only heavier)
       // 11.14.0 (owner): a link with Hebrew subtitles inside, medium-or-better picture and speed takes the card (heCardPick);
       // when none qualifies, the choice below as before
-      const heBest = heCardPick(ar.one ? ar.top || [] : cardPool, usable);
+      // 11.14.1 (owner): a link the card could take whose quality, Hebrew subtitles or speed is not known yet is checked
+      // first (heCardWait: the first few in the list's order, the "Test links" test); the card is drawn again as each answers
+      const hePool = ar.one ? ar.top || [] : cardPool;
+      const heWait = heHold ? [] : heCardWait(hePool, usable, (r) => testable(r) && !r.probe && !heDone.has(rowKey(r)));
+      if (heWait.length) tester.add(heWait.filter((r) => !testingKeys.has(rowKey(r))), rowKey);
+      const heBest = heCardPick(hePool, usable);
       const best = heBest || (ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1));
       // V10 LINKS: after the first touch the card keeps its link while that link still works
       const held = LL && touched && bestNow && !LL.on() ? ladRows.find((r) => rowKey(r) === rowKey(bestNow) && usable(r)) : null;
@@ -4134,7 +4212,8 @@
       if (netDone && !autoDone && !touched && filters().auto && !resumeBlocked()) {
         // 11.14.0: when a link qualifies for the best card by the Hebrew-subtitles rule, automatic play takes that link
         // (early once it was tested good), never another "top" link before it
-        const early = heBest ? (heBest.probe && heBest.probe.ok === true ? heBest : null) : shown.find((r) => usable(r) && r.probe && r.probe.ok === true && r.rec && r.rec.tier === 'top');
+        // 11.14.1: nothing starts early while the card still waits on a check (heWait): its answer may change the card
+        const early = heWait.length ? null : heBest ? (heBest.probe && heBest.probe.ok === true ? heBest : null) : shown.find((r) => usable(r) && r.probe && r.probe.ok === true && r.rec && r.rec.tier === 'top');
         const go = early || (done && !testing() ? best : null);
         if (go) { autoDone = true; startAuto(go); }
       }
@@ -4225,7 +4304,13 @@
   // ------------------------------------------------------------ hooks: Play on the title sheet, history rows
   // 6.5.1: a series the viewer is in the middle of gets "Continue S02E05" (straight to that episode's links), or
   // "Next episode" when the last one was watched to the end; a series never played here still opens its seasons.
+  // 11.14.1 (owner): "If the video does not exist anywhere yet, there is no need for a search button." A film whose
+  // release day (TMDb release_date, the viewer's local day by TN.air) is after today gets no Play: the page keeps its
+  // plot, details (release date) and the other buttons, and the first of those takes the focus. No day (a bare year,
+  // Cinemeta) or no TN.air = Play as before. A series keeps its button: it opens the seasons or a played episode, and
+  // "Next episode" only goes to one that has aired (nextEpisode)
   TN.addTitleAction((acts, {type, id, title, detail, poster}) => {
+    if (type !== 'tv' && TN.air && detail && TN.air.unaired(detail.release_date) === true) return;
     const seasons = () => { TN.closeModal(); TN.go(TN.link('catalog', {m: 'tv', v: 'seasons', id})); };
     let label = t('src_play'), run = seasons;
     const b = TN.button('btn', label, () => run());

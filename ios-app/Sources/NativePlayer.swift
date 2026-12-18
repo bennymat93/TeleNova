@@ -9,7 +9,7 @@ import MobileVLCKit
 // It is a full-screen view controller with our own controls; the page keeps the clock (time events every 0.5 s: the
 // resume store and the AI subtitles stay in sync), and its subtitle lines (external / AI, drawn by nativeplay.js in
 // .np-cues) are mirrored here by bridge.js (op npCues). Back closes this view and the page's player.
-final class NativePlayerController: UIViewController {
+final class NativePlayerController: UIViewController, UIGestureRecognizerDelegate {
     let id: Int
     var emit: (([String: Any]) -> Void)?
     var onBack: (() -> Void)?
@@ -114,8 +114,14 @@ final class NativePlayerController: UIViewController {
             cueLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -70)
         ])
 
+        // 11.14.1 (owner: "after the player's controls go down there is no way to bring them back, a tap on the screen does
+        // nothing"): VLC's video output puts its own tap recognizer on the drawable (for disc menus), which won every tap
+        // on the picture once the controls were hidden (a view at alpha 0 is not hit-tested, so only the picture was
+        // left). The picture takes no touches now, and our tap is recognized together with any other recognizer.
+        videoView.isUserInteractionEnabled = false
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
         tap.cancelsTouchesInView = false
+        tap.delegate = self
         view.addGestureRecognizer(tap)
 
         player.drawable = videoView
@@ -367,6 +373,8 @@ final class NativePlayerController: UIViewController {
         hideAt = Date().addingTimeInterval(4)
         if controls.alpha < 1 { UIView.animate(withDuration: 0.2) { self.controls.alpha = 1 } }
     }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         let p = g.location(in: view)

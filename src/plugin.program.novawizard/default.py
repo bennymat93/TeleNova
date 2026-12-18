@@ -37,7 +37,7 @@ DB = 'userdata/Database/'
 KODI_MAX = 22                # newest Kodi major the build is meant for (build.json "kodi_max" overrides it)
 LANG = (xbmc.getLanguage(xbmc.ISO_639_1) or 'en')
 TXT = {
-    'title': {'he': 'אשף TeleNova', 'ru': 'Мастер TeleNova', 'en': 'TeleNova Wizard'},
+    'title': {'he': 'אשף BN Stream', 'ru': 'Мастер BN Stream', 'en': 'BN Stream Wizard'},
     'fresh': {'he': 'התקנה נקייה (מוחק תוספים, חשבונות והגדרות)', 'ru': 'Чистая установка (удалить дополнения, аккаунты и настройки)',
               'en': 'Fresh install (removes add-ons, accounts and settings)'},
     'update': {'he': 'עדכון (שומר חשבונות, היסטוריה ומועדפים)', 'ru': 'Обновление (сохранить аккаунты, историю, избранное)',
@@ -69,8 +69,8 @@ TXT = {
             'en': 'The full build is for Kodi %d to %d; this is Kodi %d. Nothing was changed.'},
     'only': {'he': 'להתקין רק את התוסף TeleNova, בלי לשנות את Kodi?', 'ru': 'Установить только дополнение TeleNova, не меняя Kodi?',
              'en': 'Install only the TeleNova add-on and leave Kodi as it is?'},
-    'upgrade': {'he': 'התקן Kodi 21 מ-kodi.tv, או השתמש ב-TeleNova בדפדפן.', 'ru': 'Установите Kodi 21 с kodi.tv или откройте TeleNova в браузере.',
-                'en': 'Install Kodi 21 from kodi.tv, or use TeleNova in a browser.'},
+    'upgrade': {'he': 'התקן Kodi 21 מ-kodi.tv, או השתמש ב-BN Stream בדפדפן.', 'ru': 'Установите Kodi 21 с kodi.tv или откройте BN Stream в браузере.',
+                'en': 'Install Kodi 21 from kodi.tv, or use BN Stream in a browser.'},
 }
 
 

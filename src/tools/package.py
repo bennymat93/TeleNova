@@ -15,8 +15,9 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, 'src')
 SITE = 'https://bennymat93.github.io/TeleNova/'
-ADDONS = ['plugin.video.nova', 'plugin.video.telescope', 'plugin.program.novawizard', 'repository.telenova']
-ASSET_ADDONS = ADDONS + ['resource.uisounds.nova']
+ADDONS = ['plugin.video.nova', 'plugin.video.telescope', 'plugin.program.novawizard', 'repository.telenova',
+          'resource.uisounds.nova']   # 11.14.1: the sounds add-on shares the version (owner: one version, one name)
+ASSET_ADDONS = ADDONS
 PART = 95 * 1024 * 1024
 # files outside git that every packaged add-on must carry (a clean worktree does not have them)
 NEEDS = {'plugin.video.nova': ('resources/build.nvp', 'resources/gdrive_client.json', 'resources/media/fanart.jpg',
@@ -178,7 +179,7 @@ def main():
         if aid == 'repository.telenova':        # the zip people install first sits at the site's root as well
             import shutil
             shutil.copyfile(dest, os.path.join(ROOT, os.path.basename(dest)))
-    sync_assets('resource.uisounds.nova')      # not re-zipped here, but listed in the repository
+    sync_assets('resource.uisounds.nova')      # 11.14.1: also zipped with the others (ADDONS)
     with open(index, 'w', encoding='utf-8', newline='\n') as f:
         f.write(xml)
     with open(index + '.md5', 'w', newline='\n') as f:
