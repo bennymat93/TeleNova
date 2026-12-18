@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 18/12 shell "side": its own pieces over _tpl/_shared.xml (same name = replaced) -->
+<pieces>
+	<!-- an entry of the side menu: transparent row, paper plate on focus, the kav stands at the inline-start edge -->
+	<piece name="menu_row" params="focused,list">
+		<control type="image">
+			<left>0</left><top>4</top><width>288</width><height>72</height>
+			<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
+			<visible>String.IsEqual(ListItem.Property(sel),1) + ![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="image">
+			<left>0</left><top>4</top><width>288</width><height>72</height>
+			<texture border="12" colordiffuse="{c:focus}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="image">
+			<left>282</left><top>20</top><width>{t:kav}</width><height>40</height>
+			<texture colordiffuse="{c:accent}">bn_white.png</texture>
+			<visible>String.IsEqual(ListItem.Property(sel),1)</visible>
+		</control>
+		<control type="label">
+			<left>24</left><top>4</top><width>240</width><height>72</height>
+			<font>{f:title}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="label">
+			<left>24</left><top>4</top><width>240</width><height>72</height>
+			<font>{f:title}</font><textcolor>{c:on_focus}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+	</piece>
+</pieces>

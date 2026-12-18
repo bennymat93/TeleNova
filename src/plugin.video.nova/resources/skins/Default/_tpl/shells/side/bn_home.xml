@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 18/12 shell "side" home (bnwin_home.py, same control ids as nova). The menu is a column at the inline start
+     (right in Hebrew), the content beside it: resume card + rows, then the rails. Right-to-left authoring. -->
+<window>
+	<defaultcontrol always="false">201</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_fast}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg}"/>
+		<!-- the column -->
+		<bn use="plane" left="1560" top="0" width="360" height="1080" color="{c:s1}"/>
+		<bn use="plane" left="1560" top="0" width="2" height="1080" color="{c:line}"/>
+		<control type="label">
+			<left>1608</left><top>54</top><width>264</width><height>72</height>
+			<font>{f:headline}</font><textcolor>{c:accent_text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(brand)]</label>
+		</control>
+		<control type="list" id="100">
+			<left>1596</left><top>170</top><width>288</width><height>720</height>
+			<orientation>vertical</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onleft>201</onleft><onright>100</onright>
+			<itemlayout width="288" height="80"><bn use="menu_row" focused="false" list="100"/></itemlayout>
+			<focusedlayout width="288" height="80"><bn use="menu_row" focused="true" list="100"/></focusedlayout>
+		</control>
+		<!-- the content: resume (I1) -->
+		<control type="label">
+			<left>96</left><top>54</top><width>1416</width><height>56</height>
+			<font>{f:headline}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(resume_head)]</label>
+		</control>
+		<control type="label">
+			<left>96</left><top>120</top><width>1416</width><height>60</height>
+			<font>{f:body}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(deck.empty)]</label>
+			<visible>String.IsEmpty(Window.Property(deck.title))</visible>
+		</control>
+		<control type="group">
+			<left>992</left><top>130</top><width>520</width><height>352</height>
+			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
+			<bn use="rplane" left="0" top="0" width="520" height="292" color="{c:s2}"/>
+			<control type="image">
+				<left>0</left><top>0</top><width>520</width><height>292</height>
+				<texture diffuse="bn_mask_land.png" background="true">$INFO[Window.Property(deck.art)]</texture>
+				<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+			</control>
+			<control type="progress">
+				<left>0</left><top>286</top><width>520</width><height>{t:kav}</height>
+				<texturebg colordiffuse="{c:s3}">bn_white.png</texturebg>
+				<midtexture colordiffuse="{c:accent}">bn_white.png</midtexture>
+				<info>Window.Property(deck.pct)</info>
+				<visible>!String.IsEmpty(Window.Property(deck.pct))</visible>
+			</control>
+			<control type="label">
+				<left>0</left><top>298</top><width>520</width><height>54</height>
+				<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(deck.title)]</label>
+			</control>
+			<bn use="ring" left="-8" top="-8" width="536" height="308" visible="Control.HasFocus(201)"/>
+		</control>
+		<control type="button" id="201">
+			<left>992</left><top>130</top><width>520</width><height>292</height>
+			<texturefocus></texturefocus><texturenofocus></texturenofocus>
+			<label></label><font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:text}</focusedcolor>
+			<onleft>210</onleft><onright>100</onright><onup>201</onup><ondown>690</ondown>
+			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
+		</control>
+		<control type="list" id="210">
+			<left>96</left><top>130</top><width>860</width><height>336</height>
+			<orientation>vertical</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onright>201</onright><onleft>210</onleft><onup>210</onup><ondown>690</ondown>
+			<itemlayout width="860" height="112">
+				<bn use="row_plate" focused="false" list="210" width="860" height="100"/>
+				<control type="image">
+					<left>676</left><top>6</top><width>172</width><height>88</height>
+					<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+					<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+				</control>
+				<bn use="row_text" focused="false" list="210" left="16" top="8" width="644" height="44" info="$INFO[ListItem.Label]"/>
+				<bn use="row_text" focused="false" list="210" left="16" top="52" width="644" height="40" info="$INFO[ListItem.Label2]" font="label" color="text3"/>
+			</itemlayout>
+			<focusedlayout width="860" height="112">
+				<bn use="row_plate" focused="true" list="210" width="860" height="100"/>
+				<control type="image">
+					<left>676</left><top>6</top><width>172</width><height>88</height>
+					<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+					<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+				</control>
+				<bn use="row_text" focused="true" list="210" left="16" top="8" width="644" height="44" info="$INFO[ListItem.Label]"/>
+				<bn use="row_text" focused="true" list="210" left="16" top="52" width="644" height="40" info="$INFO[ListItem.Label2]" font="label" color="text3"/>
+			</focusedlayout>
+		</control>
+		<!-- the rails; Right (Hebrew: towards the column) goes back to the menu -->
+		<control type="grouplist" id="600">
+			<left>96</left><top>500</top><width>1416</width><height>580</height>
+			<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="cubic" easing="out">{t:dur_mid}</scrolltime>
+			<onup>201</onup>
+			<bn use="rail_block" id="690" onup="201" ondown="610" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="610" onup="690" ondown="620" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="620" onup="610" ondown="640" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="640" onup="620" ondown="650" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="650" onup="640" ondown="660" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="660" onup="650" ondown="670" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="670" onup="660" ondown="680" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="680" onup="670" ondown="630" onright="100" width="1416" headl="616" peekw="600"/>
+			<bn use="rail_block" id="630" onup="680" ondown="630" onright="100" width="1416" headl="616" peekw="600"/>
+		</control>
+	</controls>
+</window>

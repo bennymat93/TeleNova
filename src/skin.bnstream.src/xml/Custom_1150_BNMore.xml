@@ -87,6 +87,9 @@
 				<item><label>$LOCALIZE[31902]</label><icon>icons/settings/addons.png</icon>
 					<onclick>Addon.OpenSettings(plugin.video.nova)</onclick>
 					<visible>System.HasAddon(plugin.video.nova)</visible></item>
+				<item><label>$LOCALIZE[31915]</label><icon>icons/settings/skin.png</icon>
+					<onclick>RunPlugin(plugin://plugin.video.nova/?a=shell_pick)</onclick>
+					<visible>System.HasAddon(plugin.video.nova)</visible></item>
 				<item><label>$LOCALIZE[31903]</label><icon>icons/settings.png</icon>
 					<onclick>ActivateWindow(settings)</onclick></item>
 				<item><label>$LOCALIZE[31904]</label><icon>icons/settings/addons.png</icon>

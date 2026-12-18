@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 18/12 shell "bigtv" home (bnwin_home.py, same control ids as nova): for a TV across the room. A large resume
+     card, big rows beside it, then wide backdrop cards with their names in the title size. Right-to-left authoring. -->
+<window>
+	<defaultcontrol always="false">201</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_fast}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg}"/>
+		<control type="label">
+			<left>1568</left><top>50</top><width>256</width><height>72</height>
+			<font>{f:headline}</font><textcolor>{c:accent_text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(brand)]</label>
+		</control>
+		<bn use="chips" id="100" left="96" top="54" width="1456" onup="100" ondown="201" item="182" plate="176" kav="132"/>
+		<control type="label">
+			<left>96</left><top>200</top><width>1728</width><height>60</height>
+			<font>{f:headline}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(deck.empty)]</label>
+			<visible>String.IsEmpty(Window.Property(deck.title))</visible>
+		</control>
+		<control type="group">
+			<left>1104</left><top>150</top><width>720</width><height>470</height>
+			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
+			<bn use="rplane" left="0" top="0" width="720" height="405" color="{c:s2}"/>
+			<control type="image">
+				<left>0</left><top>0</top><width>720</width><height>405</height>
+				<texture diffuse="bn_mask_land.png" background="true">$INFO[Window.Property(deck.art)]</texture>
+				<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+			</control>
+			<control type="progress">
+				<left>0</left><top>397</top><width>720</width><height>{t:kav}</height>
+				<texturebg colordiffuse="{c:s3}">bn_white.png</texturebg>
+				<midtexture colordiffuse="{c:accent}">bn_white.png</midtexture>
+				<info>Window.Property(deck.pct)</info>
+				<visible>!String.IsEmpty(Window.Property(deck.pct))</visible>
+			</control>
+			<control type="label">
+				<left>0</left><top>408</top><width>720</width><height>62</height>
+				<font>{f:headline}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(deck.title)]</label>
+			</control>
+			<bn use="ring" left="-10" top="-10" width="740" height="425" visible="Control.HasFocus(201)"/>
+		</control>
+		<control type="button" id="201">
+			<left>1104</left><top>150</top><width>720</width><height>405</height>
+			<texturefocus></texturefocus><texturenofocus></texturenofocus>
+			<label></label><font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:text}</focusedcolor>
+			<onleft>210</onleft><onright>201</onright><onup>100</onup><ondown>690</ondown>
+			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
+		</control>
+		<control type="label">
+			<left>96</left><top>150</top><width>968</width><height>56</height>
+			<font>{f:headline}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(resume_head)]</label>
+			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
+		</control>
+		<control type="list" id="210">
+			<left>96</left><top>220</top><width>968</width><height>408</height>
+			<orientation>vertical</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onright>201</onright><onleft>210</onleft><onup>100</onup><ondown>690</ondown>
+			<itemlayout width="968" height="136">
+				<bn use="row_plate" focused="false" list="210" width="968" height="124"/>
+				<control type="image">
+					<left>736</left><top>8</top><width>216</width><height>108</height>
+					<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+					<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+				</control>
+				<bn use="row_text" focused="false" list="210" left="20" top="10" width="700" height="60" info="$INFO[ListItem.Label]" font="title"/>
+				<bn use="row_text" focused="false" list="210" left="20" top="68" width="700" height="48" info="$INFO[ListItem.Label2]" font="body" color="text3"/>
+			</itemlayout>
+			<focusedlayout width="968" height="136">
+				<bn use="row_plate" focused="true" list="210" width="968" height="124"/>
+				<control type="image">
+					<left>736</left><top>8</top><width>216</width><height>108</height>
+					<texture diffuse="bn_mask_thumb.png" background="true">$INFO[ListItem.Art(thumb)]</texture>
+					<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+				</control>
+				<bn use="row_text" focused="true" list="210" left="20" top="10" width="700" height="60" info="$INFO[ListItem.Label]" font="title"/>
+				<bn use="row_text" focused="true" list="210" left="20" top="68" width="700" height="48" info="$INFO[ListItem.Label2]" font="body" color="text3"/>
+			</focusedlayout>
+		</control>
+		<control type="grouplist" id="600">
+			<left>96</left><top>648</top><width>1728</width><height>432</height>
+			<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="cubic" easing="out">{t:dur_mid}</scrolltime>
+			<onup>201</onup>
+			<bn use="rail_block" id="690" onup="201" ondown="610" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="610" onup="690" ondown="620" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="620" onup="610" ondown="640" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="640" onup="620" ondown="650" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="650" onup="640" ondown="660" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="660" onup="650" ondown="670" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="670" onup="660" ondown="680" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="680" onup="670" ondown="630" rail="rail_land" height="430"/>
+			<bn use="rail_block" id="630" onup="680" ondown="630" rail="rail_land" height="430"/>
+		</control>
+	</controls>
+</window>

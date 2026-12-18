@@ -36,6 +36,9 @@
   </category>
   <!-- v8 (4יא, 4יג): theme ids = the web theme ids (bnthemes.py); theme / reduce_motion / skip_* / skips sync -->
   <category label="30102">
+    <!-- 18/12: the BN shells (bnwin_core.SHELLS); bn_shell = the index; the BN app's home opens again in the new one -->
+    <setting label="30215" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=shell_pick)"/>
+    <setting id="bn_shell" type="text" default="0" visible="false"/>
     <setting label="30123" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=theme_pick)"/>
     <setting id="theme" type="text" default="nova-night" visible="false"/>
     <setting id="theme_v8_done" type="text" default="" visible="false"/>

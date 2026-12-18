@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 18/12 shell "glass": see-through plates over the backdrop (its own pieces over _tpl/_shared.xml) -->
+<pieces>
+	<piece name="row_plate" params="focused,list,width,height">
+		<control type="image">
+			<left>0</left><top>0</top><width>{p:width}</width><height>{p:height}</height>
+			<texture border="12" colordiffuse="{c:s2@A8}">bn_mask.png</texture>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="image">
+			<left>0</left><top>0</top><width>{p:width}</width><height>{p:height}</height>
+			<texture border="12" colordiffuse="{c:focus}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+	</piece>
+	<piece name="chip_x" params="focused,list,width,kav">
+		<control type="image">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<texture border="12" colordiffuse="{c:s2@A8}">bn_mask.png</texture>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="image">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<texture border="12" colordiffuse="{c:focus}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="label">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><align>center</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="label">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<font>{f:body}</font><textcolor>{c:on_focus}</textcolor><align>center</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="image">
+			<left>28</left><top>58</top><width>{p:kav}</width><height>{t:kav}</height>
+			<texture colordiffuse="{c:accent}">bn_white.png</texture>
+			<visible>String.IsEqual(ListItem.Property(sel),1)</visible>
+		</control>
+	</piece>
+	<piece name="button" params="id,left,top,width,onleft,onright,onup,ondown,height=64">
+		<control type="button" id="{p:id}">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:s2@A8}">bn_mask.png</texturenofocus>
+			<onleft>{p:onleft}</onleft><onright>{p:onright}</onright><onup>{p:onup}</onup><ondown>{p:ondown}</ondown>
+		</control>
+	</piece>
+	<piece name="back_button" params="left,top,onright,ondown">
+		<control type="button" id="900">
+			<left>{p:left}</left><top>{p:top}</top><width>180</width><height>64</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(back)]</label>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:s2@A8}">bn_mask.png</texturenofocus>
+			<onleft>900</onleft><onright>{p:onright}</onright><onup>900</onup><ondown>{p:ondown}</ondown>
+		</control>
+	</piece>
+	<piece name="rplane" params="left,top,width,height,color,visible=true">
+		<control type="image">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>{p:height}</height>
+			<texture border="12" colordiffuse="{p:color}">bn_mask.png</texture>
+			<visible>{p:visible}</visible>
+		</control>
+	</piece>
+</pieces>

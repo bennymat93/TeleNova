@@ -803,3 +803,7 @@ msgstr "רשימת פרקים קלאסית של קודי"
 msgctxt "#31914"
 msgid "Watched"
 msgstr "נצפה"
+
+msgctxt "#31915"
+msgid "Shell: look and layout"
+msgstr "מעטפת: מראה ופריסה"

@@ -120,12 +120,12 @@
 			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
 		</control>
 	</piece>
-	<piece name="rail_poster" params="id,left,top,width,onup,ondown">
+	<piece name="rail_poster" params="id,left,top,width,onup,ondown,onright=-">
 		<control type="list" id="{p:id}">
 			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>430</height>
 			<orientation>horizontal</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
 			<preloaditems>2</preloaditems>
-			<onup>{p:onup}</onup><ondown>{p:ondown}</ondown>
+			<onup>{p:onup}</onup><ondown>{p:ondown}</ondown><onright>{p:onright}</onright>
 			<itemlayout width="268" height="430"><bn use="card_poster" focused="false" list="{p:id}"/></itemlayout>
 			<focusedlayout width="268" height="430"><bn use="card_poster" focused="true" list="{p:id}"/></focusedlayout>
 		</control>
@@ -228,6 +228,26 @@
 				<texture colordiffuse="{c:accent}">bn_white.png</texture>
 				<visible>String.IsEqual(ListItem.Property(sel),1)</visible>
 			</control>
+		</control>
+	</piece>
+	<!-- 18/12 one rail of a shell's home: its title, the peek line of the focused card (I11) and the rail; hidden while
+	     empty. rail = the rail piece of the shell (rail_poster here; a shell's _shared.xml can add its own) -->
+	<piece name="rail_block" params="id,onup,ondown,onright=-,width=1728,height=480,rail=rail_poster,headl=928,headw=800,peekw=900,railtop=50">
+		<control type="group">
+			<width>{p:width}</width><height>{p:height}</height>
+			<visible>Integer.IsGreater(Container({p:id}).NumItems,0)</visible>
+			<control type="label">
+				<left>{p:headl}</left><top>0</top><width>{p:headw}</width><height>48</height>
+				<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(rail{p:id})]</label>
+			</control>
+			<control type="label">
+				<left>0</left><top>0</top><width>{p:peekw}</width><height>48</height>
+				<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Container({p:id}).ListItem.Property(peek)]</label>
+				<visible>Control.HasFocus({p:id})</visible>
+			</control>
+			<bn use="{p:rail}" id="{p:id}" left="0" top="{p:railtop}" width="{p:width}" onup="{p:onup}" ondown="{p:ondown}" onright="{p:onright}"/>
 		</control>
 	</piece>
 </pieces>

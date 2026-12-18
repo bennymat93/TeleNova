@@ -1656,6 +1656,7 @@ def main():
         from resources.lib import bnseed
         bnseed.apply(ADDON, log)
         bnseed.restore_skin(ADDON, log)
+        bnseed.hold_language(log)
     except Exception as e:
         log('bn seed: %s' % e, xbmc.LOGWARNING)
     player = Player()

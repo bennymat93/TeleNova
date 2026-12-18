@@ -186,6 +186,22 @@ def resolve(start, idx, have=()):
     return seen
 
 
+def newer_official(made, idx):
+    """the build's add-ons that Kodi's official repository has in a newer version (18/12): BN Stream carries that
+    one, so Kodi installs no update of them at the first start. A new Hebrew language add-on reloads the skin, and a
+    reload under an open BN window ended the app in the Android test"""
+    out = []
+    for aid in sorted(made):
+        if aid in OURS or aid not in idx:
+            continue
+        try:
+            if vkey(idx[aid][0]) > vkey(made[aid]):
+                out.append(aid)
+        except TypeError:           # 1.0+matrix.1 against 1.0.2: not comparable, keep the build's
+            continue
+    return out
+
+
 def fetch_dep(aid, idx, out, offline):
     ver, where, _imps = idx[aid]
     dst = os.path.join(out, 'addons', aid)
@@ -347,6 +363,10 @@ def cmd_payload(a):
         start += build_addons(z, out, made)
         build_seed(z, out)
     idx = local_index(a.deps) if a.deps else mirror_index()
+    for aid in newer_official(made, idx):
+        old = made[aid]
+        made[aid] = fetch_dep(aid, idx, out, bool(a.deps))
+        log('ok %s %s (official repository; the build had %s)' % (aid, made[aid], old))
     for aid in resolve(start, idx, made):
         made[aid] = fetch_dep(aid, idx, out, bool(a.deps))
         log('ok %s %s' % (aid, made[aid]))

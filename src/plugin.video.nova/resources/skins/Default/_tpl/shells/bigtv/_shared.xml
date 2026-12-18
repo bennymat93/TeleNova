@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 18/12 shell "bigtv": wide cards and big text for a room-size screen (its own pieces over _tpl/_shared.xml) -->
+<pieces>
+	<!-- wide card of a rail: slot 520 x 370, artwork 480 x 270 (the backdrop), its name under it in the title size -->
+	<piece name="card_land" params="focused,list">
+		<control type="group">
+			<left>20</left><top>12</top><width>480</width><height>270</height>
+			<animation effect="zoom" start="100" end="106" center="auto" time="{t:dur_fast}" tween="cubic" easing="out" condition="{p:focused} + Control.HasFocus({p:list})">Conditional</animation>
+			<control type="image">
+				<left>0</left><top>0</top><width>480</width><height>270</height>
+				<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
+			</control>
+			<control type="image">
+				<left>0</left><top>0</top><width>480</width><height>270</height>
+				<texture diffuse="bn_mask_land.png" background="true">$INFO[ListItem.Art(landscape)]</texture>
+				<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+			</control>
+			<control type="image">
+				<left>-10</left><top>-10</top><width>500</width><height>290</height>
+				<texture border="18" colordiffuse="{c:focus}">bn_ring.png</texture>
+				<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+			</control>
+		</control>
+		<control type="label">
+			<left>24</left><top>294</top><width>472</width><height>64</height>
+			<font>{f:title}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="label">
+			<left>24</left><top>294</top><width>472</width><height>64</height>
+			<font>{f:title}</font><textcolor>{c:focus}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label><scroll>true</scroll>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+	</piece>
+	<piece name="rail_land" params="id,left,top,width,onup,ondown,onright=-">
+		<control type="list" id="{p:id}">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>370</height>
+			<orientation>horizontal</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<preloaditems>2</preloaditems>
+			<onup>{p:onup}</onup><ondown>{p:ondown}</ondown><onright>{p:onright}</onright>
+			<itemlayout width="520" height="370"><bn use="card_land" focused="false" list="{p:id}"/></itemlayout>
+			<focusedlayout width="520" height="370"><bn use="card_land" focused="true" list="{p:id}"/></focusedlayout>
+		</control>
+	</piece>
+	<!-- the menu entries a little larger -->
+	<piece name="chip_x" params="focused,list,width,kav">
+		<control type="image">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="image">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<texture border="12" colordiffuse="{c:focus}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="label">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>center</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="label">
+			<left>8</left><top>0</top><width>{p:width}</width><height>64</height>
+			<font>{f:title}</font><textcolor>{c:on_focus}</textcolor><align>center</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="image">
+			<left>28</left><top>58</top><width>{p:kav}</width><height>{t:kav}</height>
+			<texture colordiffuse="{c:accent}">bn_white.png</texture>
+			<visible>String.IsEqual(ListItem.Property(sel),1)</visible>
+		</control>
+	</piece>
+</pieces>

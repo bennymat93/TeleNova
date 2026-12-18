@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 18/12 shell "tiles": flat square tiles, dense (its own pieces over _tpl/_shared.xml; the builder swaps the round
+     textures for square ones in every window of this shell) -->
+<pieces>
+	<!-- small poster tile: slot 200 x 330, artwork 180 x 270; the focus is a white frame, the name turns paper-on-ink -->
+	<piece name="card_small" params="focused,list">
+		<control type="image">
+			<left>10</left><top>8</top><width>180</width><height>270</height>
+			<texture border="12" colordiffuse="{c:s2}">bn_mask.png</texture>
+		</control>
+		<control type="image">
+			<left>10</left><top>8</top><width>180</width><height>270</height>
+			<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+			<aspectratio>scale</aspectratio><fadetime>200</fadetime>
+		</control>
+		<control type="image">
+			<left>2</left><top>0</top><width>196</width><height>286</height>
+			<texture border="18" colordiffuse="{c:focus}">bn_ring.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="image">
+			<left>10</left><top>284</top><width>180</width><height>40</height>
+			<texture border="12" colordiffuse="{c:accent}">bn_mask.png</texture>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+		<control type="label">
+			<left>16</left><top>284</top><width>168</width><height>40</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label>
+			<visible>![{p:focused} + Control.HasFocus({p:list})]</visible>
+		</control>
+		<control type="label">
+			<left>16</left><top>284</top><width>168</width><height>40</height>
+			<font>{f:label}</font><textcolor>{c:on_accent}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[ListItem.Label]</label><scroll>true</scroll>
+			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
+		</control>
+	</piece>
+	<piece name="rail_small" params="id,left,top,width,onup,ondown,onright=-">
+		<control type="list" id="{p:id}">
+			<left>{p:left}</left><top>{p:top}</top><width>{p:width}</width><height>330</height>
+			<orientation>horizontal</orientation><scrolltime tween="cubic" easing="out">160</scrolltime>
+			<preloaditems>2</preloaditems>
+			<onup>{p:onup}</onup><ondown>{p:ondown}</ondown><onright>{p:onright}</onright>
+			<itemlayout width="200" height="330"><bn use="card_small" focused="false" list="{p:id}"/></itemlayout>
+			<focusedlayout width="200" height="330"><bn use="card_small" focused="true" list="{p:id}"/></focusedlayout>
+		</control>
+	</piece>
+</pieces>

@@ -45,6 +45,20 @@ check('logical bad', C.logical_index(-1, 4, True), -1)
 check('xml rtl bn', C.xml_name('bn_home', True, True), 'bn_home.xml')
 check('xml ltr sf', C.xml_name('bn_home', False, False), 'bn_home_ltr_sf.xml')
 check('xml rtl sf', C.xml_name('bn_title', True, False), 'bn_title_sf.xml')
+# 18/12 shells: nova keeps the plain names, every other shell adds its id before the variant
+check('shells', (len(C.SHELLS), C.SHELLS[0]), (6, 'nova'))
+check('xml nova', C.xml_name('bn_home', True, True, 'nova'), 'bn_home.xml')
+check('xml cinema ltr sf', C.xml_name('bn_home', False, False, 'cinema'), 'bn_home_cinema_ltr_sf.xml')
+check('xml side rtl', C.xml_name('bn_title', True, True, 'side'), 'bn_title_side.xml')
+for v, want in (('0', 'nova'), ('1', 'cinema'), (' 5 ', 'tiles'), ('9', 'nova'), ('-1', 'nova'), ('', 'nova'),
+                (None, 'nova'), ('glass', 'glass'), ('x', 'nova'), (3, 'glass')):
+    check('shell_id %r' % (v,), C.shell_id(v), want)
+for sid in C.SHELLS:
+    check('shell names %s' % sid, all(C.SHELL_NAMES[sid]) and all(C.SHELL_NOTES[sid]), True)
+it = {'release_date': '2024-05-01', 'vote_average': 7.25, 'genres_text': 'Drama'}
+check('facts en', C.facts(it, 'en'), u'2024 \u00b7 \u2605 7.2 \u00b7 Drama')
+check('facts empty', C.facts({}, 'en'), '')
+check('facts he rlm', C.facts({'release_date': '2024'}, 'he'), u'\u200f2024')
 fx = '<fonts><fontset id="Default"><font><name>bn_body</name></font></fontset><fontset id="Arial"><font><name>font13</name></font></fontset></fonts>'
 check('fonts half patched', C.has_bn_fonts(fx), False)
 check('fonts patched', C.has_bn_fonts(fx.replace('font13', 'bn_body')), True)

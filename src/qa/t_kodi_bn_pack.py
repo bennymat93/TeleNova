@@ -57,5 +57,11 @@ check('a compiled add-on is left to Kodi\'s repository',
       and not K.binary_addon('<extension point="xbmc.python.pluginsource" library="default.py"/>'))
 check('the regular skin and its wizard stay out of BN Stream',
       {'skin.fentastic', 'plugin.program.novawizard'} <= set(K.BUILD_SKIP))
+check('the build\'s Hebrew texts are replaced by a newer official version (a language update reloads the skin)',
+      K.newer_official({'resource.language.he_il': '11.0.80', 'script.module.urllib3': '2.2.3', 'skin.bnstream': '1.0',
+                        'script.x': '1.0+matrix.1'},
+                       {'resource.language.he_il': ('11.0.82', 'omega', []), 'script.module.urllib3': ('2.2.3', 'omega', []),
+                        'skin.bnstream': ('9.9', 'omega', []), 'script.x': ('1.0.2', 'omega', [])})
+      == ['resource.language.he_il'])
 print('KODI_BN_PACK %s (%d failed)' % ('OK' if not FAIL else 'FAILED', len(FAIL)))
 sys.exit(1 if FAIL else 0)

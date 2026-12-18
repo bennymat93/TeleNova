@@ -981,3 +981,7 @@ msgstr ""
 msgctxt "#31914"
 msgid "Watched"
 msgstr ""
+
+msgctxt "#31915"
+msgid "Shell: look and layout"
+msgstr ""

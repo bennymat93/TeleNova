@@ -94,6 +94,7 @@ def in_bn_app():
     return xbmc.getSkinDir() == BN_SKIN and not xbmc.getCondVisibility('Skin.HasSetting(bn_classic_home)')
 
 
+RESHELL = 'bn_home_reshell'     # set by a home window that closed itself to come back in another shell
 ALIVE = 'bn_home_wid'          # Window(home) property: the id of the BN home window that is open now ("p<time>" while it opens)
 
 
@@ -127,8 +128,18 @@ class Home(B.BNWindow):
     RAILS = (MENU,) + RAIL_IDS
     DEFAULT_FOCUS = DECK
 
+    def __init__(self, *a, **kw):
+        B.BNWindow.__init__(self, *a, **kw)
+        if self.shell in core.SHELL_ROWS_ACROSS:
+            self.RAILS = self.RAILS + (ROWS,)
+
     def onInit(self):
         B.HOME.clearProperty('bn_stay')             # the skin's "classic home" entry sets it to keep this window shut
+        if self.ready and B.shell() != self.shell:  # 18/12: another shell was picked while this window stayed open:
+            B.HOME.setProperty(RESHELL, '1')        # open_window opens home again with the new shell's XML
+            self.closing = True
+            self.close()
+            return
         B.HOME.setProperty(ALIVE, str(xbmcgui.getCurrentWindowId()))
         B.BNWindow.onInit(self)
 
@@ -147,7 +158,9 @@ class Home(B.BNWindow):
         for cid, key, _m, _p, _q in RAILS:
             title = B.s(key, b[2]) if cid == 690 and b else B.s(key)
             self.setProperty('rail%d' % cid, B.T(title))
-            self.set_rail(cid, B.placeholders(8))
+            # 18/12: no watched title, no "because" rail: no placeholders there either. A placeholder rail that empties
+            # later hides above the focused one and leaves the rail list scrolled past its first rail (seen in the shells)
+            self.set_rail(cid, [] if cid == 690 and not b else B.placeholders(8))
         self.fill_deck()
         B.run_bg(self.fill_rails)
 
@@ -160,11 +173,12 @@ class Home(B.BNWindow):
             # with a route too, so with no deck it stays empty and trending movies is the first rail
             first = RAIL_IDS[1]
             self.DEFAULT_FOCUS = first
-            try:                                        # and menu <-> first rail skip the hidden deck
-                self.getControl(MENU).controlDown(self.getControl(first))
-                self.getControl(first).controlUp(self.getControl(MENU))
-            except (RuntimeError, TypeError):
-                pass
+            if not self.side_menu():
+                try:                                    # and menu <-> first rail skip the hidden deck
+                    self.getControl(MENU).controlDown(self.getControl(first))
+                    self.getControl(first).controlUp(self.getControl(MENU))
+                except (RuntimeError, TypeError):
+                    pass
             return
         h = deck[0]
         self.setProperty('deck.title', B.T(h.get('label') or ''))
@@ -172,6 +186,7 @@ class Home(B.BNWindow):
         self.setProperty('deck.when', B.T(h.get('when') or ''))
         self.setProperty('deck.mark', 'bn_rd_dot.png')                # the remembered link already played here
         self.setProperty('deck.word', B.s('rd_ready'))
+        self.setProperty('deck.play', B.s('play'))                    # the Play button of the shells that have one
         if h.get('pct'):
             self.setProperty('deck.pct', str(int(float(h['pct']))))
         rows = [B.item(x.get('label') or '', x.get('when') or '', art={'thumb': x.get('thumb') or x.get('fanart') or ''},
@@ -192,11 +207,15 @@ class Home(B.BNWindow):
                 a = art(it)
                 if it.get('poster_path'):
                     a['poster'] = IMG + 'w342' + it['poster_path']
+                if it.get('backdrop_path'):             # the wide cards of the big-screen shell (smaller than fanart)
+                    a['landscape'] = IMG + 'w780' + it['backdrop_path']
                 name = it.get('title') or it.get('name') or ''
                 year = (it.get('release_date') or it.get('first_air_date') or '')[:4]
                 items.append(B.item(name, art=a,
                                     props={'peek': core.peek(it, 'he' if self.rtl else 'en'), 'id': str(it['id']),
-                                           'm': k, 'q': ('%s %s' % (name, year)).strip()}))
+                                           'm': k, 'q': ('%s %s' % (name, year)).strip(),
+                                           'plot': B.T(it.get('overview') or ''),
+                                           'facts': core.facts(it, 'he' if self.rtl else 'en')}))
             self.set_rail(cid, items, keep=True)
         if self.closing:
             return
@@ -207,15 +226,29 @@ class Home(B.BNWindow):
                 filled = [c for c in RAIL_IDS if self.data.get(c)]
                 self.focus(filled[0] if filled else MENU)
 
+    def side_menu(self):
+        """the menu is a column at the side (shell 'side'): it never links up / down to the rails"""
+        return core.SHELL_MENU.get(self.shell) == 'side'
+
     def link_rails(self):
         """up / down between the rails that have posters (an empty rail is hidden and skipped)"""
         filled = [c for c in RAIL_IDS if self.data.get(c)]
         above = DECK if getattr(self, 'deck', None) else MENU
         if above == MENU:
             self.DEFAULT_FOCUS = filled[0] if filled else MENU
+            if self.side_menu() and filled:         # nothing above the first rail in that shell: Up stays put
+                above = filled[0]
+        if self.side_menu():                        # the column's "towards the content" key: the deck, else the 1st rail
+            try:
+                menu, target = self.getControl(MENU), self.getControl(above if above == DECK else (filled or [MENU])[0])
+                (menu.controlLeft if self.rtl else menu.controlRight)(target)
+            except (RuntimeError, TypeError):
+                pass
         try:
-            if filled:
+            if filled and above != filled[0]:
                 self.getControl(above).controlDown(self.getControl(filled[0]))
+                if above == DECK:                       # the resume rows beside the deck go down to the same rail
+                    self.getControl(ROWS).controlDown(self.getControl(filled[0]))
             for i, c in enumerate(filled):
                 ctl = self.getControl(c)
                 ctl.controlUp(self.getControl(filled[i - 1] if i else above))
@@ -267,8 +300,13 @@ def open_window(xml_base, route, args):
         if wid > 0:                                 # brought back, not opened again
             xbmc.executebuiltin('ActivateWindow(%d)' % wid)
         return
-    B.HOME.setProperty(ALIVE, 'p%f' % time.time())
     try:
-        B.show(Home, xml_base, route, args)
+        while True:
+            B.HOME.setProperty(ALIVE, 'p%f' % time.time())
+            B.HOME.clearProperty(RESHELL)
+            B.show(Home, xml_base, route, args)
+            if not B.HOME.getProperty(RESHELL) or xbmc.Monitor().abortRequested():
+                break
     finally:
         B.HOME.clearProperty(ALIVE)
+        B.HOME.clearProperty(RESHELL)

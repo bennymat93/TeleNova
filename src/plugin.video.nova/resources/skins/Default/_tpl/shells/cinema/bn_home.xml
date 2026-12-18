@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 18/12 shell "cinema" home (bnwin_home.py, same control ids as nova). The title in focus fills the screen: its
+     backdrop, name, peek line and plot; one rail at a time under it. Continue watching is a button and a row of
+     chips. Right-to-left authoring; safe area 96 / 54. -->
+<window>
+	<defaultcontrol always="false">201</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="{t:dur_mid}">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
+	<controls>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg}"/>
+		<!-- the backdrop: the focused poster's while a rail has the focus, else the resume title's -->
+		<control type="image">
+			<left>0</left><top>0</top><width>1920</width><height>1080</height>
+			<texture background="true">$INFO[Container.ListItem.Art(fanart)]</texture>
+			<aspectratio>scale</aspectratio><fadetime>400</fadetime>
+			<visible>ControlGroup(600).HasFocus</visible>
+		</control>
+		<control type="image">
+			<left>0</left><top>0</top><width>1920</width><height>1080</height>
+			<texture background="true">$INFO[Window.Property(deck.art)]</texture>
+			<aspectratio>scale</aspectratio><fadetime>400</fadetime>
+			<visible>!ControlGroup(600).HasFocus</visible>
+		</control>
+		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg@7A}"/>
+		<control type="image">
+			<left>0</left><top>380</top><width>1920</width><height>700</height>
+			<texture colordiffuse="{c:bg}">bn_fade_b.png</texture>
+		</control>
+		<!-- top bar: brand, the menu -->
+		<control type="label">
+			<left>1484</left><top>54</top><width>340</width><height>64</height>
+			<font>{f:headline}</font><textcolor>{c:accent_text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(brand)]</label>
+		</control>
+		<bn use="chips" id="100" left="96" top="54" width="1360" onup="100" ondown="201" item="170" plate="158" kav="118"/>
+		<!-- the title in focus -->
+		<control type="group">
+			<left>96</left><top>168</top><width>1728</width><height>380</height>
+			<visible>ControlGroup(600).HasFocus</visible>
+			<control type="label">
+				<left>528</left><top>0</top><width>1200</width><height>96</height>
+				<font>{f:display}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Container.ListItem.Label]</label><shadowcolor>{c:bg}</shadowcolor>
+			</control>
+			<control type="label">
+				<left>528</left><top>100</top><width>1200</width><height>48</height>
+				<font>{f:body}</font><textcolor>{c:accent_text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Container.ListItem.Property(facts)]</label>
+			</control>
+			<control type="textbox">
+				<left>728</left><top>160</top><width>1000</width><height>176</height>
+				<font>{f:body}</font><textcolor>{c:text2}</textcolor><align>right</align>
+				<label>$INFO[Container.ListItem.Property(plot)]</label><autoscroll>false</autoscroll>
+			</control>
+		</control>
+		<!-- continue watching: the resume title, its button, and the next three as chips -->
+		<control type="group">
+			<left>96</left><top>168</top><width>1728</width><height>420</height>
+			<visible>!ControlGroup(600).HasFocus</visible>
+			<control type="label">
+				<left>528</left><top>0</top><width>1200</width><height>48</height>
+				<font>{f:title}</font><textcolor>{c:accent_text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(resume_head)]</label>
+			</control>
+			<control type="label">
+				<left>328</left><top>56</top><width>1400</width><height>110</height>
+				<font>{f:display}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(deck.title)]</label><shadowcolor>{c:bg}</shadowcolor>
+			</control>
+			<control type="label">
+				<left>328</left><top>56</top><width>1400</width><height>110</height>
+				<font>{f:body}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+				<label>$INFO[Window.Property(deck.empty)]</label>
+				<visible>String.IsEmpty(Window.Property(deck.title))</visible>
+			</control>
+			<control type="progress">
+				<left>1228</left><top>176</top><width>500</width><height>{t:kav}</height>
+				<texturebg colordiffuse="{c:s3}">bn_white.png</texturebg>
+				<midtexture colordiffuse="{c:accent}">bn_white.png</midtexture>
+				<info>Window.Property(deck.pct)</info>
+				<visible>!String.IsEmpty(Window.Property(deck.pct))</visible>
+			</control>
+		</control>
+		<control type="button" id="201">
+			<left>1444</left><top>370</top><width>380</width><height>72</height>
+			<label>$INFO[Window.Property(deck.play)]</label>
+			<font>{f:title}</font><textcolor>{c:on_accent}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:accent}">bn_mask.png</texturenofocus>
+			<onleft>210</onleft><onright>201</onright><onup>100</onup><ondown>690</ondown>
+			<visible>!String.IsEmpty(Window.Property(deck.title)) + !ControlGroup(600).HasFocus</visible>
+		</control>
+		<control type="list" id="210">
+			<left>96</left><top>370</top><width>1320</width><height>72</height>
+			<orientation>horizontal</orientation><scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onright>201</onright><onleft>210</onleft><onup>100</onup><ondown>690</ondown>
+			<visible>!String.IsEmpty(Window.Property(deck.title)) + !ControlGroup(600).HasFocus</visible>
+			<itemlayout width="440" height="72">
+				<bn use="row_plate" focused="false" list="210" width="420" height="72"/>
+				<bn use="row_text" focused="false" list="210" left="20" top="0" width="380" height="72" info="$INFO[ListItem.Label]" font="label"/>
+			</itemlayout>
+			<focusedlayout width="440" height="72">
+				<bn use="row_plate" focused="true" list="210" width="420" height="72"/>
+				<bn use="row_text" focused="true" list="210" left="20" top="0" width="380" height="72" info="$INFO[ListItem.Label]" font="label"/>
+			</focusedlayout>
+		</control>
+		<!-- one rail at a time -->
+		<control type="grouplist" id="600">
+			<left>96</left><top>596</top><width>1728</width><height>484</height>
+			<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="cubic" easing="out">{t:dur_mid}</scrolltime>
+			<onup>201</onup>
+			<bn use="rail_block" id="690" onup="201" ondown="610" height="484"/>
+			<bn use="rail_block" id="610" onup="690" ondown="620" height="484"/>
+			<bn use="rail_block" id="620" onup="610" ondown="640" height="484"/>
+			<bn use="rail_block" id="640" onup="620" ondown="650" height="484"/>
+			<bn use="rail_block" id="650" onup="640" ondown="660" height="484"/>
+			<bn use="rail_block" id="660" onup="650" ondown="670" height="484"/>
+			<bn use="rail_block" id="670" onup="660" ondown="680" height="484"/>
+			<bn use="rail_block" id="680" onup="670" ondown="630" height="484"/>
+			<bn use="rail_block" id="630" onup="680" ondown="630" height="484"/>
+		</control>
+	</controls>
+</window>

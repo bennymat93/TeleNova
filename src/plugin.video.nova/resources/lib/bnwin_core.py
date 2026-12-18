@@ -50,10 +50,53 @@ def feed_index(idx, n, rtl):
     return (n - 1 - idx) if rtl else idx
 
 
-def xml_name(base, rtl, bn_fonts):
-    """which generated file of a window (bnwin_build writes four per window): right-to-left is the authored layout,
-    _ltr its mirror; _sf names the skin's own fonts for a skin whose Font.xml has no bn_* entries (K0 A)"""
-    return '%s%s%s.xml' % (base, '' if rtl else '_ltr', '' if bn_fonts else '_sf')
+# 18/12 the BN shells (owner: "a shell like the web's by default, and 5 more unique BN Stream shells in different
+# styles and layouts"). nova = the web-like look of before (its file names have no shell part); each other shell has
+# its own palette and its own home layout (bnwin_build SHELLS). setting 'bn_shell' = the index in this tuple.
+SHELLS = ('nova', 'cinema', 'side', 'glass', 'bigtv', 'tiles')
+SHELL_NAMES = {'nova': (u'נובה (כמו באתר)', u'Nova (like the web)', u'Нова (как на сайте)'),
+               'cinema': (u'קולנוע', u'Cinema', u'Кинозал'),
+               'side': (u'תפריט צד', u'Side menu', u'Боковое меню'),
+               'glass': (u'זכוכית', u'Glass', u'Стекло'),
+               'bigtv': (u'מסך גדול', u'Big screen', u'Большой экран'),
+               'tiles': (u'אריחים', u'Tiles', u'Плитки')}
+SHELL_NOTES = {'nova': (u'תפריט למעלה, כרטיס המשך צפייה ושורות פוסטרים', u'Top menu, a resume card and poster rows',
+                        u'Меню сверху, карточка «продолжить» и ряды постеров'),
+               'cinema': (u'תמונת רקע גדולה של מה שבמיקוד, תקציר ושורה אחת בכל פעם',
+                          u'A large backdrop of the title in focus, its plot and one row at a time',
+                          u'Большой фон выбранного, описание и один ряд за раз'),
+               'side': (u'תפריט אנכי בצד ותוכן לידו', u'A vertical menu at the side, content beside it',
+                        u'Вертикальное меню сбоку, содержимое рядом'),
+               'glass': (u'לוחות שקופים מעל תמונת הרקע', u'See-through panels over the backdrop',
+                         u'Прозрачные панели поверх фона'),
+               'bigtv': (u'כרטיסים רחבים וטקסט גדול לצפייה מרחוק', u'Wide cards and big text for viewing from afar',
+                         u'Широкие карточки и крупный текст для просмотра издалека'),
+               'tiles': (u'אריחים שטוחים וצפופים, הרבה תוכן במסך אחד', u'Flat, dense tiles: more on one screen',
+                         u'Плоские плотные плитки: больше на одном экране')}
+# how the home menu sits: 'top' (a horizontal row above the content) or 'side' (a vertical column at the inline start)
+SHELL_MENU = {'side': 'side'}
+# shells whose resume rows (list 210) run across, not down: right-to-left they are fed reversed like a rail
+SHELL_ROWS_ACROSS = ('cinema', 'glass')
+
+
+def shell_id(value):
+    """the setting value (an index, a shell id, or nothing) -> a known shell id (nova when unknown)"""
+    v = (value or '').strip() if isinstance(value, str) else value
+    if v in SHELLS:
+        return v
+    try:
+        i = int(v)
+    except (TypeError, ValueError):
+        return SHELLS[0]
+    return SHELLS[i] if 0 <= i < len(SHELLS) else SHELLS[0]
+
+
+def xml_name(base, rtl, bn_fonts, shell='nova'):
+    """which generated file of a window (bnwin_build writes four per window and shell): right-to-left is the authored
+    layout, _ltr its mirror; _sf names the skin's own fonts for a skin whose Font.xml has no bn_* entries (K0 A);
+    a shell other than nova adds _<shell> after the window name"""
+    part = '' if shell_id(shell) == SHELLS[0] else '_' + shell_id(shell)
+    return '%s%s%s%s.xml' % (base, part, '' if rtl else '_ltr', '' if bn_fonts else '_sf')
 
 
 def has_bn_fonts(font_xml_text):
@@ -260,8 +303,8 @@ def se_code(s, e):
     return u'S%02dE%02d' % (int(s), int(e))
 
 
-def peek(item, lang='he'):
-    """the one text line under a rail that describes the focused card (I11): year, rating, genres"""
+def facts(item, lang='he'):
+    """year, rating, genres of a card (no plot): the line under the big title of the cinema / glass shells"""
     bits = []
     year = (item.get('release_date') or item.get('first_air_date') or '')[:4]
     if year:
@@ -270,7 +313,12 @@ def peek(item, lang='he'):
         bits.append(u'★ %.1f' % float(item['vote_average']))
     if item.get('genres_text'):
         bits.append(item['genres_text'])
-    line = u' · '.join(bits)
+    return rlm(u' · '.join(bits), lang == 'he')
+
+
+def peek(item, lang='he'):
+    """the one text line under a rail that describes the focused card (I11): year, rating, genres, the plot's start"""
+    line = facts(item, 'en')
     ov = (item.get('overview') or '').strip().replace('\n', ' ')
     if ov:
         line = (line + u' · ' if line else u'') + (ov[:110] + (u'…' if len(ov) > 110 else u''))

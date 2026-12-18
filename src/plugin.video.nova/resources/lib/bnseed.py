@@ -96,3 +96,44 @@ def restore_skin(addon, log=None):
     if log:
         log('bn: back to the BN Stream skin')
     return True
+
+
+# 18/12: a new version of the language add-on that Kodi shows makes Kodi reload the skin (LanguageResource
+# OnPostInstall -> SetLanguage -> ReloadSkin), and a skin reload while a BN window (python) is open ended the app with a
+# SIGSEGV in the Android test, right after "Unloaded skin". BN Stream carries the newest Hebrew texts at each release,
+# so Kodi does not update them by itself in between (Kodi's "auto-update" switch of that add-on, off).
+HOLD = ('resource.language.he_il',)
+
+
+def hold_rules(db_path, ids=HOLD):
+    """update_rules: rule 1 (no automatic update) for each id that has no rule; the ids added"""
+    import sqlite3
+    c = sqlite3.connect(db_path, timeout=15, isolation_level=None)
+    try:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE name='update_rules'").fetchone():
+            return []
+        c.execute('BEGIN IMMEDIATE')
+        have = set(r[0] for r in c.execute('SELECT addonID FROM update_rules'))
+        add = [i for i in ids if i not in have]
+        for i in add:
+            c.execute('INSERT INTO update_rules (addonID, updateRule) VALUES (?, 1)', (i,))
+        c.execute('COMMIT')
+        return add
+    finally:
+        c.close()
+
+
+def hold_language(log=None):
+    """BN Stream only: the Hebrew texts of Kodi are not updated behind an open BN window (see HOLD)"""
+    import glob
+    import xbmcvfs
+    if not seed_dir():
+        return []
+    dbs = sorted(glob.glob(os.path.join(xbmcvfs.translatePath('special://database'), 'Addons*.db')),
+                 key=lambda p: int(re.sub(r'\D', '', os.path.basename(p)) or 0))
+    if not dbs:
+        return []
+    add = hold_rules(dbs[-1])
+    if add and log:
+        log('bn: no automatic update for %s (an update reloads the skin under the BN windows)' % ', '.join(add))
+    return add

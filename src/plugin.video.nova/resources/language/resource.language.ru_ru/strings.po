@@ -463,3 +463,7 @@ msgstr "Средняя"
 msgctxt "#30214"
 msgid "Strong"
 msgstr "Сильная"
+
+msgctxt "#30215"
+msgid "BN Stream shell: the look and layout of the home screen (Nova like the web, Cinema, Side menu, Glass, Big screen, Tiles)"
+msgstr "Оболочка BN Stream: вид и раскладка главного экрана (Нова как на сайте, Кинозал, Боковое меню, Стекло, Большой экран, Плитки)"

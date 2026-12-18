@@ -14,6 +14,9 @@ Template language (text level, then XML):
   {f:label|body|title|headline|display}  font of the variant                 {p:name}  parameter inside a piece
   <bn use="piece" k="v" .../>  a piece of _shared.xml (<piece name=".." params="a,b=default">..</piece>)
   <bnanim/> the focus zoom of the tokens (bn_anim_focus)
+Shells (bnwin_core.SHELLS, 18/12): nova is the files above. Every other shell writes the same four files per window
+with _<shell> after the window name: its palette (SHELL_COLS) over the tokens, _tpl/shells/<shell>/_shared.xml pieces
+over the shared ones (same name = replaced), and _tpl/shells/<shell>/<window>.xml in place of the window when present.
 Mirror (left-to-right variants): every <left> of a control with a <width> becomes W - left - width inside its parent
 (window 1920, group / layout = its own width), <align> left <-> right, <onleft> <-> <onright>, slide x negated."""
 import io
@@ -21,6 +24,9 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bnwin_core as core  # noqa: E402  (pure: no Kodi import)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -36,6 +42,34 @@ HEX = re.compile(r'^[0-9A-Fa-f]{8}$')
 CANVAS_W = 1920
 
 
+def _argb(*hexes):
+    return ['FF' + h.lstrip('#').upper() for h in hexes]
+
+
+_COL_KEYS = ('bg', 's1', 's2', 's3', 'line', 'line_strong', 'text', 'text2', 'text3', 'accent', 'on_accent',
+             'accent_text', 'focus', 'on_focus', 'ok', 'danger', 'info', 'live', 'on_live')
+# each shell's palette, from its twin among the web theme packs (web/theme.js): cinema = Cinema Velvet, side = Ocean
+# Depth, glass = Aurora Glass, bigtv = Neon Noir, tiles = Tile Grid (dark). focus = the light "paper" of that palette
+# (rule 2: the focus is an inverted plate, never the accent), on_focus = its bg
+SHELL_COLS = {
+    'cinema': dict(zip(_COL_KEYS, _argb('120809', '1C0E11', '261318', '331A20', '42222A', '8A6A62', 'F7EDE6', 'D4BFB4',
+                                        'A78E84', 'D9A35B', '1E1006', 'E2B06A', 'F7EDE6', '120809', '6CC28E', 'FF6F6F',
+                                        '8FB8E8', 'E0394F', 'FFFFFF'))),
+    'side': dict(zip(_COL_KEYS, _argb('031319', '072029', '0B2A35', '113745', '184657', '5E8994', 'E8F7FA', 'A9CDD6',
+                                      '7FA8B3', '34D5C4', '021A17', '4FE0D0', 'DDF8F4', '031319', '4FD69A', 'FF6F7D',
+                                      '6FC3FF', 'F0506E', 'FFFFFF'))),
+    'glass': dict(zip(_COL_KEYS, _argb('0B1020', '121A2E', '18223A', '22304D', '2C3C5E', '6F7FA3', 'EEF3FF', 'B6C2DD',
+                                       '8592B3', '7EE0C8', '05211A', '7EE0C8', 'E6FBF5', '0B1020', '5FD39A', 'FF6F86',
+                                       '7CC4FF', 'F0506E', 'FFFFFF'))),
+    'bigtv': dict(zip(_COL_KEYS, _argb('050508', '0C0C12', '12121B', '1B1B28', '252536', '5E6A80', 'F5F5FA', 'BDBDD0',
+                                       '8A8AA2', '39E6FF', '00161B', '39E6FF', 'A0F4FF', '050508', '3DF59A', 'FF4F6E',
+                                       '39E6FF', 'FF3B5C', 'FFFFFF'))),
+    'tiles': dict(zip(_COL_KEYS, _argb('101010', '181818', '202020', '2A2A2A', '353535', '707070', 'FFFFFF', 'C8C8C8',
+                                       '9A9A9A', 'FF8C1A', '1A0C00', 'FF9D3D', 'FFFFFF', '101010', '3CC86E', 'FF5A4F',
+                                       '2B9AF3', 'E81123', 'FFFFFF'))),
+}
+
+
 def tokens():
     cols, nums, anim = {}, {}, ''
     t = ET.parse(os.path.join(DESIGN, 'colors_bn_dark.xml')).getroot()
@@ -49,11 +83,17 @@ def tokens():
             anim = ''.join(ET.tostring(a, encoding='unicode') for a in i)
     return cols, nums, anim
 
+# textures a shell swaps in every window (tiles: square corners)
+SHELL_TEXTURES = {'tiles': {'bn_mask.png': 'bn_sq.png', 'bn_ring.png': 'bn_sq_ring.png',
+                            'bn_mask_poster.png': 'bn_sq_poster.png', 'bn_mask_land.png': 'bn_sq_land.png',
+                            'bn_mask_thumb.png': 'bn_sq_thumb.png'}}
 
-def _pieces():
-    root = ET.parse(os.path.join(TPL, '_shared.xml')).getroot()
+
+def _pieces(path=None):
+    path = path or os.path.join(TPL, '_shared.xml')
+    root = ET.parse(path).getroot()
     out = {}
-    raw = io.open(os.path.join(TPL, '_shared.xml'), encoding='utf-8').read()
+    raw = io.open(path, encoding='utf-8').read()
     for m in re.finditer(r'<piece name="([^"]+)" params="([^"]*)">(.*?)</piece>', raw, re.S):
         params = {}
         for p in [x.strip() for x in m.group(2).split(',') if x.strip()]:
@@ -102,6 +142,7 @@ def substitute(text, cols, nums, anim, sf):
     text = re.sub(r'\{c:(\w+)(?:@([0-9A-Fa-f]{2}))?\}', col, text)
     text = re.sub(r'\{t:(\w+)\}', lambda m: nums[m.group(1)], text)
     text = re.sub(r'\{f:(\w+)\}', lambda m: FONTS[m.group(1)][1 if sf else 0], text)
+    text = re.sub(r'<on(left|right|up|down)>-</on\1>', '', text)    # a piece's "no move" default (onright=-)
     return text.replace('<bnanim/>', anim)
 
 
@@ -160,10 +201,29 @@ def _indent(el, level=0):
         el.tail = pad
 
 
-def build_one(name, cols, nums, anim, pieces):
-    src = io.open(os.path.join(TPL, name + '.xml'), encoding='utf-8').read()
+def shell_inputs(shell, cols, pieces):
+    """(colours, pieces, template folder) of a shell: the shared ones with the shell's own over them"""
+    if shell == core.SHELLS[0]:
+        return cols, pieces, TPL
+    folder = os.path.join(TPL, 'shells', shell)
+    c = dict(cols)
+    c.update(SHELL_COLS[shell])
+    p = dict(pieces)
+    own = os.path.join(folder, '_shared.xml')
+    if os.path.exists(own):
+        p.update(_pieces(own))
+    return c, p, folder
+
+
+def build_one(name, cols, nums, anim, pieces, shell='nova', folder=None):
+    path = os.path.join(folder or TPL, name + '.xml')
+    if not os.path.exists(path):
+        path = os.path.join(TPL, name + '.xml')
+    src = io.open(path, encoding='utf-8').read()
     src = re.sub(r'<!--.*?-->', '', src, flags=re.S)
     expanded = expand(src, pieces)
+    for a, b in SHELL_TEXTURES.get(shell, {}).items():
+        expanded = re.sub(r'(?<=[>"])%s(?=[<"])' % re.escape(a), b, expanded)
     out = {}
     for ltr in (False, True):
         for sf in (False, True):
@@ -179,9 +239,10 @@ def build_one(name, cols, nums, anim, pieces):
                                 an.set(k, '%d,%s' % (-int(x), y))
             _indent(root)
             body = ET.tostring(root, encoding='unicode')
-            head = ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- GENERATED by resources/lib/bnwin_build.py from _tpl/%s.xml'
-                    ' (%s, %s) - do not edit -->\n' % (name, 'ltr' if ltr else 'rtl', 'skin fonts' if sf else 'bn fonts'))
-            out['%s%s%s.xml' % (name, '_ltr' if ltr else '', '_sf' if sf else '')] = head + body + '\n'
+            head = ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- GENERATED by resources/lib/bnwin_build.py from _tpl/%s'
+                    ' (shell %s, %s, %s) - do not edit -->\n' % (os.path.relpath(path, TPL).replace(os.sep, '/'), shell,
+                                                                  'ltr' if ltr else 'rtl', 'skin fonts' if sf else 'bn fonts'))
+            out[core.xml_name(name, not ltr, not sf, shell)] = head + body + '\n'
     return out
 
 
@@ -189,8 +250,10 @@ def build():
     cols, nums, anim = tokens()
     pieces = _pieces()
     files = {}
-    for w in WINDOWS:
-        files.update(build_one(w, cols, nums, anim, pieces))
+    for shell in core.SHELLS:
+        c, p, folder = shell_inputs(shell, cols, pieces)
+        for w in WINDOWS:
+            files.update(build_one(w, c, nums, anim, p, shell, folder))
     return files
 
 
@@ -257,9 +320,40 @@ def textures():
     save_alpha((q, q), slash, 'bn_rd_slash.png')
 
 
+def shell_textures():
+    """18/12 the shells' own textures: square-cornered twins for tiles, and the backdrop fade for cinema / glass"""
+    from PIL import Image, ImageDraw
+    os.makedirs(MEDIA, exist_ok=True)
+    S = 4
+
+    def save_alpha(size, draw, name):
+        big = Image.new('L', (size[0] * S, size[1] * S), 0)
+        draw(ImageDraw.Draw(big), size[0] * S, size[1] * S)
+        im = Image.new('RGBA', size, (255, 255, 255, 0))
+        im.putalpha(big.resize(size, Image.LANCZOS))
+        im.save(os.path.join(MEDIA, name), optimize=True)
+
+    save_alpha((28, 28), lambda d, w, h: d.rounded_rectangle((0, 0, w - 1, h - 1), radius=3 * S, fill=255), 'bn_sq.png')
+    save_alpha((40, 40), lambda d, w, h: d.rounded_rectangle((0, 0, w - 1, h - 1), radius=4 * S, outline=255,
+                                                             width=6 * S), 'bn_sq_ring.png')
+    for name, size in (('bn_sq_poster.png', (456, 684)), ('bn_sq_land.png', (1280, 720)), ('bn_sq_thumb.png', (392, 220))):
+        save_alpha(size, lambda d, w, h: d.rounded_rectangle((0, 0, w - 1, h - 1), radius=4 * S, fill=255), name)
+    # the fade under a backdrop: clear at the top, the screen colour at the bottom (a smooth ease, no band)
+    g = Image.new('RGBA', (8, 256), (255, 255, 255, 0))
+    for y in range(256):
+        t = y / 255.0
+        a = int(255 * (t * t * (3 - 2 * t)))
+        for x in range(8):
+            g.putpixel((x, y), (255, 255, 255, a))
+    g.save(os.path.join(MEDIA, 'bn_fade_b.png'), optimize=True)
+
+
 def main(argv):
     if '--textures' in argv:
         textures()
+        shell_textures()
+    elif '--shell-textures' in argv:
+        shell_textures()
     files = build()
     problems, stale = [], []
     for name, text in sorted(files.items()):

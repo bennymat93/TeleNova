@@ -143,8 +143,21 @@ def skin_has_bn_fonts():
     return found
 
 
-def xml_file(base):
-    return core.xml_name(base, is_rtl(), skin_has_bn_fonts())
+def shell():
+    """18/12: the BN shell picked in the settings (bn_shell, an index of core.SHELLS); a shell whose files are missing
+    (an older build) falls back to nova"""
+    try:
+        sid = core.shell_id(xbmcaddon.Addon('plugin.video.nova').getSetting('bn_shell'))
+    except Exception:
+        return core.SHELLS[0]
+    if sid != core.SHELLS[0] and not os.path.exists(os.path.join(ADDON_PATH, 'resources', 'skins', 'Default', '1080i',
+                                                                 core.xml_name('bn_home', True, True, sid))):
+        return core.SHELLS[0]
+    return sid
+
+
+def xml_file(base, sid=None):
+    return core.xml_name(base, is_rtl(), skin_has_bn_fonts(), sid or shell())
 
 
 def nap(sec):
@@ -279,19 +292,39 @@ class _BN(object):
         self.route = kw.get('route', '')
         self.args = kw.get('args') or {}
         self.rtl = is_rtl()
+        self.shell = kw.get('shell') or core.SHELLS[0]       # the shell whose XML this window was opened with
         self.data = {}              # list id -> items in logical order (index = what the viewer sees as 1st, 2nd ...)
         self.ready = False
         self.closing = False
+        self.reopen = False         # 18/12: closed after a skin reload, show() opens it again
 
     # --- life cycle
     def onInit(self):
         HOME.setProperty(ROUTE_PROP, self.route)
         self.setProperty('bn.dir', 'rtl' if self.rtl else 'ltr')
         self.setProperty('back', s('back'))
+        if self.ready and self.lost_controls():
+            # 18/12: Kodi reloaded the skin (an add-on update) and showed this window again with new controls. The
+            # control objects this window holds are the old, freed ones (Python keeps them): touching them ended the
+            # app. The window closes untouched and show() opens a fresh one in its place
+            log('BN window %s: the skin was reloaded, opened again' % self.route)
+            self.reopen = True
+            self.closing = True
+            self.close()
+            return
         if not self.ready:
             self.ready = True
             self.fill()
         self.restore_focus()
+
+    def lost_controls(self):
+        """True when a list that this window filled shows no items in Kodi now (read from Kodi, not from the control
+        objects, which are stale after a skin reload)"""
+        for cid, items in self.data.items():
+            if items:
+                n = gui_items(cid)
+                return n == 0
+        return False
 
     def key(self):
         return '%s|%s' % (self.route, '&'.join('%s=%s' % kv for kv in sorted(self.args.items())))
@@ -351,6 +384,8 @@ class _BN(object):
     def set_rail(self, cid, items, select_first=True, keep=False):
         """items in logical order (ListItems). Right-to-left: fed reversed, focus at the right end (K0 E).
         keep = a refill: the viewer's place (1st, 2nd ...) stays"""
+        if self.closing:                            # 18/12: never into the controls of a closed window
+            return
         flip = self.rtl and cid in self.RAILS
         feed, first = core.rail_order(items, flip)
         if keep and items:
@@ -421,10 +456,40 @@ def placeholders(n, props=None):
     return [item('', props=dict(props or {}, skeleton='1')) for _ in range(n)]
 
 
+def gui_items(cid):
+    """the number of items Kodi shows in list cid of the active window (None when Kodi gives no number)"""
+    try:
+        return int(xbmc.getInfoLabel('Container(%d).NumItems' % cid))
+    except (TypeError, ValueError):
+        return None
+
+
 def show(cls, xml_base, route, args):
-    """opens a window class modally with the right XML file; returns when the viewer leaves it"""
-    w = cls(xml_file(xml_base), ADDON_PATH, 'Default', '1080i', route=route, args=args)
+    """opens a window class modally with the right XML file; returns when the viewer leaves it. A window that
+    closed itself after a skin reload (reopen) is opened again, fresh"""
+    quick = 0
+    while True:
+        t0 = time.time()
+        if not _show_once(cls, xml_base, route, args):
+            return
+        # every reload opens it again; only a window that keeps closing at once (3 times running) stops the loop
+        quick = quick + 1 if time.time() - t0 < 2 else 0
+        if quick >= 3:
+            log('BN window %s: closed right after opening 3 times, not opened again' % route)
+            return
+
+
+def _show_once(cls, xml_base, route, args):
+    sid = shell()
+    w = cls(xml_file(xml_base, sid), ADDON_PATH, 'Default', '1080i', route=route, args=args, shell=sid)
+    again = False
     try:
         w.doModal()
+        again = getattr(w, 'reopen', False) and not xbmc.Monitor().abortRequested()
     finally:
+        # 18/12: the window is gone, also when Kodi closed it itself (a skin reload after an add-on update): the
+        # workers still filling it stop before they touch its controls again (the reload frees them; a worker that
+        # went on filling them was the likely end of the app in the Android test, a SIGSEGV just after the reload)
+        w.closing = True
         del w
+    return again

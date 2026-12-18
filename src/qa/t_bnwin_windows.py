@@ -63,6 +63,9 @@ class Ctl(object):
     def setVisible(self, v):
         self.visible = bool(v)
 
+    def size(self):
+        return len(self.items)
+
 
 class WindowXML(object):
     def __init__(self, *a, **k):
@@ -208,6 +211,52 @@ e = H.Home('bn_home.xml', NOVA, 'Default', '1080i', route='home', args={'x': '1'
 e.onInit()
 check('empty history: entry focus on the first rail', (e.focus_id, e.ctls[H.MENU].down, e.ctls[610].up), (610, 610, H.MENU))
 check('empty history: text', bool(e.props.get('deck.empty')), True)
+check('empty history: no "because" placeholders (no rail hides above the focus)', e.ctls[690].items, [])
+
+# ---- 18/12: Kodi reloaded the skin (an add-on update) and showed the open window again with new, empty controls
+# (its Python control objects still answer with the old items, so Kodi's own count of the list is what tells)
+_info = xbmc.getInfoLabel
+SHOWN = {'n': '8'}
+xbmc.getInfoLabel = lambda k: SHOWN['n'] if k == 'Container(100).NumItems' else _info(k)
+check('a window that kept its controls is not filled again', e.lost_controls(), False)
+e.onInit()
+check('a normal return leaves it open', (e.reopen, e.closed), (False, False))
+SHOWN['n'] = '0'
+e.onInit()
+check('skin reload: the window closes untouched, to be opened fresh', (e.reopen, e.closing, e.closed), (True, True, True))
+SHOWN['n'] = ''
+check('no count from Kodi: not taken as a reload', e.lost_controls(), False)
+xbmc.getInfoLabel = _info
+OPENS = []
+
+
+class Once(object):
+    def __init__(self, *a, **k):
+        OPENS.append(a[0])
+        self.reopen = len(OPENS) == 1
+
+    def doModal(self):
+        pass
+
+
+B.show(Once, 'bn_home', 'home', {})
+check('show() opens a window again after a reload, once', len(OPENS), 2)
+
+# ---- 18/12 shells: the side menu column, rows that go across, the setting
+sd = H.Home('bn_home_side.xml', NOVA, 'Default', '1080i', route='home', args={'s': '1'}, shell='side')
+sd.onInit()
+check('side: empty history focus on the first rail', sd.focus_id, 610)
+check('side: the menu column goes left (rtl) to the first rail', sd.ctls[H.MENU].left, 610)
+check('side: first rail up stays put', sd.ctls[610].up, 610)
+check('side: the menu never links down to a rail', sd.ctls[H.MENU].down != 610, True)
+H.load = _load_was
+cn = H.Home('bn_home_cinema.xml', NOVA, 'Default', '1080i', route='home', args={'c': '1'}, shell='cinema')
+cn.onInit()
+check('cinema: resume rows are a rail (reversed rtl)', H.ROWS in cn.RAILS, True)
+check('cinema: rows down -> first filled rail', cn.ctls[H.ROWS].down, 610)
+check('cinema: cards carry the facts line', cn.ctls[610].items[1].getProperty('facts').startswith(u'\u200f1999'), True)
+check('cinema: Play label', cn.props.get('deck.play'), B.s('play'))
+H.load = lambda name, default: []
 
 # ---- Title of a series (left-to-right interface)
 LANG[0] = 'en'

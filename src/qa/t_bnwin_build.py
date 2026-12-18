@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """V10 K1: the generated BN window XML and the window modules.
-  * bnwin_build.py --check: the 24 files of 1080i/ equal a fresh build and keep the K0 rules (hex colours only, no
+  * bnwin_build.py --check: the 144 files of 1080i/ (6 shells x 6 windows x 4 variants, 18/12) equal a fresh build and keep the K0 rules (hex colours only, no
     include / $VAR / constant of ours, fonts bn_* or the skin's, every texture in media/);
   * every XML well-formed; every control id the Python modules name exists in all four variants of its window;
   * the _ltr variant is the mirror (a control at left L, width W sits at 1920 - L - W);
@@ -31,7 +31,7 @@ def check(name, got, want):
 
 check('generator --check', bnwin_build.main(['--check']), 0)
 files = sorted(glob.glob(os.path.join(OUT, '*.xml')))
-check('24 window files', len(files), 24)
+check('144 window files', len(files), 24 * len(bnwin_core.SHELLS))
 trees = {}
 for f in files:
     try:
@@ -58,7 +58,8 @@ for base, (mod, names) in MODS.items():
                         vs = v.elts if isinstance(v, ast.Tuple) else [v]
                         ids |= set(x.value for x in vs if isinstance(x, ast.Constant))
     check('%s ids read' % base, len(ids) >= len(names), True)
-    for variant in ('', '_sf', '_ltr', '_ltr_sf'):
+    for variant in [bnwin_core.xml_name(base, rtl, bnf, sh)[len(base):-4] for sh in bnwin_core.SHELLS
+                    for rtl in (True, False) for bnf in (True, False)]:
         root = trees.get(base + variant + '.xml')
         if root is None:
             fails.append('missing %s%s.xml' % (base, variant))
@@ -68,10 +69,16 @@ for base, (mod, names) in MODS.items():
         check('%s%s has every id' % (base, variant), missing, [])
         fonts = set(e.text for e in root.iter('font'))
         check('%s%s fonts' % (base, variant), all(x.startswith('bn_') for x in fonts) != variant.endswith('_sf'), True)
+        # 18/12: every texture a shell names is in media/ (the tiles shell swaps in its square ones)
+        tex = set(e.text for e in root.iter() if e.tag in ('texture', 'texturefocus', 'texturenofocus', 'texturebg',
+                                                               'midtexture') and e.text and not e.text.startswith('$'))
+        tex |= set(e.get('diffuse') for e in root.iter('texture') if e.get('diffuse'))
+        lost = sorted(t for t in tex if not os.path.exists(os.path.join(NOVA, 'resources', 'skins', 'Default', 'media', t)))
+        check('%s%s textures' % (base, variant), lost, [])
 
 # mirror: same control, rtl vs ltr
-for base in MODS:
-    r, l = trees[base + '.xml'], trees[base + '_ltr.xml']
+for base, sh in [(b, sh) for b in MODS for sh in bnwin_core.SHELLS]:
+    r, l = trees[bnwin_core.xml_name(base, True, True, sh)], trees[bnwin_core.xml_name(base, False, True, sh)]
     rc = [c for c in r.find('controls') if c.tag == 'control']
     lc = [c for c in l.find('controls') if c.tag == 'control']
     check('%s same control count' % base, len(rc), len(lc))
@@ -101,6 +108,8 @@ for f in sorted(glob.glob(os.path.join(LIB, 'bnwin_*.py'))):
 s = ET.parse(os.path.join(NOVA, 'resources', 'settings.xml')).getroot()
 ui = [e for e in s.iter('setting') if e.get('id') == 'ui_v10']
 check('ui_v10 once', len(ui), 1)
+sh = [e for e in s.iter('setting') if e.get('id') == 'bn_shell']
+check('bn_shell default nova', (sh[0].get('type'), sh[0].get('default')) if sh else None, ('text', '0'))
 check('ui_v10 off by default', (ui[0].get('type'), ui[0].get('default')) if ui else None, ('bool', 'false'))
 check('settings ids unique', len([e.get('id') for e in s.iter('setting') if e.get('id')]),
       len(set(e.get('id') for e in s.iter('setting') if e.get('id'))))

@@ -1231,6 +1231,7 @@ def router(p):
         'help_topic': lambda: help_topic(p.get('t', 'home')),                       # v8: '?' in every BN menu / dialog
         'skip_now': lambda: skip_now(),                                              # 4יג: Skip intro / Next episode
         'theme_pick': lambda: theme_pick(),                                          # v8 (4יא): colour themes
+        'shell_pick': lambda: shell_pick(),                                          # 18/12: the BN shells
         # V9.4: open catalogue + System data
         'cat_root': lambda: _catm().root(HANDLE, url, folder, end),
         'cat_facet': lambda: _catm().facet(HANDLE, url, folder, end, p.get('k', 'genre')),
@@ -1256,7 +1257,7 @@ def router(p):
 ACTIONS = {'xfer', 'trailer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
            'settings_menu', 'screenshot', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy',
-           'help_topic', 'skip_now', 'theme_pick', 'cat_item', 'stats_credits'}
+           'help_topic', 'skip_now', 'theme_pick', 'shell_pick', 'cat_item', 'stats_credits'}
 
 
 def help_topic(topic):
@@ -1304,6 +1305,28 @@ def theme_pick():
     ADDON.setSetting('theme', ids[k])
     bnthemes.apply(ids[k], xbmc.executebuiltin, xbmc.executeJSONRPC,
                    reduce_motion=ADDON.getSetting('reduce_motion') == 'true')
+
+
+def shell_pick():
+    """18/12: the BN shells (bnwin_core.SHELLS): look and layout of the BN Stream home. The open home window sees the
+    new choice the next time it comes to the front and opens again in it (bnwin_home.Home.onInit)"""
+    from resources.lib import bnwin_core as bcore
+    from resources.lib.common import ADDON
+    lang = ui_lang()
+    col = {'he': 0, 'en': 1, 'ru': 2}.get(lang, 1)
+    cur = bcore.shell_id(ADDON.getSetting('bn_shell'))
+    rows = []
+    for sid in bcore.SHELLS:
+        mark = u'\u2713 ' if sid == cur else u''
+        rows.append(xbmcgui.ListItem(mark + bcore.SHELL_NAMES[sid][col], bcore.SHELL_NOTES[sid][col]))
+    k = xbmcgui.Dialog().select({'he': u'מעטפת BN Stream', 'ru': u'Оболочка BN Stream'}.get(lang, 'BN Stream shell'), rows,
+                                preselect=bcore.SHELLS.index(cur), useDetails=True)
+    if k < 0 or bcore.SHELLS[k] == cur:
+        return
+    ADDON.setSetting('bn_shell', str(k))
+    xbmcgui.Dialog().notification('BN Stream', {'he': u'המעטפת תתחלף כשתחזור למסך הבית',
+                                               'ru': u'Оболочка сменится при возврате на главный экран'}.get(
+        lang, 'The shell changes when you go back to the home screen'), xbmcgui.NOTIFICATION_INFO, 4000)
 
 
 def system_update():
