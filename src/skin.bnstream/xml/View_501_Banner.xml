@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <includes>
 	<include name="View_501_Banner">
 		<control type="group">
@@ -8,6 +8,7 @@
 			<visible>Control.IsVisible(501)</visible>
 			<include>Visible_Right</include>
 			<control type="panel" id="501">
+				<visible>!Container.Content(episodes) | !Window.IsActive(videos) | Skin.HasSetting(bn_classic_episodes)</visible>
 				<right>20</right>
 				<top>0</top>
 				<width>1840</width>
@@ -55,10 +56,10 @@
 					<control type="group">
 						<depth>DepthContentPopout</depth>
 						<animation type="Focus">
-							<effect type="zoom" start="100" end="110" time="200" tween="sine" easing="inout" center="450,180" />
+							<effect type="zoom" start="100" end="110" time="200" tween="sine" easing="inout" center="450,180"/>
 						</animation>
 						<animation type="Unfocus">
-							<effect type="zoom" start="110" end="100" time="200" tween="sine" easing="inout" center="450,180" />
+							<effect type="zoom" start="110" end="100" time="200" tween="sine" easing="inout" center="450,180"/>
 						</animation>
 						<top>100</top>
 						<control type="image">

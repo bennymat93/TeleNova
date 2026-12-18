@@ -34,6 +34,10 @@ KEEP_ADDONS = {'plugin.video.telescope', 'plugin.video.telemedia', 'repository.n
 BUILD_FILES = {'userdata/novatv_addons.txt', 'userdata/novatv_build.txt'}
 GUI = 'userdata/guisettings.xml'
 DB = 'userdata/Database/'
+# BN Stream (the Kodi-based app) carries its own skin in Kodi's folder: there the build keeps it (Benny, Dec 18 -
+# the wizard switched BN Stream to the regular app's skin) and leaves out the regular skin and its helper
+BN_APP = os.path.isfile(os.path.join(xbmcvfs.translatePath('special://xbmc/'), 'addons', 'skin.bnstream', 'addon.xml'))
+BN_SKIP = ('skin.fentastic', 'script.fentastic.helper') if BN_APP else ()
 KODI_MAX = 22                # newest Kodi major the build is meant for (build.json "kodi_max" overrides it)
 LANG = (xbmc.getLanguage(xbmc.ISO_639_1) or 'en')
 TXT = {
@@ -287,9 +291,9 @@ def enable_addons(z, names, ids, force, ours):
         return False
 
 
-def set_skin(text):
+def set_skin(text, skin='skin.fentastic'):
     """guisettings.xml of the viewer with our skin and nothing else changed"""
-    line = '<setting id="lookandfeel.skin">skin.fentastic</setting>'
+    line = '<setting id="lookandfeel.skin">%s</setting>' % skin
     out, n = re.subn(r'<setting id="lookandfeel\.skin"[^>]*?(?:/>|>[^<]*</setting>)', line, text, count=1)
     return out if n else text.replace('</settings>', '    %s\n</settings>' % line, 1)
 
@@ -476,6 +480,9 @@ def main():
                 top = n.split('/')
                 if len(top) > 1 and top[0] == 'addons' and (top[1] in foreign or top[1] in newer or top[1] == me):
                     continue                 # never overwrite the running wizard
+                if BN_SKIP and (top[0] == 'addons' and top[1:2] and top[1] in BN_SKIP or
+                                top[:2] == ['userdata', 'addon_data'] and top[2:3] and top[2] in BN_SKIP):
+                    continue                 # BN Stream keeps its own skin
                 if n.startswith(DB) or n == GUI:
                     continue                 # Kodi has these open: handled at the very end
                 if choice == 0 and top[0] == 'userdata' and n not in BUILD_FILES and os.path.exists(path_of(n)):
@@ -498,7 +505,11 @@ def main():
                         os.makedirs(path_of('userdata/novatv_original'), exist_ok=True)
                         shutil.copyfile(path_of(n), path_of('userdata/novatv_original/' + n.split('/')[-1]))
             gui = None
-            if choice == 1:
+            if BN_APP:
+                if choice == 1 and GUI in names:     # a fresh start takes the build's settings with BN Stream's skin
+                    gui = set_skin(z.read(GUI).decode('utf-8', 'surrogateescape'),
+                                   'skin.bnstream').encode('utf-8', 'surrogateescape')
+            elif choice == 1:
                 gui = z.read(GUI) if GUI in names else None
             elif not ours:
                 try:                 # surrogateescape: bytes that are not UTF-8 come back out as they were
@@ -519,7 +530,7 @@ def main():
             changed = True
             # 3. Kodi's add-on database
             in_zip = {tuple(n.split('/')[:2]) for n in names if n.count('/') >= 1}
-            ids = {b for a, b in in_zip if a == 'addons' and b not in foreign and b != me}
+            ids = {b for a, b in in_zip if a == 'addons' and b not in foreign and b != me and b not in BN_SKIP}
             enabled = enable_addons(z, names, ids, choice == 1 or not ours, ours)
         if not enabled and (choice == 1 or not ours):        # a disabled skin must not become the active one
             pd.close()

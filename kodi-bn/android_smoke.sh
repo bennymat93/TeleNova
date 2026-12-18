@@ -1,13 +1,15 @@
 #!/bin/bash
-# android_smoke.sh <apk> <report dir>: install BN Stream (Kodi) on the running emulator, start it, and check from
+# android_smoke.sh <apk> <report dir> [abi]: (abi: which libraries of the universal APK to install, e.g. armeabi-v7a)
+# install BN Stream (Kodi) on the running emulator, start it, and check from
 # Kodi's own log that it came up in the BN Stream skin, in Hebrew, with the TeleNova service running.
 set -uo pipefail
-apk=$1; rep=$2
+apk=$1; rep=$2; abi=${3:-}
 PKG=io.github.bennymat93.bnstream
 mkdir -p "$rep"
 adb wait-for-device
-adb install -r -g "$apk" > "$rep/install.txt" 2>&1; cat "$rep/install.txt"
+adb install -r -g ${abi:+--abi "$abi"} "$apk" > "$rep/install.txt" 2>&1; cat "$rep/install.txt"
 grep -q Success "$rep/install.txt" || { echo "::error::install failed"; exit 1; }
+[ -n "$abi" ] && { adb shell dumpsys package $PKG | grep -i "primaryCpuAbi" | tee "$rep/abi.txt"; grep -q "$abi" "$rep/abi.txt" || { echo "::error::installed without $abi"; exit 1; }; }
 # Kodi asks for storage access on its first start; allow it up front so nothing waits on a dialog
 adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
 adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE >/dev/null 2>&1 || true
@@ -30,8 +32,29 @@ adb logcat -d > "$rep/logcat.txt" 2>/dev/null || true
 grep -E 'load skin from|CLangInfo: loading|service ready|EXCEPTION|ERROR' "$rep/kodi.log" | head -40
 # a script error's traceback follows its EXCEPTION line
 grep -A14 'PythonToCppException' "$rep/kodi.log" | head -45
+crash_dump() {
+  echo "--- crash buffer"; adb logcat -d -b crash 2>/dev/null | tail -80
+  echo "--- tombstones / native"; adb logcat -d 2>/dev/null | grep -E 'DEBUG|libc +:|F/|Fatal signal|backtrace|#[0-9]{2} pc|lowmemorykiller|Low on memory|am_kill|ANR in' | tail -80
+  echo "--- kodi.log"; { adb shell cat "$log" 2>/dev/null; adb logcat -d -v brief -s Kodi:V 2>/dev/null; } | tail -60
+}
 if [ $ok = 1 ]; then
   echo "BN Stream (Kodi) started on Android in its own skin"
+  # Benny (Dec 18): on his streamer the app closes every few minutes. It stays up here for STAY seconds while the
+  # remote walks the home screen and opens a few lists; the process must still be the same one at the end.
+  pid0=$(adb shell pidof $PKG | tr -d '\r'); stay=${STAY:-480}; t=0; keys=(22 22 23 4 20 23 4 21 23 4 19 22 23 4)
+  while [ $t -lt $stay ]; do
+    sleep 15; t=$((t+15))
+    adb shell input keyevent ${keys[$(( (t/15) % ${#keys[@]} ))]} >/dev/null 2>&1 || true
+    pid=$(adb shell pidof $PKG | tr -d '\r')
+    if [ "$pid" != "$pid0" ]; then
+      echo "::error::BN Stream closed after ${t}s (process $pid0 -> ${pid:-none})"
+      adb logcat -d > "$rep/logcat.txt" 2>/dev/null || true
+      crash_dump; exit 1
+    fi
+    adb shell dumpsys meminfo $PKG 2>/dev/null | grep -m1 'TOTAL' | sed "s/^/memory at ${t}s: /" || true
+  done
+  adb exec-out screencap -p > "$rep/screen-after.png" || true
+  echo "BN Stream ran ${stay}s without closing (process $pid0)"
 else
   echo "::error::Kodi did not reach the BN Stream skin and the TeleNova service"
   # the report artifact is not always reachable, so put the evidence in the job log itself

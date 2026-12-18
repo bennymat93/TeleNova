@@ -82,6 +82,11 @@ S = {
     'more': ('עוד תוצאות מ-%s', 'More from %s', 'Ещё из %s'),
     'none': ('לא נמצא באף מקור', 'Not found in any source', 'Ничего не найдено'),
     'no_exact': ('אין התאמה מדויקת לעונה/פרק %s', 'No exact matches for %s', 'Нет точных совпадений для %s'),
+    'tg_off_hint': ('טלגרם לא מחובר במכשיר הזה, ולכן רוב המקורות לא נבדקו. להתחבר עכשיו?',
+                    'Telegram is not signed in on this device, so most sources were not searched. Sign in now?',
+                    'Telegram не подключён на этом устройстве, поэтому большинство источников не проверено. Подключить сейчас?'),
+    'tg_connect': ('התחברות לטלגרם', 'Sign in to Telegram', 'Подключить Telegram'),
+    'not_now': ('לא עכשיו', 'Not now', 'Не сейчас'),
     'pov_none': ('לא נמצאו מקורות ב-POV – מחפש בשאר המקורות', 'POV found no sources – searching all other sources',
                  'POV ничего не нашёл – ищу в остальных источниках'),
     'pick': ('נמצא במקורות נוספים', 'Found in other sources', 'Найдено в других источниках'),
@@ -985,6 +990,24 @@ def play_with_fallback(pov_url, query, alt_query='', timeout=240, season=None, e
                          tmdb_id=tmdb_id, mediatype=mediatype, title=title)
 
 
+def nothing_found(text):
+    """11.15: nothing was found. A new install (BN Stream on Kodi keeps its own settings) starts without the Telegram
+    sign-in, and the viewer only read "no exact match" (Benny, Dec 18, on Android TV, Windows and iPhone). When
+    Telegram is not signed in on this device, the message says so and offers the sign-in."""
+    signed = None
+    if installed(TELESCOPE):
+        try:
+            from . import accounts
+            signed = accounts.telegram_status()[0]
+        except Exception as e:
+            log('telegram status: %s' % e, xbmc.LOGWARNING)
+    if signed is True or not installed(TELESCOPE):
+        xbmcgui.Dialog().ok('TeleNova', text)
+        return
+    if xbmcgui.Dialog().yesno('TeleNova', text + '\n' + s('tg_off_hint'), nolabel=s('not_now'), yeslabel=s('tg_connect')):
+        xbmc.executebuiltin('ActivateWindow(Videos,plugin://plugin.video.telescope/?mode=account,return)')
+
+
 def hub_episode(handle, q, want, season=None, episode=None, opened=None, cached=False):
     """episode search: every source, the text states the episode, and only exact matches are listed
     (6.7.6: by source in the fixed order, 3 best of each, the rest of a source one press away)"""
@@ -1062,7 +1085,7 @@ def fallback_pick(query, alt_query='', season=None, episode=None, show='', alt_s
     finally:
         pd.close()                               # the progress bar never stays on screen after an error
     if not found and want != (None, None):
-        xbmcgui.Dialog().ok('TeleNova', s('no_exact') % se_label(want))
+        nothing_found(s('no_exact') % se_label(want))
         return False
     meta = {'tmdb': tmdb_id, 'mediatype': mediatype, 'title': title, 'show': show or title,
             'season': season, 'episode': episode}
@@ -1117,7 +1140,7 @@ def _pick(found, exact_all=False, meta=None):
     from . import srcgroups
     pairs = pairs_of(found, None if exact_all else 10)       # every exact match is listed
     if not pairs:
-        xbmcgui.Dialog().ok('TeleNova', s('none'))
+        nothing_found(s('none'))
         return False
     first = {}
     for pair in pairs:

@@ -6,7 +6,7 @@
 
 | מערכת | קובץ | התקנה |
 |---|---|---|
-| אנדרואיד (טלפון, טאבלט, TV) | `BN-Stream-Kodi-Android-<גרסה>-arm64-v8a.apk` (רוב המכשירים), `armeabi-v7a` למכשירים ישנים | פותחים את הקובץ ומאשרים "התקנה ממקור לא ידוע" |
+| אנדרואיד (טלפון, טאבלט, TV) | `BN-Stream-Kodi-Android-<גרסה>.apk`, קובץ אחד לכל מכשיר (arm64-v8a, armeabi-v7a, x86_64) | פותחים את הקובץ ומאשרים "התקנה ממקור לא ידוע" |
 | Windows 10/11 (64 ביט) | `BN-Stream-Kodi-Windows-<גרסה>.exe` | מתקין למשתמש, בלי הרשאות מנהל (חוץ מ-Visual C++ של Microsoft אם חסר). הנתונים נשמרים בתיקיית ההתקנה |
 | Mac | `BN-Stream-Kodi-Mac-<גרסה>-AppleSilicon.zip` (M1 ומעלה) / `-Intel.zip` | פותחים את ה-zip, גוררים את BN Stream ל-Applications, ובפעם הראשונה: קליק ימני > פתח |
 | אייפון ואייפד | `BN-Stream-Kodi-iOS-<גרסה>.ipa` | לא חתום, חותמים בהתקנה עם Sideloadly / AltStore כמו היום (ios/README-app.md) |

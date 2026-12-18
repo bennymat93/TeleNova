@@ -372,6 +372,7 @@
 			<visible>Control.IsVisible(54)</visible>
 			<include>Visible_Right</include>
 			<control type="panel" id="54">
+				<visible>!Container.Content(episodes) | !Window.IsActive(videos) | Skin.HasSetting(bn_classic_episodes)</visible>
 				<left>490</left>
 				<top>0</top>
 				<right>15</right>

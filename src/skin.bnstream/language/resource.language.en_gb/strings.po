@@ -961,3 +961,23 @@ msgstr ""
 msgctxt "#31909"
 msgid "Open Kodi's classic home at start"
 msgstr ""
+
+msgctxt "#31910"
+msgid "Episode"
+msgstr ""
+
+msgctxt "#31911"
+msgid "Season"
+msgstr ""
+
+msgctxt "#31912"
+msgid "min"
+msgstr ""
+
+msgctxt "#31913"
+msgid "Kodi's classic episode lists"
+msgstr ""
+
+msgctxt "#31914"
+msgid "Watched"
+msgstr ""

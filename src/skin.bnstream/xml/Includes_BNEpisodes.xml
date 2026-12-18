@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BN Stream episode screen (view 56, MyVideoNav, episodes only): the whole screen in the style of the v8 episode
+     card. Left: one glass card for the focused episode (picture, watched tick, progress, season / episode, title,
+     pills, rating gem, synopsis shown once). Right: the season's episodes as glass cards like the web app's rows
+     (picture on the right, "Episode N · X min", title, date / rating), no synopsis in the rows.
+     Not yet aired (property bn.air from plugin.video.nova): the row is dimmed and an amber pill says when it airs.
+     Pictures are 16:9 like TMDb stills: the rounded-corner mask (diffuse) is cropped together with the picture,
+     so a box of another shape would lose its corners. Kodi's classic views: skin setting bn_classic_episodes (Skin settings, General). Hooked in by skin_kav.py. -->
+<includes>
+	<variable name="BN_EpHeroInk">
+		<value condition="!String.IsEmpty(ListItem.Property(bn.air))">bn_text2</value>
+		<value>bn_text</value>
+	</variable>
+	<include name="BN_EpPill">
+		<param name="label"/><param name="visible" default="true"/><param name="color" default="bn_text2"/>
+		<definition>
+			<control type="button">
+				<width>auto</width><height>46</height>
+				<label>$PARAM[label]</label><font>bn_label</font>
+				<textoffsetx>22</textoffsetx><aligny>center</aligny>
+				<texturenofocus border="22">bn/v8_btn_dark$VAR[BN_Sfx].png</texturenofocus>
+				<texturefocus border="22">bn/v8_btn_dark$VAR[BN_Sfx].png</texturefocus>
+				<disabledcolor>$PARAM[color]</disabledcolor><textcolor>$PARAM[color]</textcolor>
+				<enable>false</enable>
+				<visible>$PARAM[visible]</visible>
+			</control>
+		</definition>
+	</include>
+	<!-- one row: dimmed when not aired yet; ink = text colours of the row -->
+	<include name="BN_EpRow">
+		<param name="focus" default="false"/>
+		<definition>
+			<control type="group">
+				<animation effect="fade" start="100" end="50" time="0" condition="!String.IsEmpty(ListItem.Property(bn.air))">Conditional</animation>
+				<control type="image">
+					<left>0</left><top>0</top><width>780</width><height>146</height>
+					<texture border="48">bn/v8_glass$VAR[BN_Sfx].png</texture>
+				</control>
+				<control type="label">
+					<left>24</left><top>0</top><width>732</width><height>146</height>
+					<label>[B]..[/B]</label><font>bn_title</font><align>right</align><aligny>center</aligny><textcolor>bn_text2</textcolor>
+					<visible>ListItem.IsParentFolder</visible>
+				</control>
+				<control type="group">
+				<visible>!ListItem.IsParentFolder</visible>
+				<control type="image">
+					<left>552</left><top>13</top><width>214</width><height>120</height><aspectratio>scale</aspectratio>
+					<texture fallback="DefaultVideo.png" background="true" diffuse="bn/ep_mask_s.png">$INFO[ListItem.Art(thumb)]</texture>
+				</control>
+				<control type="image">
+					<left>560</left><top>20</top><width>36</width><height>36</height>
+					<texture>bn/v8_watched$VAR[BN_Sfx].png</texture>
+					<visible>Integer.IsGreater(ListItem.PlayCount,0) | !String.IsEmpty(ListItem.Property(bn.watched))</visible>
+				</control>
+				<control type="progress">
+					<left>560</left><top>122</top><width>198</width><height>6</height><info>ListItem.PercentPlayed</info>
+					<texturebg colordiffuse="40FFFFFF">colors/white.png</texturebg>
+					<midtexture border="3">bn/v8_bar$VAR[BN_Sfx].png</midtexture>
+					<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible>
+				</control>
+				<control type="label">
+					<left>24</left><top>16</top><width>508</width><height>32</height>
+					<label>$LOCALIZE[31910] $INFO[ListItem.Episode]$INFO[ListItem.Duration(mins),  ·  , $LOCALIZE[31912]]</label>
+					<font>bn_label</font><align>right</align><aligny>center</aligny><textcolor>bn_text3</textcolor>
+				</control>
+				<control type="label">
+					<left>24</left><top>50</top><width>508</width><height>44</height>
+					<label>[B]$INFO[ListItem.Title][/B]</label>
+					<font>bn_body</font><align>right</align><aligny>center</aligny><textcolor>bn_text</textcolor>
+					<scroll>$PARAM[focus]</scroll>
+				</control>
+				<control type="label">
+					<left>90</left><top>98</top><width>442</width><height>32</height>
+					<label>$INFO[ListItem.Premiered]</label>
+					<font>bn_label</font><align>right</align><aligny>center</aligny><textcolor>bn_text2</textcolor>
+					<visible>String.IsEmpty(ListItem.Property(bn.air))</visible>
+				</control>
+				<control type="group">
+					<left>24</left><top>88</top>
+					<visible>!String.IsEmpty(ListItem.Rating)</visible>
+					<control type="image"><width>50</width><height>50</height><texture>bn/v8_orb$VAR[BN_Sfx].png</texture></control>
+					<control type="image"><width>50</width><height>50</height><texture>$VAR[BN_RingTex]$VAR[BN_Sfx].png</texture></control>
+					<control type="label">
+						<width>50</width><height>50</height><label>[B]$INFO[ListItem.Rating][/B]</label>
+						<font>font_flag</font><align>center</align><aligny>center</aligny><textcolor>FFF3F4FA</textcolor>
+					</control>
+				</control>
+				<control type="label">
+					<left>90</left><top>98</top><width>442</width><height>32</height>
+					<label>$INFO[ListItem.Property(bn.air)]</label>
+					<font>bn_label</font><align>right</align><aligny>center</aligny><textcolor>bn_accent</textcolor>
+					<visible>!String.IsEmpty(ListItem.Property(bn.air))</visible>
+				</control>
+				</control>
+			</control>
+		</definition>
+	</include>
+	<include name="View_56_BNEpisodes">
+		<control type="group">
+			<visible>Control.IsVisible(56)</visible>
+			<include>OpenClose_Right</include>
+			<include>Visible_Right</include>
+			<!-- the season's episodes -->
+			<control type="list" id="56">
+				<left>1100</left><top>112</top><width>800</width><bottom>72</bottom>
+				<visible>Container.Content(episodes) + Window.IsActive(videos) + !Skin.HasSetting(bn_classic_episodes)</visible>
+				<viewtype label="$LOCALIZE[31910]">list</viewtype>
+				<orientation>vertical</orientation>
+				<scrolltime tween="cubic" easing="out">400</scrolltime>
+				<pagecontrol>5600</pagecontrol>
+				<onleft>9000</onleft><onright>5600</onright>
+				<onup>56</onup><ondown>56</ondown>
+				<itemlayout height="160" width="800">
+					<control type="group">
+						<left>10</left><top>7</top>
+						<include content="BN_EpRow"/>
+					</control>
+				</itemlayout>
+				<focusedlayout height="160" width="800">
+					<control type="group">
+						<left>10</left><top>7</top>
+						<animation effect="zoom" start="100" end="102" center="390,73" time="160" tween="sine" easing="out" condition="Control.HasFocus(56) + !Skin.HasSetting(bn_reduce_motion)">Focus</animation>
+						<include content="BN_EpRow"><param name="focus" value="true"/></include>
+						<control type="image">
+							<left>-14</left><top>-14</top><width>808</width><height>174</height>
+							<texture border="40">bn/v8_focus$VAR[BN_Sfx].png</texture>
+							<visible>Control.HasFocus(56)</visible>
+						</control>
+					</control>
+				</focusedlayout>
+			</control>
+			<control type="scrollbar" id="5600">
+				<left>1902</left><top>120</top><width>8</width><bottom>80</bottom>
+				<onleft>56</onleft><onright>56</onright>
+				<orientation>vertical</orientation>
+				<texturesliderbackground colordiffuse="20FFFFFF">colors/white.png</texturesliderbackground>
+				<texturesliderbar colordiffuse="60FFFFFF">colors/white.png</texturesliderbar>
+				<texturesliderbarfocus colordiffuse="bn_accent">colors/white.png</texturesliderbarfocus>
+				<showonepage>false</showonepage>
+				<visible>Control.IsVisible(56)</visible>
+			</control>
+		</control>
+		<!-- the focused episode -->
+		<control type="group">
+			<left>40</left><top>112</top><width>1040</width><height>896</height>
+			<visible>Control.IsVisible(56) + !String.IsEmpty(ListItem.Label) + !ListItem.IsParentFolder</visible>
+			<include>OpenClose_Left</include>
+			<include>Visible_Left</include>
+			<control type="image"><left>-40</left><top>-40</top><width>1120</width><height>976</height><texture border="64">bn/v8_shadow$VAR[BN_Sfx].png</texture></control>
+			<control type="image"><left>0</left><top>0</top><width>1040</width><height>896</height><texture border="48">bn/v8_glass$VAR[BN_Sfx].png</texture></control>
+			<control type="image">
+				<left>60</left><top>32</top><width>920</width><height>518</height><aspectratio>scale</aspectratio>
+				<fadetime>200</fadetime>
+				<texture fallback="DefaultVideo.png" background="true" diffuse="bn/ep_mask_l.png">$INFO[ListItem.Art(thumb)]</texture>
+			</control>
+			<control type="image">
+				<left>80</left><top>52</top><width>56</width><height>56</height>
+				<texture>bn/v8_watched$VAR[BN_Sfx].png</texture>
+				<visible>Integer.IsGreater(ListItem.PlayCount,0) | !String.IsEmpty(ListItem.Property(bn.watched))</visible>
+			</control>
+			<control type="progress">
+				<left>60</left><top>558</top><width>920</width><height>8</height><info>ListItem.PercentPlayed</info>
+				<texturebg colordiffuse="40FFFFFF">colors/white.png</texturebg>
+				<midtexture border="4">bn/v8_bar$VAR[BN_Sfx].png</midtexture>
+				<visible>Integer.IsGreater(ListItem.PercentPlayed,0)</visible>
+			</control>
+			<include content="BN_RatingGem"><param name="x" value="44"/><param name="y" value="578"/><param name="size" value="116"/><param name="font" value="font32"/></include>
+			<control type="label">
+				<left>200</left><top>576</top><width>808</width><height>34</height>
+				<label>$INFO[ListItem.TVShowTitle,, · ]$LOCALIZE[31911] $INFO[ListItem.Season] · $LOCALIZE[31910] $INFO[ListItem.Episode]</label>
+				<font>bn_label</font><align>right</align><aligny>center</aligny><textcolor>bn_text3</textcolor>
+			</control>
+			<control type="label">
+				<left>200</left><top>608</top><width>808</width><height>62</height>
+				<label>[B]$INFO[ListItem.Title][/B]</label>
+				<font>bn_headline</font><align>right</align><aligny>center</aligny><textcolor>$VAR[BN_EpHeroInk]</textcolor>
+				<scroll>true</scroll>
+			</control>
+			<control type="grouplist">
+				<left>200</left><top>676</top><width>808</width><height>46</height>
+				<orientation>horizontal</orientation><align>right</align><itemgap>12</itemgap><usecontrolwidth>true</usecontrolwidth>
+				<include content="BN_EpPill">
+					<param name="label" value="$INFO[ListItem.Property(bn.air)]"/>
+					<param name="visible" value="!String.IsEmpty(ListItem.Property(bn.air))"/>
+					<param name="color" value="bn_accent"/>
+				</include>
+				<include content="BN_EpPill">
+					<param name="label" value="$LOCALIZE[31914]"/>
+					<param name="visible" value="Integer.IsGreater(ListItem.PlayCount,0) | !String.IsEmpty(ListItem.Property(bn.watched))"/>
+					<param name="color" value="bn_ok"/>
+				</include>
+				<include content="BN_EpPill">
+					<param name="label" value="$INFO[ListItem.Premiered]"/>
+					<param name="visible" value="!String.IsEmpty(ListItem.Premiered) + String.IsEmpty(ListItem.Property(bn.air))"/>
+				</include>
+				<include content="BN_EpPill">
+					<param name="label" value="$INFO[ListItem.Duration(mins),, $LOCALIZE[31912]]"/>
+					<param name="visible" value="!String.IsEmpty(ListItem.Duration)"/>
+				</include>
+			</control>
+			<control type="textbox">
+				<left>40</left><top>736</top><width>968</width><height>136</height>
+				<label>$INFO[ListItem.Plot]</label><font>bn_body</font><align>right</align>
+				<textcolor>bn_text2</textcolor>
+				<autoscroll delay="6000" time="3000" repeat="8000">!Skin.HasSetting(bn_reduce_motion)</autoscroll>
+				<visible>!String.IsEmpty(ListItem.Plot)</visible>
+			</control>
+			<control type="label">
+				<left>40</left><top>736</top><width>968</width><height>40</height>
+				<label>$VAR[BN_NoPlot]</label><font>bn_body</font><align>right</align><textcolor>bn_text3</textcolor>
+				<visible>String.IsEmpty(ListItem.Plot)</visible>
+			</control>
+		</control>
+	</include>
+</includes>

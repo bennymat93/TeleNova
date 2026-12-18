@@ -503,6 +503,14 @@ def _tmdb_auth():
     # 3.1: the read token the build ships with lives in TeleNova's own settings (POV is no longer part of the build)
     token = ADDON.getSetting('tmdb_token').strip()
     if not token:
+        try:        # BN Stream: a repository update of this add-on came before the service filled it again
+            from resources.lib import bnseed
+            if bnseed.seed_dir():
+                bnseed.apply(ADDON)
+                token = ADDON.getSetting('tmdb_token').strip()
+        except Exception:
+            pass
+    if not token:
         token = legacy_tmdb_token()
         if token:
             try:

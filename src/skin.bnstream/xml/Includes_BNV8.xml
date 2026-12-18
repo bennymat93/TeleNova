@@ -62,7 +62,7 @@
 				</control>
 				<control type="label">
 					<left>-40</left><top>$PARAM[size]</top><width>230</width><height>34</height>
-					<label>$INFO[$PARAM[info].Votes]</label><font>font12</font><align>center</align><aligny>center</aligny>
+					<label>$INFO[$PARAM[info].Votes,, $LOCALIZE[205]]</label><font>font12</font><align>center</align><aligny>center</aligny>
 					<textcolor>FFB9BDD0</textcolor>
 				</control>
 			</control>
@@ -94,11 +94,12 @@
 	</include>
 	<!-- SKIN-MAPPING "episodes": the focused episode's card over the episode list (MyVideoNav, episodes only):
 	     glass panel, still with the watched tick and progress, S/E + title, meta line, synopsis (4 lines,
-	     "no synopsis yet" when the add-on had none), rating gem. Off: Skin.SetBool(bn_v8_episodes_off) -->
+	     "no synopsis yet" when the add-on had none), rating gem. Off: Skin.SetBool(bn_v8_episodes_off).
+	     Not drawn over the BN Stream skin's own episode screen (view 56), which already shows all of it once. -->
 	<include name="BN_EpisodesV8">
 		<control type="group">
 			<left>60</left><bottom>40</bottom><width>1180</width><height>300</height>
-			<visible>Container.Content(episodes) + !Skin.HasSetting(bn_v8_episodes_off) + !String.IsEmpty(ListItem.Label) + !ListItem.IsParentFolder</visible>
+			<visible>Container.Content(episodes) + !Skin.HasSetting(bn_v8_episodes_off) + !String.IsEmpty(ListItem.Label) + !ListItem.IsParentFolder + !Control.IsVisible(56)</visible>
 			<animation type="Visible" reversible="false" condition="!Skin.HasSetting(bn_reduce_motion)"><effect type="fade" start="0" end="100" time="200"/></animation>
 			<control type="image"><left>-40</left><top>-40</top><width>1260</width><height>380</height><texture border="64">bn/v8_shadow$VAR[BN_Sfx].png</texture></control>
 			<control type="image"><left>0</left><top>0</top><width>1180</width><height>300</height><texture border="48">bn/v8_glass$VAR[BN_Sfx].png</texture></control>

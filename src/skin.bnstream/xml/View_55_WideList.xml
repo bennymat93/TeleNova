@@ -8,6 +8,7 @@
 				<visible>Control.IsVisible(55)</visible>
 				<include>Visible_Right</include>
 				<control type="fixedlist" id="55">
+					<visible>!Container.Content(episodes) | !Window.IsActive(videos) | Skin.HasSetting(bn_classic_episodes)</visible>
 					<left>594</left>
 					<top>list_top_offset</top>
 					<bottom>$PARAM[bottom_offset]</bottom>

@@ -45,6 +45,7 @@
 					<animation effect="slide" start="0,0" end="364,0" time="300" tween="sine" easing="inout" condition="Integer.IsEqual(Container.Position,4)">Conditional</animation>
 				</control>
 				<control type="fixedlist" id="53">
+					<visible>!Container.Content(episodes) | !Window.IsActive(videos) | Skin.HasSetting(bn_classic_episodes)</visible>
 					<left>-150</left>
 					<top>0</top>
 					<width>111%</width>

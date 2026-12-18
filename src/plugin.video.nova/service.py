@@ -1652,6 +1652,12 @@ class Monitor(xbmc.Monitor):
 
 def main():
     monitor()               # the shared Monitor is created here, on the main thread, and lives until exit
+    try:        # BN Stream (Kodi-based app): the regular app's settings, before anything reads them
+        from resources.lib import bnseed
+        bnseed.apply(ADDON, log)
+        bnseed.restore_skin(ADDON, log)
+    except Exception as e:
+        log('bn seed: %s' % e, xbmc.LOGWARNING)
     player = Player()
     player._box_off()        # 4.0: a black subtitle box left by a crash is taken off again
     mon = Monitor(player)

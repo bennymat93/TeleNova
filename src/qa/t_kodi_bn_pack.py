@@ -25,7 +25,8 @@ check('manifest is idempotent', K.patch_manifest(m, ['skin.bnstream']) == m)
 SET = ''.join('<setting id="%s" type="string">\n  <level>0</level>\n  <default>%s</default>\n</setting>\n' % (i, v)
               for i, v in (('lookandfeel.skin', 'skin.estuary'), ('locale.language', 'resource.language.en_gb'),
                            ('locale.country', 'USA (12h)'), ('addons.unknownsources', 'false'),
-                           ('addons.updatemode', '0'), ('lookandfeel.font', 'Default')))
+                           ('addons.updatemode', '0'), ('filelists.showparentdiritems', 'true'),
+                           ('lookandfeel.font', 'Default')))
 d = K.patch_defaults(SET)
 for sid, val in K.DEFAULTS:
     check('default %s = %s' % (sid, val), '<setting id="%s" type="string">\n  <level>0</level>\n  <default>%s</default>'
@@ -48,5 +49,13 @@ IDX = {'script.module.requests': ('2.31.0', 'matrix', [('xbmc.python', False), (
 check('resolve follows required imports only',
       K.resolve(['resource.language.he_il', 'script.module.requests'], IDX)
       == ['resource.language.he_il', 'script.module.requests', 'script.module.urllib3'])
+check('resolve skips what the build already brought',
+      K.resolve(['script.module.requests'], IDX, {'script.module.urllib3': '2.2.3'}) == ['script.module.requests'])
+check('a compiled add-on is left to Kodi\'s repository',
+      K.binary_addon('<extension point="kodi.pvrclient" library_android="libpvr.so"/>')
+      and K.binary_addon('<platform>android-armv7</platform>') and not K.binary_addon('<platform>all</platform>')
+      and not K.binary_addon('<extension point="xbmc.python.pluginsource" library="default.py"/>'))
+check('the regular skin and its wizard stay out of BN Stream',
+      {'skin.fentastic', 'plugin.program.novawizard'} <= set(K.BUILD_SKIP))
 print('KODI_BN_PACK %s (%d failed)' % ('OK' if not FAIL else 'FAILED', len(FAIL)))
 sys.exit(1 if FAIL else 0)

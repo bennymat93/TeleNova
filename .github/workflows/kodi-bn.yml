@@ -114,26 +114,7 @@ jobs:
           KS_PASS: ${{ secrets.TN_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.TN_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.TN_KEY_PASSWORD }}
-        run: |
-          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          "$BT/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
-          mkdir -p out k
-          OUT="out/BN-Stream-Kodi-Android-${{ needs.payload.outputs.version }}-${{ matrix.abi }}.apk"
-          if [ -n "$KEY_B64" ]; then
-            printf '%s' "$KEY_B64" | base64 -d > k/release.jks
-            "$BT/apksigner" sign --ks k/release.jks --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out "$OUT" aligned.apk
-          else
-            echo "::warning::no signing secrets: signed with a throwaway key (an update later needs the same key)"
-            keytool -genkeypair -keystore k/tmp.jks -storepass android -keypass android -alias tmp -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=BN Stream test" >/dev/null 2>&1
-            "$BT/apksigner" sign --ks k/tmp.jks --ks-pass pass:android --out "$OUT" aligned.apk
-          fi
-          rm -rf k
-          "$BT/apksigner" verify "$OUT" && ls -la out
-          # the class Kodi builds from the new package name must be in the app's code
-          "$BT/dexdump" "$OUT" 2>/dev/null | grep -E "Class descriptor *: 'Lio/github/bennymat93/bnstream/" | sort -u
-          for c in XBMCBroadcastReceiver XBMCInputDeviceListener; do
-            "$BT/dexdump" "$OUT" 2>/dev/null | grep -q "Lio/github/bennymat93/bnstream/$c;" || { echo "::error::$c missing under the new package"; exit 1; }
-          done
+        run: bash kodi-bn/sign_apk.sh unsigned.apk "out/BN-Stream-Kodi-Android-${{ needs.payload.outputs.version }}-${{ matrix.abi }}.apk"
       - uses: actions/upload-artifact@v4
         if: steps.kodi.outputs.have == 'true'
         with:
@@ -141,8 +122,38 @@ jobs:
           path: out/*.apk
           retention-days: 30
 
+  android-universal:
+    # one APK for every Android device: arm64-v8a + armeabi-v7a (+ x86_64) libraries in one file
+    needs: [payload, android]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-universal
+          path: apks
+      - name: Merge the native libraries
+        run: |
+          ls -la apks
+          base=$(ls apks/*-arm64-v8a.apk); others=$(ls apks/*.apk | grep -v -- '-arm64-v8a.apk')
+          bash kodi-bn/android_universal.sh "$base" unsigned.apk $others
+      - name: Sign (the TN_* key when set, otherwise a throwaway key; never printed)
+        env:
+          KEY_B64: ${{ secrets.TN_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.TN_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TN_KEY_PASSWORD }}
+        run: bash kodi-bn/sign_apk.sh unsigned.apk "out/BN-Stream-Kodi-Android-${{ needs.payload.outputs.version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-universal
+          path: out/*.apk
+          retention-days: 30
+
   android-test:
-    needs: android
+    needs: android-universal
     if: ${{ !cancelled() }}        # one missing ABI must not stop the emulator test of the others
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -151,15 +162,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: phone, api: 30, target: google_apis, arch: x86_64, profile: pixel_6}
-          - {name: tv, api: auto, target: auto, arch: x86_64, profile: tv_1080p}   # Kodi has no 32-bit x86 build
+          # the universal APK, installed with each ABI's libraries: x86_64 natively, the two ARM ones through the
+          # image's ARM translation (Android 11 x86_64 images run ARM apps), so the 32-bit armeabi-v7a code that
+          # old boxes use is started too
+          - {name: tv, api: auto, target: auto, arch: x86_64, profile: tv_1080p, abi: x86_64}
+          # a 32-bit streamer with little memory (Benny's box closes every few minutes): 2 GB, the usual size
+          - {name: phone-v7a, api: 30, target: google_apis, arch: x86_64, profile: pixel_6, abi: armeabi-v7a, ram: 2048M}
+          - {name: phone-arm64, api: 30, target: google_apis, arch: x86_64, profile: pixel_6, abi: arm64-v8a}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: android-*
+          name: android-universal
           path: apks
-          merge-multiple: true
       - name: Emulator image
         id: img
         run: |
@@ -173,14 +188,9 @@ jobs:
           echo "TV image: $line"
           echo "api=$(echo "$line" | cut -d';' -f2 | cut -d- -f2)" >> "$GITHUB_OUTPUT"
           echo "target=$(echo "$line" | cut -d';' -f3)" >> "$GITHUB_OUTPUT"
-      - name: Pick the APK for this emulator
+      - name: Pick the APK
         id: pick
-        run: |
-          ls apks
-          want=x86_64; [ "${{ matrix.arch }}" = x86 ] && want=armeabi-v7a
-          f=$(ls apks/*-$want.apk 2>/dev/null | head -1 || true)
-          [ -n "$f" ] || f=$(ls apks/*-arm64-v8a.apk | head -1)
-          echo "apk=$f" >> "$GITHUB_OUTPUT"; echo "testing $f"
+        run: f=$(ls apks/*.apk | head -1); echo "apk=$f" >> "$GITHUB_OUTPUT"; echo "testing $f with ${{ matrix.abi }}"
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -193,8 +203,9 @@ jobs:
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
           disable-animations: true
+          ram-size: ${{ matrix.ram || '' }}
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash kodi-bn/android_smoke.sh "${{ steps.pick.outputs.apk }}" reports/${{ matrix.name }}
+          script: bash kodi-bn/android_smoke.sh "${{ steps.pick.outputs.apk }}" reports/${{ matrix.name }} ${{ matrix.abi }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -342,7 +353,7 @@ jobs:
     # a draft release is seen only by people with write access to the repository; a push whose commit message has
     # [kodi-bn draft] makes one too (the default branch is gh-pages, so this branch can't be started by hand)
     if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[kodi-bn draft]'))
-    needs: [payload, android, android-test, windows, mac, ios]
+    needs: [payload, android-universal, android-test, windows, mac, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -352,7 +363,7 @@ jobs:
           sparse-checkout: kodi-bn/RELEASE_NOTES.md
       - uses: actions/download-artifact@v4
         with:
-          pattern: '{android-arm64-v8a,android-armeabi-v7a,android-x86_64,windows,mac-*,ios}'
+          pattern: '{android-universal,windows,mac-*,ios}'
           path: files
           merge-multiple: true
       - name: GitHub draft release kodi-bn-${{ needs.payload.outputs.version }}

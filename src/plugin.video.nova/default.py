@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import os
+import re
 import sys
 from urllib.parse import parse_qsl, urlencode
 
@@ -741,6 +742,26 @@ def seasons(tv_id):
     end('seasons')
 
 
+_GENERIC_EP = re.compile(r'^\s*(?:פרק|Episode|Ep\.?|Серия|Эпизод)\s*\d+\s*$', re.I)
+
+
+def real_names(tv_id, s, season):
+    """11.15: TMDb fills a missing translated episode name with "פרק 4" / "Episode 4", and the list then read
+    "Episode 4 · 58 min / פרק 4" (Benny, Dec 18). Those take the English name when TMDb has one, otherwise none.
+    {episode number: name}"""
+    eps = season.get('episodes', [])
+    generic = [e['episode_number'] for e in eps if _GENERIC_EP.match(e.get('name') or '')]
+    if not generic:
+        return {}
+    try:
+        en = {e.get('episode_number'): e.get('name') or '' for e in
+              tmdb('/tv/%s/season/%s' % (tv_id, s), language='en-US').get('episodes', [])}
+    except Exception as ex:
+        log('episode names: %s' % ex)
+        en = {}
+    return {n: ('' if _GENERIC_EP.match(en.get(n) or '') else en.get(n) or '') for n in generic}
+
+
 def hebrew_plots(tv_id, s, season):
     """episode descriptions TMDb has no Hebrew text for: the English ones, machine-translated once and kept
     (Hebrew interface only). {episode number: text}"""
@@ -800,6 +821,10 @@ def episodes(tv_id, s):
     # 11.9.0: a malformed history row (no time, not a dict) no longer breaks the whole season's episode list
     history = {h.get('key'): h for h in load('history.json', []) if isinstance(h, dict)}
     plots = hebrew_plots(tv_id, s, season)
+    names = real_names(tv_id, s, season)
+    for e in season.get('episodes', []):
+        if e.get('episode_number') in names:
+            e['name'] = names[e['episode_number']]
     tg_on = providers.telegram_on()
     # 11.8.1: episodes that have not aired yet: a grey label by the dimming setting, "(Airs <day>)", and opening one
     # says so instead of searching (resources/lib/unaired.py, the web's rule)
@@ -818,6 +843,12 @@ def episodes(tv_id, s):
         elif seen:
             label = '[COLOR limegreen]●[/COLOR] %s  [COLOR grey](%s %s)[/COLOR]' % (label, T('watched_at'), seen.get('when') or '')
         li = xbmcgui.ListItem(label)
+        # the BN Stream skin's episode screen (view 56) dims a row that has not aired and shows when it airs, and
+        # ticks an episode the viewer watched (TeleNova's own history, not Kodi's play count)
+        if off:
+            li.setProperty('bn.air', unaired.note(aday, ui_lang()))
+        elif seen:
+            li.setProperty('bn.watched', seen.get('when') or '1')
         a = art(e)
         # the focused episode's own picture is the screen background (the show's when it has none)
         a['fanart'] = (IMG + 'w1280' + e['still_path']) if e.get('still_path') else art(show).get('fanart', '')

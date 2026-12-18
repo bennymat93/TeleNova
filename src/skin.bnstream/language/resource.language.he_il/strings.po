@@ -783,3 +783,23 @@ msgstr "יציאה"
 msgctxt "#31909"
 msgid "Open Kodi's classic home at start"
 msgstr "פתיחה במסך הבית הקלאסי של קודי"
+
+msgctxt "#31910"
+msgid "Episode"
+msgstr "פרק"
+
+msgctxt "#31911"
+msgid "Season"
+msgstr "עונה"
+
+msgctxt "#31912"
+msgid "min"
+msgstr "דק'"
+
+msgctxt "#31913"
+msgid "Kodi's classic episode lists"
+msgstr "רשימת פרקים קלאסית של קודי"
+
+msgctxt "#31914"
+msgid "Watched"
+msgstr "נצפה"

@@ -6,6 +6,7 @@
 			<include>OpenClose_Right</include>
 			<include>Visible_Right</include>
 			<control type="panel" id="52">
+				<visible>!Container.Content(episodes) | !Window.IsActive(videos) | Skin.HasSetting(bn_classic_episodes)</visible>
 				<centerleft>51%</centerleft>
 				<top>0</top>
 				<width>92%</width>

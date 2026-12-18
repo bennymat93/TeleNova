@@ -7,6 +7,7 @@
                               official repository (script.module.requests and its modules, the Hebrew language)
         OUT/media/            the start picture, the home logo and window icons that replace Kodi's
         OUT/payload.json      the add-on ids and versions
+        OUT/seed/             the regular app's first-start settings from its published build (put in the profile at first start)
     python src/tools/kodi_bn_pack.py apply KODI_ROOT PAYLOAD
         KODI_ROOT is Kodi's own folder (special://xbmc: the one that holds addons/, system/, media/).
         Copies the add-ons in, lists them in system/addon-manifest.xml (optional="true": enabled at first start,
@@ -60,7 +61,15 @@ DEFAULTS = (('lookandfeel.skin', 'skin.bnstream'),
             ('locale.language', 'resource.language.he_il'),
             ('locale.country', 'Israel'),
             ('addons.unknownsources', 'true'),
-            ('addons.updatemode', '1'))
+            ('addons.updatemode', '1'),
+            # Benny (Dec 18): the big ".." folder row at the top of every list; the top bar has its own Back button
+            ('filelists.showparentdiritems', 'false'))
+# the published TeleNova build (gh-pages build.json): BN Stream carries the same add-ons and first-start settings as
+# the regular app (Benny, Dec 18: "make everything work like in the app"), apart from the regular app's own skin and
+# the wizard that installs it (in BN Stream it replaced the BN skin)
+BUILD_SKIP = ('skin.fentastic', 'script.fentastic.helper', 'plugin.program.novawizard')
+# userdata files of the build that BN Stream puts in place on a first start (only where the viewer has none)
+SEED_FILES = ('userdata/advancedsettings.xml', 'userdata/sources.xml')
 INK = (11, 15, 25)
 LOGO = os.path.join(ROOT, 'ios-app', 'icon', 'AppIcon-1024.png')
 
@@ -163,12 +172,12 @@ def wanted(aid):
     return not (KODI_HAS.match(aid) or aid in SKIP or aid in OURS)
 
 
-def resolve(start, idx):
+def resolve(start, idx, have=()):
     """every add-on that start needs (required imports, recursively) and Kodi does not ship"""
     todo, seen = list(start), []
     while todo:
         aid = todo.pop(0)
-        if aid in seen or not wanted(aid):
+        if aid in seen or aid in have or not wanted(aid):
             continue
         if aid not in idx:
             raise SystemExit('dependency %s is not in the official repository' % aid)
@@ -197,6 +206,86 @@ def fetch_dep(aid, idx, out, offline):
     if got != ver:
         raise SystemExit('%s: the zip says %s, the index %s' % (aid, got, ver))
     return ver
+
+
+def build_zip(ref):
+    """the regular app's published build (all its parts joined) as an open ZipFile, or None when ref has none"""
+    try:
+        info = json.loads(subprocess.check_output(['git', '-C', ROOT, 'show', '%s:build.json' % ref]))
+    except (subprocess.CalledProcessError, ValueError):
+        return None
+    parts = info.get('parts') or [info['url']]
+    data = b''.join(subprocess.check_output(['git', '-C', ROOT, 'show', '%s:build/%s' % (ref, u.rsplit('/', 1)[-1])])
+                    for u in parts)
+    import hashlib
+    if info.get('sha256') and hashlib.sha256(data).hexdigest() != info['sha256']:
+        raise SystemExit('the published build %s does not match its sha256' % info.get('version'))
+    log('build %s: %d parts, %d MB' % (info.get('version'), len(parts), len(data) // 1000000))
+    return zipfile.ZipFile(io.BytesIO(data))
+
+
+def binary_addon(xml):
+    """a compiled add-on (one platform's library inside): Kodi's own repository has the right one per device"""
+    return bool(re.search(r'library_[a-z_]+=|<platform>(?!all<)', xml))
+
+
+def build_addons(z, out, made):
+    """OUT/addons gets the build's add-ons that BN Stream does not already carry; their required imports"""
+    names = [n for n in z.namelist() if not n.endswith('/') and '..' not in n.split('/')]
+    by = {}
+    for n in names:
+        top = n.split('/')
+        if top[0] == 'addons' and len(top) > 2:
+            by.setdefault(top[1], []).append(n)
+    imps = []
+    for aid in sorted(by):
+        if aid in BUILD_SKIP or aid in made or KODI_HAS.match(aid) or aid in SKIP:
+            continue
+        if 'addons/%s/addon.xml' % aid not in by[aid]:
+            continue
+        xml = z.read('addons/%s/addon.xml' % aid).decode('utf-8', 'replace')
+        if binary_addon(xml):
+            log('skip %s (compiled for one platform)' % aid)
+            continue
+        dst = os.path.join(out, 'addons', aid)
+        if os.path.isdir(dst):
+            shutil.rmtree(dst)
+        for n in by[aid]:
+            if n.lower().endswith(SKIP_EXT) or set(n.split('/')) & SKIP_DIRS:
+                continue
+            p = os.path.join(out, *n.split('/'))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'wb') as f:
+                f.write(z.read(n))
+        _id, ver, deps = addon_info(dst)
+        made[aid] = ver
+        imps += [i for i, opt in deps if not opt]
+        log('ok %s %s (from the build)' % (aid, ver))
+    return imps
+
+
+def build_seed(z, out):
+    """OUT/seed: the build's first-start settings (addon_data and a few userdata files), laid out as Kodi's profile.
+    The values are never printed: the TMDb read token is one of them."""
+    d = os.path.join(out, 'seed')
+    if os.path.isdir(d):
+        shutil.rmtree(d)
+    n = 0
+    for name in z.namelist():
+        top = name.split('/')
+        if name.endswith('/') or '..' in top:
+            continue
+        take = name in SEED_FILES or (top[:2] == ['userdata', 'addon_data'] and len(top) > 3
+                                      and top[2] not in BUILD_SKIP and not name.endswith('.db'))
+        if not take:
+            continue
+        p = os.path.join(d, *top[1:])
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, 'wb') as f:
+            f.write(z.read(name))
+        n += 1
+    log('seed: %d settings files' % n)
+    return n
 
 
 def splash(dest):
@@ -251,8 +340,14 @@ def cmd_payload(a):
         made[aid] = ver
         start += [i for i, opt in imps if not opt]
         log('ok %s %s%s' % (aid, ver, ' (+%d published files)' % n if n else ''))
+    z = build_zip(a.published)
+    if z is None:
+        raise SystemExit('%s has no published build (build.json): BN Stream would miss the app\'s settings' % a.published)
+    with z:
+        start += build_addons(z, out, made)
+        build_seed(z, out)
     idx = local_index(a.deps) if a.deps else mirror_index()
-    for aid in resolve(start, idx):
+    for aid in resolve(start, idx, made):
         made[aid] = fetch_dep(aid, idx, out, bool(a.deps))
         log('ok %s %s' % (aid, made[aid]))
     media(out)
@@ -306,6 +401,12 @@ def cmd_apply(a):
             os.remove(os.path.join(media, old))
     for name in sorted(os.listdir(os.path.join(pay, 'media'))):
         shutil.copyfile(os.path.join(pay, 'media', name), os.path.join(media, name))
+    # the regular app's first-start settings: plugin.video.nova (resources/lib/bnseed.py) puts them in the profile
+    seed = os.path.join(root, 'system', 'bn_seed')
+    if os.path.isdir(seed):
+        shutil.rmtree(seed)
+    if os.path.isdir(os.path.join(pay, 'seed')):
+        shutil.copytree(os.path.join(pay, 'seed'), seed)
     log('applied %d add-ons to %s' % (len(ids), root))
 
 

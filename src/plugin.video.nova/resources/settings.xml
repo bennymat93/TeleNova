@@ -2,6 +2,8 @@
 <settings>
   <category label="30100">
     <setting id="tmdb_token" type="text" default="" visible="false"/>
+    <setting id="bn_seed" type="text" default="" visible="false"/>
+    <setting id="bn_skin_back" type="text" default="" visible="false"/>
     <setting id="lite_done" type="text" default="" visible="false"/>
     <setting id="perf_record" type="bool" default="false" visible="false"/>
     <setting id="depov_done" type="text" default="" visible="false"/>

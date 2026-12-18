@@ -275,6 +275,12 @@ BN_STRINGS = (      # id, English, Hebrew - the BN Stream screens of the overlay
     (31907, "Kodi's classic home", u'\u05de\u05e1\u05da \u05d4\u05d1\u05d9\u05ea \u05d4\u05e7\u05dc\u05d0\u05e1\u05d9 \u05e9\u05dc \u05e7\u05d5\u05d3\u05d9'),
     (31908, 'Exit', u'\u05d9\u05e6\u05d9\u05d0\u05d4'),
     (31909, "Open Kodi's classic home at start", u'\u05e4\u05ea\u05d9\u05d7\u05d4 \u05d1\u05de\u05e1\u05da \u05d4\u05d1\u05d9\u05ea \u05d4\u05e7\u05dc\u05d0\u05e1\u05d9 \u05e9\u05dc \u05e7\u05d5\u05d3\u05d9'),
+    # the episode screen (Includes_BNEpisodes.xml)
+    (31910, 'Episode', u'\u05e4\u05e8\u05e7'),
+    (31911, 'Season', u'\u05e2\u05d5\u05e0\u05d4'),
+    (31912, 'min', u"\u05d3\u05e7'"),
+    (31913, "Kodi's classic episode lists", u'\u05e8\u05e9\u05d9\u05de\u05ea \u05e4\u05e8\u05e7\u05d9\u05dd \u05e7\u05dc\u05d0\u05e1\u05d9\u05ea \u05e9\u05dc \u05e7\u05d5\u05d3\u05d9'),
+    (31914, 'Watched', u'\u05e0\u05e6\u05e4\u05d4'),
 )
 # the BN home (plugin window) opens over Kodi's home unless the viewer chose the classic one
 BN_HOME_ONLOAD = ('!Skin.HasSetting(bn_classic_home) + String.IsEmpty(Window(home).Property(bn_stay)) '
@@ -315,7 +321,61 @@ def hook_skinsettings():
                           '<onclick>Skin.ToggleSetting(bn_classic_home)</onclick></control>')
     rb.tail = first.tail
     first.addprevious(rb)
+    # the BN episode screen (view 56) or Kodi's own views for episodes (31913)
+    rb2 = etree.fromstring('<control type="radiobutton" id="710"><label>$LOCALIZE[31913]</label>'
+                           '<include>DefaultSettingButton</include>'
+                           '<selected>Skin.HasSetting(bn_classic_episodes)</selected>'
+                           '<onclick>Skin.ToggleSetting(bn_classic_episodes)</onclick></control>')
+    rb2.tail = first.tail
+    first.addprevious(rb2)
     tree.write(fp, encoding='UTF-8', xml_declaration=True)
+
+
+# view 56 (overlay Includes_BNEpisodes.xml): the episode screen in the style of the v8 episode card. It is listed
+# first and Kodi's other views of the video window step aside for episodes, so it is the one Kodi picks (a view
+# whose list is not visible is skipped) - unless the viewer chose Kodi's classic lists (bn_classic_episodes).
+EP_VIEW = '56'
+EP_ASIDE = '!Container.Content(episodes) | !Window.IsActive(videos) | Skin.HasSetting(bn_classic_episodes)'
+
+
+def hook_episodes():
+    xd = os.path.join(OUT, 'xml')
+    fp = os.path.join(xd, 'MyVideoNav.xml')
+    tree = etree.parse(fp)
+    root = tree.getroot()
+    views = root.find('views')
+    ids = views.text.strip().split(',')
+    views.text = ','.join([EP_VIEW] + [i for i in ids if i != EP_VIEW])
+    first = root.xpath('//include[text()="View_50_List"]')[0]
+    inc = etree.Element('include')
+    inc.text = 'View_56_BNEpisodes'
+    inc.tail = first.tail
+    first.addnext(inc)
+    names = [e.text for e in root.xpath('//include') if e.text and re.match(r'View_\d+_', e.text)]
+    tree.write(fp, encoding='UTF-8', xml_declaration=True)
+    n = 0
+    for name in names:
+        p = os.path.join(xd, name + '.xml')
+        if not os.path.isfile(p):
+            continue
+        t = etree.parse(p)
+        for c in t.getroot().iter('control'):
+            if c.get('id') in ids or (c.get('id') == '$PARAM[list_id]' and name == 'View_50_List'):
+                vis = etree.Element('visible')
+                vis.text = EP_ASIDE
+                kids = list(c)
+                vis.tail = kids[0].tail if kids else None
+                c.insert(0, vis)
+                n += 1
+        t.write(p, encoding='UTF-8', xml_declaration=True)
+    if n < len(ids) - 1:
+        raise SystemExit('hook_episodes: only %d of %d views step aside for episodes' % (n, len(ids)))
+    # rounded corners for the episode pictures (masks for <texture diffuse>)
+    media = os.path.join(OUT, 'media', 'bn')
+    os.makedirs(media, exist_ok=True)
+    rrect((920, 518), 22, (255, 255, 255, 255)).save(os.path.join(media, 'ep_mask_l.png'), optimize=True)
+    rrect((214, 120), 12, (255, 255, 255, 255)).save(os.path.join(media, 'ep_mask_s.png'), optimize=True)
+    return n
 
 
 # the apps' player (one row of big buttons, progress + times, live bar, AI pre-roll, skip button): the same files
@@ -744,6 +804,7 @@ def main(argv=None):
     fix_param_vars(ctx)
     register_include('Includes_BNFocus.xml')
     hook_bnplayer()
+    log('episode screen: %d of Kodi\'s views step aside for episodes' % hook_episodes())
     if os.path.isdir(OVERLAY):
         for base, dirs, files in os.walk(OVERLAY):
             rel = os.path.relpath(base, OVERLAY)

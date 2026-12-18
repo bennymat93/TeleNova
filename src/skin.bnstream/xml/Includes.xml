@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <includes>
 	<include file="Includes_BNStream.xml"/>
+	<include file="Includes_BNEpisodes.xml"/>
 	<include file="Includes_BNV8.xml"/>
 	<include file="Includes_VideoOsdBN.xml"/>
 	<include file="Includes_BNFocus.xml"/>
