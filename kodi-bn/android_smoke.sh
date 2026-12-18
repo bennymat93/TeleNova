@@ -41,11 +41,17 @@ if [ $ok = 1 ]; then
   echo "BN Stream (Kodi) started on Android in its own skin"
   # Benny (Dec 18): on his streamer the app closes every few minutes. It stays up here for STAY seconds while the
   # remote walks the home screen and opens a few lists; the process must still be the same one at the end.
-  pid0=$(adb shell pidof $PKG | tr -d '\r'); stay=${STAY:-480}; t=0; exits=0; keys=(22 22 23 4 20 23 4 21 23 4 19 22 23 4)
+  # pidof can answer nothing on newer Android (seen on the API 36 TV image): ps is the fallback, and with no
+  # process found at the start the stay test says so instead of comparing two empty answers
+  pidf() { local p; p=$(adb shell pidof $PKG 2>/dev/null | tr -d '\r'); [ -n "$p" ] || \
+    p=$(adb shell ps -A 2>/dev/null | tr -d '\r' | awk -v n=$PKG '$NF==n{print $2; exit}'); echo "$p"; }
+  pid0=$(pidf)
+  if [ -z "$pid0" ]; then echo "::error::BN Stream has no process to watch right after it started"; crash_dump; exit 1; fi
+  stay=${STAY:-480}; t=0; exits=0; keys=(22 22 23 4 20 23 4 21 23 4 19 22 23 4)
   while [ $t -lt $stay ]; do
     sleep 15; t=$((t+15))
     adb shell input keyevent ${keys[$(( (t/15) % ${#keys[@]} ))]} >/dev/null 2>&1 || true
-    pid=$(adb shell pidof $PKG | tr -d '\r')
+    pid=$(pidf)
     if [ "$pid" != "$pid0" ] && [ -z "$pid" ] && [ $exits -lt 3 ] && \
        adb logcat -d -v brief -s Kodi:V 2>/dev/null | grep -q 'XBMCApp: Finishing the activity'; then
       # Back on the home screen opens the power menu and a later OK in the walk can pick Exit: that is a clean
@@ -53,7 +59,7 @@ if [ $ok = 1 ]; then
       exits=$((exits+1)); echo "the key walk left through the power menu at ${t}s (clean exit $exits), starting BN Stream again"
       adb logcat -c 2>/dev/null || true
       adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-      sleep 20; pid=$(adb shell pidof $PKG | tr -d '\r'); pid0=$pid
+      sleep 20; pid=$(pidf); pid0=$pid
       [ -n "$pid" ] && continue
     fi
     if [ "$pid" != "$pid0" ]; then
