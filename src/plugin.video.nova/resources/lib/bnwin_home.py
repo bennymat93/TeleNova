@@ -12,7 +12,9 @@ from . import bnwin_base as B
 from . import bnwin_core as core
 from . import bnwin_routes as routes
 from .common import load, tmdb, art, IMG
+import time
 import xbmc
+import xbmcgui
 
 MENU, DECK, ROWS, RAILS_GROUP = 100, 201, 210, 600
 RAIL_IDS = (610, 620, 630)
@@ -31,6 +33,30 @@ def in_bn_app():
     return xbmc.getSkinDir() == BN_SKIN and not xbmc.getCondVisibility('Skin.HasSetting(bn_classic_home)')
 
 
+ALIVE = 'bn_home_wid'          # Window(home) property: the id of the BN home window that is open now ("p<time>" while it opens)
+
+
+def live_home():
+    """the id of the BN home window that is already open (or about to be), else 0. One home window for the life of the
+    app: the skin's Home runs ?a=bn&w=home every time it is shown, and a second modal window on top of the first kept
+    both alive (python, threads, art) and crashed small 32-bit streamers after a few visits."""
+    v = B.HOME.getProperty(ALIVE)
+    if not v:
+        return 0
+    if v.startswith('p'):
+        try:
+            return -1 if time.time() - float(v[1:]) < 15 else 0     # opening: never a second one meanwhile
+        except ValueError:
+            return 0
+    try:
+        wid = int(v)
+        xbmcgui.Window(wid)                         # RuntimeError when that window is gone
+        return wid
+    except (ValueError, RuntimeError, TypeError):
+        B.HOME.clearProperty(ALIVE)
+        return 0
+
+
 def history_deck(n=4):
     """the newest history entries that can be started again (they carry the remembered 'play' route)"""
     return [h for h in load('history.json', []) if isinstance(h, dict) and h.get('play')][:n]
@@ -42,6 +68,7 @@ class Home(B.BNWindow):
 
     def onInit(self):
         B.HOME.clearProperty('bn_stay')             # the skin's "classic home" entry sets it to keep this window shut
+        B.HOME.setProperty(ALIVE, str(xbmcgui.getCurrentWindowId()))
         B.BNWindow.onInit(self)
 
     def leave(self):
@@ -149,4 +176,13 @@ class Home(B.BNWindow):
 
 
 def open_window(xml_base, route, args):
-    B.show(Home, xml_base, route, args)
+    wid = live_home()
+    if wid:
+        if wid > 0:                                 # brought back, not opened again
+            xbmc.executebuiltin('ActivateWindow(%d)' % wid)
+        return
+    B.HOME.setProperty(ALIVE, 'p%f' % time.time())
+    try:
+        B.show(Home, xml_base, route, args)
+    finally:
+        B.HOME.clearProperty(ALIVE)

@@ -356,7 +356,14 @@ def cmd_payload(a):
     log('payload: %d add-ons in %s' % (len(made), out))
 
 
-def patch_manifest(text, ids):
+# Kodi's own add-ons that BN Stream leaves out: versioncheck asks people to update Kodi (BN Stream ships its own Kodi)
+# and runs `uname` in a child process at every start, which on Android forks the whole app (a crash seen in the test)
+DROP = ('service.xbmc.versioncheck',)
+
+
+def patch_manifest(text, ids, drop=DROP):
+    for i in drop:
+        text = re.sub(r'[ \t]*<addon[^>]*>\s*%s\s*</addon>[ \t]*\n?' % re.escape(i), '', text)
     have = set(re.findall(r'>\s*([^<\s]+)\s*</addon>', text))
     add = ''.join('  <addon optional="true">%s</addon>\n' % i for i in ids if i not in have)
     if '</addons>' not in text:
@@ -391,6 +398,9 @@ def cmd_apply(a):
         ids = sorted(json.load(f)['addons'])
     for aid in ids:
         copy_addon(os.path.join(pay, 'addons', aid), os.path.join(root, 'addons', aid))
+    for aid in DROP:
+        if os.path.isdir(os.path.join(root, 'addons', aid)):
+            shutil.rmtree(os.path.join(root, 'addons', aid))
     rw(os.path.join(root, 'system', 'addon-manifest.xml'), lambda s: patch_manifest(s, ids))
     rw(os.path.join(root, 'system', 'settings', 'settings.xml'), patch_defaults)
     media = os.path.join(root, 'media')
