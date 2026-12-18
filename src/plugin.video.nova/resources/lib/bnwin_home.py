@@ -5,7 +5,9 @@ Controls (bn_home*.xml, generated from skins/Default/_tpl/bn_home.xml):
   100 the 6-entry menu (Home, Movies, Series, Live, Search, More) - entries other than Home open the 9.4.9 screens
   201 resume card (Play focused on entry: one press resumes with the remembered link, history 'play')
   210 three more resume rows
-  600 grouplist of rails: 610 trending movies, 620 trending series, 630 top rated movies
+  600 grouplist of rails in the web's home order (shell_core HOME_ROWS): 690 because you watched, 610 trending movies,
+      620 trending series, 640 Israeli movies, 650 Israeli series, 660 favourites, 670 popular, 680 family,
+      630 top rated movies. A rail that stays empty hides, and up / down skip it.
   Peek line: one label per rail bound to Container(<rail>).ListItem.Property(peek) (no Python per move).
 Readiness marks on Home only where a verdict is already kept (PLAN 2): resume cards (history), never per card."""
 from . import bnwin_base as B
@@ -17,15 +19,71 @@ import xbmc
 import xbmcgui
 
 MENU, DECK, ROWS, RAILS_GROUP = 100, 201, 210, 600
-RAIL_IDS = (610, 620, 630)
+RAIL_IDS = (690, 610, 620, 640, 650, 660, 670, 680, 630)     # top to bottom
 N = 'plugin://plugin.video.nova/'
 # the web's top menu (v10.js NAV) without Smart home: Favourites and Continue watching added 18/12
 MENU_ITEMS = [('m_home', ''), ('m_movies', N + '?a=media_root&m=movie'), ('m_series', N + '?a=media_root&m=tv'),
               ('m_favs', N + '?a=favs'), ('m_continue', N + '?a=history'),
               ('m_live', N + '?a=tv_root'), ('m_search', N + '?a=hub_search'), ('m_more', N)]
 MENU_TARGET = dict(MENU_ITEMS)
-RAILS = [(610, 'r_movies', 'movie', '/trending/movie/week'), (620, 'r_series', 'tv', '/trending/tv/week'),
-         (630, 'r_top', 'movie', '/movie/top_rated')]
+# (control, title key, kind, TMDb path or 'because' / 'favs', TMDb params)
+RAILS = [(690, 'r_because', '', 'because', {}),
+         (610, 'r_movies', 'movie', '/trending/movie/week', {}),
+         (620, 'r_series', 'tv', '/trending/tv/week', {}),
+         (640, 'r_il_movies', 'movie', '/discover/movie', {'with_original_language': 'he', 'sort_by': 'popularity.desc'}),
+         (650, 'r_il_series', 'tv', '/discover/tv', {'with_original_language': 'he', 'sort_by': 'popularity.desc'}),
+         (660, 'r_favs', '', 'favs', {}),
+         (670, 'r_popular', 'movie', '/movie/popular', {}),
+         (680, 'r_family', 'movie', '/discover/movie', {'with_genres': '10751', 'sort_by': 'popularity.desc'}),
+         (630, 'r_top', 'movie', '/movie/top_rated', {})]
+
+
+def play_target(play):
+    """(kind, TMDb id) of a history 'play' route, ('', '') when it names none"""
+    try:
+        from urllib.parse import parse_qsl
+        q = dict(parse_qsl((play or '').split('?', 1)[1]))
+    except (IndexError, ValueError):
+        return '', ''
+    m = q.get('m') or q.get('mediatype') or ''
+    tid = q.get('id') or q.get('tmdb_id') or ''
+    m = 'tv' if m in ('tv', 'episode', 'show', 'series') else ('movie' if m == 'movie' else '')
+    return (m, tid) if m and str(tid).isdigit() else ('', '')
+
+
+def because_source():
+    """the newest watched title with a TMDb id: (kind, id, label) or None"""
+    for h in load('history.json', []):
+        if isinstance(h, dict):
+            m, tid = play_target(h.get('play'))
+            if tid:
+                return m, tid, h.get('label') or ''
+    return None
+
+
+def rail_rows(source, m, params):
+    """[(kind, TMDb result)] for one rail"""
+    if source == 'because':
+        b = because_source()
+        if not b:
+            return []
+        res = tmdb('/%s/%s/recommendations' % (b[0], b[1])).get('results', [])
+        return [(b[0], it) for it in res if it.get('id')][:20]
+    if source == 'favs':
+        out = []
+        for f in load('favourites.json', [])[:20]:
+            if not isinstance(f, dict) or f.get('kind') not in ('movie', 'series') or not str(f.get('id', '')).isdigit():
+                continue
+            k = 'movie' if f['kind'] == 'movie' else 'tv'
+            try:
+                it = tmdb('/%s/%s' % (k, f['id']))
+            except Exception:
+                it = {'id': int(f['id']), 'title': f.get('label') or ''}
+            it = dict(it)
+            it.setdefault('id', int(f['id']))
+            out.append((k, it))
+        return out
+    return [(m, it) for it in tmdb(source, **params).get('results', []) if it.get('id')][:20]
 
 
 BN_SKIN = 'skin.bnstream'
@@ -85,8 +143,10 @@ class Home(B.BNWindow):
         self.set_rail(MENU, menu)
         self.setProperty('brand', B.s('brand'))
         self.setProperty('resume_head', B.s('resume'))
-        for cid, key, _m, _p in RAILS:
-            self.setProperty('rail%d' % cid, B.T(B.s(key)))
+        b = because_source()
+        for cid, key, _m, _p, _q in RAILS:
+            title = B.s(key, b[2]) if cid == 690 and b else B.s(key)
+            self.setProperty('rail%d' % cid, B.T(title))
             self.set_rail(cid, B.placeholders(8))
         self.fill_deck()
         B.run_bg(self.fill_rails)
@@ -96,10 +156,13 @@ class Home(B.BNWindow):
         self.deck = deck
         if not deck:
             self.setProperty('deck.empty', B.T(B.s('nothing_resume')))
-            self.DEFAULT_FOCUS = RAIL_IDS[0]            # the deck is hidden: the first rail takes the entry focus
+            # the deck is hidden: the first rail takes the entry focus. "Because you watched" needs a watched title
+            # with a route too, so with no deck it stays empty and trending movies is the first rail
+            first = RAIL_IDS[1]
+            self.DEFAULT_FOCUS = first
             try:                                        # and menu <-> first rail skip the hidden deck
-                self.getControl(MENU).controlDown(self.getControl(RAIL_IDS[0]))
-                self.getControl(RAIL_IDS[0]).controlUp(self.getControl(MENU))
+                self.getControl(MENU).controlDown(self.getControl(first))
+                self.getControl(first).controlUp(self.getControl(MENU))
             except (RuntimeError, TypeError):
                 pass
             return
@@ -116,29 +179,49 @@ class Home(B.BNWindow):
         self.set_rail(ROWS, rows)
 
     def fill_rails(self):
-        for cid, _key, m, path in RAILS:
+        for cid, _key, m, source, params in RAILS:
             if self.closing:
                 return
             try:
-                rows = [it for it in tmdb(path).get('results', []) if it.get('id')][:20]
+                rows = rail_rows(source, m, params)
             except Exception as e:
-                B.log('BN home rail %s: %s' % (path, e))
+                B.log('BN home rail %s: %s' % (source, e))
                 rows = []
             items = []
-            for it in rows:
+            for k, it in rows:
                 a = art(it)
                 if it.get('poster_path'):
                     a['poster'] = IMG + 'w342' + it['poster_path']
-                items.append(B.item(it.get('title') or it.get('name') or '', art=a,
+                name = it.get('title') or it.get('name') or ''
+                year = (it.get('release_date') or it.get('first_air_date') or '')[:4]
+                items.append(B.item(name, art=a,
                                     props={'peek': core.peek(it, 'he' if self.rtl else 'en'), 'id': str(it['id']),
-                                           'm': m, 'q': ('%s %s' % (it.get('title') or it.get('name') or '',
-                                                                    (it.get('release_date') or it.get('first_air_date') or '')[:4])).strip()}))
+                                           'm': k, 'q': ('%s %s' % (name, year)).strip()}))
             self.set_rail(cid, items, keep=True)
-        if not self.closing and self.getFocusId() in RAIL_IDS + (0,):
+        if self.closing:
+            return
+        self.link_rails()
+        if self.getFocusId() in RAIL_IDS + (0,):
             fid = self.getFocusId()
             if fid == 0 or not self.data.get(fid):      # nothing came (offline): the focus never sits on an empty rail
                 filled = [c for c in RAIL_IDS if self.data.get(c)]
                 self.focus(filled[0] if filled else MENU)
+
+    def link_rails(self):
+        """up / down between the rails that have posters (an empty rail is hidden and skipped)"""
+        filled = [c for c in RAIL_IDS if self.data.get(c)]
+        above = DECK if getattr(self, 'deck', None) else MENU
+        if above == MENU:
+            self.DEFAULT_FOCUS = filled[0] if filled else MENU
+        try:
+            if filled:
+                self.getControl(above).controlDown(self.getControl(filled[0]))
+            for i, c in enumerate(filled):
+                ctl = self.getControl(c)
+                ctl.controlUp(self.getControl(filled[i - 1] if i else above))
+                ctl.controlDown(self.getControl(filled[i + 1] if i + 1 < len(filled) else c))
+        except (RuntimeError, TypeError) as e:
+            B.log('BN home rails: %s' % e)
 
     def click(self, cid):
         if cid == MENU:

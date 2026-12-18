@@ -250,7 +250,7 @@
 			<onright>210</onright>
 			<onleft>201</onleft>
 			<onup>100</onup>
-			<ondown>610</ondown>
+			<ondown>690</ondown>
 			<visible>!String.IsEmpty(Window.Property(deck.title))</visible>
 		</control>
 		<control type="list" id="210">
@@ -263,7 +263,7 @@
 			<onleft>201</onleft>
 			<onright>210</onright>
 			<onup>100</onup>
-			<ondown>610</ondown>
+			<ondown>690</ondown>
 			<itemlayout width="640" height="124">
 				<control type="image">
 					<left>0</left>
@@ -431,6 +431,178 @@
 			<control type="group">
 				<width>1728</width>
 				<height>480</height>
+				<visible>Integer.IsGreater(Container(690).NumItems,0)</visible>
+				<control type="label">
+					<left>0</left>
+					<top>0</top>
+					<width>800</width>
+					<height>48</height>
+					<font>font14</font>
+					<textcolor>FFF3F0E7</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Window.Property(rail690)]</label>
+				</control>
+				<control type="label">
+					<left>828</left>
+					<top>0</top>
+					<width>900</width>
+					<height>48</height>
+					<font>font12</font>
+					<textcolor>FFC0C4CD</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Container(690).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(690)</visible>
+				</control>
+				<control type="list" id="690">
+					<left>0</left>
+					<top>50</top>
+					<width>1728</width>
+					<height>430</height>
+					<orientation>horizontal</orientation>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<preloaditems>2</preloaditems>
+					<onup>201</onup>
+					<ondown>610</ondown>
+					<itemlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="false + Control.HasFocus(690)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>false + Control.HasFocus(690)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>false + Control.HasFocus(690)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![false + Control.HasFocus(690)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>false + Control.HasFocus(690)</visible>
+						</control>
+					</itemlayout>
+					<focusedlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="true + Control.HasFocus(690)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>true + Control.HasFocus(690)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>true + Control.HasFocus(690)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![true + Control.HasFocus(690)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>true + Control.HasFocus(690)</visible>
+						</control>
+					</focusedlayout>
+				</control>
+			</control>
+			<control type="group">
+				<width>1728</width>
+				<height>480</height>
+				<visible>Integer.IsGreater(Container(610).NumItems,0)</visible>
 				<control type="label">
 					<left>0</left>
 					<top>0</top>
@@ -462,7 +634,7 @@
 					<orientation>horizontal</orientation>
 					<scrolltime tween="cubic" easing="out">200</scrolltime>
 					<preloaditems>2</preloaditems>
-					<onup>201</onup>
+					<onup>690</onup>
 					<ondown>620</ondown>
 					<itemlayout width="268" height="430">
 						<control type="group">
@@ -601,6 +773,7 @@
 			<control type="group">
 				<width>1728</width>
 				<height>480</height>
+				<visible>Integer.IsGreater(Container(620).NumItems,0)</visible>
 				<control type="label">
 					<left>0</left>
 					<top>0</top>
@@ -633,7 +806,7 @@
 					<scrolltime tween="cubic" easing="out">200</scrolltime>
 					<preloaditems>2</preloaditems>
 					<onup>610</onup>
-					<ondown>630</ondown>
+					<ondown>640</ondown>
 					<itemlayout width="268" height="430">
 						<control type="group">
 							<left>20</left>
@@ -771,6 +944,862 @@
 			<control type="group">
 				<width>1728</width>
 				<height>480</height>
+				<visible>Integer.IsGreater(Container(640).NumItems,0)</visible>
+				<control type="label">
+					<left>0</left>
+					<top>0</top>
+					<width>800</width>
+					<height>48</height>
+					<font>font14</font>
+					<textcolor>FFF3F0E7</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Window.Property(rail640)]</label>
+				</control>
+				<control type="label">
+					<left>828</left>
+					<top>0</top>
+					<width>900</width>
+					<height>48</height>
+					<font>font12</font>
+					<textcolor>FFC0C4CD</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Container(640).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(640)</visible>
+				</control>
+				<control type="list" id="640">
+					<left>0</left>
+					<top>50</top>
+					<width>1728</width>
+					<height>430</height>
+					<orientation>horizontal</orientation>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<preloaditems>2</preloaditems>
+					<onup>620</onup>
+					<ondown>650</ondown>
+					<itemlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="false + Control.HasFocus(640)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>false + Control.HasFocus(640)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>false + Control.HasFocus(640)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![false + Control.HasFocus(640)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>false + Control.HasFocus(640)</visible>
+						</control>
+					</itemlayout>
+					<focusedlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="true + Control.HasFocus(640)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>true + Control.HasFocus(640)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>true + Control.HasFocus(640)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![true + Control.HasFocus(640)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>true + Control.HasFocus(640)</visible>
+						</control>
+					</focusedlayout>
+				</control>
+			</control>
+			<control type="group">
+				<width>1728</width>
+				<height>480</height>
+				<visible>Integer.IsGreater(Container(650).NumItems,0)</visible>
+				<control type="label">
+					<left>0</left>
+					<top>0</top>
+					<width>800</width>
+					<height>48</height>
+					<font>font14</font>
+					<textcolor>FFF3F0E7</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Window.Property(rail650)]</label>
+				</control>
+				<control type="label">
+					<left>828</left>
+					<top>0</top>
+					<width>900</width>
+					<height>48</height>
+					<font>font12</font>
+					<textcolor>FFC0C4CD</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Container(650).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(650)</visible>
+				</control>
+				<control type="list" id="650">
+					<left>0</left>
+					<top>50</top>
+					<width>1728</width>
+					<height>430</height>
+					<orientation>horizontal</orientation>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<preloaditems>2</preloaditems>
+					<onup>640</onup>
+					<ondown>660</ondown>
+					<itemlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="false + Control.HasFocus(650)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>false + Control.HasFocus(650)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>false + Control.HasFocus(650)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![false + Control.HasFocus(650)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>false + Control.HasFocus(650)</visible>
+						</control>
+					</itemlayout>
+					<focusedlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="true + Control.HasFocus(650)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>true + Control.HasFocus(650)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>true + Control.HasFocus(650)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![true + Control.HasFocus(650)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>true + Control.HasFocus(650)</visible>
+						</control>
+					</focusedlayout>
+				</control>
+			</control>
+			<control type="group">
+				<width>1728</width>
+				<height>480</height>
+				<visible>Integer.IsGreater(Container(660).NumItems,0)</visible>
+				<control type="label">
+					<left>0</left>
+					<top>0</top>
+					<width>800</width>
+					<height>48</height>
+					<font>font14</font>
+					<textcolor>FFF3F0E7</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Window.Property(rail660)]</label>
+				</control>
+				<control type="label">
+					<left>828</left>
+					<top>0</top>
+					<width>900</width>
+					<height>48</height>
+					<font>font12</font>
+					<textcolor>FFC0C4CD</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Container(660).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(660)</visible>
+				</control>
+				<control type="list" id="660">
+					<left>0</left>
+					<top>50</top>
+					<width>1728</width>
+					<height>430</height>
+					<orientation>horizontal</orientation>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<preloaditems>2</preloaditems>
+					<onup>650</onup>
+					<ondown>670</ondown>
+					<itemlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="false + Control.HasFocus(660)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>false + Control.HasFocus(660)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>false + Control.HasFocus(660)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![false + Control.HasFocus(660)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>false + Control.HasFocus(660)</visible>
+						</control>
+					</itemlayout>
+					<focusedlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="true + Control.HasFocus(660)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>true + Control.HasFocus(660)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>true + Control.HasFocus(660)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![true + Control.HasFocus(660)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>true + Control.HasFocus(660)</visible>
+						</control>
+					</focusedlayout>
+				</control>
+			</control>
+			<control type="group">
+				<width>1728</width>
+				<height>480</height>
+				<visible>Integer.IsGreater(Container(670).NumItems,0)</visible>
+				<control type="label">
+					<left>0</left>
+					<top>0</top>
+					<width>800</width>
+					<height>48</height>
+					<font>font14</font>
+					<textcolor>FFF3F0E7</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Window.Property(rail670)]</label>
+				</control>
+				<control type="label">
+					<left>828</left>
+					<top>0</top>
+					<width>900</width>
+					<height>48</height>
+					<font>font12</font>
+					<textcolor>FFC0C4CD</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Container(670).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(670)</visible>
+				</control>
+				<control type="list" id="670">
+					<left>0</left>
+					<top>50</top>
+					<width>1728</width>
+					<height>430</height>
+					<orientation>horizontal</orientation>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<preloaditems>2</preloaditems>
+					<onup>660</onup>
+					<ondown>680</ondown>
+					<itemlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="false + Control.HasFocus(670)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>false + Control.HasFocus(670)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>false + Control.HasFocus(670)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![false + Control.HasFocus(670)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>false + Control.HasFocus(670)</visible>
+						</control>
+					</itemlayout>
+					<focusedlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="true + Control.HasFocus(670)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>true + Control.HasFocus(670)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>true + Control.HasFocus(670)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![true + Control.HasFocus(670)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>true + Control.HasFocus(670)</visible>
+						</control>
+					</focusedlayout>
+				</control>
+			</control>
+			<control type="group">
+				<width>1728</width>
+				<height>480</height>
+				<visible>Integer.IsGreater(Container(680).NumItems,0)</visible>
+				<control type="label">
+					<left>0</left>
+					<top>0</top>
+					<width>800</width>
+					<height>48</height>
+					<font>font14</font>
+					<textcolor>FFF3F0E7</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Window.Property(rail680)]</label>
+				</control>
+				<control type="label">
+					<left>828</left>
+					<top>0</top>
+					<width>900</width>
+					<height>48</height>
+					<font>font12</font>
+					<textcolor>FFC0C4CD</textcolor>
+					<align>left</align>
+					<aligny>center</aligny>
+					<label>$INFO[Container(680).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(680)</visible>
+				</control>
+				<control type="list" id="680">
+					<left>0</left>
+					<top>50</top>
+					<width>1728</width>
+					<height>430</height>
+					<orientation>horizontal</orientation>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<preloaditems>2</preloaditems>
+					<onup>670</onup>
+					<ondown>630</ondown>
+					<itemlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="false + Control.HasFocus(680)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>false + Control.HasFocus(680)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>false + Control.HasFocus(680)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![false + Control.HasFocus(680)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>false + Control.HasFocus(680)</visible>
+						</control>
+					</itemlayout>
+					<focusedlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="true + Control.HasFocus(680)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>true + Control.HasFocus(680)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>true + Control.HasFocus(680)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![true + Control.HasFocus(680)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>font12</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>left</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>true + Control.HasFocus(680)</visible>
+						</control>
+					</focusedlayout>
+				</control>
+			</control>
+			<control type="group">
+				<width>1728</width>
+				<height>480</height>
+				<visible>Integer.IsGreater(Container(630).NumItems,0)</visible>
 				<control type="label">
 					<left>0</left>
 					<top>0</top>
@@ -802,7 +1831,7 @@
 					<orientation>horizontal</orientation>
 					<scrolltime tween="cubic" easing="out">200</scrolltime>
 					<preloaditems>2</preloaditems>
-					<onup>620</onup>
+					<onup>680</onup>
 					<ondown>630</ondown>
 					<itemlayout width="268" height="430">
 						<control type="group">

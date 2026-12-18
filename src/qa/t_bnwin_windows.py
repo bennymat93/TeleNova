@@ -105,6 +105,8 @@ MOVIE = {'title': 'The Matrix', 'original_title': 'The Matrix', 'release_date': 
 
 
 def fake_tmdb(path, **k):
+    if path.startswith('/movie/') and path.endswith('/recommendations'):
+        return MOVIES
     if path.startswith('/tv/') and '/season/' in path:
         return SEASON
     if path.startswith('/tv/'):
@@ -164,6 +166,29 @@ rail = w.ctls[610]
 check('rail reversed', [i.label for i in rail.items], [u'מטריקס 2', u'‏The Matrix'])
 check('rail focus on item 1', rail.sel, 1)
 check('peek', rail.items[1].getProperty('peek').startswith(u'‏1999'), True)
+# web home rows (18/12): rails that stay empty hide and up / down skip them
+check('because-you-watched title names the newest watched title', w.props.get('rail690'), u'בגלל שצפית בShow S01E03')
+check('a series with no recommendations: rail empty', w.ctls[690].items, [])
+check('favourites rail empty (no favourites)', w.ctls[660].items, [])
+check('Israeli movies rail filled', len(w.ctls[640].items), 2)
+check('deck down skips the empty rail', w.ctls[H.DECK].down, 610)
+check('first filled rail up -> deck', w.ctls[610].up, H.DECK)
+check('Israeli series up -> Israeli movies', w.ctls[650].up, 640)
+check('popular down -> family', w.ctls[670].down, 680)
+check('favourites skipped going down', w.ctls[650].down, 670)
+check('last rail stays', w.ctls[630].down, 630)
+check('play_target movie', H.play_target(HIST[1]['play']), ('movie', '603'))
+check('play_target episode -> tv', H.play_target(HIST[0]['play']), ('tv', '1399'))
+check('play_target no route', H.play_target(''), ('', ''))
+_load_was = H.load
+H.load = lambda name, default: ([{'kind': 'movie', 'id': '603', 'label': 'The Matrix'}, {'kind': 'tvch', 'id': 'x'}]
+                                if name == 'favourites.json' else HIST[1:])
+f = H.Home('bn_home.xml', NOVA, 'Default', '1080i', route='home', args={'y': '1'})
+f.onInit()
+check('favourites rail: movie favourite with TMDb art', [i.label for i in f.ctls[660].items], [u'\u200fThe Matrix'])
+check('because rail from a watched movie', len(f.ctls[690].items), 2)
+check('because rail cards carry the kind', f.ctls[690].items[0].getProperty('m'), 'movie')
+H.load = _load_was
 del st.EVENTS[:]
 w.onClick(H.DECK)
 check('deck press = remembered route', builtins(), ['RunPlugin(%s)' % HIST[0]['play']])
