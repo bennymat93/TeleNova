@@ -1161,6 +1161,8 @@ def aio_save(_):
 
 def aio(_):
     """5.1: All in one - one user name and password bring every account and key of the household (web/aio.js)"""
+    if HANDLE >= 0:     # opened as a folder from TeleNova's menu: Kodi stays on that screen (no "error getting" folder)
+        xbmcplugin.endOfDirectory(HANDLE, succeeded=False, updateListing=False, cacheToDisc=False)
     dlg = xbmcgui.Dialog()
     name = dlg.input(L(30962))
     if not name:
