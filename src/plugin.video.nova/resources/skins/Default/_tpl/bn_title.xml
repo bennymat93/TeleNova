@@ -45,10 +45,16 @@
 			</control>
 		</control>
 		<control type="textbox">
-			<left>400</left><top>290</top><width>1084</width><height>200</height>
+			<left>400</left><top>290</top><width>1084</width><height>156</height>
 			<font>{f:body}</font><textcolor>{c:text}</textcolor><align>right</align>
 			<label>$INFO[Window.Property(overview)]</label>
 			<autoscroll delay="6000" time="2500" repeat="8000">true</autoscroll>
+		</control>
+		<!-- cast and director / creators (the web's details line) -->
+		<control type="label">
+			<left>400</left><top>452</top><width>1084</width><height>44</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(people)]</label>
 		</control>
 		<bn use="back_button" left="96" top="96" onright="301" ondown="301"/>
 		<bn use="ring" left="88" top="88" width="196" height="80" visible="Control.HasFocus(900)"/>

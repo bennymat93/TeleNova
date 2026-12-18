@@ -246,6 +246,25 @@ m.onClick(TT.PLAY)
 check('movie play', args_of(builtins()[0])['q'], 'The Matrix 1999')
 check('released film: Play and All links shown', (m.off, m.ctls[TT.PLAY].visible, m.ctls[TT.LINKS].visible), (False, True, True))
 
+# ---- 18/12: certification, cast and director / creators (the web's details)
+check('no credits: no people line', m.props.get('people'), '')
+DET = dict(MOVIE, credits={'cast': [{'name': 'Keanu Reeves'}, {'name': 'Carrie-Anne Moss'}, {'name': ''}],
+                           'crew': [{'job': 'Producer', 'name': 'Joel Silver'}, {'job': 'Director', 'name': 'Lana Wachowski'}]},
+           release_dates={'results': [{'iso_3166_1': 'US', 'release_dates': [{'certification': ''}, {'certification': 'R'}]}]})
+check('certification falls back to the US one', TT.certification(DET), 'R')
+check('Israeli certification first', TT.certification({'content_ratings': {'results': [
+    {'iso_3166_1': 'US', 'rating': 'TV-MA'}, {'iso_3166_1': 'IL', 'rating': '16'}]}}), '16')
+check('people line (movie)', TT.people_line(DET, 'movie'),
+      B.s('cast', 'Keanu Reeves, Carrie-Anne Moss') + u' · ' + B.s('director', 'Lana Wachowski'))
+check('people line (series: creators)', TT.people_line({'created_by': [{'name': 'D. Benioff'}]}, 'tv'), B.s('creators', 'D. Benioff'))
+_tm = TT.tmdb
+TT.tmdb = lambda path, **k: DET
+md = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'movie', 'id': '603', 'z': '1'})
+md.onInit()
+check('movie meta starts with the rating', md.props.get('meta'), u'R · 1999 · 2:16 · Action')
+check('people shown', md.props.get('people'), B.T(TT.people_line(DET, 'movie')))
+TT.tmdb = _tm
+
 # ---- 18/12 (web parity): English plot when TMDb has none in the viewer's language, favourite shows and flips, Trailer
 _tmdb_was0, _load_was0 = TT.tmdb, TT.load
 TT.path_lang_en = lambda: False

@@ -98,12 +98,23 @@
 			<left>400</left>
 			<top>290</top>
 			<width>1084</width>
-			<height>200</height>
+			<height>156</height>
 			<font>font13</font>
 			<textcolor>FFF3F0E7</textcolor>
 			<align>right</align>
 			<label>$INFO[Window.Property(overview)]</label>
 			<autoscroll delay="6000" time="2500" repeat="8000">true</autoscroll>
+		</control>
+		<control type="label">
+			<left>400</left>
+			<top>452</top>
+			<width>1084</width>
+			<height>44</height>
+			<font>font12</font>
+			<textcolor>FFC0C4CD</textcolor>
+			<align>right</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(people)]</label>
 		</control>
 		<control type="button" id="900">
 			<left>96</left>

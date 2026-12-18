@@ -35,6 +35,37 @@ def path_lang_en():
     return tmdb_lang().startswith('en')
 
 
+def certification(d, countries=('IL', 'US')):
+    """the age rating TMDb keeps for Israel, else the US one ('' when none)"""
+    rows = {}
+    for r in (d.get('release_dates') or {}).get('results') or []:
+        c = next((x.get('certification') for x in r.get('release_dates') or [] if x.get('certification')), '')
+        if c:
+            rows[r.get('iso_3166_1')] = c
+    for r in (d.get('content_ratings') or {}).get('results') or []:
+        if r.get('rating'):
+            rows[r.get('iso_3166_1')] = r['rating']
+    return next((rows[c] for c in countries if rows.get(c)), '')
+
+
+def people_line(d, m, n=5):
+    """'Cast: A, B, C · Director: D' (series: the creators)"""
+    credits = d.get('credits') or {}
+    cast = [c.get('name') for c in (credits.get('cast') or [])[:n] if c.get('name')]
+    if m == 'movie':
+        lead = [c.get('name') for c in credits.get('crew') or [] if c.get('job') == 'Director' and c.get('name')][:2]
+        key = 'director'
+    else:
+        lead = [c.get('name') for c in d.get('created_by') or [] if c.get('name')][:2]
+        key = 'creators'
+    parts = []
+    if cast:
+        parts.append(B.s('cast', u', '.join(cast)))
+    if lead:
+        parts.append(B.s(key, u', '.join(lead)))
+    return u' · '.join(parts)
+
+
 class Title(B.BNWindow):
     RAILS = (SEASONS, MORE)
     DEFAULT_FOCUS = PLAY
@@ -68,7 +99,8 @@ class Title(B.BNWindow):
     # --- data
     def load(self):
         path = '/movie/%s' % self.tid if self.m == 'movie' else '/tv/%s' % self.tid
-        d = tmdb(path, append_to_response='recommendations') if self.m == 'movie' else tmdb(path)
+        d = tmdb(path, append_to_response='recommendations,credits,release_dates' if self.m == 'movie'
+                 else 'credits,content_ratings')
         self.d = d or {}
         name = d.get('title') or d.get('name') or self.args.get('q') or ''
         self.name = name
@@ -89,7 +121,7 @@ class Title(B.BNWindow):
                 plot = ''
         self.setProperty('overview', B.T(plot))
         self.show_fav()
-        meta = [year]
+        meta = [certification(d)] + [year]
         if d.get('runtime'):
             meta.append(u'%d:%02d' % (int(d['runtime']) // 60, int(d['runtime']) % 60))
         if d.get('number_of_seasons'):
@@ -98,6 +130,7 @@ class Title(B.BNWindow):
             meta.append(u'★ %.1f' % float(d['vote_average']))
         meta += [g.get('name') for g in (d.get('genres') or [])[:3] if g.get('name')]
         self.setProperty('meta', B.T(u' · '.join(x for x in meta if x)))
+        self.setProperty('people', B.T(people_line(d, self.m)))
         if self.m == 'movie':
             self.set_off(unaired.future(d.get('release_date'), unaired.today())[0])     # 11.14.1: a film not out yet
             self.fill_more(d)
