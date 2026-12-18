@@ -55,10 +55,12 @@
 		<!-- actions: Play is the one amber control; focus is paper -->
 		<bn use="button_primary" id="301" left="1164" top="516" width="320" onleft="302" onright="301" onup="900" ondown="301"/>
 		<bn use="button" id="302" left="824" top="516" width="320" onleft="303" onright="301" onup="900" ondown="302"/>
-		<bn use="button" id="303" left="484" top="516" width="320" onleft="303" onright="302" onup="900" ondown="303"/>
+		<bn use="button" id="303" left="484" top="516" width="320" onleft="304" onright="302" onup="900" ondown="303"/>
+		<bn use="button" id="304" left="144" top="516" width="320" onleft="304" onright="303" onup="900" ondown="304"/>
 		<bn use="ring" left="1156" top="508" width="336" height="80" visible="Control.HasFocus(301)"/>
 		<bn use="ring" left="816" top="508" width="336" height="80" visible="Control.HasFocus(302)"/>
 		<bn use="ring" left="476" top="508" width="336" height="80" visible="Control.HasFocus(303)"/>
+		<bn use="ring" left="136" top="508" width="336" height="80" visible="Control.HasFocus(304)"/>
 		<control type="label">
 			<left>96</left><top>604</top><width>1728</width><height>48</height>
 			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>

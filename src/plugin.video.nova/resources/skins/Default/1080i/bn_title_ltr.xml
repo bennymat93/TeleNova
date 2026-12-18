@@ -177,10 +177,27 @@
 			<aligny>center</aligny>
 			<texturefocus border="12" colordiffuse="FFF8F0DA">bn_mask.png</texturefocus>
 			<texturenofocus border="12" colordiffuse="FF1F2532">bn_mask.png</texturenofocus>
-			<onright>303</onright>
+			<onright>304</onright>
 			<onleft>302</onleft>
 			<onup>900</onup>
 			<ondown>303</ondown>
+		</control>
+		<control type="button" id="304">
+			<left>1456</left>
+			<top>516</top>
+			<width>320</width>
+			<height>64</height>
+			<font>bn_body</font>
+			<textcolor>FFF3F0E7</textcolor>
+			<focusedcolor>FF0B0F19</focusedcolor>
+			<align>center</align>
+			<aligny>center</aligny>
+			<texturefocus border="12" colordiffuse="FFF8F0DA">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="FF1F2532">bn_mask.png</texturenofocus>
+			<onright>304</onright>
+			<onleft>303</onleft>
+			<onup>900</onup>
+			<ondown>304</ondown>
 		</control>
 		<control type="image">
 			<left>428</left>
@@ -205,6 +222,14 @@
 			<height>80</height>
 			<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
 			<visible>Control.HasFocus(303)</visible>
+		</control>
+		<control type="image">
+			<left>1448</left>
+			<top>508</top>
+			<width>336</width>
+			<height>80</height>
+			<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+			<visible>Control.HasFocus(304)</visible>
 		</control>
 		<control type="label">
 			<left>96</left>

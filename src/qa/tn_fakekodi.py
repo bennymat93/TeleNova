@@ -141,6 +141,7 @@ def install(strings=None):
     xbmcgui.Dialog, xbmcgui.DialogProgressBG, xbmcgui.DialogProgress, xbmcgui.ListItem = Dialog, Progress, Progress, Item
     xbmcgui.WindowDialog = object
     xbmcgui.Window = Window
+    xbmcgui.getCurrentWindowId = lambda: 13000
     for n in ('NOTIFICATION_INFO', 'NOTIFICATION_WARNING', 'NOTIFICATION_ERROR'):
         setattr(xbmcgui, n, n)
     xbmcplugin = types.ModuleType('xbmcplugin')

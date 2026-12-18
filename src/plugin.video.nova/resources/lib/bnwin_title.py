@@ -16,7 +16,7 @@ from . import bnwin_routes as routes
 from . import unaired
 from .common import load, tmdb, art, IMG
 
-PLAY, LINKS, FAV = 301, 302, 303
+PLAY, LINKS, FAV, TRAILER = 301, 302, 303, 304
 SEASONS, EPISODES, MORE = 400, 410, 420
 N = 'plugin://plugin.video.nova/'
 
@@ -28,6 +28,11 @@ def play_url(m, tid, q, s=None, e=None, alt=''):
     if alt:
         kw.append(('alt', alt))
     return N + '?' + urlencode(kw)
+
+
+def path_lang_en():
+    from .common import tmdb_lang
+    return tmdb_lang().startswith('en')
 
 
 class Title(B.BNWindow):
@@ -44,10 +49,11 @@ class Title(B.BNWindow):
         self.label(PLAY, B.s('play'))
         self.label(LINKS, B.s('links'))
         self.label(FAV, B.s('fav'))
+        self.label(TRAILER, B.s('trailer'))
         self.setProperty('name', B.T(self.args.get('q') or ''))
         self.setProperty('more_head', B.s('more_like') if self.m == 'movie' else B.s('seasons'))
         below = MORE if self.m == 'movie' else SEASONS      # the buttons lead down to the part this kind shows
-        for cid in (PLAY, LINKS, FAV):
+        for cid in (PLAY, LINKS, FAV, TRAILER):
             try:
                 self.getControl(cid).controlDown(self.getControl(below))
             except (RuntimeError, TypeError):
@@ -75,7 +81,14 @@ class Title(B.BNWindow):
         self.setProperty('name', B.T(name))
         self.setProperty('fanart', a.get('fanart', ''))
         self.setProperty('poster', IMG + 'w500' + d['poster_path'] if d.get('poster_path') else '')
-        self.setProperty('overview', B.T(d.get('overview') or ''))
+        plot = d.get('overview') or ''
+        if not plot and not path_lang_en():     # like the web (11.11.0): the English plot when there is none in Hebrew
+            try:
+                plot = (tmdb(path, language='en-US') or {}).get('overview') or ''
+            except Exception:
+                plot = ''
+        self.setProperty('overview', B.T(plot))
+        self.show_fav()
         meta = [year]
         if d.get('runtime'):
             meta.append(u'%d:%02d' % (int(d['runtime']) // 60, int(d['runtime']) % 60))
@@ -193,6 +206,20 @@ class Title(B.BNWindow):
         import xbmcgui
         xbmcgui.Dialog().notification('BN Stream', unaired.toast(d, ui_lang(), kind), xbmcgui.NOTIFICATION_INFO, 4000)
 
+    # --- favourite (the state is read from favourites.json, the list default.py fav_add / fav_rm keep)
+    def fav_kind(self):
+        return 'movie' if self.m == 'movie' else 'series'
+
+    def is_fav(self):
+        kind = self.fav_kind()
+        return any(isinstance(f, dict) and f.get('kind') == kind and str(f.get('id')) == str(self.tid)
+                   for f in load('favourites.json', []))
+
+    def show_fav(self, wait=0):
+        if wait and B.nap(wait):
+            return
+        self.label(FAV, B.s('fav_on') if self.is_fav() else B.s('fav'))
+
     # --- presses
     def click(self, cid):
         if cid in (PLAY, LINKS) and self.off:       # 11.14.1: hidden (a stale touch / mouse press): no search
@@ -201,10 +228,19 @@ class Title(B.BNWindow):
             self.play_target()
         elif cid == LINKS:
             self.open_ladder()
-        elif cid == FAV:
-            kind = 'movie' if self.m == 'movie' else 'series'
-            B.run_url(N + '?' + urlencode([('a', 'fav_add'), ('kind', kind), ('id', self.tid),
-                                           ('label', getattr(self, 'name', '') or self.args.get('q') or '')]))
+        elif cid == FAV:                                # like the web: one button that shows and flips the state
+            kind = self.fav_kind()
+            if self.is_fav():
+                B.run_url(N + '?' + urlencode([('a', 'fav_rm'), ('kind', kind), ('id', self.tid)]))
+            else:
+                B.run_url(N + '?' + urlencode([('a', 'fav_add'), ('kind', kind), ('id', self.tid),
+                                               ('label', getattr(self, 'name', '') or self.args.get('q') or '')]))
+            B.run_bg(self.show_fav, 1.5)
+        elif cid == TRAILER:
+            d = self.d or {}
+            B.run_url(N + '?' + urlencode([('a', 'trailer'), ('kind', 'movie' if self.m == 'movie' else 'tv'),
+                                           ('id', self.tid), ('title', getattr(self, 'name', '') or ''),
+                                           ('y', (d.get('release_date') or d.get('first_air_date') or '')[:4])]))
         elif cid == SEASONS:
             _i, li = self.picked(SEASONS)
             if li and li.getProperty('s'):

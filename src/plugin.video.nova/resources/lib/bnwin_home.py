@@ -19,8 +19,11 @@ import xbmcgui
 MENU, DECK, ROWS, RAILS_GROUP = 100, 201, 210, 600
 RAIL_IDS = (610, 620, 630)
 N = 'plugin://plugin.video.nova/'
+# the web's top menu (v10.js NAV) without Smart home: Favourites and Continue watching added 18/12
 MENU_ITEMS = [('m_home', ''), ('m_movies', N + '?a=media_root&m=movie'), ('m_series', N + '?a=media_root&m=tv'),
+              ('m_favs', N + '?a=favs'), ('m_continue', N + '?a=history'),
               ('m_live', N + '?a=tv_root'), ('m_search', N + '?a=hub_search'), ('m_more', N)]
+MENU_TARGET = dict(MENU_ITEMS)
 RAILS = [(610, 'r_movies', 'movie', '/trending/movie/week'), (620, 'r_series', 'tv', '/trending/tv/week'),
          (630, 'r_top', 'movie', '/movie/top_rated')]
 
@@ -141,10 +144,10 @@ class Home(B.BNWindow):
         if cid == MENU:
             _i, li = self.picked(MENU)
             target = li.getProperty('target') if li else ''
-            if target == MENU_ITEMS[5][1] and in_bn_app():
+            if target == MENU_TARGET['m_more'] and in_bn_app():
                 xbmc.executebuiltin('ActivateWindow(1150)')     # the skin's More: TeleNova menu and Kodi's screens
                 return
-            if target == MENU_ITEMS[4][1]:              # K2: the BN search (its "all sources" is the 9.4.9 screen)
+            if target == MENU_TARGET['m_search']:              # K2: the BN search (its "all sources" is the 9.4.9 screen)
                 routes.open_route('search')
                 return
             if target:

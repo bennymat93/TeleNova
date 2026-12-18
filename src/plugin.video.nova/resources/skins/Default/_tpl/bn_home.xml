@@ -6,13 +6,13 @@
 	<animation effect="fade" start="100" end="0" time="{t:dur_fast}">WindowClose</animation>
 	<controls>
 		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:bg}"/>
-		<!-- top bar: the brand at the inline start, the 6-entry menu beside it (I10) -->
+		<!-- top bar: the brand at the inline start, the 8-entry menu beside it (I10; Favourites and Continue watching added 18/12) -->
 		<control type="label">
 			<left>1484</left><top>54</top><width>340</width><height>64</height>
 			<font>{f:headline}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
 			<label>$INFO[Window.Property(brand)]</label>
 		</control>
-		<bn use="chips" id="100" left="244" top="54" width="1200" onup="100" ondown="201" item="200" plate="184" kav="144"/>
+		<bn use="chips" id="100" left="96" top="54" width="1360" onup="100" ondown="201" item="170" plate="158" kav="118"/>
 		<!-- resume deck (I1): one large card (Play focused on entry) + three rows -->
 		<control type="label">
 			<left>96</left><top>136</top><width>1728</width><height>48</height>

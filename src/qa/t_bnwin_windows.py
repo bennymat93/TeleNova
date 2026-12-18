@@ -159,7 +159,7 @@ check('deck title', w.props.get('deck.title'), u'‏Show S01E03')
 check('focus on Play (deck)', w.focus_id, H.DECK)
 check('resume rows (only entries with a route)', len(w.ctls[H.ROWS].items), 1)
 menu = w.ctls[H.MENU]
-check('menu reversed, Home at the right end', (menu.items[-1].label, menu.sel), (u'בית', 5))
+check('menu reversed, Home at the right end', (menu.items[-1].label, menu.sel), (u'בית', 7))
 rail = w.ctls[610]
 check('rail reversed', [i.label for i in rail.items], [u'מטריקס 2', u'‏The Matrix'])
 check('rail focus on item 1', rail.sel, 1)
@@ -170,7 +170,7 @@ check('deck press = remembered route', builtins(), ['RunPlugin(%s)' % HIST[0]['p
 w.onClick(610)
 check('card -> title route', opened[-1], ('title', {'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'}))
 del st.EVENTS[:]
-menu.sel = 4                    # Movies (second from the right)
+menu.sel = 6                    # Movies (second from the right of eight)
 w.onClick(H.MENU)
 check('menu Movies -> 9.4.9 screen', builtins(), ['ActivateWindow(Videos,plugin://plugin.video.nova/?a=media_root&m=movie,return)'])
 w.focus_id = H.MENU
@@ -220,6 +220,24 @@ del st.EVENTS[:]
 m.onClick(TT.PLAY)
 check('movie play', args_of(builtins()[0])['q'], 'The Matrix 1999')
 check('released film: Play and All links shown', (m.off, m.ctls[TT.PLAY].visible, m.ctls[TT.LINKS].visible), (False, True, True))
+
+# ---- 18/12 (web parity): English plot when TMDb has none in the viewer's language, favourite shows and flips, Trailer
+_tmdb_was0, _load_was0 = TT.tmdb, TT.load
+TT.path_lang_en = lambda: False
+TT.tmdb = lambda path, **k: dict(MOVIE, overview='Neo wakes' if k.get('language') == 'en-US' else '')
+FAVS = [{'kind': 'movie', 'id': '607', 'label': 'x'}]
+TT.load = lambda name, default: FAVS if name == 'favourites.json' else default
+pe = TT.Title('bn_title.xml', NOVA, 'Default', '1080i', route='title', args={'m': 'movie', 'id': '607'})
+pe.onInit()
+check('plot: the English one when the Hebrew one is empty', pe.props.get('overview'), 'Neo wakes')
+check('favourite shown as on', pe.ctls[TT.FAV].label, B.s('fav_on'))
+del st.EVENTS[:]
+pe.onClick(TT.FAV)
+check('favourite on -> fav_rm', args_of(builtins()[0])['a'], 'fav_rm')
+del st.EVENTS[:]
+pe.onClick(TT.TRAILER)
+check('trailer button', (args_of(builtins()[0])['a'], args_of(builtins()[0])['id']), ('trailer', '607'))
+TT.tmdb, TT.load = _tmdb_was0, _load_was0
 
 # ---- 11.14.1 (owner: "If the video does not exist anywhere yet, there is no need for a search button.")
 # a film not out yet: no Play / All links (hidden), the moves that led there go to the favourite, no search on a press
@@ -369,6 +387,31 @@ WindowXML.doModal = lambda self: (self.onInit(), self.onClick(202))
 check('prompt: second button', P.ask('t', 'x', ['a', 'b']), 1)
 WindowXML.doModal = lambda self: (self.onInit(), self.onClick(203), self.onAction(types.SimpleNamespace(getId=lambda: 92)))
 check('prompt: Back', P.ask('t', 'x', ['a', 'b']), -1)
+
+# ---- 18/12: one BN home window (the skin's Home runs ?a=bn&w=home on every visit; a second one piled up and crashed)
+home_opened, home_inner = [], []
+
+
+def fake_show(cls, xml, route, args):        # doModal: the window is open while this runs; a Home visit comes meanwhile
+    home_opened.append(route)
+    B.HOME.setProperty(H.ALIVE, '13000')
+    n0 = len(builtins())
+    H.open_window('bn_home', 'home', {})
+    home_inner.extend(builtins()[n0:])
+
+
+_show = B.show
+B.show = fake_show
+B.HOME.clearProperty(H.ALIVE)
+H.open_window('bn_home', 'home', {})
+check('home: opened once, a second call brings it back', (home_opened, home_inner, B.HOME.getProperty(H.ALIVE)),
+      (['home'], ['ActivateWindow(13000)'], ''))
+B.HOME.setProperty(H.ALIVE, 'p%f' % __import__('time').time())
+check('home: while it opens, no second one', (H.live_home(), home_opened), (-1, ['home']))
+B.HOME.setProperty(H.ALIVE, 'p1')
+check('home: an old opening mark is ignored', H.live_home(), 0)
+B.show = _show
+B.HOME.clearProperty(H.ALIVE)
 
 if fails:
     print('\n'.join('FAIL ' + f for f in fails).encode('ascii', 'backslashreplace').decode())
