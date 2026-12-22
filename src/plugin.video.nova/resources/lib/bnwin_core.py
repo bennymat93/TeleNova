@@ -149,16 +149,13 @@ def best_ok(r):
 def best_index(rows):
     """11.14.0: which ranked row gets the "best" mark: the first ready / checking row with Hebrew subtitles inside and
     720p or more; 11.14.1: else the first ready / checking row of 1080p or more (best_ok); none -> the first row when it
-    is ready / checking (as before); 11.14.4: else, as the web's best card, the first row that has not failed (a link
-    nothing checked yet included); else -1"""
+    is ready / checking (as before); else -1. (11.14.1, the owner's answer: a link nothing has checked never takes the
+    mark - the web checks such links first, Kodi cannot check them)"""
     for want_he in (True, False):
         for i, r in enumerate(rows):
             if bool(r.get('hesub')) == want_he and best_ok(r):
                 return i
-    if rows and rows[0]['state'] in ('ready', 'checking'):
-        return 0
-    return next((i for i, r in enumerate(rows) if r.get('state') != 'failed'
-                 and (r.get('item') or {}).get('filetype') != 'directory'), -1)
+    return 0 if rows and rows[0]['state'] in ('ready', 'checking') else -1
 # readiness (rule 4: shape + word, never colour only): mark texture and word key of each state
 READY = {'ready': ('bn_rd_dot.png', 'rd_ready'), 'checking': ('bn_rd_arc.png', 'rd_checking'),
          'unknown': ('bn_rd_square.png', 'rd_unknown'), 'failed': ('bn_rd_slash.png', 'rd_failed')}

@@ -189,10 +189,7 @@ ar = C.ladder_rows([('telescope', 'T', [{'label': 'A 1080p', 'file': 'a', 'teste
 check('auto: tested 1080p best starts early', C.auto_pick(ar, False)['file'], 'a')
 ar = C.ladder_rows([('telescope', 'T', [{'label': 'A 720p', 'file': 'a', 'tested': True}])])
 check('auto: a best that fails the rule waits for the end', (C.auto_pick(ar, False), C.auto_pick(ar, True)['file']), (None, 'a'))
-# 11.14.4: as the web's best card, the first link that has not failed is the best even when nothing checked it yet
-check('auto: an unchecked link is the best at the end', C.auto_pick(C.ladder_rows([('youtube', 'Y', [{'label': 'A 1080p', 'file': 'a'}])]), True)['file'], 'a')
-check('best: a failed first link is passed over', C.best_index([{'state': 'failed', 'item': {}}, {'state': 'unknown', 'item': {}}]), 1)
-check('best: only failed links, none', C.best_index([{'state': 'failed', 'item': {}}]), -1)
+check('auto: no best, nothing', C.auto_pick(C.ladder_rows([('youtube', 'Y', [{'label': 'A 1080p', 'file': 'a'}])]), True), None)
 # a failed start: tried, and the best mark moves on
 fr = C.ladder_rows([('telescope', 'T', [{'label': 'A 2160p', 'file': 'a'}, {'label': 'B 1080p', 'file': 'b'}])])
 C.mark_failed(fr, 'a', 'x')
