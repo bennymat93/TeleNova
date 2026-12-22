@@ -317,6 +317,19 @@ try { P.close ? P.close() : history.back(); } catch (e) {}
 return {time: Math.round(best * 10) / 10, native: nat};
 """
 
+# 22/12: what has the focus now, whether it is on screen and marked (outline / shadow / scale), the route and the layout
+JS_FOCUS = """
+await new Promise((ok) => setTimeout(ok, 700));
+const a = document.activeElement, H = document.documentElement;
+const out = {hash: location.hash, shell: H.getAttribute('data-shell'), el: '', inView: false, mark: false};
+if (!a || a === document.body || a === H) return out;
+const r = a.getBoundingClientRect(), cs = getComputedStyle(a);
+out.el = a.tagName.toLowerCase() + (a.className && a.className.baseVal === undefined ? '.' + String(a.className).trim().split(/\\s+/).slice(0, 2).join('.') : '') + ' "' + (a.getAttribute('aria-label') || a.textContent || '').trim().slice(0, 24) + '"';
+out.inView = r.width > 0 && r.height > 0 && r.top >= -2 && r.bottom <= innerHeight + 2 && r.left >= -2 && r.right <= innerWidth + 2;
+out.mark = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== 'none' || cs.transform !== 'none';
+return out;
+"""
+
 
 def main():
     debug_apk, report = sys.argv[1], sys.argv[2]
@@ -400,6 +413,29 @@ def main():
         lp = page.js(JS_LOGIN_PAGE, 60)
         check("Telegram: sign-in page draws", lp.get("hash", "").startswith("#/tglogin") and lp.get("len", 0) > 80, lp)
         shot(outdir, "2-tglogin")
+        # 22/12: a TV box is driven by its remote only: TV layout, the D-pad moves a visible focus, OK opens, Back returns
+        if "tv" in rep["device"].get("characteristics", ""):
+            page.js("location.hash = '#/home'; await new Promise((ok) => setTimeout(ok, 2500)); return 1", 30)
+            f0 = page.js(JS_FOCUS, 20)
+            check("TV: the page uses its TV layout", f0.get("shell") == "tv", f0)
+            seen = []
+            for key in ("DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT"):
+                adb("shell", "input", "keyevent", "KEYCODE_" + key)
+                seen.append(page.js(JS_FOCUS, 20))
+            moved = [x for x in seen if x.get("el")]
+            check("TV: the D-pad moves a focus that is on screen and marked",
+                  len(set(x.get("el") for x in moved)) >= 2 and all(x.get("inView") and x.get("mark") for x in moved), seen)
+            shot(outdir, "2b-tv-focus")
+            before = seen[-1].get("hash", "") if seen else ""
+            adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
+            time.sleep(2.5)
+            after = page.js(JS_FOCUS, 20)
+            shot(outdir, "2c-tv-ok")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(2.5)
+            back = page.js(JS_FOCUS, 20)
+            check("TV: OK opens what has the focus and Back comes back", after.get("hash") != before and back.get("hash") == before and pid_of(PKG_DEBUG, 5),
+                  {"before": before, "after": after, "back": back})
         crash = adb("logcat", "-d", "-b", "crash", check=False)
         check("no crash in logcat", PKG not in crash, crash[-800:])
         if release_apk:
