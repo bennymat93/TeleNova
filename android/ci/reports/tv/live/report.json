@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3063",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1283\nWaitTime: 1285\nComplete",
+    "pid": "2949",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1143\nWaitTime: 1147\nComplete",
     "log": ""
    }
   },
@@ -22,7 +22,7 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.14.2",
+    "web": "11.14.3",
     "android": true,
     "native": true,
     "shell": true,
@@ -42,8 +42,8 @@
     "reason": null,
     "reachable": [
      3,
-     4,
      1,
+     4,
      5,
      2
     ],
@@ -51,31 +51,31 @@
      [
       1,
       true,
-      916,
+      637,
       ""
      ],
      [
       2,
       true,
-      1279,
+      5032,
       ""
      ],
      [
       3,
       true,
-      463,
+      337,
       ""
      ],
      [
       4,
       true,
-      604,
+      1433,
       ""
      ],
      [
       5,
       true,
-      1210,
+      5031,
       ""
      ]
     ],
@@ -88,7 +88,7 @@
      [
       "clock",
       true,
-      "1"
+      "0"
      ],
      [
       "net",
@@ -98,7 +98,7 @@
      [
       "tg",
       true,
-      "3,4,1,5,2"
+      "3,1,4,5,2"
      ]
     ]
    }
@@ -109,11 +109,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2710,
+    "connectMs": 3101,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2833
+    "ms": 3249
    }
   },
   {
@@ -130,7 +130,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-22 21:17:44",
+    "body": "2026-12-22 21:43:03",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -138,7 +138,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.4,
+    "time": 4,
     "native": false
    }
   },
@@ -170,7 +170,7 @@
      [
       "live",
       "live",
-      3099
+      3111
      ],
      [
       "radio",
@@ -180,7 +180,7 @@
      [
       "youtube",
       "youtube",
-      1773
+      1757
      ],
      [
       "telegram",
@@ -270,7 +270,7 @@
      [
       "devcheck",
       "devcheck",
-      2016
+      2017
      ],
      [
       "status",
@@ -337,9 +337,9 @@
    "name": "TV: the page uses its TV layout",
    "ok": true,
    "info": {
-    "hash": "#/home",
+    "hash": "#/movies",
     "shell": "tv",
-    "el": "a.btn \"Home\"",
+    "el": "a.tile \"Popular\"",
     "inView": true,
     "mark": true
    }
@@ -349,51 +349,68 @@
    "ok": true,
    "info": [
     {
-     "hash": "#/home",
+     "hash": "#/movies",
      "shell": "tv",
-     "el": "a.rail-i \"Smart home\"",
+     "el": "a.tile \"New\"",
      "inView": true,
      "mark": true
     },
     {
-     "hash": "#/home",
+     "hash": "#/movies",
      "shell": "tv",
-     "el": "a.rail-i \"More\"",
+     "el": "a.tile \"Documentary\"",
      "inView": true,
      "mark": true
     },
     {
-     "hash": "#/home",
+     "hash": "#/movies",
      "shell": "tv",
-     "el": "a.btn \"Home\"",
+     "el": "button.card \"En nombre de otro2026\"",
      "inView": true,
      "mark": true
     },
     {
-     "hash": "#/home",
+     "hash": "#/movies",
      "shell": "tv",
-     "el": "a.btn \"Home\"",
+     "el": "button.card \"Dune: Part Two2024 · ★ 8\"",
+     "inView": true,
+     "mark": true
+    },
+    {
+     "hash": "#/movies",
+     "shell": "tv",
+     "el": "button.card \"En nombre de otro2026\"",
      "inView": true,
      "mark": true
     }
    ]
   },
   {
-   "name": "TV: OK opens what has the focus and Back comes back",
-   "ok": false,
+   "name": "TV: OK opens a movie and Back comes back to the list, focus on screen",
+   "ok": true,
    "info": {
-    "before": "#/home",
-    "after": {
-     "hash": "#/",
+    "cards": {
+     "card": true,
+     "el": true
+    },
+    "before": {
+     "hash": "#/movies",
      "shell": "tv",
-     "el": "button.btn \"All in one\"",
+     "el": "a.tile \"Popular\"",
+     "inView": true,
+     "mark": true
+    },
+    "after": {
+     "hash": "#/catalog/m=movie&v=cine&title=cat_popular&cat=top",
+     "shell": "tv",
+     "el": "button.card \"Ray Gunn2026\"",
      "inView": true,
      "mark": true
     },
     "back": {
-     "hash": "#/",
+     "hash": "#/movies",
      "shell": "tv",
-     "el": "a.rail-i.on \"Home\"",
+     "el": "a.tile \"Popular\"",
      "inView": true,
      "mark": true
     }
@@ -410,10 +427,10 @@
    "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
- "ok": false,
+ "ok": true,
  "net": {
   "online": true,
-  "how": "validated",
+  "how": "tcp 149.154.167.51:443",
   "revived": false
  },
  "mode": "live",
