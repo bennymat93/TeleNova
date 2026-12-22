@@ -125,6 +125,9 @@ public class MainActivity extends Activity {
     private int pendingTries;
     private final Map<String, Save> saves = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ExecutorService relays = java.util.concurrent.Executors.newFixedThreadPool(4);
+    // 22/12: decoding audio and copying shared files have a thread of their own: they kept the 4 relay threads busy and
+    // the link search's helper calls waited past their time limits on slow boxes
+    private final java.util.concurrent.ExecutorService heavy = java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Map<String, HelperRelay.Call> relayCalls = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Where an answer to the page goes: the WebMessage channel (modern WebView) or evaluateJavascript (old WebView). */
@@ -631,6 +634,7 @@ public class MainActivity extends Activity {
         if (netCb != null) { try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception e) { /* gone */ } netCb = null; }
         cancelRelays();
         relays.shutdownNow();
+        heavy.shutdownNow();
         abortSaves();
         if (web != null) { rootView.removeView(web); web.destroy(); web = null; }
         super.onDestroy();
@@ -1426,7 +1430,7 @@ public class MainActivity extends Activity {
     /** A file another app hands over (open with / share): copied into the app's Files folder (Subtitles, Playlists, Backups ...). */
     private void importShared(final Uri u) {
         final android.content.ContentResolver cr = getContentResolver();
-        relays.execute(() -> {
+        heavy.execute(() -> {
             File dst = null;
             try {
                 String name = null;
@@ -1595,7 +1599,7 @@ public class MainActivity extends Activity {
                 }
                 case "adecode": {                                                            // 11.5.0: AC-3 / E-AC-3 / DTS / TrueHD / Vorbis -> PCM for the AI reader
                     final String ak = k; final JSONObject ao = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
-                    relays.execute(() -> {
+                    heavy.execute(() -> {
                         String res = "{\"error\":\"codec\"}";
                         try {
                             String b64 = ao.optString("data", "");
