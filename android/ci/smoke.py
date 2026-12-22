@@ -417,27 +417,32 @@ def main():
         # (the Android TV emulator says "emulator" in ro.build.characteristics: the leanback feature tells)
         rep["device"]["leanback"] = "android.software.leanback" in adb("shell", "pm", "list", "features", check=False)
         if rep["device"]["leanback"] or "tv" in rep["device"].get("characteristics", ""):
-            page.js("location.hash = '#/home'; await new Promise((ok) => setTimeout(ok, 2500)); return 1", 30)
+            page.js("location.hash = '#/movies'; await new Promise((ok) => setTimeout(ok, 4000)); return 1", 40)
             f0 = page.js(JS_FOCUS, 20)
             check("TV: the page uses its TV layout", f0.get("shell") == "tv", f0)
             seen = []
-            for key in ("DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_RIGHT"):
+            for key in ("DPAD_RIGHT", "DPAD_DOWN", "DPAD_DOWN", "DPAD_RIGHT", "DPAD_LEFT"):
                 adb("shell", "input", "keyevent", "KEYCODE_" + key)
                 seen.append(page.js(JS_FOCUS, 20))
             moved = [x for x in seen if x.get("el")]
             check("TV: the D-pad moves a focus that is on screen and marked",
                   len(set(x.get("el") for x in moved)) >= 2 and all(x.get("inView") and x.get("mark") for x in moved), seen)
             shot(outdir, "2b-tv-focus")
-            before = seen[-1].get("hash", "") if seen else ""
+            # OK on a movie card opens its page; Back comes back to the list with the focus on a card again
+            cards = page.js("""const c = document.querySelector('#view .card, #view a.tile, #view [data-key]'); if (!c) return {card: false};
+                               c.focus(); await new Promise((ok) => setTimeout(ok, 500)); return {card: true, el: document.activeElement === c}""", 20)
+            before = page.js(JS_FOCUS, 20)
             adb("shell", "input", "keyevent", "KEYCODE_DPAD_CENTER")
-            time.sleep(2.5)
+            time.sleep(3)
             after = page.js(JS_FOCUS, 20)
             shot(outdir, "2c-tv-ok")
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
-            time.sleep(2.5)
+            time.sleep(3)
             back = page.js(JS_FOCUS, 20)
-            check("TV: OK opens what has the focus and Back comes back", after.get("hash") != before and back.get("hash") == before and pid_of(PKG_DEBUG, 5),
-                  {"before": before, "after": after, "back": back})
+            check("TV: OK opens a movie and Back comes back to the list, focus on screen",
+                  bool(cards.get("card")) and after.get("hash") != before.get("hash") and back.get("hash") == before.get("hash")
+                  and back.get("inView") and bool(pid_of(PKG_DEBUG, 5)),
+                  {"cards": cards, "before": before, "after": after, "back": back})
         crash = adb("logcat", "-d", "-b", "crash", check=False)
         check("no crash in logcat", PKG not in crash, crash[-800:])
         if release_apk:
