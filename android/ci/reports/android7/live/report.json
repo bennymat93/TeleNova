@@ -4,15 +4,16 @@
   "abi": "x86",
   "model": "Android SDK built for x86",
   "characteristics": "emulator",
-  "webview": "53.0.2785.124"
+  "webview": "53.0.2785.124",
+  "leanback": false
  },
  "checks": [
   {
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4206",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1455\nTotalTime: 1455\nWaitTime: 1529\nComplete",
+    "pid": "4129",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1694\nTotalTime: 1694\nWaitTime: 1736\nComplete",
     "log": ""
    }
   },
@@ -25,9 +26,9 @@
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.14.2-debug BNStream/11.14.2-debug",
     "dataShell": "phone",
-    "dev": "phone",
+    "dev": "",
     "bigint": true,
     "ws": true,
     "w": 412,
@@ -41,40 +42,40 @@
     "reason": null,
     "reachable": [
      1,
-     3,
-     2,
      5,
+     2,
+     3,
      4
     ],
     "dcs": [
      [
       1,
       true,
-      769,
+      429,
       ""
      ],
      [
       2,
       true,
-      1037,
+      744,
       ""
      ],
      [
       3,
       true,
-      985,
+      782,
       ""
      ],
      [
       4,
       true,
-      1538,
+      1409,
       ""
      ],
      [
       5,
       true,
-      1437,
+      743,
       ""
      ]
     ],
@@ -97,7 +98,7 @@
      [
       "tg",
       true,
-      "1,3,2,5,4"
+      "1,5,2,3,4"
      ]
     ]
    }
@@ -108,20 +109,26 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3481,
+    "connectMs": 2733,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3609
+    "ms": 2912
    }
   },
   {
    "name": "service worker active",
-   "ok": true,
+   "ok": false,
    "info": {
-    "sw": true,
-    "scope": "https://bennymat93.github.io/TeleNova/web/",
-    "controlled": true
+    "result": {
+     "sw": false,
+     "scope": "",
+     "controlled": false
+    },
+    "device_net": {
+     "online": true,
+     "how": "validated"
+    }
    }
   },
   {
@@ -141,7 +148,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.3,
+    "time": 3.7,
     "native": false
    }
   },
@@ -173,7 +180,7 @@
      [
       "live",
       "live",
-      3054
+      3049
      ],
      [
       "radio",
@@ -183,7 +190,7 @@
      [
       "youtube",
       "youtube",
-      95
+      1780
      ],
      [
       "telegram",
@@ -273,12 +280,12 @@
      [
       "devcheck",
       "devcheck",
-      2042
+      2075
      ],
      [
       "status",
       "status",
-      1145
+      1143
      ],
      [
       "stats",
@@ -308,7 +315,7 @@
      [
       "faults",
       "faults",
-      338
+      505
      ],
      [
       "tglogin",
@@ -328,9 +335,12 @@
   },
   {
    "name": "Telegram: sign-in page draws",
-   "ok": false,
+   "ok": true,
    "info": {
-    "__err": "TN is not defined"
+    "hash": "#/tglogin",
+    "len": 381,
+    "telegram": true,
+    "state": "off"
    }
   },
   {

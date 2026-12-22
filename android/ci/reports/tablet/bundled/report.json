@@ -4,15 +4,16 @@
   "abi": "x86_64",
   "model": "sdk_gphone_x86_64",
   "characteristics": "emulator",
-  "webview": "83.0.4103.106"
+  "webview": "83.0.4103.106",
+  "leanback": false
  },
  "checks": [
   {
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "6415",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1367\nWaitTime: 1370\nComplete",
+    "pid": "6610",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1297\nWaitTime: 1298\nComplete",
     "log": ""
    }
   },
@@ -25,7 +26,7 @@
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 11; sdk_gphone_x86_64 Build/RSR1.240422.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0.4103.106 Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 11; sdk_gphone_x86_64 Build/RSR1.240422.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0.4103.106 Safari/537.36 TeleNovaApp/11.14.2-debug BNStream/11.14.2-debug",
     "dataShell": "tablet",
     "dev": "foldable",
     "bigint": true,
@@ -49,40 +50,40 @@
     "reason": null,
     "reachable": [
      1,
-     2,
-     3,
      5,
-     4
+     4,
+     3,
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      601,
+      691,
       ""
      ],
      [
       2,
       true,
-      870,
+      1537,
       ""
      ],
      [
       3,
       true,
-      936,
+      1129,
       ""
      ],
      [
       4,
       true,
-      1567,
+      914,
       ""
      ],
      [
       5,
       true,
-      1029,
+      908,
       ""
      ]
     ],
@@ -95,7 +96,7 @@
      [
       "clock",
       true,
-      "-1"
+      "0"
      ],
      [
       "net",
@@ -105,7 +106,7 @@
      [
       "tg",
       true,
-      "1,2,3,5,4"
+      "1,5,4,3,2"
      ]
     ]
    }
@@ -116,11 +117,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3500,
+    "connectMs": 2851,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3669
+    "ms": 3008
    }
   },
   {
@@ -137,7 +138,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-22 21:01:08",
+    "body": "2026-12-22 21:20:54",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -177,7 +178,7 @@
      [
       "live",
       "live",
-      3094
+      3099
      ],
      [
       "radio",
@@ -187,7 +188,7 @@
      [
       "youtube",
       "youtube",
-      1693
+      1803
      ],
      [
       "telegram",
@@ -277,7 +278,7 @@
      [
       "devcheck",
       "devcheck",
-      2034
+      2035
      ],
      [
       "status",
