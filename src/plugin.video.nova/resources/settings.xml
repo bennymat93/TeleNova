@@ -115,6 +115,9 @@
     <setting label="30193" type="action" action="Addon.OpenSettings(plugin.video.telescope)"/>
     <setting label="30194" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=mysrc,return)"/><!-- 7.0.3 M -->
     <setting id="ai_search_picker" label="30195" type="bool" default="true"/><!-- 7.0.3 A -->
+    <!-- 11.15: the BN link list (bnwin_ladder) like the web's: ids = the web twins (sources.js cfg sources_auto / sources_hidden) -->
+    <setting id="sources_auto" label="30216" type="bool" default="false"/>
+    <setting id="sources_hidden" type="text" default="" visible="false"/>
     <setting label="30196" type="action" action="ActivateWindow(Videos,plugin://plugin.video.nova/?a=sources,return)"/>
     <setting label="30197" type="action" action="RunPlugin(plugin://plugin.video.nova/?a=prov_install_all)"/>
     <!-- 6.7.6: not a secret. The web app plays Dailymotion through the official embed of this player; Kodi plays through the Dailymotion add-on and only carries the value between devices (sync) -->

@@ -196,22 +196,36 @@
 			<visible>{p:focused} + Control.HasFocus({p:list})</visible>
 		</control>
 	</piece>
-	<!-- a row of the link ladder: rank, readiness (shape + word), quality, size, audio, source, file; kav = best -->
+	<!-- a row of the link ladder (11.15: two lines, like the web row of web/linklist.js html()): rank | readiness (shape +
+	     word) over the mark (playing now / played last / tried / new) | quality over HDR / Dolby | size (or length) |
+	     language, Hebrew subtitles, length, "N sources"; line 2: where it was found · the short file name. kav = best.
+	     A control row ("More Telegram links (N)", the sources that did not search / answer, "Choose several sources")
+	     is one line across (ListItem.Property(ctl)) -->
 	<piece name="ladder_row" params="focused">
-		<bn use="row_plate" focused="{p:focused}" list="400" width="1728" height="76"/>
+		<bn use="row_plate" focused="{p:focused}" list="400" width="1728" height="86"/>
 		<control type="image">
-			<left>0</left><top>70</top><width>1728</width><height>{t:kav}</height>
+			<left>0</left><top>80</top><width>1728</width><height>{t:kav}</height>
 			<texture colordiffuse="{c:accent}">bn_white.png</texture>
 			<visible>String.IsEqual(ListItem.Property(best),1)</visible>
 		</control>
-		<bn use="row_text" focused="{p:focused}" list="400" left="1648" top="0" width="80" height="76" info="$INFO[ListItem.Property(rank)]" align="center" color="text2"/>
-		<bn use="ready_mark" left="1600" top="22"/>
-		<bn use="row_text" focused="{p:focused}" list="400" left="1428" top="0" width="164" height="76" info="$INFO[ListItem.Property(word)]" font="label"/>
-		<bn use="row_text" focused="{p:focused}" list="400" left="1288" top="0" width="132" height="76" info="$INFO[ListItem.Property(quality)]" font="title"/>
-		<bn use="row_text" focused="{p:focused}" list="400" left="1148" top="0" width="132" height="76" info="$INFO[ListItem.Property(size)]" font="label" color="text2"/>
-		<bn use="row_text" focused="{p:focused}" list="400" left="1008" top="0" width="132" height="76" info="$INFO[ListItem.Property(audio)]" font="label" color="text2"/>
-		<bn use="row_text" focused="{p:focused}" list="400" left="768" top="0" width="232" height="76" info="$INFO[ListItem.Property(source)]" font="label" color="text2"/>
-		<bn use="row_text" focused="{p:focused}" list="400" left="16" top="0" width="744" height="76" info="$INFO[ListItem.Label]"/>
+		<control type="group">
+			<left>0</left><top>0</top><width>1728</width><height>86</height>
+			<visible>String.IsEmpty(ListItem.Property(ctl))</visible>
+			<bn use="row_text" focused="{p:focused}" list="400" left="1648" top="0" width="80" height="86" info="$INFO[ListItem.Property(rank)]" align="center" color="text2"/>
+			<bn use="ready_mark" left="1600" top="10"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="1420" top="4" width="172" height="42" info="$INFO[ListItem.Property(word)]" font="label"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="1420" top="44" width="172" height="38" info="$INFO[ListItem.Property(tag)]" font="label" color="accent_text"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="1280" top="4" width="132" height="42" info="$INFO[ListItem.Property(quality)]" font="title"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="1280" top="44" width="132" height="38" info="$INFO[ListItem.Property(hdr)]" font="label" color="text2"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="1140" top="4" width="132" height="42" info="$INFO[ListItem.Property(size)]" font="label" color="text2"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="16" top="4" width="1116" height="42" info="$INFO[ListItem.Property(facts)]" font="label"/>
+			<bn use="row_text" focused="{p:focused}" list="400" left="16" top="44" width="1256" height="38" info="$INFO[ListItem.Label]" font="label" color="text2"/>
+		</control>
+		<control type="group">
+			<left>0</left><top>0</top><width>1728</width><height>86</height>
+			<visible>!String.IsEmpty(ListItem.Property(ctl))</visible>
+			<bn use="row_text" focused="{p:focused}" list="400" left="32" top="0" width="1664" height="86" info="$INFO[ListItem.Label]" color="accent_text"/>
+		</control>
 	</piece>
 	<!-- K2: a link of the player strip: quality + readiness, size / audio, source; kav = the one that plays -->
 	<piece name="strip_card" params="focused">

@@ -467,3 +467,7 @@ msgstr ""
 msgctxt "#30215"
 msgid "BN Stream shell: the look and layout of the home screen (Nova like the web, Cinema, Side menu, Glass, Big screen, Tiles)"
 msgstr ""
+
+msgctxt "#30216"
+msgid "Play the best link automatically"
+msgstr ""

@@ -17,7 +17,7 @@
 		<control type="label">
 			<left>96</left>
 			<top>54</top>
-			<width>1060</width>
+			<width>1120</width>
 			<height>64</height>
 			<font>bn_headline</font>
 			<textcolor>FFE8F7FA</textcolor>
@@ -25,19 +25,10 @@
 			<aligny>center</aligny>
 			<label>$INFO[Window.Property(head)]  $INFO[Window.Property(sub)]</label>
 		</control>
-		<control type="image">
-			<left>1172</left>
-			<top>70</top>
-			<width>32</width>
-			<height>32</height>
-			<texture colordiffuse="FF6FC3FF">bn_rd_arc.png</texture>
-			<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
-			<visible>!String.IsEmpty(Window.Property(busy))</visible>
-		</control>
 		<control type="label">
-			<left>1216</left>
+			<left>1232</left>
 			<top>54</top>
-			<width>408</width>
+			<width>392</width>
 			<height>64</height>
 			<font>bn_label</font>
 			<textcolor>FFA9CDD6</textcolor>
@@ -61,7 +52,7 @@
 			<onright>900</onright>
 			<onleft>900</onleft>
 			<onup>900</onup>
-			<ondown>300</ondown>
+			<ondown>410</ondown>
 		</control>
 		<control type="image">
 			<left>1636</left>
@@ -71,14 +62,100 @@
 			<texture border="18" colordiffuse="FFDDF8F4">bn_ring.png</texture>
 			<visible>Control.HasFocus(900)</visible>
 		</control>
+		<control type="image">
+			<left>96</left>
+			<top>136</top>
+			<width>1728</width>
+			<height>124</height>
+			<texture border="12" colordiffuse="FF0B2A35">bn_mask.png</texture>
+			<visible>true</visible>
+		</control>
+		<control type="image">
+			<left>96</left>
+			<top>136</top>
+			<width>6</width>
+			<height>124</height>
+			<texture colordiffuse="FF34D5C4">bn_white.png</texture>
+			<visible>true</visible>
+		</control>
+		<control type="label">
+			<left>120</left>
+			<top>144</top>
+			<width>1052</width>
+			<height>32</height>
+			<font>bn_label</font>
+			<textcolor>FF4FE0D0</textcolor>
+			<align>left</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(card_small)]</label>
+		</control>
+		<control type="label">
+			<left>120</left>
+			<top>176</top>
+			<width>1052</width>
+			<height>44</height>
+			<font>bn_title</font>
+			<textcolor>FFE8F7FA</textcolor>
+			<align>left</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(card_big)]</label>
+		</control>
+		<control type="label">
+			<left>120</left>
+			<top>220</top>
+			<width>1052</width>
+			<height>34</height>
+			<font>bn_label</font>
+			<textcolor>FFA9CDD6</textcolor>
+			<align>left</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(card_line)]</label>
+		</control>
+		<control type="button" id="410">
+			<left>1384</left>
+			<top>156</top>
+			<width>420</width>
+			<height>84</height>
+			<font>bn_title</font>
+			<textcolor>FF021A17</textcolor>
+			<focusedcolor>FF031319</focusedcolor>
+			<align>center</align>
+			<aligny>center</aligny>
+			<texturefocus border="12" colordiffuse="FFDDF8F4">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="FF34D5C4">bn_mask.png</texturenofocus>
+			<onright>410</onright>
+			<onleft>411</onleft>
+			<onup>900</onup>
+			<ondown>300</ondown>
+			<visible>!String.IsEmpty(Window.Property(best_on))</visible>
+		</control>
+		<control type="button" id="411">
+			<left>1192</left>
+			<top>156</top>
+			<width>176</width>
+			<height>84</height>
+			<font>bn_body</font>
+			<textcolor>FFE8F7FA</textcolor>
+			<focusedcolor>FF031319</focusedcolor>
+			<align>center</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(from_start)]</label>
+			<texturefocus border="12" colordiffuse="FFDDF8F4">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="FF113745">bn_mask.png</texturenofocus>
+			<onright>410</onright>
+			<onleft>411</onleft>
+			<onup>900</onup>
+			<ondown>300</ondown>
+			<visible>!String.IsEmpty(Window.Property(best_on)) + !String.IsEmpty(Window.Property(resume_on))</visible>
+		</control>
 		<control type="list" id="300">
 			<left>96</left>
-			<top>140</top>
+			<top>276</top>
 			<width>1728</width>
 			<height>64</height>
 			<orientation>horizontal</orientation>
 			<scrolltime tween="cubic" easing="out">200</scrolltime>
-			<onup>900</onup>
+			<onup>410</onup>
 			<ondown>400</ondown>
 			<itemlayout width="220" height="64">
 				<control type="image">
@@ -181,16 +258,36 @@
 				</control>
 			</focusedlayout>
 		</control>
+		<control type="image">
+			<left>96</left>
+			<top>356</top>
+			<width>32</width>
+			<height>32</height>
+			<texture colordiffuse="FF6FC3FF">bn_rd_arc.png</texture>
+			<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
+			<visible>!String.IsEmpty(Window.Property(busy))</visible>
+		</control>
+		<control type="label">
+			<left>144</left>
+			<top>350</top>
+			<width>1680</width>
+			<height>44</height>
+			<font>bn_label</font>
+			<textcolor>FFA9CDD6</textcolor>
+			<align>left</align>
+			<aligny>center</aligny>
+			<label>$INFO[Window.Property(line)]</label>
+		</control>
 		<control type="group">
 			<left>96</left>
-			<top>222</top>
+			<top>396</top>
 			<width>1728</width>
-			<height>40</height>
+			<height>36</height>
 			<control type="label">
 				<left>0</left>
 				<top>0</top>
 				<width>80</width>
-				<height>40</height>
+				<height>36</height>
 				<font>bn_label</font>
 				<textcolor>FF7FA8B3</textcolor>
 				<align>center</align>
@@ -198,10 +295,10 @@
 				<label>$INFO[Window.Property(col_rank)]</label>
 			</control>
 			<control type="label">
-				<left>88</left>
+				<left>96</left>
 				<top>0</top>
 				<width>212</width>
-				<height>40</height>
+				<height>36</height>
 				<font>bn_label</font>
 				<textcolor>FF7FA8B3</textcolor>
 				<align>left</align>
@@ -209,10 +306,10 @@
 				<label>$INFO[Window.Property(col_ready)]</label>
 			</control>
 			<control type="label">
-				<left>308</left>
+				<left>316</left>
 				<top>0</top>
 				<width>132</width>
-				<height>40</height>
+				<height>36</height>
 				<font>bn_label</font>
 				<textcolor>FF7FA8B3</textcolor>
 				<align>left</align>
@@ -220,10 +317,10 @@
 				<label>$INFO[Window.Property(col_quality)]</label>
 			</control>
 			<control type="label">
-				<left>448</left>
+				<left>456</left>
 				<top>0</top>
 				<width>132</width>
-				<height>40</height>
+				<height>36</height>
 				<font>bn_label</font>
 				<textcolor>FF7FA8B3</textcolor>
 				<align>left</align>
@@ -231,54 +328,32 @@
 				<label>$INFO[Window.Property(col_size)]</label>
 			</control>
 			<control type="label">
-				<left>588</left>
+				<left>596</left>
 				<top>0</top>
-				<width>132</width>
-				<height>40</height>
+				<width>1116</width>
+				<height>36</height>
 				<font>bn_label</font>
 				<textcolor>FF7FA8B3</textcolor>
 				<align>left</align>
 				<aligny>center</aligny>
-				<label>$INFO[Window.Property(col_audio)]</label>
-			</control>
-			<control type="label">
-				<left>728</left>
-				<top>0</top>
-				<width>232</width>
-				<height>40</height>
-				<font>bn_label</font>
-				<textcolor>FF7FA8B3</textcolor>
-				<align>left</align>
-				<aligny>center</aligny>
-				<label>$INFO[Window.Property(col_source)]</label>
-			</control>
-			<control type="label">
-				<left>968</left>
-				<top>0</top>
-				<width>744</width>
-				<height>40</height>
-				<font>bn_label</font>
-				<textcolor>FF7FA8B3</textcolor>
-				<align>left</align>
-				<aligny>center</aligny>
-				<label>$INFO[Window.Property(col_file)]</label>
+				<label>$INFO[Window.Property(col_lang)]</label>
 			</control>
 		</control>
 		<control type="list" id="400">
 			<left>96</left>
-			<top>270</top>
+			<top>436</top>
 			<width>1728</width>
-			<height>756</height>
+			<height>612</height>
 			<orientation>vertical</orientation>
 			<scrolltime tween="cubic" easing="out">150</scrolltime>
 			<onup>300</onup>
 			<ondown>400</ondown>
-			<itemlayout width="1728" height="84">
+			<itemlayout width="1728" height="94">
 				<control type="image">
 					<left>0</left>
 					<top>0</top>
 					<width>1728</width>
-					<height>76</height>
+					<height>86</height>
 					<texture border="12" colordiffuse="FF0B2A35">bn_mask.png</texture>
 					<visible>![false + Control.HasFocus(400)]</visible>
 				</control>
@@ -286,233 +361,297 @@
 					<left>0</left>
 					<top>0</top>
 					<width>1728</width>
-					<height>76</height>
+					<height>86</height>
 					<texture border="12" colordiffuse="FFDDF8F4">bn_mask.png</texture>
 					<visible>false + Control.HasFocus(400)</visible>
 				</control>
 				<control type="image">
 					<left>0</left>
-					<top>70</top>
+					<top>80</top>
 					<width>1728</width>
 					<height>6</height>
 					<texture colordiffuse="FF34D5C4">bn_white.png</texture>
 					<visible>String.IsEqual(ListItem.Property(best),1)</visible>
 				</control>
-				<control type="label">
+				<control type="group">
 					<left>0</left>
 					<top>0</top>
-					<width>80</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>center</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(rank)]</label>
-					<visible>![false + Control.HasFocus(400)]</visible>
+					<width>1728</width>
+					<height>86</height>
+					<visible>String.IsEmpty(ListItem.Property(ctl))</visible>
+					<control type="label">
+						<left>0</left>
+						<top>0</top>
+						<width>80</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(rank)]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>0</left>
+						<top>0</top>
+						<width>80</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FF031319</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(rank)]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FF4FD69A">bn_rd_dot.png</texture>
+						<visible>String.IsEqual(ListItem.Property(state),ready)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FF6FC3FF">bn_rd_arc.png</texture>
+						<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
+						<visible>String.IsEqual(ListItem.Property(state),checking)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FF7FA8B3">bn_rd_square.png</texture>
+						<visible>String.IsEqual(ListItem.Property(state),unknown)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FFFF6F7D">bn_rd_slash.png</texture>
+						<visible>String.IsEqual(ListItem.Property(state),failed)</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>4</top>
+						<width>172</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FFE8F7FA</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(word)]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>4</top>
+						<width>172</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(word)]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>44</top>
+						<width>172</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF4FE0D0</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(tag)]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>44</top>
+						<width>172</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(tag)]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_title</font>
+						<textcolor>FFE8F7FA</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(quality)]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_title</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(quality)]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>44</top>
+						<width>132</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(hdr)]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>44</top>
+						<width>132</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(hdr)]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(size)]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(size)]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>596</left>
+						<top>4</top>
+						<width>1116</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FFE8F7FA</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(facts)]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>596</left>
+						<top>4</top>
+						<width>1116</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(facts)]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>44</top>
+						<width>1256</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>44</top>
+						<width>1256</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
 				</control>
-				<control type="label">
+				<control type="group">
 					<left>0</left>
 					<top>0</top>
-					<width>80</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FF031319</textcolor>
-					<align>center</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(rank)]</label>
-					<scroll>true</scroll>
-					<visible>false + Control.HasFocus(400)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FF4FD69A">bn_rd_dot.png</texture>
-					<visible>String.IsEqual(ListItem.Property(state),ready)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FF6FC3FF">bn_rd_arc.png</texture>
-					<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
-					<visible>String.IsEqual(ListItem.Property(state),checking)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FF7FA8B3">bn_rd_square.png</texture>
-					<visible>String.IsEqual(ListItem.Property(state),unknown)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FFFF6F7D">bn_rd_slash.png</texture>
-					<visible>String.IsEqual(ListItem.Property(state),failed)</visible>
-				</control>
-				<control type="label">
-					<left>136</left>
-					<top>0</top>
-					<width>164</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFE8F7FA</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(word)]</label>
-					<visible>![false + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>136</left>
-					<top>0</top>
-					<width>164</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(word)]</label>
-					<scroll>true</scroll>
-					<visible>false + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>308</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_title</font>
-					<textcolor>FFE8F7FA</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(quality)]</label>
-					<visible>![false + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>308</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_title</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(quality)]</label>
-					<scroll>true</scroll>
-					<visible>false + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>448</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(size)]</label>
-					<visible>![false + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>448</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(size)]</label>
-					<scroll>true</scroll>
-					<visible>false + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>588</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(audio)]</label>
-					<visible>![false + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>588</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(audio)]</label>
-					<scroll>true</scroll>
-					<visible>false + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>728</left>
-					<top>0</top>
-					<width>232</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(source)]</label>
-					<visible>![false + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>728</left>
-					<top>0</top>
-					<width>232</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(source)]</label>
-					<scroll>true</scroll>
-					<visible>false + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>968</left>
-					<top>0</top>
-					<width>744</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FFE8F7FA</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Label]</label>
-					<visible>![false + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>968</left>
-					<top>0</top>
-					<width>744</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Label]</label>
-					<scroll>true</scroll>
-					<visible>false + Control.HasFocus(400)</visible>
+					<width>1728</width>
+					<height>86</height>
+					<visible>!String.IsEmpty(ListItem.Property(ctl))</visible>
+					<control type="label">
+						<left>32</left>
+						<top>0</top>
+						<width>1664</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FF4FE0D0</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<visible>![false + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>32</left>
+						<top>0</top>
+						<width>1664</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<scroll>true</scroll>
+						<visible>false + Control.HasFocus(400)</visible>
+					</control>
 				</control>
 			</itemlayout>
-			<focusedlayout width="1728" height="84">
+			<focusedlayout width="1728" height="94">
 				<control type="image">
 					<left>0</left>
 					<top>0</top>
 					<width>1728</width>
-					<height>76</height>
+					<height>86</height>
 					<texture border="12" colordiffuse="FF0B2A35">bn_mask.png</texture>
 					<visible>![true + Control.HasFocus(400)]</visible>
 				</control>
@@ -520,225 +659,289 @@
 					<left>0</left>
 					<top>0</top>
 					<width>1728</width>
-					<height>76</height>
+					<height>86</height>
 					<texture border="12" colordiffuse="FFDDF8F4">bn_mask.png</texture>
 					<visible>true + Control.HasFocus(400)</visible>
 				</control>
 				<control type="image">
 					<left>0</left>
-					<top>70</top>
+					<top>80</top>
 					<width>1728</width>
 					<height>6</height>
 					<texture colordiffuse="FF34D5C4">bn_white.png</texture>
 					<visible>String.IsEqual(ListItem.Property(best),1)</visible>
 				</control>
-				<control type="label">
+				<control type="group">
 					<left>0</left>
 					<top>0</top>
-					<width>80</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>center</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(rank)]</label>
-					<visible>![true + Control.HasFocus(400)]</visible>
+					<width>1728</width>
+					<height>86</height>
+					<visible>String.IsEmpty(ListItem.Property(ctl))</visible>
+					<control type="label">
+						<left>0</left>
+						<top>0</top>
+						<width>80</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(rank)]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>0</left>
+						<top>0</top>
+						<width>80</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FF031319</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(rank)]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FF4FD69A">bn_rd_dot.png</texture>
+						<visible>String.IsEqual(ListItem.Property(state),ready)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FF6FC3FF">bn_rd_arc.png</texture>
+						<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
+						<visible>String.IsEqual(ListItem.Property(state),checking)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FF7FA8B3">bn_rd_square.png</texture>
+						<visible>String.IsEqual(ListItem.Property(state),unknown)</visible>
+					</control>
+					<control type="image">
+						<left>96</left>
+						<top>10</top>
+						<width>32</width>
+						<height>32</height>
+						<texture colordiffuse="FFFF6F7D">bn_rd_slash.png</texture>
+						<visible>String.IsEqual(ListItem.Property(state),failed)</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>4</top>
+						<width>172</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FFE8F7FA</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(word)]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>4</top>
+						<width>172</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(word)]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>44</top>
+						<width>172</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF4FE0D0</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(tag)]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>136</left>
+						<top>44</top>
+						<width>172</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(tag)]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_title</font>
+						<textcolor>FFE8F7FA</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(quality)]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_title</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(quality)]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>44</top>
+						<width>132</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(hdr)]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>316</left>
+						<top>44</top>
+						<width>132</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(hdr)]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(size)]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>4</top>
+						<width>132</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(size)]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>596</left>
+						<top>4</top>
+						<width>1116</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FFE8F7FA</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(facts)]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>596</left>
+						<top>4</top>
+						<width>1116</width>
+						<height>42</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Property(facts)]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>44</top>
+						<width>1256</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FFA9CDD6</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>456</left>
+						<top>44</top>
+						<width>1256</width>
+						<height>38</height>
+						<font>bn_label</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
 				</control>
-				<control type="label">
+				<control type="group">
 					<left>0</left>
 					<top>0</top>
-					<width>80</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FF031319</textcolor>
-					<align>center</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(rank)]</label>
-					<scroll>true</scroll>
-					<visible>true + Control.HasFocus(400)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FF4FD69A">bn_rd_dot.png</texture>
-					<visible>String.IsEqual(ListItem.Property(state),ready)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FF6FC3FF">bn_rd_arc.png</texture>
-					<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
-					<visible>String.IsEqual(ListItem.Property(state),checking)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FF7FA8B3">bn_rd_square.png</texture>
-					<visible>String.IsEqual(ListItem.Property(state),unknown)</visible>
-				</control>
-				<control type="image">
-					<left>96</left>
-					<top>22</top>
-					<width>32</width>
-					<height>32</height>
-					<texture colordiffuse="FFFF6F7D">bn_rd_slash.png</texture>
-					<visible>String.IsEqual(ListItem.Property(state),failed)</visible>
-				</control>
-				<control type="label">
-					<left>136</left>
-					<top>0</top>
-					<width>164</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFE8F7FA</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(word)]</label>
-					<visible>![true + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>136</left>
-					<top>0</top>
-					<width>164</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(word)]</label>
-					<scroll>true</scroll>
-					<visible>true + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>308</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_title</font>
-					<textcolor>FFE8F7FA</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(quality)]</label>
-					<visible>![true + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>308</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_title</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(quality)]</label>
-					<scroll>true</scroll>
-					<visible>true + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>448</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(size)]</label>
-					<visible>![true + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>448</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(size)]</label>
-					<scroll>true</scroll>
-					<visible>true + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>588</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(audio)]</label>
-					<visible>![true + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>588</left>
-					<top>0</top>
-					<width>132</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(audio)]</label>
-					<scroll>true</scroll>
-					<visible>true + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>728</left>
-					<top>0</top>
-					<width>232</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FFA9CDD6</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(source)]</label>
-					<visible>![true + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>728</left>
-					<top>0</top>
-					<width>232</width>
-					<height>76</height>
-					<font>bn_label</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Property(source)]</label>
-					<scroll>true</scroll>
-					<visible>true + Control.HasFocus(400)</visible>
-				</control>
-				<control type="label">
-					<left>968</left>
-					<top>0</top>
-					<width>744</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FFE8F7FA</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Label]</label>
-					<visible>![true + Control.HasFocus(400)]</visible>
-				</control>
-				<control type="label">
-					<left>968</left>
-					<top>0</top>
-					<width>744</width>
-					<height>76</height>
-					<font>bn_body</font>
-					<textcolor>FF031319</textcolor>
-					<align>left</align>
-					<aligny>center</aligny>
-					<label>$INFO[ListItem.Label]</label>
-					<scroll>true</scroll>
-					<visible>true + Control.HasFocus(400)</visible>
+					<width>1728</width>
+					<height>86</height>
+					<visible>!String.IsEmpty(ListItem.Property(ctl))</visible>
+					<control type="label">
+						<left>32</left>
+						<top>0</top>
+						<width>1664</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FF4FE0D0</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<visible>![true + Control.HasFocus(400)]</visible>
+					</control>
+					<control type="label">
+						<left>32</left>
+						<top>0</top>
+						<width>1664</width>
+						<height>86</height>
+						<font>bn_body</font>
+						<textcolor>FF031319</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<scroll>true</scroll>
+						<visible>true + Control.HasFocus(400)</visible>
+					</control>
 				</control>
 			</focusedlayout>
 		</control>

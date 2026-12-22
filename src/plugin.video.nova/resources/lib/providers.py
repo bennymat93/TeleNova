@@ -307,7 +307,7 @@ def _rpc(method, **params):
         return {'error': str(e)}
 
 
-PROPS = ['title', 'thumbnail', 'art', 'plot', 'year', 'file']
+PROPS = ['title', 'thumbnail', 'art', 'plot', 'year', 'file', 'runtime']     # 11.15: runtime = the length a link list shows
 
 
 def read_dir(path):

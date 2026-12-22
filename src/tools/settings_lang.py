@@ -184,6 +184,8 @@ ROWS = [
     ('BN Stream shell: the look and layout of the home screen (Nova like the web, Cinema, Side menu, Glass, Big screen, Tiles)',
      u'מעטפת BN Stream: בחירת מראה ופריסה למסך הבית (נובה כמו באתר, קולנוע, תפריט צד, זכוכית, מסך גדול, אריחים)',
      u'Оболочка BN Stream: вид и раскладка главного экрана (Нова как на сайте, Кинозал, Боковое меню, Стекло, Большой экран, Плитки)'),
+    # 11.15: the BN link list - the web's automatic play of the best link (sources.js src_auto, same words)
+    ('Play the best link automatically', u'נגן אוטומטית את הקישור הטוב ביותר', u'Автоматически включать лучшую ссылку'),
 ]
 ALIAS = {'New BN screens - preview (home, title page, link ladder). Off = the current screens':
          'New BN screens - preview (home, search, title page, link ladder, player strip). Off = the current screens'}

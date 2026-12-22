@@ -14,6 +14,8 @@
 //
 // Service 'compat': supported() -> bool; attach(v, url, {at, live, langs, ext, cors}) -> Promise<{detach(), engine, info()}>;
 // pure helpers for node tests: toMs, fromMs, activeCues, cueHtml, pickSubtitle, codecName.
+// 11.14.4: pcmDecode(kind, frames, {rate, chan, priv}) -> Promise<{x: mono Float32Array, sr} | null> - the engine's
+//   FFmpeg WebAssembly sound decoders for the AI subtitles (audiofetch.js decodePack, after the device's own ways).
 // 6.7.5: ext (the container the link test found: extOf(container)) goes to the engine - MPEG-TS / MPEG-PS are known
 //   to it only by extension, and an address without one costs it an extra request. cors: false rejects at once with
 //   Error('nocors'); cors undefined on another site's http address is checked first with one 2-byte request (4 s),
@@ -597,6 +599,132 @@
     }
   }
 
+  // ------------------------------------------------------------ 11.14.4: the AI's sound through the same decoders
+  // The owner (Dec 16): AI subtitles for ANY sound format. audiofetch.js decodePack tries the apps' system decoders,
+  // WebCodecs and decodeAudioData first; when none takes the codec (DTS, Vorbis everywhere on the web and the iPhone;
+  // AC-3 / E-AC-3 in Chrome / Firefox) it asks pcmDecode, which runs the frames through the engine's own FFmpeg
+  // WebAssembly decoder: the same engine script (lib()), the same files (wasmPath), the same checked bytes
+  // (wasmSource: this site's copy against manifest.json's SHA-256, else jsDelivr as for playback). Nothing is loaded
+  // before a codec needs it. The engine does not export its decoder, so its webpack module table (the
+  // webpackChunkAVPlayer global every chunk of vendor/avplayer-1.3.1 uses) is read once; the ids below belong to that
+  // exact file, and each is checked for the shape used here - a different engine file means "no way", never a crash.
+  // The frames go in one at a time, each decoded frame is mixed to mono at once and freed, the decoder is closed after
+  // every call and only one decode runs at a time (low memory). TrueHD / MLP has no decoder in libmedia 1.3.1.
+  const AI_CODEC = {ac3: 86019, eac3: 86056, dts: 86020, vorbis: 86021, flac: 86028, opus: 86076, mp3: 86017, aac: 86018};
+  const KIT_IDS = {dec: 57969, compile: 89642, rd: 56238, par: 26669, pkt: 46564, frame: 86523, heap: 11286, freePar: 67669};
+  let kit = null;                                    // null: not read yet; false: this engine file has no usable decoder
+  function decoderKit() {
+    if (kit !== null) return kit;
+    kit = false;
+    try {
+      const list = G.webpackChunkAVPlayer;
+      if (!list || typeof list.push !== 'function') return kit;
+      let req = null;
+      list.push([['tn_pcm_' + Date.now()], {}, (r) => { req = r; }]);
+      if (typeof req !== 'function') return kit;
+      const m = {};
+      for (const k of Object.keys(KIT_IDS)) m[k] = req(KIT_IDS[k]);
+      const D = m.dec && m.dec.A, P = D && D.prototype;
+      const shaped = P && ['open', 'decode', 'flush', 'close'].every((f) => typeof P[f] === 'function') &&
+        typeof m.compile.A === 'function' && m.rd.f && typeof m.rd.f[15] === 'function' && typeof m.rd.f[20] === 'function' &&
+        typeof m.par.T8 === 'function' && typeof m.par.r0 === 'function' && typeof m.pkt.Qe === 'function' &&
+        typeof m.frame.xj === 'function' && typeof m.heap.eq === 'function' && typeof m.freePar.dn === 'function';
+      if (shaped) kit = {Dec: D, compile: m.compile.A, rd: m.rd.f, toPar: m.par.T8, toPkt: m.par.r0, freePkt: m.pkt.Qe,
+        freeFrame: m.frame.xj, heap: m.heap.eq, freePar: m.freePar.dn};
+    } catch (e) { kit = false; }
+    if (!kit) mark('wasm_audio_kit', {ok: false});
+    return kit;
+  }
+  const loadErr = (why) => Object.assign(new Error(why), {code: 'load'});   // could not try now (decodePack may ask again)
+  const resources = {};                              // decoder file -> promise of the compiled module (kept for the page's life)
+  function resourceOf(path, K) {
+    if (!resources[path]) {
+      resources[path] = ownManifest().then(() => wasmSource(path))
+        .then((src) => deadline(K.compile(src), 30000, 'wasm compile timeout'))
+        .catch((e) => { delete resources[path]; throw loadErr(String((e && (e.code || e.message)) || e)); });
+    }
+    return resources[path];
+  }
+  // one decoded frame (AVFrame in the engine's heap: nb_samples +76, format +80, data[0] +0, extended_data +64,
+  // sample_rate +152, ch_layout.nb_channels +292) -> mono Float32 of nb samples. Formats: FFmpeg's AVSampleFormat.
+  const PLANAR = {5: 1, 6: 1, 7: 1, 8: 1, 9: 1}, BYTES = {0: 1, 1: 2, 2: 4, 3: 4, 4: 8, 5: 1, 6: 2, 7: 4, 8: 4, 9: 8};
+  const VIEW = {1: G.Int16Array, 2: G.Int32Array, 3: G.Float32Array, 4: G.Float64Array};
+  const SCALE = {1: 1 / 32768, 2: 1 / 2147483648, 3: 1, 4: 1};
+  function frameMono(K, f, chan) {
+    const rd = K.rd, nb = rd[15](f + 76), fmt = rd[15](f + 80), ch = rd[15](f + 292) || chan || 1;
+    const bps = BYTES[fmt];
+    if (!(nb > 0) || !bps) return null;                // s64 and unknown formats: no audio decoder here gives them
+    const planar = !!PLANAR[fmt], kind = planar ? fmt - 5 : fmt, step = planar ? 1 : ch, n = nb * step;
+    const buf = K.heap().buffer, out = new Float32Array(nb), sc = SCALE[kind] / ch;
+    for (let c = 0; c < (planar ? ch : 1); c++) {
+      const p = planar ? rd[20](rd[20](f + 64) + 4 * c) : rd[20](f);
+      if (!p) continue;
+      let v;
+      if (kind === 0) { const u = new Uint8Array(buf, p, n); v = {length: n}; for (let i = 0; i < n; i++) v[i] = u[i] - 128; }
+      else if (p % bps === 0) v = new VIEW[kind](buf, p, n);
+      else { v = new VIEW[kind](n); new Uint8Array(v.buffer).set(new Uint8Array(buf, p, n * bps)); }   // never seen: FFmpeg aligns its planes
+      const s0 = kind === 0 ? 1 / 128 / ch : sc;
+      for (let i = 0; i < nb; i++) {
+        let s = 0;
+        for (let k = 0; k < step; k++) s += v[i * step + k];
+        out[i] += s * s0;
+      }
+    }
+    return {x: out, sr: rd[15](f + 152)};
+  }
+  let pcmQ = Promise.resolve();
+  // kind ('dts', 'ac3', 'eac3', 'vorbis', ...), frames [Uint8Array] (one codec frame each), m {rate, chan, priv}
+  //   -> Promise<{x: Float32Array mono, sr} | null>; rejects with code 'load' when the engine or the decoder file could
+  //   not be read now (not "this codec cannot be decoded")
+  function pcmDecode(kind, frames, m) {
+    m = m || {};
+    const id = AI_CODEC[String(kind || '').toLowerCase()], path = id ? wasmPath('decoder', id) : null;
+    if (!path || !frames || !frames.length || typeof G.WebAssembly !== 'object' || typeof G.BigInt !== 'function') return Promise.resolve(null);
+    const run = () => lib().catch((e) => { throw loadErr('engine: ' + ((e && e.message) || e)); }).then(() => {
+      const K = decoderKit();
+      if (!K) return null;
+      return resourceOf(path, K).then((res) => pcmRun(K, res, id, frames, m));
+    });
+    const p = pcmQ.then(run, run);
+    pcmQ = p.catch(() => null);
+    return p;
+  }
+  async function pcmRun(K, res, id, frames, m) {
+    const parts = [];
+    let sr = 0, bad = 0;
+    const dec = new K.Dec({resource: res, onReceiveAVFrame(f) {
+      try { const r = frameMono(K, f, m.chan); if (r) { parts.push(r.x); sr = sr || r.sr; } } catch (e) { /* this frame is lost */ }
+      finally { try { K.freeFrame(f); } catch (e) { /* freed */ } }
+    }});
+    const rate = Number(m.rate) || 48000, chan = Number(m.chan) || 2;
+    const par = K.toPar({codecType: 1, codecId: id, codecTag: 0, extradata: m.priv && m.priv.length ? m.priv : null, codedSideData: [],
+      format: -1, bitrate: BigInt(0), bitsPerCodedSample: 0, bitsPerRawSample: 0, profile: -99, level: -99, width: 0, height: 0,
+      sampleAspectRatio: {num: 0, den: 1}, framerate: {num: 0, den: 1}, fieldOrder: 0, colorRange: 0, colorPrimaries: 2, colorTrc: 2,
+      colorSpace: 2, chromaLocation: 0, videoDelay: 0, chLayout: {order: 0, nbChannels: chan, u: BigInt(0)}, sampleRate: rate,
+      blockAlign: 0, frameSize: 0, initialPadding: 0, trailingPadding: 0, seekPreroll: 0, flags: 0});
+    try {
+      if (await dec.open(par)) return null;
+      const tb = {num: 1, den: rate};
+      for (let i = 0; i < frames.length; i++) {
+        const f = frames[i];
+        if (!f || !f.length) continue;
+        const pk = K.toPkt({pts: BigInt(i), dts: BigInt(i), data: f, streamIndex: 0, flags: 1, duration: BigInt(0), pos: BigInt(-1), timeBase: tb, sideData: []});
+        try { if (dec.decode(pk) < 0) bad++; } finally { K.freePkt(pk); }
+        if (i % 64 === 63) await new Promise((ok) => setTimeout(ok, 0));   // the page stays responsive on a long chunk
+      }
+      await dec.flush();
+    } catch (e) { bad++; } finally {
+      try { dec.close(); } catch (e) { /* closed, or never opened */ }
+      try { K.freePar(par); } catch (e) { /* freed */ }
+    }
+    mark('wasm_audio', {codec: id, frames: frames.length, bad, out: parts.length});
+    if (!parts.length) return null;
+    let n = 0; for (const x of parts) n += x.length;
+    const x = new Float32Array(n);
+    let o = 0; for (const y of parts) { x.set(y, o); o += y.length; }
+    return {x, sr: sr || rate};
+  }
+
   // 6.1.6: preconnect to the decoder CDN when the browser is idle (no engine download until warm() or a file)
   try {
     if (G.document && typeof G.setTimeout === 'function') {
@@ -605,7 +733,8 @@
   } catch (e) { /* no timers */ }
   const api = {supported, attach, warm, iosPlayback, ready, preloadSecs, toMs, fromMs, activeCues, cueHtml, pickSubtitle,
     unlock, extOf, crossOrigin, corsCheck, decoderUrls, wasmPath, wasmGetter, _wasmSha: WASM_SHA256,
-    wasmManifest: ownManifest, _wasmOwnReset: () => { own = null; ownP = null; ownRetry = 0; }};   // 11.14.0 (tests)
+    wasmManifest: ownManifest, _wasmOwnReset: () => { own = null; ownP = null; ownRetry = 0; },   // 11.14.0 (tests)
+    pcmDecode, aiCodecs: () => Object.keys(AI_CODEC), _kitIds: KIT_IDS};   // 11.14.4: the AI's sound (audiofetch.js decodePack)
   G.TNCompat = api;                                   // 6.7.5: for callers that must not wait for the module table (the tap)
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (G.TN && G.TN.registerProvider) G.TN.registerProvider('compat', Object.assign({kinds: ['service'], label: 'Compatibility player'}, api));

@@ -131,10 +131,15 @@
   //   native - the apps: TeleNovaNative.audioDecode (Android MediaCodec, iOS AVAudioConverter) - the system decoders
   //   wc     - WebCodecs AudioDecoder when this browser has the codec (isConfigSupported)
   //   wa     - Web Audio decodeAudioData of the raw AC-3 / E-AC-3 stream (Apple's CoreAudio decodes both)
+  //   wasm   - 11.14.4: the playback engine's FFmpeg WebAssembly decoder (compat.js pcmDecode: AC-3, E-AC-3, DTS,
+  //            Vorbis on any browser / WebView with WebAssembly; the same vendored, hash-checked files as playback),
+  //            tried last because it loads the engine script and a decoder file (0.3-2 MB) the first time
   //   pcm    - plain PCM is converted right here (no decoder needed)
-  // None works -> {why: 'codec', codec}: the text path / another source (the old behaviour).
+  // None works -> {why: 'codec', codec}: the text path / another source (the old behaviour). TrueHD has no decoder in
+  // the engine (libmedia 1.3.1): it stays 'codec' unless the app's system decoder takes it.
   const DEC_WC = {ac3: ['ac-3'], eac3: ['ec-3'], dts: ['dtsc', 'dtsx', 'dtse', 'dtsh'], truehd: ['mlpa'], vorbis: ['vorbis']};
-  const decWay = {};                       // kind -> the way that worked ('native' | 'wc' | 'wa'), or 'none'
+  const decWay = {};                       // kind -> the way that worked ('native' | 'wc' | 'wa' | 'wasm'), or 'none'
+  const DEC_ORDER = ['native', 'wc', 'wa', 'wasm'];   // 11.14.4: the engine's WebAssembly decoder last
   const concatF = (list) => { let n = 0; for (const x of list) n += x.length; const o = new Float32Array(n); let i = 0; for (const x of list) { o.set(x, i); i += x.length; } return o; };
   const unb64 = (s) => {
     const bin = G.atob ? G.atob(String(s || '')) : Buffer.from(String(s || ''), 'base64').toString('binary');
@@ -202,6 +207,29 @@
     }
     return {frames: out, rate, chan, kind};
   }
+  // 11.14.4: a DTS elementary stream (MPEG-TS) -> its frames: core sync 7F FE 80 01 (16-bit big-endian), each frame
+  // running to the next core sync at or after the core's FSIZE (a DTS-HD extension substream stays with its core).
+  // The WebAssembly decoder takes one frame per packet (the whole stream as one packet gave only its first frame).
+  // No core sync found -> the stream as one piece (as before).
+  const DTS_SR = [0, 8000, 16000, 32000, 0, 0, 11025, 22050, 44100, 0, 0, 12000, 24000, 48000, 0, 0];
+  const DTS_CH = [1, 2, 2, 2, 2, 3, 3, 4, 4, 5, 6, 6, 6, 7, 8, 8];
+  function dtsFrames(d) {
+    const sync = (i) => d[i] === 0x7f && d[i + 1] === 0xfe && d[i + 2] === 0x80 && d[i + 3] === 0x01;
+    let p = 0;
+    while (p + 10 <= d.length && !sync(p)) p++;
+    if (p + 10 > d.length) return {frames: d.length ? [d] : [], rate: 0, chan: 0};
+    const out = [], am = ((d[p + 7] & 0x0f) << 2) | (d[p + 8] >> 6);
+    const rate = DTS_SR[(d[p + 8] >> 2) & 0x0f] || 0, chan = am < 16 ? DTS_CH[am] : 0;
+    while (p + 10 <= d.length) {
+      const size = ((((d[p + 5] & 3) << 12) | (d[p + 6] << 4) | (d[p + 7] >> 4)) + 1);
+      let q = p + Math.max(96, size);
+      while (q + 4 <= d.length && !sync(q)) q++;
+      if (q + 4 > d.length) { if (p + size <= d.length) out.push(d.subarray(p)); break; }
+      out.push(d.subarray(p, q));
+      p = q;
+    }
+    return {frames: out, rate, chan, kind: 'dts'};
+  }
   async function decNative(kind, frames, m) {
     const N = G.TeleNovaNative;
     if (!N || typeof N.audioDecode !== 'function') return null;
@@ -241,6 +269,14 @@
     }
     return null;
   }
+  // 11.14.4: the engine's WebAssembly decoder (compat.js, loaded on demand like the player does)
+  async function decWasm(kind, frames, m) {
+    let C = G.TNCompat;
+    if ((!C || typeof C.pcmDecode !== 'function') && G.TN && typeof G.TN.provider === 'function') C = await G.TN.provider('compat').catch(() => null);
+    if (!C || typeof C.pcmDecode !== 'function') return null;
+    const r = await C.pcmDecode(kind, frames, m);
+    return r && r.x && r.x.length ? r : null;
+  }
   async function decAudioData(kind, frames) {
     if (kind !== 'ac3' && kind !== 'eac3') return null;
     const OC = G.OfflineAudioContext || G.webkitOfflineAudioContext;
@@ -255,15 +291,18 @@
     m = m || {};
     if (!frames || !frames.length) return {mime: '', bytes: null, why: 'codec', codec: kind};
     if (kind === 'pcm') return {mime: 'audio/wav', bytes: wav(down16(pcmMono(concat(frames), m), m.rate || 48000))};
-    const ways = {native: decNative, wc: decWebCodecs, wa: decAudioData};
-    const all = ['native', 'wc', 'wa'], had = decWay[kind];
+    const ways = {native: decNative, wc: decWebCodecs, wa: decAudioData, wasm: decWasm};
+    const all = DEC_ORDER, had = decWay[kind];
     const order = had === 'none' ? [] : had ? [had].concat(all.filter((w) => w !== had)) : all;
+    let later = false;
     for (const w of order) {
       let r = null;
-      try { r = await ways[w](kind, frames, m); } catch (e) { r = null; }
+      try { r = await ways[w](kind, frames, m); } catch (e) { r = null; if (e && e.code === 'load') later = true; }
       if (r && r.x && r.x.length) { decWay[kind] = w; return {mime: 'audio/wav', bytes: wav(down16(r.x, r.sr)), decoded: kind, way: w}; }
     }
-    if (!had) decWay[kind] = 'none';
+    // 11.14.4: 'none' is remembered only when every way really answered; a decoder file that could not be read now
+    // (no network for a moment) is asked again on the next chunk
+    if (!had && !later) decWay[kind] = 'none';
     return {mime: '', bytes: null, why: 'codec', codec: kind};
   }
   const mkvDec = (codec) => (codec === 'A_AC3' || codec === 'A_AC3/BSID9' || codec === 'A_AC3/BSID10' ? 'ac3' : codec === 'A_EAC3' ? 'eac3'
@@ -458,7 +497,7 @@
         const lastSeg = want[Math.max(0, parts.length - 1)], start = want[0].start + off;
         const end = lastSeg.start + off + lastSeg.dur;
         if (mime.startsWith('dec:')) {
-          const kind = mime.slice(4), es = concat(parts), fr = kind === 'dts' ? {frames: [es]} : ac3Frames(es);
+          const kind = mime.slice(4), es = concat(parts), fr = kind === 'dts' ? dtsFrames(es) : ac3Frames(es);
           const pk = await decodePack(kind, fr.frames, {rate: fr.rate, chan: fr.chan});
           return Object.assign(pk, {start, dur: end - start});
         }
@@ -1350,7 +1389,7 @@
 
   const AF = {open, plan, _chunked: chunked, explain, WHY, relayable, isDebrid, ytWatch, RD, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
     parseM3u8, mp4Index, coalesce, chapters, mkvChapterList, mkvChapterPlace, mp4ChapterPlace};
-  AF._dec = {decodePack, ac3Frames, pcmMono, down16, mkvDec, mp4Dec, way: decWay};
+  AF._dec = {decodePack, ac3Frames, dtsFrames, order: DEC_ORDER, pcmMono, down16, mkvDec, mp4Dec, way: decWay};
   G.TNAudioFetch = AF;
   if (typeof module !== 'undefined' && module.exports) module.exports = AF;
 })(typeof self !== 'undefined' ? self : globalThis);

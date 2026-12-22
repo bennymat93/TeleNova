@@ -146,6 +146,59 @@ check('ladder groups', [(w, k) for w, k, _x in lv], [('row', 'tg'), ('row', 'tg'
 check('ladder more counts', [x for w, _k, x in lv if w == 'more'], [2, 1, 1])
 check('ladder opened group', len(C.ladder_view(lr, ['tg'])), len(lv) + 2)
 
+# 11.15: the link list like the web's (web/linklist.js ui(), sources.js): words of a row, the card, the search line
+check('short name', [C.short_name(x) for x in ('The.Matrix.1999.1080p.BluRay.x264-GRP.mkv', 'Uncut.Gems.2019.720p.WEB.mkv',
+                                                '@chan Fauda S02E03 720p HebSub.mp4', 'http://x.y/z Film [2010] WEBRip')],
+      ['The Matrix 1999', 'Uncut Gems 2019', 'Fauda S02E03', 'Film 2010'])
+check('langs of the engine label', C.langs_of(u'Film | 1080p | 2.1 GB | \u266a English + Hebrew \u2713 | \u2713'), ['English', 'Hebrew'])
+check('langs unknown (engine word, any language)', [C.langs_of(u'F | \u266a ' + w) for w in (u'שפה לא ידועה', 'language unknown', u'язык неизвестен')], [[], [], []])
+check('langs: dubbed name -> Hebrew, nothing -> none', (C.langs_of('Film', True), C.langs_of('Film')), (['@he'], []))
+check('lang line: 3 + the rest', C.lang_line(['a', 'b', 'c', 'd', 'e'], lambda x: x.upper()), u'A + B + C +2')
+check('clock', (C.clock(5423), C.clock(59), C.clock(0), C.clock('x')), (u'1:30:23', u'0:59', u'0:00', u'0:00'))
+check('hdr', (C.hdr_of('F.2160p.DV.HEVC'), C.hdr_of('F.Dolby.Vision'), C.hdr_of('F.HDR10'), C.hdr_of('F.1080p')), ('Dolby', 'Dolby', 'HDR', ''))
+check('Hebrew subtitles: the engine word in en / ru', (C.he_subs_in('Film | Hebrew subs'), C.he_subs_in(u'Ивр. субтитры')), (True, True))
+check('name parts: engine row = file + chat; other = label', (C.name_parts('telescope', {'label': 'T | 1080p', 'plot': 'T.1080p.mkv\nChat'}),
+      C.name_parts('youtube', {'label': 'L', 'plot': 'p'})), (('T.1080p.mkv', 'Chat'), ('L', '')))
+# the same release from two places: one row, "+N sources", the copy kept as an alternate
+mg = C.ladder_rows([('telescope', 'Telegram', [{'label': 'M | 1080p | 2.1 GB', 'plot': 'M.2019.1080p.WEB.x264.mkv\nChat A', 'file': 'a'},
+                                                {'label': 'M | 1080p | 2.1 GB', 'plot': 'M.2019.1080p.WEB-DL.H264.mkv\nChat B', 'file': 'b'},
+                                                {'label': 'M | 1080p | 2.1 GB', 'plot': 'M.2019.1080p.WEB.x265.mkv\nChat C', 'file': 'c'},
+                                                {'label': 'M | 1080p | 3.4 GB', 'plot': 'M.2019.1080p.WEB.x264.mkv\nChat D', 'file': 'd'}])])
+check('merge: same quality, size, source, codec -> one row', [(r['file'], r['also'], [x['file'] for x in r['alts']]) for r in mg],
+      [('d', [], []), ('a', ['Chat B'], ['b']), ('c', [], [])])
+check('merge: ranks counted after the fold', [r['rank'] for r in mg], [1, 2, 3])
+_one = C.ladder_rows([('telescope', 'T', [{'label': 'M | 1080p | 2.1 GB', 'file': 'x'}])])[0]
+check('merge: other sound languages stay apart', len(C.merge_same([dict(_one, langs=['English'], also=[], alts=[]),
+                                                                   dict(_one, file='y', langs=['Russian'], also=[], alts=[])])), 2)
+check('merge: same languages fold', len(C.merge_same([dict(_one, also=[], alts=[]), dict(_one, file='y', also=[], alts=[])])), 1)
+check('ladder rows: hidden sources out', [r['kind'] for r in C.ladder_rows(groups, hide=['youtube'])], ['tg', 'tg', 'tg', 'tg'])
+check('ladder rows: the row words', {k: rows[1][k] for k in ('name', 'from', 'hdr', 'langs', 'dur', 'also')},
+      {'name': u'C 1080p 1.5GB מדובב', 'from': '', 'hdr': '', 'langs': ['@he'], 'dur': '', 'also': []})
+check('ladder rows: the length from runtime', C.ladder_rows([('telescope', 'T', [{'label': 'x', 'file': 'f', 'runtime': 3725}])])[0]['dur'], u'1:02:05')
+# the search line (web linklist.js search())
+_t = lambda k, *a: '%s%r' % (k, a)
+check('search line', [C.search_line(['A', 'B', 'C', 'A', 'D'], 4, False, _t), C.search_line(['A', 'B'], 0, False, _t),
+                      C.search_line(['A'], 3, True, _t), C.search_line([], 3, False, _t), C.search_line([], 0, True, _t)],
+      ["ll_in(4, \"ll_etc('A, B', 2)\")", "ll_in0('A, B',)", 'll_found(3,)', 'll_found(3,)', ''])
+# the resume point (web resumeOf: after 30 s, before 95 %)
+hist = [{'key': 'movie:1', 'progress': {'t': 3600, 'd': 7200}}, {'key': 'movie:2', 'progress': {'t': 20, 'd': 7200}},
+        {'key': 'movie:3', 'progress': {'t': 7000, 'd': 7200}}, {'key': 'movie:4', 'progress': {'t': 99, 'd': 0}}, {'key': 'movie:5'}]
+check('resume point', [C.resume_point(hist, 'movie:%d' % i) for i in range(1, 7)], [3600, 0, 0, 99, 0, 0])
+# automatic play (web startAuto): early only a tested best that passes the rule; else the best at the end
+ar = C.ladder_rows([('telescope', 'T', [{'label': 'A 1080p', 'file': 'a', 'tested': True}])])
+check('auto: tested 1080p best starts early', C.auto_pick(ar, False)['file'], 'a')
+ar = C.ladder_rows([('telescope', 'T', [{'label': 'A 720p', 'file': 'a', 'tested': True}])])
+check('auto: a best that fails the rule waits for the end', (C.auto_pick(ar, False), C.auto_pick(ar, True)['file']), (None, 'a'))
+# 11.14.4: as the web's best card, the first link that has not failed is the best even when nothing checked it yet
+check('auto: an unchecked link is the best at the end', C.auto_pick(C.ladder_rows([('youtube', 'Y', [{'label': 'A 1080p', 'file': 'a'}])]), True)['file'], 'a')
+check('best: a failed first link is passed over', C.best_index([{'state': 'failed', 'item': {}}, {'state': 'unknown', 'item': {}}]), 1)
+check('best: only failed links, none', C.best_index([{'state': 'failed', 'item': {}}]), -1)
+# a failed start: tried, and the best mark moves on
+fr = C.ladder_rows([('telescope', 'T', [{'label': 'A 2160p', 'file': 'a'}, {'label': 'B 1080p', 'file': 'b'}])])
+C.mark_failed(fr, 'a', 'x')
+check('failed: tried, best moves to the next row', [(r['file'], r['state'], r.get('tried', False), r['best']) for r in fr],
+      [('a', 'failed', True, False), ('b', 'ready', False, True)])
+
 if fails:
     print('\n'.join('FAIL ' + f for f in fails))
     sys.exit(1)

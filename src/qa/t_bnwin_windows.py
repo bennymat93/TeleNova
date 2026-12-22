@@ -403,7 +403,11 @@ prov.name_of = lambda p: {'telescope': 'Telegram', 'youtube': 'YouTube'}[p[0]]
 prov.search_targets = lambda: [('telescope',), ('youtube',)]
 prov.run_search = lambda q, ps, per_timeout=0: [(('youtube',), [{'label': 'M trailer', 'file': 'plugin://yt/1'}])]
 prov.exact = lambda found, want, show='': found
-prov.title_sources = lambda q, alt='', s=None, e=None, per_timeout=0, year=None: prov.run_search(q, None)     # 11.1.0 entry point
+prov.title_sources = lambda q, alt='', s=None, e=None, per_timeout=0, year=None, report=None: prov.run_search(q, None)     # 11.1.0 entry point
+prov.group_name = lambda kind, p=None: {'tg': 'Telegram', 'youtube': 'YouTube', 'telescope': 'Telegram'}.get(kind, kind)
+prov.telegram_on = lambda: True
+prov.PROVIDERS, prov.TELESCOPE = [('telescope',), ('youtube',)], 'plugin.video.telescope'
+prov.is_on = prov.installed = lambda x: True
 prov._split_year = lambda q, y='': (q, y)
 prov.group_text = lambda what, kind, n, p=None: '+ %s %s' % (kind, n) if what == 'more' else '- %s' % kind
 prov.telegram_cancel = lambda *a, **k: None
@@ -418,10 +422,10 @@ LANG[0] = 'he'
 lad = L.Ladder('bn_ladder.xml', NOVA, 'Default', '1080i', route='ladder', args={'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'})
 lad.onInit()
 rows = lad.ctls[L.ROWS].items
-check('ladder rows', [r.getProperty('rank') for r in rows], ['1', '2', '3'])
+check('ladder rows (+ "Choose several sources" under them)', [r.getProperty('rank') or r.getProperty('ctl') for r in rows], ['1', '2', '3', 'many'])
 check('ladder columns row 1', (rows[0].getProperty('quality'), rows[0].getProperty('size'), rows[0].getProperty('state'),
                                rows[0].getProperty('best')), ('1080p', '2.0 GB', 'ready', '1'))
-check('ladder status', lad.props.get('status'), u'3 קישורים')
+check('ladder search line when done', lad.props.get('line'), u'קישורים שנמצאו: 3')
 check('chips (reversed)', [c.label for c in lad.ctls[L.CHIPS].items], [u'‏720p (1)', u'‏1080p (1)', u'הכול (3)'])
 lad.ctls[L.ROWS].sel = 0
 lad.onClick(L.ROWS)
@@ -429,11 +433,90 @@ check('row press -> play_item', played, [('http://t/1', 'movie')])
 check('window listens after the start', watch[-1][0], 'http://t/1')
 watch[-1][2]('failed')                  # the start stopped before AV start
 rows = lad.ctls[L.ROWS].items
-check('failed row stays, marked', (len(rows), [r.getProperty('state') for r in rows].count('failed')), (3, 1))
-check('failed reason shown', any(u'לא התחיל לנגן' in r.label for r in rows), True)
+check('failed row stays, marked', (len(rows), [r.getProperty('state') for r in rows].count('failed')), (4, 1))
+check('failed reason shown (the readiness words)', any(u'לא התחיל לנגן' in r.getProperty('word') for r in rows), True)
+check('failed row pressed last: "Played last" (web: the pressed row first)', [r.getProperty('tag') for r in rows if r.getProperty('state') == 'failed'], [u'נוגן לאחרונה'])
+lad.picked_file = 'http://t/other'
+lad.render()
+rows = lad.ctls[L.ROWS].items
+check('failed row: tried mark', [r.getProperty('tag') for r in rows if r.getProperty('state') == 'failed'], [u'נוסה ולא עבד'])
 lad.ctls[L.CHIPS].sel = 1               # 1080p (feed reversed)
 lad.onClick(L.CHIPS)
-check('chip filters', len(lad.ctls[L.ROWS].items), 1)
+check('chip filters', len([r for r in lad.ctls[L.ROWS].items if r.getProperty('rank')]), 1)
+
+# 11.15: the link list like the web's - the best card, the search line, the row words, the notes under the list
+lad = L.Ladder('bn_ladder.xml', NOVA, 'Default', '1080i', route='ladder', args={'m': 'movie', 'id': '603', 'q': 'The Matrix 1999'})
+lad.onInit()
+_bare = lambda t: t.replace(u'\u2068', u'').replace(u'\u2069', u'')       # the isolates of each part (web <bdi>)
+check('card: best link, its words, Play shown', (lad.props.get('card_small'), _bare(lad.props.get('card_big')), _bare(lad.props.get('card_line')),
+                                                 lad.props.get('best_on'), lad.ctls[L.PLAY].label),
+      (u'הכי מתאים למכשיר הזה', u'\u200f1080p', u'\u200fמתחיל מיד · 2.0 GB · Telegram', '1', u'נגן'))
+check('card: every part isolated (a size or a Latin name keeps its order in a Hebrew line)', lad.props.get('card_line').count(u'\u2068'), 3)
+check('card: Play is the first stop until the viewer presses something', lad.focus_id, L.PLAY)
+r0 = lad.ctls[L.ROWS].items[0]
+check('row words', {k: _bare(r0.getProperty(k)) for k in ('word', 'quality', 'size', 'facts', 'tag', 'hdr')},
+      {'word': u'מתחיל מיד', 'quality': '1080p', 'size': '2.0 GB', 'facts': u'\u200fשפה לא ידועה', 'tag': '', 'hdr': ''})
+check('row line 2: source · short name (a name of one letter stays whole, web shortName)', _bare(r0.label), u'\u200fTelegram · M 1080p 2GB')
+lad.live, lad.done = ['Telegram', 'YouTube', 'Archive'], False
+lad.render()
+check('search line while searching', _bare(lad.props.get('line')), u'נמצאו 3 · מחפש ב-Telegram, YouTube ועוד 1')
+lad.live, lad.done = [], True
+lad.onAction(types.SimpleNamespace(getId=lambda: 3))       # a key: the viewer took over
+lad.focus_id = L.ROWS
+lad.render()
+check('after a key the focus is the viewer\'s', lad.focus_id, L.ROWS)
+# the sources that did not search / did not answer (title_sources report, TeleScope.hub.skipped)
+lad.notes({'youtube': 'timeout', 'archive': 'off', 'ia2': 'nothing', 'mysrc:My list': 'no_title'}, 'Telegram')
+lad.render()
+check('notes under the list: skips, many, errs', [i.getProperty('ctl') for i in lad.ctls[L.ROWS].items if i.getProperty('ctl')], ['skips', 'many', 'errs'])
+check('skip lines', lad.note_lines('skips'), (u'מקורות שלא חיפשו (2)', [u'archive: כבוי בהגדרות המקורות', u'My list: לא רץ לכותר הזה']))
+check('error lines', lad.note_lines('errs'), (u'מקורות שלא ענו: 1', [u'YouTube: שגיאה (לא ענה בזמן)']))
+check('telegram chats not read', L.source_notes({}, 'Telegram', '3 skipped: flood 1, no_access 2', {})[0],
+      [('Telegram', 'src_skip_flood', 1), ('Telegram', 'src_skip_no_access', 2)])
+check('telegram off', L.source_notes({}, '', '', {'telescope': 'Telegram'}, 'off')[0], [('Telegram', 'src_skip_off', 1)])
+# "Choose several sources": the ticked ones are shown, the choice kept (sources_hidden)
+asked = []
+xbmcgui.Dialog.multiselect = lambda self, head, names, preselect=None: asked.append((head, names, preselect)) or [0]
+i = [x.getProperty('ctl') for x in lad.ctls[L.ROWS].items].index('many')
+lad.ctls[L.ROWS].sel = i
+lad.onClick(L.ROWS)
+check('many: the sources with counts, all ticked', asked[-1], (u'בחירת כמה מקורות', [u'Telegram (2)', u'YouTube (1)'], [0, 1]))
+check('many: YouTube hidden, kept', ([r['kind'] for r in lad.rows], st.SETTINGS.get('sources_hidden')), (['tg', 'tg'], '["youtube"]'))
+xbmcgui.Dialog.multiselect = lambda self, head, names, preselect=None: []
+lad.ctls[L.ROWS].sel = [x.getProperty('ctl') for x in lad.ctls[L.ROWS].items].index('many')
+lad.onClick(L.ROWS)
+check('many: none ticked = all', (len(lad.rows), st.SETTINGS.get('sources_hidden')), (3, '[]'))
+# the resume point: Play says from where, every press goes on from it, "From start" drops it
+HIST_R = [{'key': 'movie:603', 'progress': {'t': 3600, 'd': 8000}}]
+import resources.lib.common as CM  # noqa: E402
+_load_cm, CM.load = CM.load, (lambda name, default: HIST_R if name == 'history.json' else default)
+try:
+    lad = L.Ladder('bn_ladder.xml', NOVA, 'Default', '1080i', route='ladder', args={'m': 'movie', 'id': '603', 'q': 'The Matrix'})
+    lad.onInit()
+finally:
+    CM.load = _load_cm
+check('resume: Play label, From start shown', (lad.ctls[L.PLAY].label, lad.props.get('resume_on'), lad.props.get('from_start')),
+      (u'המשך מ-1:00:00', '1', u'מההתחלה'))
+del played[:]
+metas = []
+prov.play_item = lambda it, meta=None: metas.append(dict(meta)) or played.append((it['file'], meta['mediatype'])) or True
+lad.onClick(L.PLAY)
+check('resume: the press goes on from the point', (played[-1][0], metas[-1].get('resume')), ('http://t/1', 3600))
+check('the pressed row: "Opening…", marked "Played last" (no video yet)', (lad.ctls[L.ROWS].items[0].getProperty('word'),
+      lad.ctls[L.ROWS].items[0].getProperty('tag')), (u'פותח…', u'נוגן לאחרונה'))
+lad.onClick(L.FROM)
+check('From start: Play plays from the beginning', (lad.ctls[L.PLAY].label, lad.props.get('resume_on'), lad.resume), (u'נגן', '', 0))
+# automatic play (setting sources_auto, off by default): the tested best link after the count
+st.SETTINGS['sources_auto'] = 'true'
+del played[:]
+lad = L.Ladder('bn_ladder.xml', NOVA, 'Default', '1080i', route='ladder', args={'m': 'movie', 'id': '603', 'q': 'The Matrix'})
+lad.onInit()
+check('auto: the best link starts after the count', (played, lad.props.get('auto'), lad.auto_done), ([('http://t/1', 'movie')], '', True))
+del played[:]
+st.SETTINGS['sources_auto'] = ''
+lad = L.Ladder('bn_ladder.xml', NOVA, 'Default', '1080i', route='ladder', args={'m': 'movie', 'id': '603', 'q': 'The Matrix'})
+lad.onInit()
+check('auto off (default): nothing starts', played, [])
 
 # ---- K2: search
 from resources.lib import bnwin_search as SS, bnwin_strip as ST, bnwin_prompt as P, searchhist, linkrun  # noqa: E402

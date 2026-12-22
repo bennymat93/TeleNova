@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- V10 K1 BN link ladder (bnwin_ladder.py): one ranked list, fixed columns, chips with counts, the kav under the
-     recommended row. A sheet: slides 24 px + fades in from the inline-end edge (left in right-to-left). -->
+     recommended row. A sheet: slides 24 px + fades in from the inline-end edge (left in right-to-left).
+     11.15 (like web/linklist.js ui()): the best card on top (Best for this device, its quality / language / subtitles,
+     its readiness / size / source, Play or "Resume from X" and "From start"), the chips, the search line naming the
+     sources still searching, then the rows (two lines each). -->
 <window>
 	<defaultcontrol always="false">400</defaultcontrol>
 	<animation effect="fade" start="0" end="100" time="{t:dur_mid}">WindowOpen</animation>
@@ -9,43 +12,87 @@
 	<controls>
 		<bn use="plane" left="0" top="0" width="1920" height="1080" color="{c:s1}"/>
 		<control type="label">
-			<left>764</left><top>54</top><width>1060</width><height>64</height>
+			<left>704</left><top>54</top><width>1120</width><height>64</height>
 			<font>{f:headline}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
 			<label>$INFO[Window.Property(head)]  $INFO[Window.Property(sub)]</label>
 		</control>
+		<!-- a passing word ("Starting…") -->
+		<control type="label">
+			<left>296</left><top>54</top><width>392</width><height>64</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(status)]</label>
+		</control>
+		<bn use="back_button" left="96" top="54" onright="900" ondown="410"/>
+		<bn use="ring" left="88" top="46" width="196" height="80" visible="Control.HasFocus(900)"/>
+		<!-- the best card (web .lk_best): an s2 plate with the accent edge at the inline start -->
+		<bn use="rplane" left="96" top="136" width="1728" height="124" color="{c:s2}"/>
+		<bn use="plane" left="1818" top="136" width="6" height="124" color="{c:accent}"/>
+		<control type="label">
+			<left>748</left><top>144</top><width>1052</width><height>32</height>
+			<font>{f:label}</font><textcolor>{c:accent_text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(card_small)]</label>
+		</control>
+		<control type="label">
+			<left>748</left><top>176</top><width>1052</width><height>44</height>
+			<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(card_big)]</label>
+		</control>
+		<control type="label">
+			<left>748</left><top>220</top><width>1052</width><height>34</height>
+			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(card_line)]</label>
+		</control>
+		<!-- Play (or "Resume from X"): the one primary action of the sheet; hidden while no link is the best yet -->
+		<control type="button" id="410">
+			<left>116</left><top>156</top><width>420</width><height>84</height>
+			<font>{f:title}</font><textcolor>{c:on_accent}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:accent}">bn_mask.png</texturenofocus>
+			<onleft>410</onleft><onright>411</onright><onup>900</onup><ondown>300</ondown>
+			<visible>!String.IsEmpty(Window.Property(best_on))</visible>
+		</control>
+		<!-- web src_resume "From start": the resume point is dropped, Play starts at the beginning -->
+		<control type="button" id="411">
+			<left>552</left><top>156</top><width>176</width><height>84</height>
+			<font>{f:body}</font><textcolor>{c:text}</textcolor><focusedcolor>{c:on_focus}</focusedcolor>
+			<align>center</align><aligny>center</aligny>
+			<label>$INFO[Window.Property(from_start)]</label>
+			<texturefocus border="12" colordiffuse="{c:focus}">bn_mask.png</texturefocus>
+			<texturenofocus border="12" colordiffuse="{c:s3}">bn_mask.png</texturenofocus>
+			<onleft>410</onleft><onright>411</onright><onup>900</onup><ondown>300</ondown>
+			<visible>!String.IsEmpty(Window.Property(best_on)) + !String.IsEmpty(Window.Property(resume_on))</visible>
+		</control>
+		<bn use="chips" id="300" left="96" top="276" width="1728" onup="410" ondown="400"/>
+		<!-- the search in one line (web .lk_line): the sources still searching, then how many links were found -->
 		<control type="image">
-			<left>716</left><top>70</top><width>32</width><height>32</height>
+			<left>1792</left><top>356</top><width>32</width><height>32</height>
 			<texture colordiffuse="{c:info}">bn_rd_arc.png</texture>
 			<animation effect="fade" start="100" end="35" time="600" pulse="true" condition="true">Conditional</animation>
 			<visible>!String.IsEmpty(Window.Property(busy))</visible>
 		</control>
 		<control type="label">
-			<left>296</left><top>54</top><width>408</width><height>64</height>
+			<left>96</left><top>350</top><width>1680</width><height>44</height>
 			<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
-			<label>$INFO[Window.Property(status)]</label>
+			<label>$INFO[Window.Property(line)]</label>
 		</control>
-		<bn use="back_button" left="96" top="54" onright="900" ondown="300"/>
-		<bn use="ring" left="88" top="46" width="196" height="80" visible="Control.HasFocus(900)"/>
-		<bn use="chips" id="300" left="96" top="140" width="1728" onup="900" ondown="400"/>
 		<!-- column heads (fixed columns, I4) -->
 		<control type="group">
-			<left>96</left><top>222</top><width>1728</width><height>40</height>
-			<control type="label"><left>1648</left><top>0</top><width>80</width><height>40</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>center</align><aligny>center</aligny><label>$INFO[Window.Property(col_rank)]</label></control>
-			<control type="label"><left>1428</left><top>0</top><width>212</width><height>40</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_ready)]</label></control>
-			<control type="label"><left>1288</left><top>0</top><width>132</width><height>40</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_quality)]</label></control>
-			<control type="label"><left>1148</left><top>0</top><width>132</width><height>40</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_size)]</label></control>
-			<control type="label"><left>1008</left><top>0</top><width>132</width><height>40</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_audio)]</label></control>
-			<control type="label"><left>768</left><top>0</top><width>232</width><height>40</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_source)]</label></control>
-			<control type="label"><left>16</left><top>0</top><width>744</width><height>40</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_file)]</label></control>
+			<left>96</left><top>396</top><width>1728</width><height>36</height>
+			<control type="label"><left>1648</left><top>0</top><width>80</width><height>36</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>center</align><aligny>center</aligny><label>$INFO[Window.Property(col_rank)]</label></control>
+			<control type="label"><left>1420</left><top>0</top><width>212</width><height>36</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_ready)]</label></control>
+			<control type="label"><left>1280</left><top>0</top><width>132</width><height>36</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_quality)]</label></control>
+			<control type="label"><left>1140</left><top>0</top><width>132</width><height>36</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_size)]</label></control>
+			<control type="label"><left>16</left><top>0</top><width>1116</width><height>36</height><font>{f:label}</font><textcolor>{c:text3}</textcolor><align>right</align><aligny>center</aligny><label>$INFO[Window.Property(col_lang)]</label></control>
 		</control>
 		<control type="list" id="400">
-			<left>96</left><top>270</top><width>1728</width><height>756</height>
+			<left>96</left><top>436</top><width>1728</width><height>612</height>
 			<orientation>vertical</orientation><scrolltime tween="cubic" easing="out">150</scrolltime>
 			<onup>300</onup><ondown>400</ondown>
-			<itemlayout width="1728" height="84">
+			<itemlayout width="1728" height="94">
 				<bn use="ladder_row" focused="false"/>
 			</itemlayout>
-			<focusedlayout width="1728" height="84">
+			<focusedlayout width="1728" height="94">
 				<bn use="ladder_row" focused="true"/>
 			</focusedlayout>
 		</control>
