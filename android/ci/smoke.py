@@ -414,7 +414,9 @@ def main():
         check("Telegram: sign-in page draws", lp.get("hash", "").startswith("#/tglogin") and lp.get("len", 0) > 80, lp)
         shot(outdir, "2-tglogin")
         # 22/12: a TV box is driven by its remote only: TV layout, the D-pad moves a visible focus, OK opens, Back returns
-        if "tv" in rep["device"].get("characteristics", ""):
+        # (the Android TV emulator says "emulator" in ro.build.characteristics: the leanback feature tells)
+        rep["device"]["leanback"] = "android.software.leanback" in adb("shell", "pm", "list", "features", check=False)
+        if rep["device"]["leanback"] or "tv" in rep["device"].get("characteristics", ""):
             page.js("location.hash = '#/home'; await new Promise((ok) => setTimeout(ok, 2500)); return 1", 30)
             f0 = page.js(JS_FOCUS, 20)
             check("TV: the page uses its TV layout", f0.get("shell") == "tv", f0)
