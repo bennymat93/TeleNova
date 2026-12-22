@@ -97,6 +97,14 @@
 				<aspectratio>scale</aspectratio><fadetime>200</fadetime>
 			</control>
 		</control>
+		<!-- 11.15: the kav of a Continue watching card (how far along: ListItem.Property(pct)) -->
+		<control type="progress">
+			<left>20</left><top>348</top><width>228</width><height>{t:kav}</height>
+			<texturebg colordiffuse="{c:s3}">bn_white.png</texturebg>
+			<midtexture colordiffuse="{c:accent}">bn_white.png</midtexture>
+			<info>ListItem.Property(pct)</info>
+			<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+		</control>
 		<control type="image">
 			<left>10</left><top>2</top><width>248</width><height>362</height>
 			<texture border="18" colordiffuse="{c:focus}">bn_ring.png</texture>

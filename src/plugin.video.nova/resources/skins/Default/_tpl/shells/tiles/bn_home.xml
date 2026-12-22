@@ -87,7 +87,9 @@
 			<left>96</left><top>476</top><width>1728</width><height>604</height>
 			<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="cubic" easing="out">{t:dur_mid}</scrolltime>
 			<onup>201</onup>
-			<bn use="rail_block" id="690" onup="201" ondown="610" rail="rail_small" height="376" railtop="44"/>
+			<!-- 11.15: Continue watching that I marked (web app.js marksRow, under the deck) -->
+			<bn use="rail_block" id="685" onup="201" ondown="690" rail="rail_small" height="376" railtop="44"/>
+			<bn use="rail_block" id="690" onup="685" ondown="610" rail="rail_small" height="376" railtop="44"/>
 			<bn use="rail_block" id="610" onup="690" ondown="620" rail="rail_small" height="376" railtop="44"/>
 			<bn use="rail_block" id="620" onup="610" ondown="640" rail="rail_small" height="376" railtop="44"/>
 			<bn use="rail_block" id="640" onup="620" ondown="650" rail="rail_small" height="376" railtop="44"/>

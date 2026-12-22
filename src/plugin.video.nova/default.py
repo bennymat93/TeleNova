@@ -256,6 +256,10 @@ def root():
     if providers.telegram_on():                 # 1.7.0: the Telegram engine's own menus (Chiko Media, my channels, login)
         folder(providers.s('tg_menu'), 'plugin://plugin.video.telescope/',
                'special://home/addons/plugin.video.telescope/resources/icon.png', plot=T('d_tg_menu'))
+    # 11.15: Continue watching (web #/continue, marks.js): the marked videos, beside the watch history as in the web's menu
+    folder(_t(u'המשך צפייה', 'Continue watching', u'Продолжить просмотр'), url(a='continue'), icon('history'),
+           plot=_t(u'הסרטים והפרקים שסימנתם בנגן, כל אחד מהמקום שבו נעצר.', 'The films and episodes you marked in the player, each from where it stopped.',
+                   u'Фильмы и серии, отмеченные в плеере, каждый с места остановки.'))
     folder(T('history'), url(a='history'), icon('history'), plot=T('d_history'))
     if _sleep_has():                            # V9.0 4יד: "Fell asleep" (only once there is a link or a mark)
         folder(_sleepk().L('title'), url(a='asleep'), icon('history'), plot=_sleepk().L('from_sleep'))
@@ -1119,6 +1123,9 @@ def router(p):
         'asia_kl_s': lambda: asia_kl_seasons(p['id'], p.get('n', '')),
         'asia_kl_e': lambda: asia_kl_episodes(p['id'], p.get('n', ''), p['s']),
         'history': history,
+        # 11.15: Continue watching (web #/continue: marks.js) - the marked videos, their History and stops
+        'continue': lambda: __import__('resources.lib.markkodi', fromlist=['x']).route(HANDLE, p),
+        'continue_do': lambda: __import__('resources.lib.markkodi', fromlist=['x']).action(p),
         'asleep': lambda: _sleepk().folder_rows(HANDLE, url),                                  # V9.0 4יד
         'sleep_stats': lambda: _sleepk().stats(),
         'sleep_pair': lambda: _sleepk().pair(),
@@ -1257,7 +1264,7 @@ def router(p):
 ACTIONS = {'xfer', 'trailer', 'w_open', 'wl_add', 'wl_rm', 'src_iptv', 'fav_add', 'fav_rm', 'history_clear', 'acc', 'svc', 'ac_pick', 'sh_clear', 'sh_remove', 'sh_add', 'user_do', 'tv_do', 'tv_play', 'lib_install', 'bk_do', 'bk_restore', 'bk_auto', 'gd', 'gd_play',
            'play', 'prov_toggle', 'prov_all_on', 'prov_all_off', 'prov_install_all', 'sysupdate', 'sysfix', 'sysrollback', 'help_show', 'help_about', 'help_lang', 'speedtest', 'profile_pick', 'lb_play', 'ai_subs_now', 'ai_panel', 'subs_menu', 'live_subs', 'live_subs_start', 'live_subs_off', 'sync_menu', 'pair_send', 'pair_receive', 'web_pair', 'sync_screen',
            'settings_menu', 'screenshot', 'audio_menu', 'subs_pick', 'next_episode', 'kodi_go', 'clip_paste', 'clip_menu', 'clip_copy',
-           'help_topic', 'skip_now', 'theme_pick', 'shell_pick', 'cat_item', 'stats_credits'}
+           'help_topic', 'skip_now', 'theme_pick', 'shell_pick', 'cat_item', 'stats_credits', 'continue_do'}
 
 
 def help_topic(topic):

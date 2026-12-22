@@ -378,6 +378,11 @@ def sync(d):
             state['mtime_' + name] = os.path.getmtime(path)
         state['rtime_' + name] = rtime
     save('gdrive_state.json', state)
+    try:                                         # 11.15: finished viewings of Continue watching (gdrive.js archiveMarks)
+        from . import markkodi
+        markkodi.archive(d, lambda u: d.folder(gdrive.SYNC_DIR, u))
+    except Exception as e:
+        log('google drive continue-history: %s' % e, xbmc.LOGWARNING)
     return n_f, n_h
 
 

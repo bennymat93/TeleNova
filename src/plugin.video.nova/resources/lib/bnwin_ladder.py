@@ -113,17 +113,25 @@ class Ladder(B.BNWindow):
         B.run_bg(self.search)
 
     def resume_point(self):
-        """web sources.js resumeOf(keyOf(q)): the synced resume point of this title / episode (seconds, 0 = none)"""
+        """web player.js: markEv(s, 'start') || resumeOf(keyOf(q)) - a History row's play-from, else the lock of
+        Continue watching (unless the synced resume point is a newer stop), else the synced resume point of this
+        title / episode (seconds, 0 = none)"""
         tid = self.args.get('id')
         if not tid:
             return 0
         key = 'movie:%s' % tid if self.m == 'movie' else 'tv:%s:%s:%s' % (tid, self.s, self.e)
         try:
             from .common import load
-            return core.resume_point(load('history.json', []), key)
+            hist = load('history.json', [])
         except Exception as e:
             log('BN ladder resume: %s' % e)
             return 0
+        try:
+            from . import markkodi
+            return markkodi.start_place(key, hist)
+        except Exception as e:
+            log('BN ladder continue watching: %s' % e)
+        return core.resume_point(hist, key)
 
     def onInit(self):
         again = self.ready

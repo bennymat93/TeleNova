@@ -5,7 +5,8 @@ Controls (bn_home*.xml, generated from skins/Default/_tpl/bn_home.xml):
   100 the 6-entry menu (Home, Movies, Series, Live, Search, More) - entries other than Home open the 9.4.9 screens
   201 resume card (Play focused on entry: one press resumes with the remembered link, history 'play')
   210 three more resume rows
-  600 grouplist of rails in the web's home order (shell_core HOME_ROWS): 690 because you watched, 610 trending movies,
+  600 grouplist of rails in the web's home order (shell_core HOME_ROWS): 685 Continue watching that I marked (11.15,
+      web app.js marksRow: the marks of marks.py, under the deck), 690 because you watched, 610 trending movies,
       620 trending series, 640 Israeli movies, 650 Israeli series, 660 favourites, 670 popular, 680 family,
       630 top rated movies. A rail that stays empty hides, and up / down skip it.
   Peek line: one label per rail bound to Container(<rail>).ListItem.Property(peek) (no Python per move).
@@ -19,11 +20,12 @@ import xbmc
 import xbmcgui
 
 MENU, DECK, ROWS, RAILS_GROUP = 100, 201, 210, 600
-RAIL_IDS = (690, 610, 620, 640, 650, 660, 670, 680, 630)     # top to bottom
+MARKED = 685
+RAIL_IDS = (MARKED, 690, 610, 620, 640, 650, 660, 670, 680, 630)     # top to bottom
 N = 'plugin://plugin.video.nova/'
 # the web's top menu (v10.js NAV) without Smart home: Favourites and Continue watching added 18/12
 MENU_ITEMS = [('m_home', ''), ('m_movies', N + '?a=media_root&m=movie'), ('m_series', N + '?a=media_root&m=tv'),
-              ('m_favs', N + '?a=favs'), ('m_continue', N + '?a=history'),
+              ('m_favs', N + '?a=favs'), ('m_continue', N + '?a=continue'),     # 11.15: the web's #/continue (marks)
               ('m_live', N + '?a=tv_root'), ('m_search', N + '?a=hub_search'), ('m_more', N)]
 MENU_TARGET = dict(MENU_ITEMS)
 # (control, title key, kind, TMDb path or 'because' / 'favs', TMDb params)
@@ -86,6 +88,17 @@ def rail_rows(source, m, params):
     return [(m, it) for it in tmdb(source, **params).get('results', []) if it.get('id')][:20]
 
 
+def marked_rows(n=20):
+    """11.15 (web app.js marksFill): the Continue watching items of the active user, newest first, each at its locked
+    place (the lock, else its last stop) -> [(item, place seconds, length seconds)]"""
+    from . import markkodi, marks
+    out = []
+    for it in marks.items(markkodi.read())[:n]:
+        lock = it.get('lock') if marks.num(it.get('lock')) > 0 else marks.num(it.get('t'))
+        out.append((it, marks.num(lock), marks.num(it.get('d'))))
+    return out
+
+
 BN_SKIN = 'skin.bnstream'
 
 
@@ -95,7 +108,8 @@ def in_bn_app():
 
 
 RESHELL = 'bn_home_reshell'     # set by a home window that closed itself to come back in another shell
-ALIVE = 'bn_home_wid'          # Window(home) property: the id of the BN home window that is open now ("p<time>" while it opens)
+ALIVE = 'bn_home_wid'
+MARKS_REV = 'bn_marks_rev'     # markkodi.REV: changed at every write of Continue watching          # Window(home) property: the id of the BN home window that is open now ("p<time>" while it opens)
 
 
 def live_home():
@@ -141,7 +155,11 @@ class Home(B.BNWindow):
             self.close()
             return
         B.HOME.setProperty(ALIVE, str(xbmcgui.getCurrentWindowId()))
+        again = self.ready
         B.BNWindow.onInit(self)
+        if again and not self.closing and B.HOME.getProperty(MARKS_REV) != getattr(self, 'marks_rev', ''):
+            self.fill_marked()                      # 11.15: a mark / stop / end while this window stayed open
+            self.link_rails()
 
     def leave(self):
         if in_bn_app():                             # the root of the app: Back offers Exit / Power instead of an empty Kodi home
@@ -161,8 +179,31 @@ class Home(B.BNWindow):
             # 18/12: no watched title, no "because" rail: no placeholders there either. A placeholder rail that empties
             # later hides above the focused one and leaves the rail list scrolled past its first rail (seen in the shells)
             self.set_rail(cid, [] if cid == 690 and not b else B.placeholders(8))
+        self.setProperty('rail%d' % MARKED, B.T(B.s('home_marked')))
+        self.fill_marked()
         self.fill_deck()
         B.run_bg(self.fill_rails)
+
+    def fill_marked(self):
+        """11.15: the rail of Continue watching that I marked (web marksRow); none when it is empty"""
+        self.marks_rev = B.HOME.getProperty(MARKS_REV)
+        try:
+            rows = marked_rows()
+        except Exception as e:
+            B.log('BN home marks: %s' % e)
+            rows = []
+        from . import marks
+        self.marked = [r[0] for r in rows]
+        items = []
+        for it, lock, d in rows:
+            ent = it.get('entry') if isinstance(it.get('entry'), dict) else {}
+            pic = it.get('poster') or ent.get('thumb') or ''
+            sub = ' · '.join(x for x in (it.get('sub') or '', marks.ltr(marks.clock(lock) + (' / ' + marks.clock(d) if d else ''))) if x)
+            items.append(B.item(it.get('title') or it.get('key') or '',
+                                art={'poster': pic, 'thumb': pic, 'landscape': ent.get('fanart') or pic},
+                                props={'peek': B.T(sub), 'mk': str(it.get('key') or ''),
+                                       'pct': str(int(min(100, lock * 100.0 / d))) if d else '2'}))
+        self.set_rail(MARKED, items, keep=True)
 
     def fill_deck(self):
         deck = history_deck()
@@ -171,7 +212,7 @@ class Home(B.BNWindow):
             self.setProperty('deck.empty', B.T(B.s('nothing_resume')))
             # the deck is hidden: the first rail takes the entry focus. "Because you watched" needs a watched title
             # with a route too, so with no deck it stays empty and trending movies is the first rail
-            first = RAIL_IDS[1]
+            first = MARKED if self.data.get(MARKED) else 610
             self.DEFAULT_FOCUS = first
             if not self.side_menu():
                 try:                                    # and menu <-> first rail skip the hidden deck
@@ -276,6 +317,13 @@ class Home(B.BNWindow):
             _i, li = self.picked(ROWS)
             if li:
                 B.run_url(li.getProperty('play'))
+            return
+        if cid == MARKED:                           # 11.15: marks.js reopen: the link list, starting at the lock
+            i, _li = self.picked(MARKED)
+            its = getattr(self, 'marked', [])
+            if 0 <= i < len(its):
+                from . import markkodi
+                markkodi.open_rec(its[i])
             return
         if cid in RAIL_IDS:
             _i, li = self.picked(cid)

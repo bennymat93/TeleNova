@@ -51,6 +51,7 @@ LOCAL = re.compile(r'^(debug|port|device_profile|deps_zip|wizard_shown|sub_serve
                    r'\w+_done|last_\w+|\w+_ts|\w+_time|kodion\..*|.*\.port)$')
 # 6.2.0: the Telegram login never enters the document - checked before LOCAL, for settings AND files, on the way
 # out and on the way in (a copied session ends both logins: AUTH_KEY_DUPLICATED). Same rule in web/websync.js.
+MARKS_KEY = 'bn_marks'             # 11.15 (Kodi Continue watching): web/twins.js WEB_STORES 'marks' as the browsers name it
 SESSION_RX = re.compile(r'(?i)(session|auth_?key|string_?sess)')   # 6.2.0: the same rule as the web (websync.js)
 
 
@@ -85,6 +86,33 @@ def bridge_skips(settings, nova, host, now):
             web = settings['web'] = {}
         web['skip_db'] = [exp, int(now or time.time())]
     return wrote
+
+
+def _web_pair(doc):
+    w = ((doc or {}).get('settings') or {}).get('web')
+    p = w.get(MARKS_KEY) if isinstance(w, dict) else None
+    return p if isinstance(p, list) and len(p) == 2 else None
+
+
+def deleted_users(lst):
+    return set(str(u.get('id')) for u in (lst or []) if isinstance(u, dict) and u.get('deleted'))
+
+
+def marks_out(local, mine, R, now, deleted):
+    """Continue watching (bn_marks, resources/lib/marks.py) -> the document's section "web", the very value the
+    browsers and the app keep (web/websync.js stampInto): this device's marks merged with the account's copy R and cut
+    under the cap; stamped now (after R's stamp) only when they hold something the account's copy lacks, else the
+    account's value stays. -> True when this device's copy was put in"""
+    from . import marks
+    rv = R[0] if R else None
+    P = marks.copy_of(marks.merge(mine, rv, deleted, now * 1000) if isinstance(rv, dict) else mine)
+    if not isinstance(P, dict) or not marks.ahead(P, rv):
+        return False
+    ts = max(now, min(syncdoc.stamp(R[1]) if R else 0, now + syncdoc.DAY) + 1)
+    web = local['settings'].get('web')
+    web = local['settings']['web'] = dict(web) if isinstance(web, dict) else {}    # (a copy: never the last document's)
+    web[MARKS_KEY] = [P, ts]
+    return True
 
 
 def scrub(doc):
@@ -320,6 +348,16 @@ def cycle(host, now=None):
             for aid, keys in opened.items():
                 if isinstance(keys, dict):
                     d.setdefault('settings', {})[aid] = syncdoc.merge_stamped(d['settings'].get(aid), keys)
+    # 11.15: Continue watching (bn_marks) of this device -> the "web" section (only when it holds something newer)
+    mk_on = cats['lists'] and callable(getattr(host, 'marks_get', None))
+    mk = host.marks_get() if mk_on else None
+    if isinstance(mk, dict):
+        try:
+            if marks_out(local, mk, _web_pair(remote) if remote is not None else _web_pair(last_doc), now,
+                         deleted_users(local.get('users'))):
+                out['marks'] = 'out'
+        except Exception:
+            pass
     # 3. merge
     merged = syncdoc.merge(local, remote)        # (with nothing fetched this only puts the local copy in its normal form)
     out['locked'] = merged.get('secrets') is not None          # an envelope this device could not open is left as is
@@ -344,6 +382,15 @@ def cycle(host, now=None):
             meta['sleep_last'] = syncdoc.sleep_last(syncdoc.sleep_live(sl_own, sync2))
     else:
         merged.pop('keyed', None)
+    # 11.15: the account's Continue watching merged in here per user and per video (websync.js applyFrom: always)
+    if mk_on and callable(getattr(host, 'marks_merge', None)):     # (also on a device that never marked anything)
+        M = _web_pair(merged)
+        if M and isinstance(M[0], dict):
+            try:
+                if host.marks_merge(M[0], deleted_users(merged.get('users')), now * 1000):
+                    out['marks'] = out.get('marks') or 'in'
+            except Exception:
+                pass
     # 4. bring the merge here
     if remote is not None:
         if merged.get('acl') and hasattr(host, 'set_acl'):
@@ -522,6 +569,36 @@ class KodiHost(object):
     def put_file(self, name, obj):
         from .common import save
         save(name, obj)
+
+    def marks_get(self):
+        """11.15: Continue watching of every user here (bn_marks.json, marks.py; never written = none yet)"""
+        from . import marks
+        from .common import load
+        return marks.all_of(load(marks.KEY_FILE, None))
+
+    def marks_merge(self, incoming, deleted, now_ms):
+        """the account's copy merged into this device's, under the file lock -> True when the file changed"""
+        from . import marks
+        from .common import load, update
+        cur0 = marks.all_of(load(marks.KEY_FILE, None))
+        if syncdoc.canon(marks.merge(cur0, incoming, deleted, now_ms)) == syncdoc.canon(cur0):
+            return False                       # nothing new: the file is not written (no write every round on a box)
+        did = []
+
+        def fn(cur):
+            new = marks.merge(marks.all_of(cur), incoming, deleted, now_ms)
+            if syncdoc.canon(new) == syncdoc.canon(marks.all_of(cur)):
+                return cur
+            did.append(1)
+            return new
+        update(marks.KEY_FILE, fn, {'v': 1, 'u': {}})
+        if did:
+            try:
+                import xbmcgui
+                xbmcgui.Window(10000).setProperty('bn_marks_rev', str(time.time()))   # an open home redraws its rail
+            except Exception:
+                pass
+        return bool(did)
 
     def _mine(self):
         from . import cloudsync

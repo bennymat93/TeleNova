@@ -700,6 +700,18 @@ def apply_payload(host, p, mode='merge', root=None, signed_in=False):
             n += 1
     if doc.get('acl') and hasattr(host, 'set_acl'):
         host.set_acl(doc['acl'])
+    # 11.15: Continue watching from a browser / the app (web.stores.bn_marks, marks.js): always merged per user and per
+    # video, in Replace too (web transfer.js 11.14.0, owner: "always merge") - nothing of this device is dropped
+    mk_in = ((p.get('web') or {}).get('stores') or {}).get('bn_marks') if from_web and isinstance(p.get('web'), dict) else None
+    if isinstance(mk_in, dict) and isinstance(mk_in.get('v'), str) and hasattr(host, 'marks_merge'):
+        try:
+            v = json.loads(mk_in['v'])
+            if isinstance(v, dict) and isinstance(v.get('u'), dict):
+                deleted = set(str(u.get('id')) for u in (host.users() or []) if isinstance(u, dict) and u.get('deleted'))
+                if host.marks_merge(v, deleted, int(time.time() * 1000)):
+                    n += 1
+        except (ValueError, TypeError):
+            pass
     restart = False
     z = (p.get('kodi') or {}).get('zip')
     zb = None

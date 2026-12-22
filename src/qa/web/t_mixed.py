@@ -29,6 +29,7 @@ sys.path.insert(0, NOVA)
 users = importlib.import_module('resources.lib.users')
 autosync = importlib.import_module('resources.lib.autosync')
 syncdoc = importlib.import_module('resources.lib.syncdoc')
+marks = importlib.import_module('resources.lib.marks')
 CLOUD = os.path.join(TMP, 'cloud.json')
 NODE = shutil.which('node')
 bad = []
@@ -101,6 +102,19 @@ class Kodi(object):
         with open(CLOUD, 'w', encoding='utf-8') as f:      # the text exactly as autosync.KodiHost.cloud_put writes it
             json.dump({'n': c['n'] + 1, 'doc': json.dumps(doc, ensure_ascii=False, separators=(',', ':')), 'by': self.name}, f)
         return 'v%d' % (c['n'] + 1)
+
+    # 11.15: Continue watching (resources/lib/marks.py, bn_marks.json) as autosync.KodiHost keeps it
+    mk = None
+
+    def marks_get(self):
+        return copy.deepcopy(self.mk) if self.mk is not None else None
+
+    def marks_merge(self, inc, deleted, now_ms):
+        new = marks.merge(self.mk, inc, deleted, now_ms)
+        if self.mk is not None and syncdoc.canon(new) == syncdoc.canon(self.mk):
+            return False
+        self.mk = new
+        return True
 
     def watch(self, key, ts):
         p = os.path.join(self.root, 'history.json')
@@ -223,6 +237,43 @@ def peers(K1, K2, W1, W2, t):
     check('session' not in doc_text().lower(), 'still no session at the end')
     t = websync_fixes(K1, K2, P1, P2, t + 5)
     idle([K1, K2, W1, W2, P1, P2], t + 5, 'with settings peers')
+
+
+def marks_flow(K1, K2, t):
+    """11.15: Continue watching between Kodi (marks.py through autosync) and a browser (marks.js bn_marks through
+    websync.js), in the document's section "web": a mark, a stop, a removal and a finish travel both ways; then quiet"""
+    def mk(key, pos, ms, why='mark', st=None):
+        info = {'key': key, 'pos': pos, 'dur': 3600, 'title': key, 'sub': '', 'poster': '', 'history': {'key': key, 'label': key},
+                'meta': {'type': 'movie'}}
+        return marks.add_stop(marks.norm(st), info, why, ms)
+    B = Browser('P9')
+    st = mk('movie:11', 300, t * 1000)
+    B.cycle(t, ['put', 'marks', {'v': 1, 'u': {'u1': st}}])
+    t = rounds([K1, K2, B], t + 2)
+    for K in (K1, K2):
+        it = ((K.mk or {}).get('u', {}).get('u1', {}).get('items') or {}).get('movie:11') or {}
+        check(it.get('lock') == 300, 'marks: a browser\'s mark reaches %s: %r' % (K.name, it))
+    # Kodi: a stop of that video and a new mark
+    u = marks.norm(K1.mk['u']['u1'])
+    u = mk('movie:11', 900, (t + 1) * 1000, 'close', u)
+    u = mk('movie:12', 50, (t + 1) * 1000, 'mark', u)
+    K1.mk = marks.put_user(K1.mk, 'u1', u)
+    t = rounds([K1, B, K2], t + 3)
+    bm = ((B.last['stores'].get('marks') or {}).get('u') or {}).get('u1') or {}
+    check((bm.get('items') or {}).get('movie:11', {}).get('lock') == 900 and 'movie:12' in (bm.get('items') or {}),
+          'marks: Kodi\'s stop and mark reach the browser: %r' % sorted((bm.get('items') or {}).items())[:2])
+    check([s['t'] for s in bm['hist']['movie:11']['stops']] == [300, 900], 'marks: History has the stops of both')
+    check(K2.mk['u']['u1']['items']['movie:11']['lock'] == 900, 'marks: and the other Kodi device')
+    # the browser removes one, Kodi finishes the other
+    bm2 = marks.remove(marks.norm(bm), 'movie:12', (t + 1) * 1000)
+    B.cycle(t + 1, ['put', 'marks', {'v': 1, 'u': {'u1': bm2}}])
+    K2.mk = marks.put_user(K2.mk, 'u1', marks.finish(marks.norm(K2.mk['u']['u1']), 'movie:11', (t + 2) * 1000))
+    t = rounds([K2, K1, B, K1, B], t + 5)
+    for name, items in (('K1', K1.mk['u']['u1']['items']), ('K2', K2.mk['u']['u1']['items']),
+                        ('browser', ((B.last['stores'].get('marks') or {}).get('u') or {}).get('u1', {}).get('items'))):
+        check(items == {}, 'marks: the removal and the end reach %s: %r' % (name, sorted(items or {})))
+    check('movie:11' in ((B.last['stores'].get('marks') or {}).get('u') or {}).get('u1', {}).get('out', {}), 'marks: the finished viewing waits for Drive in the browser too')
+    return idle([K1, K2, B], t + 5, 'with Continue watching')
 
 
 def poke_doc(fn):
@@ -356,6 +407,7 @@ def main():
     idle([K1, K2, W1, W2], t + 20, 'at the end')
     check(len(cloud()['doc']) > 0 and syncdoc.same(syncdoc.merge(json.loads(cloud()['doc']), None), json.loads(cloud()['doc'])), 'the document is in normal form')
     peers(K1, K2, W1, W2, t + 40)
+    marks_flow(K1, K2, t + 400)
 
     shutil.rmtree(TMP, ignore_errors=True)
     for b in bad:

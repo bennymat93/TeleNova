@@ -52,6 +52,7 @@ STR = {
     'director': (u'במאי: %s', u'Director: %s', u'Режиссёр: %s'),
     'creators': (u'יוצרים: %s', u'Created by: %s', u'Создатели: %s'),
     'r_because': (u'בגלל שצפית ב%s', u'Because you watched %s', u'Потому что вы смотрели «%s»'),
+    'home_marked': (u'המשך צפייה שסימנתי', u'Marked to continue', u'Отмеченное для продолжения'),   # 11.15: web app.js
     'r_il_movies': (u'סרטים ישראליים', u'Israeli films', u'Израильские фильмы'),
     'r_il_series': (u'סדרות ישראליות', u'Israeli series', u'Израильские сериалы'),
     'r_favs': (u'מועדפים', u'Favourites', u'Избранное'),

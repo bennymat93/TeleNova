@@ -431,6 +431,197 @@
 			<control type="group">
 				<width>1728</width>
 				<height>480</height>
+				<visible>Integer.IsGreater(Container(685).NumItems,0)</visible>
+				<control type="label">
+					<left>928</left>
+					<top>0</top>
+					<width>800</width>
+					<height>48</height>
+					<font>bn_title</font>
+					<textcolor>FFF3F0E7</textcolor>
+					<align>right</align>
+					<aligny>center</aligny>
+					<label>$INFO[Window.Property(rail685)]</label>
+				</control>
+				<control type="label">
+					<left>0</left>
+					<top>0</top>
+					<width>900</width>
+					<height>48</height>
+					<font>bn_label</font>
+					<textcolor>FFC0C4CD</textcolor>
+					<align>right</align>
+					<aligny>center</aligny>
+					<label>$INFO[Container(685).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(685)</visible>
+				</control>
+				<control type="list" id="685">
+					<left>0</left>
+					<top>50</top>
+					<width>1728</width>
+					<height>430</height>
+					<orientation>horizontal</orientation>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<preloaditems>2</preloaditems>
+					<onup>201</onup>
+					<ondown>690</ondown>
+					<itemlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="false + Control.HasFocus(685)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>false + Control.HasFocus(685)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>false + Control.HasFocus(685)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>bn_label</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>right</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![false + Control.HasFocus(685)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>bn_label</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>right</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>false + Control.HasFocus(685)</visible>
+						</control>
+					</itemlayout>
+					<focusedlayout width="268" height="430">
+						<control type="group">
+							<left>20</left>
+							<top>12</top>
+							<width>228</width>
+							<height>342</height>
+							<animation effect="zoom" start="100" end="105" center="auto" time="150" tween="cubic" easing="out" condition="true + Control.HasFocus(685)">Conditional</animation>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture border="12" colordiffuse="FF1F2532">bn_mask.png</texture>
+							</control>
+							<control type="image">
+								<left>0</left>
+								<top>0</top>
+								<width>228</width>
+								<height>342</height>
+								<texture diffuse="bn_mask_poster.png" background="true">$INFO[ListItem.Art(poster)]</texture>
+								<aspectratio>scale</aspectratio>
+								<fadetime>200</fadetime>
+							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
+						<control type="image">
+							<left>10</left>
+							<top>2</top>
+							<width>248</width>
+							<height>362</height>
+							<texture border="18" colordiffuse="FFF8F0DA">bn_ring.png</texture>
+							<visible>true + Control.HasFocus(685)</visible>
+						</control>
+						<control type="image">
+							<left>20</left>
+							<top>366</top>
+							<width>228</width>
+							<height>52</height>
+							<texture border="12" colordiffuse="FFF8F0DA">bn_mask.png</texture>
+							<visible>true + Control.HasFocus(685)</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>bn_label</font>
+							<textcolor>FFC0C4CD</textcolor>
+							<align>right</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<visible>![true + Control.HasFocus(685)]</visible>
+						</control>
+						<control type="label">
+							<left>28</left>
+							<top>366</top>
+							<width>212</width>
+							<height>52</height>
+							<font>bn_label</font>
+							<textcolor>FF0B0F19</textcolor>
+							<align>right</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Label]</label>
+							<scroll>true</scroll>
+							<visible>true + Control.HasFocus(685)</visible>
+						</control>
+					</focusedlayout>
+				</control>
+			</control>
+			<control type="group">
+				<width>1728</width>
+				<height>480</height>
 				<visible>Integer.IsGreater(Container(690).NumItems,0)</visible>
 				<control type="label">
 					<left>928</left>
@@ -463,7 +654,7 @@
 					<orientation>horizontal</orientation>
 					<scrolltime tween="cubic" easing="out">200</scrolltime>
 					<preloaditems>2</preloaditems>
-					<onup>201</onup>
+					<onup>685</onup>
 					<ondown>610</ondown>
 					<itemlayout width="268" height="430">
 						<control type="group">
@@ -488,6 +679,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -554,6 +755,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -660,6 +871,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -725,6 +946,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -831,6 +1062,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -896,6 +1137,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -1002,6 +1253,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -1067,6 +1328,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -1173,6 +1444,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -1238,6 +1519,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -1344,6 +1635,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -1409,6 +1710,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -1515,6 +1826,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -1580,6 +1901,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -1686,6 +2017,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -1751,6 +2092,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>
@@ -1857,6 +2208,16 @@
 								<fadetime>200</fadetime>
 							</control>
 						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+						</control>
 						<control type="image">
 							<left>10</left>
 							<top>2</top>
@@ -1922,6 +2283,16 @@
 								<aspectratio>scale</aspectratio>
 								<fadetime>200</fadetime>
 							</control>
+						</control>
+						<control type="progress">
+							<left>20</left>
+							<top>348</top>
+							<width>228</width>
+							<height>6</height>
+							<texturebg colordiffuse="FF2E3544">bn_white.png</texturebg>
+							<midtexture colordiffuse="FFEDB345">bn_white.png</midtexture>
+							<info>ListItem.Property(pct)</info>
+							<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 						</control>
 						<control type="image">
 							<left>10</left>

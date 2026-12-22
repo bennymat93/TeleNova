@@ -15,6 +15,11 @@
 		<value condition="String.StartsWith(System.Language,Russian)">Субтитры</value>
 		<value>Subtitles</value>
 	</variable>
+	<variable name="BN_L_Mark">
+		<value condition="String.StartsWith(System.Language,Hebrew)">סימון</value>
+		<value condition="String.StartsWith(System.Language,Russian)">Отметка</value>
+		<value>Mark</value>
+	</variable>
 	<variable name="BN_L_Prev">
 		<value condition="String.StartsWith(System.Language,Hebrew)">הקודם</value>
 		<value condition="String.StartsWith(System.Language,Russian)">Назад</value>
@@ -258,9 +263,15 @@
 				<onclick>RunPlugin(plugin://plugin.video.nova/?a=ai_panel)</onclick>
 				<onleft>709</onleft><onright>701</onright><onup>Dialog.Close(videoosd)</onup>
 			</control>
-			<include content="BNText"><param name="id" value="701"/><param name="x" value="440"/><param name="w" value="160"/><param name="label" value="$VAR[BN_L_Sync]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=sync_menu)"/><param name="left" value="707"/><param name="right" value="702"/></include>
-			<include content="BNText"><param name="id" value="702"/><param name="x" value="610"/><param name="w" value="160"/><param name="label" value="$VAR[BN_L_Subs]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=subs_menu)"/><param name="left" value="701"/><param name="right" value="601"/></include>
-			<include content="BNIconBtn"><param name="id" value="601"/><param name="x" value="790"/><param name="icon" value="previous"/><param name="label" value="$VAR[BN_L_Prev]"/><param name="action" value="PlayerControl(Previous)"/><param name="left" value="702"/><param name="right" value="602"/></include>
+			<include content="BNText"><param name="id" value="701"/><param name="x" value="436"/><param name="w" value="130"/><param name="label" value="$VAR[BN_L_Sync]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=sync_menu)"/><param name="left" value="707"/><param name="right" value="702"/></include>
+			<include content="BNText"><param name="id" value="702"/><param name="x" value="574"/><param name="w" value="130"/><param name="label" value="$VAR[BN_L_Subs]"/><param name="action" value="RunPlugin(plugin://plugin.video.nova/?a=subs_menu)"/><param name="left" value="701"/><param name="right" value="710"/></include>
+			<!-- 11.15: Mark (Continue watching, web player.js markB): this video waits in Continue watching from here. Shown
+			     for a video with a place (service.py sets BN.MarkOk: a TMDb title, never live TV), like the web's button -->
+			<control type="group">
+				<visible>String.IsEqual(Window(Home).Property(BN.MarkOk),1)</visible>
+				<include content="BNIconBtn"><param name="id" value="710"/><param name="x" value="716"/><param name="icon" value="bookmark"/><param name="label" value="$VAR[BN_L_Mark]"/><param name="action" value="NotifyAll(plugin.video.nova,mark_now)"/><param name="left" value="702"/><param name="right" value="601"/></include>
+			</control>
+			<include content="BNIconBtn"><param name="id" value="601"/><param name="x" value="790"/><param name="icon" value="previous"/><param name="label" value="$VAR[BN_L_Prev]"/><param name="action" value="PlayerControl(Previous)"/><param name="left" value="710"/><param name="right" value="602"/></include>
 			<include content="BNIconBtn"><param name="id" value="602"/><param name="x" value="864"/><param name="icon" value="rewind"/><param name="label" value="$VAR[BN_L_Rew]"/><param name="action" value="PlayerControl(Rewind)"/><param name="left" value="601"/><param name="right" value="201"/></include>
 			<control type="image">
 				<left>928</left><bottom>18</bottom><width>96</width><height>96</height>

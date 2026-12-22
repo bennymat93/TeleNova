@@ -97,6 +97,23 @@
 			<left>96</left><top>590</top><width>1728</width><height>490</height>
 			<orientation>vertical</orientation><itemgap>0</itemgap><scrolltime tween="cubic" easing="out">{t:dur_mid}</scrolltime>
 			<onup>201</onup>
+			<!-- 11.15: Continue watching that I marked (web app.js marksRow, under the deck): marks.py items, newest first -->
+			<control type="group">
+				<width>1728</width><height>480</height>
+				<visible>Integer.IsGreater(Container(685).NumItems,0)</visible>
+				<control type="label">
+					<left>928</left><top>0</top><width>800</width><height>48</height>
+					<font>{f:title}</font><textcolor>{c:text}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Window.Property(rail685)]</label>
+				</control>
+				<control type="label">
+					<left>0</left><top>0</top><width>900</width><height>48</height>
+					<font>{f:label}</font><textcolor>{c:text2}</textcolor><align>right</align><aligny>center</aligny>
+					<label>$INFO[Container(685).ListItem.Property(peek)]</label>
+					<visible>Control.HasFocus(685)</visible>
+				</control>
+				<bn use="rail_poster" id="685" left="0" top="50" width="1728" onup="201" ondown="690"/>
+			</control>
 			<control type="group">
 				<width>1728</width><height>480</height>
 				<visible>Integer.IsGreater(Container(690).NumItems,0)</visible>
@@ -111,7 +128,7 @@
 					<label>$INFO[Container(690).ListItem.Property(peek)]</label>
 					<visible>Control.HasFocus(690)</visible>
 				</control>
-				<bn use="rail_poster" id="690" left="0" top="50" width="1728" onup="201" ondown="610"/>
+				<bn use="rail_poster" id="690" left="0" top="50" width="1728" onup="685" ondown="610"/>
 			</control>
 			<control type="group">
 				<width>1728</width><height>480</height>

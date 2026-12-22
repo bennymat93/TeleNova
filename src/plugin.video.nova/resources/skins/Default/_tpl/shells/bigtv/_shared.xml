@@ -15,6 +15,14 @@
 				<texture diffuse="bn_mask_land.png" background="true">$INFO[ListItem.Art(landscape)]</texture>
 				<aspectratio>scale</aspectratio><fadetime>200</fadetime>
 			</control>
+			<!-- 11.15: the kav of a Continue watching card (how far along: ListItem.Property(pct)) -->
+			<control type="progress">
+				<left>0</left><top>264</top><width>480</width><height>{t:kav}</height>
+				<texturebg colordiffuse="{c:s3}">bn_white.png</texturebg>
+				<midtexture colordiffuse="{c:accent}">bn_white.png</midtexture>
+				<info>ListItem.Property(pct)</info>
+				<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+			</control>
 			<control type="image">
 				<left>-10</left><top>-10</top><width>500</width><height>290</height>
 				<texture border="18" colordiffuse="{c:focus}">bn_ring.png</texture>

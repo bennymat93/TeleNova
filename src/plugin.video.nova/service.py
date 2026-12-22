@@ -40,7 +40,8 @@ def _rpc(method, params=None):
         return r.get('result')
     except Exception:
         return None
-_HIST_LOCK = threading.Lock()       # 3.3: history.json is written in a thread - one writer at a time
+_HIST_LOCK = threading.Lock()
+_MK_LOCK = threading.Lock()         # 11.15: Continue watching events, one at a time (marks.py)       # 3.3: history.json is written in a thread - one writer at a time
 _SOUNDS = {'seen': None}
 
 
@@ -1167,6 +1168,10 @@ class Player(xbmc.Player):
             self.record_history()
         except Exception as e:
             log('history: %s' % e, xbmc.LOGWARNING)
+        try:                # 11.15: Continue watching (marks.py): this playback really started
+            self.mk_start(path)
+        except Exception as e:
+            log('continue watching: %s' % e, xbmc.LOGWARNING)
         # 6.7.3: the viewer asked for AI subtitles on an earlier episode of this show -> AI again, without a press
         again = False
         try:
@@ -1379,6 +1384,18 @@ class Player(xbmc.Player):
                             seg.setdefault(ck2, cv)
                         community.clear()
                     kind, to = SK.state(seg, t, has_next=episode)
+                # 11.15: Continue watching's end credits (marks.py creditsAt): the learned / community range, or the
+                # credits chapter playing now
+                try:
+                    cr = seg.get('credits')
+                    start = float(cr[0]) if cr else None
+                    if ck in ('credits', 'next'):
+                        start = t if start is None else min(start, t)
+                    mk = getattr(self, 'mk', None)
+                    if start is not None and mk and mk.get('sid') == gen:
+                        mk['segs'] = [{'kind': 'credits', 'start': start}]
+                except (TypeError, ValueError, IndexError):
+                    pass
                 # learning: a forward jump the viewer made by hand (not our button) inside the first minutes
                 skipped = WIN.getProperty('BN.SkipDone')
                 if episode and last_t is not None and t - last_t > 15 and not skipped and ADDON.getSetting('skip_learn') != 'false':
@@ -1467,9 +1484,148 @@ class Player(xbmc.Player):
             threading.Thread(target=later, daemon=True).start()
 
     def onPlayBackStopped(self):
+        self.mk_event('close')          # 11.15: a stop of Continue watching (or the end, inside the end credits)
         self.finish()
 
-    onPlayBackEnded = onPlayBackStopped
+    def onPlayBackEnded(self):
+        self.mk_event('ended')          # 11.15: watched to the end: out of Continue watching
+        self.finish()
+
+    def onPlayBackPaused(self):
+        self.mk_event('pause')          # 11.15: 15 minutes paused = a stop (cancelled by play)
+
+    def onPlayBackResumed(self):
+        self.mk_event('play')
+
+    # ------------------------------------------------------------ 11.15: Continue watching (marks.py / markkodi.py)
+    def video_facts(self):
+        """the playing video as History and Continue watching name it (key, label, play route, TMDb id ...)"""
+        tag = self.getVideoInfoTag()
+        tmdb_id = uid(tag) or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
+        show = tag.getTVShowTitle()
+        s, e = tag.getSeason(), tag.getEpisode()
+        f = {'tmdb': tmdb_id, 'show': show, 's': s, 'e': e, 'title': tag.getTitle(), 'year': tag.getYear()}
+        if show and e > 0:
+            f['label'] = '%s  S%02dE%02d  %s' % (show, s, e, tag.getTitle())
+            f['key'] = 'tv:%s:%s:%s' % (tmdb_id or show, s, e)
+            f['play'] = ('plugin://plugin.video.nova/?' + urlencode({'a': 'play', 'm': 'episode', 'id': tmdb_id, 's': s, 'e': e,
+                                                                     'q': '%s %s' % (show, tag.getTitle())})) if tmdb_id else ''
+        else:
+            f['label'] = tag.getTitle() or xbmc.getInfoLabel('Player.Title')
+            f['key'] = 'movie:%s' % (tmdb_id or f['label'])
+            f['play'] = ('plugin://plugin.video.nova/?' + urlencode({'a': 'play', 'm': 'movie', 'id': tmdb_id, 'q': f['label']})) if tmdb_id else ''
+        f['plot'] = (tag.getPlot() or '')[:300]
+        f['thumb'] = xbmc.getInfoLabel('Player.Art(thumb)')
+        f['fanart'] = xbmc.getInfoLabel('Player.Art(fanart)')
+        f['poster'] = xbmc.getInfoLabel('Player.Art(poster)') or xbmc.getInfoLabel('Player.Art(tvshow.poster)') or f['thumb']
+        return f
+
+    def mk_start(self, path):
+        """a new video: what Continue watching needs of it (only a TMDb title with a place: never live TV) + the
+        'playing' event (the lock and a History row's play-from were for this playback only)"""
+        from resources.lib import markkodi
+        old = getattr(self, 'mk', None)
+        if old and not old.get('closed') and old.get('sid') != self.gen:
+            self.mk_event('close', old)              # replaced without a stop: the old video's stop
+        self.mk = None
+        WIN.clearProperty(markkodi.MARK_OK)
+        live = path.startswith('pvr://') or '/live/' in path or xbmc.getCondVisibility(
+            'PVR.IsPlayingTV | PVR.IsPlayingRadio | VideoPlayer.Content(livetv)')
+        if live or not self.isPlayingVideo():
+            return
+        f = self.video_facts()
+        if not str(f.get('tmdb') or '').isdigit():
+            return                                   # no title to reopen (the web marks the videos of its link lists)
+        ep = f['key'].startswith('tv:')
+        title = f['show'] if ep else (f['title'] or f['label'])
+        meta = {'type': 'tv' if ep else 'movie', 'id': str(f['tmdb']), 'title': title}
+        if ep:
+            meta.update(season=f['s'], episode=f['e'])
+        elif f.get('year'):
+            meta['year'] = f['year']
+        sub = 'S%02dE%02d' % (f['s'], f['e']) if ep else (str(f['year']) if f.get('year') else '')
+        gen = self.gen
+        self.mk = {'sid': gen, 'key': f['key'], 'pos': 0, 'dur': 0, 'started': True, 'paused': False, 'ended': False,
+                   'segs': [], 'title': title, 'sub': sub, 'poster': f['poster'], 'meta': meta,
+                   'history': {'key': f['key'], 'label': f['label'], 'thumb': f['thumb'], 'play': f['play'], 'fanart': f['fanart']}}
+        WIN.setProperty(markkodi.MARK_OK, '1')
+        self.mk_place()
+        self.mk_event('playing')
+        markkodi.pend_clear(f['key'])
+        threading.Thread(target=self.mk_loop, args=(gen,), daemon=True).start()
+
+    def mk_place(self, mk=None):
+        """the place now; a moment with no picture (a stream switch, a seek still loading) keeps the last real one"""
+        mk = mk or getattr(self, 'mk', None)
+        if not mk or mk.get('sid') != self.gen:
+            return mk
+        try:
+            if self.isPlayingVideo():
+                pos, dur = self.getTime(), self.getTotalTime()
+                if pos > 0 and dur > 0:
+                    mk['pos'], mk['dur'] = pos, dur
+            mk['paused'] = bool(xbmc.getCondVisibility('Player.Paused'))
+        except RuntimeError:
+            pass
+        return mk
+
+    def mk_loop(self, gen):
+        while gen == self.gen and not monitor().waitForAbort(2):
+            mk = getattr(self, 'mk', None)
+            if not mk or mk.get('sid') != gen:
+                return
+            self.mk_place(mk)
+
+    def mk_info(self, mk):
+        return dict((k, mk.get(k)) for k in ('sid', 'key', 'pos', 'dur', 'ended', 'paused', 'started', 'segs', 'title', 'sub',
+                                              'poster', 'history', 'meta'))
+
+    def mk_event(self, ev, mk=None):
+        """marks.js event(ev) for the playing video; the stop / end of a video is written in a thread (one at a time)"""
+        mk = mk or getattr(self, 'mk', None)
+        if not mk:
+            return None
+        from resources.lib import markkodi
+        if ev in ('close', 'ended'):
+            if mk.get('closed'):
+                return None
+            mk['closed'] = True
+            if mk.get('sid') == self.gen:
+                self.mk_place(mk)
+            if ev == 'ended':
+                mk['ended'] = True
+            WIN.clearProperty(markkodi.MARK_OK)
+        elif mk.get('sid') == self.gen:
+            self.mk_place(mk)
+        info = self.mk_info(mk)
+
+        def live():                                 # the pause timer's look at the player when it fires
+            cur = getattr(self, 'mk', None)
+            if cur is not mk or mk.get('closed') or mk.get('sid') != self.gen:
+                return None
+            return self.mk_info(self.mk_place(mk))
+
+        def run():
+            with _MK_LOCK:
+                try:
+                    return markkodi.controller().event(ev, info, live)
+                except Exception as e:
+                    log('continue watching %s: %s' % (ev, e), xbmc.LOGWARNING)
+        if ev in ('close', 'ended', 'pause'):
+            threading.Thread(target=run, daemon=True).start()
+            return None
+        return run()
+
+    def mark_now(self):
+        """the player's Mark button (NotifyAll(plugin.video.nova,mark_now)): this video goes to Continue watching here"""
+        mk = getattr(self, 'mk', None)
+        if not mk or mk.get('closed') or mk.get('sid') != self.gen:
+            return
+        from resources.lib import markkodi, marks
+        r = self.mk_event('mark')
+        if r:
+            xbmcgui.Dialog().notification('BN Stream', markkodi.s('mk_credits' if r.get('credits') else 'mk_done',
+                                                                  marks.clock(r.get('t'))), xbmcgui.NOTIFICATION_INFO, 2500)
 
     def onPlayBackStarted(self):
         try:        # asked only while something plays: a stream that closes at once wrote an EXCEPTION line per start
@@ -1539,22 +1695,10 @@ class Player(xbmc.Player):
     def record_history(self):
         if not self.isPlayingVideo():
             return
-        tag = self.getVideoInfoTag()
-        tmdb_id = uid(tag) or xbmc.getInfoLabel('VideoPlayer.UniqueID(tmdb)')
-        show = tag.getTVShowTitle()
-        s, e = tag.getSeason(), tag.getEpisode()
-        if show and e > 0:
-            label = '%s  S%02dE%02d  %s' % (show, s, e, tag.getTitle())
-            key = 'tv:%s:%s:%s' % (tmdb_id or show, s, e)
-            play = ('plugin://plugin.video.nova/?' + urlencode({'a': 'play', 'm': 'episode', 'id': tmdb_id, 's': s, 'e': e,
-                                                                'q': '%s %s' % (show, tag.getTitle())})) if tmdb_id else ''
-        else:
-            label = tag.getTitle() or xbmc.getInfoLabel('Player.Title')
-            key = 'movie:%s' % (tmdb_id or label)
-            play = ('plugin://plugin.video.nova/?' + urlencode({'a': 'play', 'm': 'movie', 'id': tmdb_id, 'q': label})) if tmdb_id else ''
-        entry = {'key': key, 'label': label, 'when': now_str(), 'ts': time.time(), 'play': play,
-                 'plot': (tag.getPlot() or '')[:300], 'thumb': xbmc.getInfoLabel('Player.Art(thumb)'),
-                 'fanart': xbmc.getInfoLabel('Player.Art(fanart)')}
+        f = self.video_facts()
+        key = f['key']
+        entry = {'key': key, 'label': f['label'], 'when': now_str(), 'ts': time.time(), 'play': f['play'],
+                 'plot': f['plot'], 'thumb': f['thumb'], 'fanart': f['fanart']}
 
         def write():
             # 3.3: the file is read and rewritten off the Player callback thread; 500 entries, short plots
@@ -1640,6 +1784,8 @@ class Monitor(xbmc.Monitor):
     def onNotification(self, sender, method, data):
         if sender == 'plugin.video.nova' and method.endswith('ai_now'):
             threading.Thread(target=self.player.ai_now, daemon=True).start()
+        elif sender == 'plugin.video.nova' and method.endswith('mark_now'):     # 11.15: the player's Mark button
+            threading.Thread(target=self.player.mark_now, daemon=True).start()
         elif sender == 'plugin.video.nova' and (method.endswith('ai_lang') or method.endswith('ai_toggle')):
             # V7.0: a new target language restarts at the current position (the old one stays cached); AI off stops
             eng = getattr(self.player, 'engine', None)

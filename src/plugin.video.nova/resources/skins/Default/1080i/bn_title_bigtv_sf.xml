@@ -293,6 +293,16 @@
 							<fadetime>200</fadetime>
 						</control>
 					</control>
+					<control type="progress">
+						<left>20</left>
+						<top>348</top>
+						<width>228</width>
+						<height>6</height>
+						<texturebg colordiffuse="FF1B1B28">bn_white.png</texturebg>
+						<midtexture colordiffuse="FF39E6FF">bn_white.png</midtexture>
+						<info>ListItem.Property(pct)</info>
+						<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
+					</control>
 					<control type="image">
 						<left>10</left>
 						<top>2</top>
@@ -358,6 +368,16 @@
 							<aspectratio>scale</aspectratio>
 							<fadetime>200</fadetime>
 						</control>
+					</control>
+					<control type="progress">
+						<left>20</left>
+						<top>348</top>
+						<width>228</width>
+						<height>6</height>
+						<texturebg colordiffuse="FF1B1B28">bn_white.png</texturebg>
+						<midtexture colordiffuse="FF39E6FF">bn_white.png</midtexture>
+						<info>ListItem.Property(pct)</info>
+						<visible>!String.IsEmpty(ListItem.Property(pct))</visible>
 					</control>
 					<control type="image">
 						<left>10</left>

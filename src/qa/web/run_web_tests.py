@@ -251,6 +251,8 @@ def main():
         for name in ('t_xfer_1114', 't_best_resume_1114', 't_linkscroll_1114', 't_restore_profile_1114', 't_tabs_1114', 't_tg_retire_1114', 't_wasm_own_1114'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
         run('Kodi settings wired (Python)', [sys.executable, os.path.join(HERE, '..', 't_settings_wire_1114.py')], quiet=True)
+        # 11.15: Continue watching on Kodi (marks.py = web marks.js + websync marks merge, same answers; the Kodi wiring)
+        run('Continue watching, Kodi side (Python + Node)', [sys.executable, os.path.join(HERE, '..', 't_marks_kodi.py')], quiet=True)
         # 11.14.1: the owner's six answers (best card rule, update prompt, unaired items)
         for name in ('t_best_1141', 't_update_prompt_1141', 't_unaired_1141'):
             run('%s.js (Node)' % name, [node, os.path.join(HERE, name + '.js')], quiet=True)
