@@ -47,6 +47,8 @@
 			<height>720</height>
 			<orientation>vertical</orientation>
 			<scrolltime tween="cubic" easing="out">200</scrolltime>
+			<onup>100</onup>
+			<ondown>100</ondown>
 			<onleft>201</onleft>
 			<onright>100</onright>
 			<itemlayout width="288" height="80">

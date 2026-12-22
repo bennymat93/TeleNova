@@ -262,7 +262,7 @@ def main():
                      't_idresolve', 't_stremthru', 't_hebrew_only', 't_hints', 't_ktuvitauth', 't_subprobe', 't_send_saved', 't_tnperfrec',
                      't_linkrun', 't_bnwin_core', 't_bnwin_routes', 't_bnwin_build', 't_bnwin_windows', 't_live_table', 't_autosync_keys',
                      't_backup_full', 't_branding', 't_config', 't_hardsub', 't_adfree', 't_exit', 't_postwait', 't_preview_build',
-                     't_check_v10', 't_idanpatch', 't_iptv_merge'):
+                     't_check_v10', 't_idanpatch', 't_iptv_merge', 't_bnseed', 't_kodi_bn_pack'):
             run('%s.py (Python)' % name, [sys.executable, os.path.join(HERE, '..', name + '.py')], quiet=True)
         # V10 P1: the link core twins on the shared vectors (identical answers in JS and Python) + the wiring of matchFile
         run('t_linkcore.js (Node)', [node, os.path.join(HERE, 't_linkcore.js')], quiet=True)
