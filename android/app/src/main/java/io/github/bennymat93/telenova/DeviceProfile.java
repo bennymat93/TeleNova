@@ -75,7 +75,7 @@ final class DeviceProfile {
     private static final Set<String> FOLD_DEVICES = new HashSet<>(java.util.Arrays.asList("felix", "comet", "tangorpro_fold",
             "sc-55d", "sc-55e", "sc-56f", "sc-54d", "sc-54e", "sc-55f"));
     private static final Pattern FOLD_MODEL = Pattern.compile("^(SM-F9\\d\\d|SM-F7\\d\\d|SC-5[456][DEF])", Pattern.CASE_INSENSITIVE);
-    private static final Pattern TV_SOC = Pattern.compile("(amlogic|rockchip|rk3\\d\\d\\d|allwinner|sun\\d|realtek|rtd\\d|hisilicon|mstar|mt5\\d\\d\\d)",
+    private static final Pattern TV_SOC = Pattern.compile("(amlogic|rockchip|rk3\\d\\d\\d|rk30|rk3\\d|allwinner|sun\\d|realtek|rtd\\d|hisilicon|mstar|mt5\\d\\d\\d)",
             Pattern.CASE_INSENSITIVE);
 
     // ------------------------------------------------------------------ result
@@ -221,6 +221,17 @@ final class DeviceProfile {
 
     // ------------------------------------------------------------------ per-class window behaviour (all pure)
     boolean isTv() { return "tv".equals(type); }
+
+    /** 22/12: this device was a TV before (the activity keeps that in its preferences): a box that looks like a tablet
+     *  or an unknown device at this start (its remote not awake yet) stays a TV. A touch screen ends it. */
+    DeviceProfile stickyTv() {
+        if (isTv() || s == null || s.touchInput || f(F_TOUCH) || !("unknown".equals(type) || "tablet".equals(type) || "desktop".equals(type))) return this;
+        tvFamily = "generic";
+        set("tvbox", 0.6, "sticky:tv-before");
+        inputs.clear();
+        inputModel();
+        return this;
+    }
     /** a device a person holds or sits at (system dialogs are fine there): not a TV, not a car unit / box */
     boolean handheldOrDesk() { return "phone".equals(cls) || "tablet".equals(cls) || "foldable".equals(cls) || "desktop".equals(cls); }
     boolean isCar() { return type.startsWith("car") || "automotive_os".equals(type); }

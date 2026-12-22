@@ -99,6 +99,10 @@ final class RemoteKeys {
      *  page's (or the activity's) return value, player = which player is open. Key codes only, never typed characters. */
     static void key(KeyEvent e, String stage, String route, Boolean answer, String player) {
         log(describe(e, stage) + " -> " + route + (answer == null ? "" : " =" + answer));
+        // 22/12: a held arrow repeats 20-30 times a second, each a line in the file on the box's flash: the first repeat
+        // and every 10th one are enough to show the hold
+        int rep = e.getRepeatCount();
+        if (rep > 1 && rep % 10 != 0) return;
         android.view.InputDevice d = e.getDevice();
         RemoteJournal.Key k = new RemoteJournal.Key();
         k.t = System.currentTimeMillis(); k.code = e.getKeyCode(); k.name = KeyEvent.keyCodeToString(e.getKeyCode());

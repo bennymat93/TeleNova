@@ -168,6 +168,16 @@ public class DeviceProfileTest {
         throw new AssertionError("no fixture " + label);
     }
 
+    // 22/12: a box that was a TV before stays one while its remote sleeps at a start; a touch device never becomes one
+    @Test public void stickyTv() {
+        DeviceProfile box = byLabel("Unknown no touch no leanback no battery").stickyTv();
+        assertTrue(box.isTv());
+        assertEquals("dpad", box.input);
+        assertFalse(byLabel("Generic phone").stickyTv().isTv());
+        assertFalse(byLabel("Kiosk tablet without battery").stickyTv().isTv());
+        assertTrue(byLabel("Generic AOSP TV box (trap)").stickyTv().isTv());
+    }
+
     @Test public void tvFamiliesAndInput() {
         assertEquals("fire", byLabel("Fire TV Stick 3rd Gen").tvFamily);
         assertEquals("google", byLabel("Chromecast with Google TV").tvFamily);

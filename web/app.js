@@ -3863,6 +3863,9 @@ function applyCfg() {
   // device profile (plan row 49): 'auto' goes back to what the browser says; never synced (Kodi 4.2.3 rule)
   const dev = ['tv', 'phone', 'desktop'].includes(cfg.device) ? cfg.device : 'auto';
   let natDev = null; try { natDev = window.TeleNovaNative && window.TeleNovaNative.device || null; } catch (e) { natDev = null; }
+  // 22/12: the Android app on an old WebView: its script arrives after this first layout; the app's Java bridge already
+  // knows the device (a TV box drew the tablet layout before)
+  if (!natDev) try { const j = window.TNAndroidJ && TNAndroidJ.device && TNAndroidJ.device(); if (j) natDev = JSON.parse(j); } catch (e) { natDev = null; }
   shellName = SC.pickShell(dev, IS_TV, window.innerWidth || HTML.clientWidth, natDev);
   HTML.setAttribute('data-shell', shellName);
   if (V10) applyZoom();                            // (the 4K desktop scale needs the shell that was just chosen)
@@ -4236,7 +4239,7 @@ document.addEventListener('visibilitychange', guardSoon);
 document.addEventListener('focusin', (e) => {
   const el = e.target;
   if (!el || !el.closest) return;
-  if (isTvShell()) {
+  if (remoteNav()) {                     // 22/12: any remote use (a box seen as a tablet too), as guard() is: the place survives a redraw
     const r = popEl.contains(el) ? popEl : sheetEl.contains(el) ? sheetEl : view.contains(el) ? view : null;
     if (el.classList.contains('skip')) guardSoon();
     else if (r && el !== view && el !== guardEl) lastSpot = {el, root: r, seq: routeSeq, key: el.getAttribute('data-key') || '', idx: Array.prototype.indexOf.call(r.querySelectorAll(FOCUSABLE), el)};
@@ -4493,6 +4496,9 @@ window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => { const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); }, 150);
 });
+// 22/12: the Android app's device profile changed (a remote woke up after the start, the box is a TV after all): the
+// layout follows at once, as on a resize (before this the page kept the tablet layout until the app restarted)
+window.addEventListener('tn-device', () => { const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); });
 try { const mq = matchMedia('(prefers-color-scheme: light)'); const f = () => applyCfg(); if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f); } catch (e) {}
 function netState(first) {
   const off = navigator.onLine === false;

@@ -602,6 +602,8 @@ html[data-shell="phone"] .radiobar .favlabel{display:none}
 @supports not (inset:0){
   .chips>*+*,.actions>*+*,.links>*+*{margin-inline-start:var(--sp-2)}
   .actions>*,.links>*{margin-bottom:var(--sp-2)}
+  .osk>*+*,.osk_kbd>*+*,.osk_hist>*+*{margin-top:5px}
+  .osk_row>*+*,.osk_bar>*+*{margin-inline-start:5px}
 }
 @media (orientation:landscape) and (max-height:520px){
   html[data-shell="phone"] .top{position:static}
@@ -652,8 +654,11 @@ html[data-shell="phone"] .menu.mainmenu>.tile b{white-space:normal;overflow:visi
 /* no button stretched across the screen */
 html[data-shell="phone"] .hero .actions .btn:first-child{flex:0 1 auto}
 .actions,.links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* 22/12: only where flex gap exists (the margins of the old-engine block above stay on old TV-box WebViews) */
+@supports (inset:0){
 .actions>*+*,.links>*+*{margin-inline-start:0}
 .actions>*,.links>*{margin-bottom:0}
+}
 /* the welcome card: as tall as its text, its two buttons side by side */
 .hero.plain{height:auto;min-height:0;max-height:none;padding:var(--sp-5) var(--gutter) var(--sp-4);align-items:flex-start}
 html[data-shell="desktop"] .hero.plain,html[data-shell="tablet"] .hero.plain{height:auto;min-height:0;padding-top:var(--sp-5);padding-bottom:var(--sp-5)}
@@ -703,7 +708,7 @@ html[data-shell="phone"] .panel{padding:12px 14px}
 .osk[hidden]{display:none}
 .osk_bar{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .osk_b{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line,rgba(255,255,255,.16));background:transparent;color:inherit;font:inherit;font-size:var(--fs-1,13px);cursor:pointer}
-.osk_b:hover,.osk_b:focus-visible,.osk_k:focus-visible,.osk_h:focus-visible{border-color:var(--accent);outline:none}
+.osk_b:hover{border-color:var(--accent);outline:none}.osk_b:focus-visible,.osk_k:focus-visible,.osk_h:focus-visible{border-color:var(--accent);outline:none}
 .osk_kbd{display:flex;flex-direction:column;gap:5px;max-width:760px;width:100%;margin:0 auto}
 .osk_kbd[hidden]{display:none}
 .osk_row{display:flex;gap:5px;justify-content:center}
@@ -717,9 +722,15 @@ html[data-shell="phone"] .panel{padding:12px 14px}
 .osk_h{text-align:start;padding:8px 10px;border-radius:8px;border:1px solid var(--line,rgba(255,255,255,.12));background:transparent;color:inherit;font:inherit;cursor:pointer;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .osk_clear{align-self:center}
-html.osk_on #view{padding-bottom:280px}
+html.osk_on #view{padding-bottom:280px;padding-bottom:var(--osk-h,280px)}
 html[data-shell="phone"] .osk_k{min-height:42px;font-size:16px}
 html[data-shell="tv"] .osk_k{min-height:56px;font-size:22px;max-width:80px}
+/* 22/12: the TV page is sized by its width (1rem = 1/120 of it); in px the keys took two thirds of a 960x540 box screen */
+html[data-shell="tv"] .osk_k{min-height:3.5rem;font-size:1.4rem;max-width:5rem}
+html[data-shell="tv"] .osk_k.osk_w{max-width:7rem;font-size:1.1rem}
+html[data-shell="tv"] .osk_kbd,html[data-shell="tv"] .osk_hist{max-width:60rem}
+html[data-shell="tv"] .osk_b{min-height:2.6rem;font-size:1.1rem;padding:0 1rem}
+html[data-shell="tv"] .osk_h{font-size:1.1rem;padding:.5rem .75rem}
 .tile_upd{font:inherit;color:inherit;text-align:inherit;cursor:pointer;border-style:dashed}
 .tile_upd[disabled]{opacity:.7;cursor:progress}
 
@@ -785,7 +796,7 @@ html[data-shell="tv"] .card .t{font-size:var(--fs-2)}
   html[data-input="pointer"] .card:hover .img{transform:translateY(-4px) scale(1.04);box-shadow:var(--e3)}
   html[data-input="pointer"] .card:hover .img::after{opacity:1}}
 .card:focus-visible .img{transform:translateY(-2px) scale(1.03);box-shadow:var(--e3)}
-html[data-shell="tv"] .card:focus .img,html[data-shell="tv"] .card:focus-visible .img{transform:scale(1.08);box-shadow:var(--glow)}
+html[data-shell="tv"] .card:focus .img{transform:scale(1.08);box-shadow:var(--glow)}html[data-shell="tv"] .card:focus-visible .img{transform:scale(1.08);box-shadow:var(--glow)}
 .card.skel .img{box-shadow:none}
 .card.skel .img::after{display:none}
 /* player */
@@ -807,7 +818,7 @@ html.lite .sheet,html.lite .dialog,html.lite .popmenu,html.lite .sug{border:1px 
 html.lite[data-shell="tv"] .rail{transition:none}
 html.lite[data-shell="tv"].rail-open main{opacity:1}
 html.lite[data-shell="tv"].rail-open .rail{border-inline-end:1px solid var(--line)}
-@media (prefers-reduced-motion:reduce){html[data-input="pointer"] .card:hover .img,.card:focus-visible .img{transform:none}}
+@media (prefers-reduced-motion:reduce){html[data-input="pointer"] .card:hover .img{transform:none}.card:focus-visible .img{transform:none}}
 /* 6.5: tidy action rows - primary buttons, then one round "⋯" for the rest (same height as every .btn) */
 .actions .moreacts{flex:none!important;width:var(--ctl);min-width:var(--ctl);height:var(--ctl);min-height:var(--ctl);padding:0;border-radius:50%}
 .actions .moreacts .ico{width:22px;height:22px}
@@ -1040,7 +1051,7 @@ html[data-shell="tv"] .setrow .lab{flex:1 1 28rem}
 html[data-shell="phone"] .morebtn{width:100%;min-width:0}
 @media (max-width:560px){.morebtn{width:100%;min-width:0}}
 html[data-shell="tv"] .morebtn{min-width:24rem;padding:0 2rem}
-html[data-shell="tv"] .morebtn:focus,html[data-shell="tv"] .morebtn:focus-visible{outline:0;box-shadow:var(--glow,var(--e3));background:var(--accent);color:var(--on-accent)}
+html[data-shell="tv"] .morebtn:focus{outline:0;box-shadow:var(--glow,var(--e3));background:var(--accent);color:var(--on-accent)}html[data-shell="tv"] .morebtn:focus-visible{outline:0;box-shadow:var(--glow,var(--e3));background:var(--accent);color:var(--on-accent)}
 
 /* 7.0: compact "continue watching" strip at the very top of Home (phone, tablet, desktop; the TV keeps the hero) */
 .cw-strip{margin:var(--sp-2) 0 var(--sp-1)}
@@ -1050,7 +1061,7 @@ html[data-shell="tv"] .morebtn:focus,html[data-shell="tv"] .morebtn:focus-visibl
 .cw-strip .cw-row::-webkit-scrollbar{display:none}
 .cw-mini{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:8px;width:220px;max-width:72vw;height:52px;padding:4px 10px 4px 4px;border:1px solid var(--line,rgba(255,255,255,.08));border-radius:var(--r-s,10px);background:var(--s1);box-shadow:var(--e1);color:inherit;font:inherit;text-align:start;cursor:pointer;overflow:hidden;scroll-snap-align:start}
 [dir="rtl"] .cw-mini{padding:4px 4px 4px 10px}
-.cw-mini:hover,.cw-mini:focus-visible{border-color:var(--accent);outline:none;box-shadow:var(--e2)}
+.cw-mini:hover{border-color:var(--accent);outline:none;box-shadow:var(--e2)}.cw-mini:focus-visible{border-color:var(--accent);outline:none;box-shadow:var(--e2)}
 .cw-mini .cw-img{position:relative;flex:0 0 auto;width:72px;height:44px;border-radius:7px;background:var(--s2,#222) center/cover no-repeat}
 .cw-mini .cw-play{position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;background:rgba(0,0,0,.55)}
 .cw-mini .cw-play::after{content:'';position:absolute;top:6px;inset-inline-start:7px;border:4px solid transparent;border-inline-start:7px solid #fff;border-inline-end:0}
@@ -1088,7 +1099,7 @@ html[data-shell="phone"] .xferrow,html[data-shell="tablet"] .xferrow{min-height:
 .pindots{font-size:24px;letter-spacing:8px;min-height:32px;direction:ltr}
 .pinkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:var(--sp-2) 0;direction:ltr}
 .pinkey{min-height:56px;font-size:24px;border-radius:var(--r);background:var(--s2);border:1px solid var(--line);color:inherit;cursor:pointer}
-.pinkey:focus-visible,.pinkey:focus{outline:3px solid var(--accent-text);outline-offset:2px}
+.pinkey:focus{outline:3px solid var(--accent-text);outline-offset:2px}.pinkey:focus-visible{outline:3px solid var(--accent-text);outline-offset:2px}
 .pinkey.ok{background:var(--accent-text);color:var(--bg,#000)}
 .pinacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .pinpad.shake{animation:pinshake .35s}
@@ -1293,7 +1304,7 @@ html[data-shell="phone"] .tabs{bottom:0;-webkit-transform:translateZ(0);transfor
 .mi-eps small{color:var(--text3)}
 .st-rows{list-style:none;margin:0 0 var(--sp-4);padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--sp-2)}
 .st-row{display:grid;grid-template-columns:1fr auto;gap:2px var(--sp-2);width:100%;text-align:start;background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:var(--sp-3);color:inherit;font:inherit;cursor:pointer;min-height:var(--ctl)}
-.st-row:hover,.st-row:focus-visible{border-color:var(--accent)}
+.st-row:hover{border-color:var(--accent)}.st-row:focus-visible{border-color:var(--accent)}
 .st-row .st-n{font-size:var(--fs-2);font-weight:700;font-variant-numeric:tabular-nums}
 .st-row .st-s{grid-column:1/-1;margin:0;font-size:.8em}
 .st-rows li.na .st-n{color:var(--text3)}
@@ -1304,7 +1315,7 @@ html[data-shell="phone"] .tabs{bottom:0;-webkit-transform:translateZ(0);transfor
 .st-item{display:block;padding:var(--sp-2) 0;color:inherit;text-decoration:none}
 .st-item small{color:var(--text3)}
 .st-item i{float:inline-end;color:var(--text3);font-style:normal;font-size:.8em}
-a.st-item:focus-visible,a.st-item:hover{color:var(--accent)}
+a.st-item:hover{color:var(--accent)}a.st-item:focus-visible{color:var(--accent)}
 .st-credits{list-style:none;padding:0;margin:0 0 var(--sp-4)}
 .st-credits li{padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
 .st-logo{vertical-align:middle;height:12px;width:auto;opacity:.85}
@@ -1313,7 +1324,7 @@ a.st-item:focus-visible,a.st-item:hover{color:var(--accent)}
 /* 9.4.1: the full lists (paged while scrolling; off-screen rows skip layout), item buttons, the Global catalogue switches */
 .st-list li{content-visibility:auto;contain-intrinsic-size:auto 44px}
 button.st-item{width:100%;text-align:start;background:none;border:0;font:inherit;cursor:pointer}
-button.st-item:focus-visible,button.st-item:hover{color:var(--accent)}
+button.st-item:hover{color:var(--accent)}button.st-item:focus-visible{color:var(--accent)}
 .st-note:empty{display:none}
 .st-end{min-height:48px;display:flex;align-items:center;justify-content:center;gap:var(--sp-2)}
 .st-gc{margin:0 0 var(--sp-4);padding:var(--sp-3);border:1px solid var(--line);border-radius:var(--r)}
@@ -1425,7 +1436,7 @@ html.lite[data-shell="tv"] #view .row:not(.open)>.card:nth-child(n+11){content-v
 @media (pointer:coarse){html .tnh-crumbs button{min-width:44px}}
 /* 10.0.2: the app's device profile (web/device.js): a remote / rotary knob on a shell that is not the TV one (a car, a box)
  * shows the focus on the picture as the TV does; a half-open foldable keeps its fold free of text (vars --hinge-*) */
-html.dpad:not(.tv) .card:focus .img,html.dpad:not(.tv) .card:focus-visible .img{transform:scale(1.06);box-shadow:var(--glow)}
+html.dpad:not(.tv) .card:focus .img{transform:scale(1.06);box-shadow:var(--glow)}html.dpad:not(.tv) .card:focus-visible .img{transform:scale(1.06);box-shadow:var(--glow)}
 html[data-posture="half"] .pl-root{--hinge-gap:max(var(--hinge-r),0px)}
 
 /* 10.0.4: the how-to blocks on the cloud drives page; the torrent settings labels each hold their own input */
@@ -1536,7 +1547,7 @@ html[data-shell="tv"] body .pl-root:not(.pl-idle) .cp-cues,html.tv body .pl-root
    keeps full opacity, so its focus ring and outline stay whole; a focused row is shown undimmed. */
 .unaired>.img,.unaired>.ep-still{opacity:var(--unaired-dim,.6);transition:opacity .15s}
 .cat-ep.unaired>div:not(.img),.card.unaired>.t,.card.unaired>.s,.eprow.unaired>.ep-body{opacity:var(--unaired-text,.8);transition:opacity .15s}
-html .unaired.unaired.unaired:focus>*,html .unaired.unaired.unaired:focus-visible>*,html .unaired.unaired.unaired:focus-within>*{opacity:1}
+html .unaired.unaired.unaired:focus>*,html .unaired.unaired.unaired:focus-within>*{opacity:1}html .unaired.unaired.unaired:focus-visible>*{opacity:1}
 /* 11.14.1 (owner): a not-aired episode row is a plain block with no Play (catalog.js episodeRow): no hand, no hover */
 div.hrow.cat-ep.unaired{cursor:default}html[data-input="pointer"] div.hrow.cat-ep.unaired:hover{background:none}
 /* 11.8.1: Continue watching History: the line about finished videos waiting for Google Drive, with its link */

@@ -92,7 +92,8 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean tv;                       // the page gets "Android TV" in the user agent (profile.tvUserAgent)
     private DeviceProfile profile;            // V10: which device this is (DeviceProfile.java / DeviceSignals.java)
-    private String deviceJs = "", deviceJson = "";
+    private String deviceJs = "";
+    private volatile String deviceJson = "";     // 22/12: read by LegacyBridge.device() on the page's thread
     private ScriptHandler deviceScript;       // device.js + the current profile, injected after shell.js
     private int inT, inR, inB, inL;           // the insets the page is kept inside (px)
     private boolean nativeOpen, nativePlaying; // the app's own player (NativePlayer) is open / plays
@@ -101,6 +102,7 @@ public class MainActivity extends Activity {
     private volatile boolean live;            // true: the site is shown; false: the files inside the APK
     private boolean sslFailed;                // the site's certificate was refused in this run
     private boolean liveFailed;               // the site could not be loaded in this run -> built-in copy
+    private boolean webPaused;                // 22/12: WebView.onPause() while the app is behind another one
     private String shellJs = "";
     private boolean docStartScript;
     private boolean pageReady;
@@ -142,6 +144,10 @@ public class MainActivity extends Activity {
             if (tok == null || !tok.equals(bridgeTok) || tok.isEmpty()) return;
             ui.post(() -> { if (web != null && appPage()) onMessage(msg, jsReply); });
         }
+        /** 22/12: the device profile while the page starts. An old WebView gets shell.js / device.js only once the page
+         *  has loaded, after app.js chose its layout; this object is there from the first line of the page. Only the
+         *  device class (no personal data), as device.js gives it later. */
+        @android.webkit.JavascriptInterface public String device() { String j = deviceJson; return j == null ? "" : j; }
     }
 
     private static final class Save { File tmp; File dir; String name; OutputStream out; }
@@ -206,7 +212,7 @@ public class MainActivity extends Activity {
         RemoteJournal.init(new File(getFilesDir(), "remotelog"));          // 11.4.4: remote log (docs/REMOTE_LOG.md)
         // V10: the device class from real signals (leanback / automotive / touch / input devices / screen / battery);
         // "Android TV" in the user agent for every TV-type device (also TV boxes without leanback), never for cars
-        profile = DeviceProfile.classify(DeviceSignals.read(this, 0, 0, 0, 0));
+        profile = sticky(DeviceProfile.classify(DeviceSignals.read(this, 0, 0, 0, 0)));
         deviceJson = profile.toJson();
         tv = profile.tvUserAgent();
         if (BuildConfig.DEBUG) android.util.Log.i("TNDevice", deviceJson);     // debug builds only: emulator checks
@@ -381,6 +387,10 @@ public class MainActivity extends Activity {
         try {
             android.content.pm.PackageInfo pi = WebViewCompat.getCurrentWebViewPackage(this);
             if (pi == null || !LinkRouter.webViewTooOld(pi.versionName)) return;
+            // 22/12: a box that cannot update its WebView (no store) heard it at every start: once "don't show again", not for
+            // this WebView version any more
+            final String seenKey = "wv_never_" + pi.versionName;
+            if (prefs.getBoolean(seenKey, false)) return;
             final String pkg = pi.packageName;
             new AlertDialog.Builder(this).setTitle(R.string.wv_old_title)
                     .setMessage(getString(R.string.wv_old_text, pi.versionName == null ? "?" : pi.versionName))
@@ -390,7 +400,8 @@ public class MainActivity extends Activity {
                             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                             catch (Exception x) { Toast.makeText(this, R.string.wv_no_store, Toast.LENGTH_LONG).show(); }
                         }
-                    }).setNegativeButton(R.string.upd_no, null).show();
+                    }).setNegativeButton(R.string.upd_no, null)
+                    .setNeutralButton(R.string.wv_never, (d, w) -> prefs.edit().putBoolean(seenKey, true).apply()).show();
         } catch (Throwable t) { /* no WebView package info: nothing to say */ }
     }
 
@@ -476,7 +487,8 @@ public class MainActivity extends Activity {
 
     private void refreshDevice() {
         if (web == null || isFinishing()) return;
-        DeviceProfile np = DeviceProfile.classify(DeviceSignals.read(this, inT, inR, inB, inL)).withFold(foldState, foldRect, foldVert);
+        DeviceProfile np = sticky(DeviceProfile.classify(DeviceSignals.read(this, inT, inR, inB, inL))).withFold(foldState, foldRect, foldVert);
+        boolean wasTv = tv;
         profile = np;
         String j = np.toJson();
         if (j.equals(deviceJson)) return;
@@ -484,6 +496,28 @@ public class MainActivity extends Activity {
         addDeviceScript();
         if (BuildConfig.DEBUG) android.util.Log.i("TNDevice", j);
         web.evaluateJavascript("window.__tnDev&&__tnDev(" + j + ")", null);
+        // 22/12: the box turned out to be a TV (its remote woke up after the start) or stopped being one: the user agent,
+        // the OK key's first stop and the page's layout follow now, not at the next start of the app
+        if (np.tvUserAgent() != wasTv) {
+            tv = np.tvUserAgent();
+            ((TnWebView) web).okFirst = np.dpadFirst() && np.isTv();
+            try {
+                WebSettings ws = web.getSettings();
+                String ua = ws.getUserAgentString().replace(" Android TV", "");
+                if (tv) ua = ua.replace(" TeleNovaApp/", " Android TV TeleNovaApp/");
+                ws.setUserAgentString(ua);
+            } catch (Throwable t) { /* the page still gets the profile through tn-device */ }
+            RemoteKeys.log("device: tv=" + tv + " (" + np.cls + ")");
+        }
+    }
+
+    /** 22/12: once this device was a TV it stays one (see DeviceProfile.stickyTv); a TV now is remembered. */
+    private DeviceProfile sticky(DeviceProfile p) {
+        try {
+            if (prefs != null && prefs.getBoolean("seen_tv", false)) p = p.stickyTv();
+            if (prefs != null && p.isTv() && !prefs.getBoolean("seen_tv", false)) prefs.edit().putBoolean("seen_tv", true).apply();
+        } catch (Throwable t) { /* the plain profile */ }
+        return p;
     }
 
     /** device.js with the current profile in front (window.__tnDevInit), registered AFTER shell.js. */
@@ -567,12 +601,19 @@ public class MainActivity extends Activity {
         }
         // a video does not go on playing behind the screen; radio (audio) does
         if (web != null) web.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{if(v.videoWidth>0)v.pause()}catch(e){}})", null);
+        // 22/12: behind another TV app the page's drawing and animations rest (a weak box has no power to spare); not
+        // while its radio / music plays on
+        boolean audioOn = pageAudio || (nplay != null && nplay.active() && nplay.audioOnly() && nplay.wantsPlay());
+        if (web != null && !audioOn && !isChangingConfigurations() && !isFinishing() && !webPaused) { web.onPause(); webPaused = true; }
     }
 
     @Override protected void onStart() {
         super.onStart();
         PlaybackService.stop(this);                          // back in front: the notification is not needed
         if (official != null) official.onStart();
+        if (webPaused && web != null) { web.onResume(); webPaused = false; }
+        // 22/12: on the built-in copy after a slow start: the site is tried again when the app comes back
+        if (liveFailed) ui.postDelayed(backOnlineRetry, 1500);
     }
 
     @Override protected void onDestroy() {
@@ -659,8 +700,10 @@ public class MainActivity extends Activity {
     /** Back on the site after a start on the built-in copy - but never in the middle of a sign-in, a load or a save:
      *  the page says so (TN.busy, web 6.5.1); then it is asked again in 30 s. A page without TN.busy is never busy. */
     private void backOnline() {
-        if (web == null || !liveFailed || live || "bundled".equals(prefs.getString("mode", "auto"))
-                || playing || nativeOpen || customView != null || !pageReady) return;
+        if (web == null || !liveFailed || live || "bundled".equals(prefs.getString("mode", "auto"))) return;
+        // 22/12: a network that was there all along (only a slow first load) sends no "available" again: the site is
+        // tried every 2 minutes for as long as the built-in copy shows, never in the middle of playing
+        if (playing || nativeOpen || customView != null || !pageReady) { ui.removeCallbacks(backOnlineRetry); ui.postDelayed(backOnlineRetry, 120000); return; }
         web.evaluateJavascript("(function(){try{return !!(window.TN&&TN.busy&&TN.busy())}catch(e){return false}})()", v -> {
             if ("true".equals(v)) { ui.removeCallbacks(backOnlineRetry); ui.postDelayed(backOnlineRetry, 30000); }
             else if (web != null && liveFailed && !live && !playing && !nativeOpen && customView == null) refresh();
@@ -844,7 +887,7 @@ public class MainActivity extends Activity {
             playing = false;
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             ui.removeCallbacks(liveTimeout);
-            if (live && isApp(Uri.parse(url))) ui.postDelayed(liveTimeout, 15000);
+            if (live && isApp(Uri.parse(url))) ui.postDelayed(liveTimeout, profile != null && profile.isTv() ? 30000 : 15000);   // 22/12: TV boxes are slow to start
             if (!docStartScript && isApp(Uri.parse(url))) { injectShell(v, true); }
         }
 
@@ -902,6 +945,7 @@ public class MainActivity extends Activity {
             ui.removeCallbacks(liveTimeout);
             liveFailed = true; live = false;
             web.loadUrl(BASE + startHash);
+            ui.removeCallbacks(backOnlineRetry); ui.postDelayed(backOnlineRetry, 120000);   // 22/12: the site again in 2 minutes
             Toast.makeText(this, sslFailed ? R.string.offline_clock : R.string.offline_copy, Toast.LENGTH_LONG).show();
         });
     }
@@ -1117,7 +1161,13 @@ public class MainActivity extends Activity {
         }
         // media keys (headset, Bluetooth, steering wheel, remote): the app's own player when no page element wants them
         if (nplay != null && nplay.active() && customView == null && isMediaKey(k)) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) mediaKeyToPlayer(k);
+            boolean seekKey = k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || k == KeyEvent.KEYCODE_MEDIA_REWIND;
+            // 22/12: a held >> / << seeks on, faster the longer it is held (10 s, then 30 s, then 60 s steps, every 3rd repeat)
+            if (e.getAction() == KeyEvent.ACTION_DOWN && seekKey && e.getRepeatCount() > 0) {
+                int r = e.getRepeatCount();
+                if (r % 3 == 0) nplay.seekBy((k == KeyEvent.KEYCODE_MEDIA_REWIND ? -1 : 1) * (r < 15 ? 10 : r < 45 ? 30 : 60));
+            }
+            else if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) mediaKeyToPlayer(k);
             return true;
         }
         // V10: a game pad: Start = menu, X / Y = play / pause, L1 / R1 = seek 10 s, B = Back, A = OK (the page knows Enter / D-pad centre)

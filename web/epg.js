@@ -400,7 +400,7 @@
 .epgg-track{display:flex;flex:0 0 auto}.epgg-tick{flex:0 0 auto;box-sizing:border-box;padding:6px 6px;font-size:.8em;opacity:.8;border-inline-start:1px solid var(--panel2)}
 .epgg-gap{flex:0 0 auto}.epgg-p{flex:0 0 auto;box-sizing:border-box;background:transparent;color:inherit;border:0;border-inline-start:1px solid var(--panel2);font:inherit;font-size:.85em;padding:6px 8px;text-align:start;overflow:hidden;white-space:nowrap;cursor:pointer;min-height:3.2em}
 .epgg-p b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis}.epgg-p small{opacity:.65}
-.epgg-p.on{background:rgba(128,128,128,.22)}.epgg-p:hover,.epgg-p:focus-visible,.epgg-ch:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.epgg-p.on{background:rgba(128,128,128,.22)}.epgg-p:hover,.epgg-p:focus,.epgg-ch:focus{outline:2px solid var(--accent);outline-offset:-2px}.epgg-p:focus-visible,.epgg-ch:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .epgg-now{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);pointer-events:none;z-index:1}
 html.tv .epgg-p:focus,html.tv .epgg-ch:focus{outline:4px solid var(--accent);outline-offset:-4px}
 @media (max-width:600px){.epgg{--epgg-ch:6.5rem}}`;

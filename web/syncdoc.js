@@ -32,7 +32,7 @@
   const asList = (x) => (Array.isArray(x) ? x : []);
   const get = (o, k) => (isDict(o) && has(o, k) ? o[k] : undefined);
   function truthy(x) {                             // Python's truth of a JSON value
-    if (x === null || x === undefined || x === false || x === 0 || x === '' || x === 0n) return false;
+    if (x === null || x === undefined || x === false || x === 0 || x === '' || (typeof x === 'bigint' && Number(x) === 0)) return false;   // 22/12: no 0n literal: it is a syntax error before Chrome 67 (the whole app stopped on old TV boxes)
     if (x instanceof PyFloat) return x.v !== 0;
     if (Array.isArray(x)) return x.length > 0;
     if (typeof x === 'object') return Object.keys(x).length > 0;
@@ -58,7 +58,7 @@
     return (x < 0 ? '-' : '') + out;
   }
   function numRepr(n) {                            // a plain JS number: whole = a Python int, anything else = a float
-    if (Number.isInteger(n)) return Number.isSafeInteger(n) ? String(n === 0 ? 0 : n) : BigInt(n).toString();   // exact digits, as a Python int
+    if (Number.isInteger(n)) return Number.isSafeInteger(n) || typeof BigInt !== 'function' ? String(n === 0 ? 0 : n) : BigInt(n).toString();   // exact digits, as a Python int
     return floatRepr(n);
   }
 
@@ -163,7 +163,7 @@
       i = NUM.lastIndex;
       const v = Number(m[0]);
       if (m[1] || m[2]) return Number.isInteger(v) ? new PyFloat(v) : v;
-      return Number.isSafeInteger(v) ? v : BigInt(m[0]);            // an int too large for a JS number keeps its digits
+      return Number.isSafeInteger(v) || typeof BigInt !== 'function' ? v : BigInt(m[0]);            // an int too large for a JS number keeps its digits
     }
     function string() {
       let j = i + 1;

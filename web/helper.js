@@ -113,6 +113,12 @@
       if (!base) throw err('needs_helper', 'needs helper');
       try { return await viaHelper(base, url, opts, 0); } catch (e) {
         if (opts.orDirect && e && e.code === 'helper_refused') return direct();
+        // 22/12: a host sent to the helper only because one direct try failed (a Wi-Fi hiccup) and the helper does not
+        // serve it (the Android app's built-in helper serves a fixed list): straight again, not blocked for the session
+        if (e && e.code === 'helper_refused' && via !== 'helper' && directFailed.has(host) && !NO_CORS.includes(host)) {
+          directFailed.delete(host);
+          return direct();
+        }
         throw e;
       }
     }

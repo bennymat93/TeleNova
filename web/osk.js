@@ -232,6 +232,8 @@
     kbd.hidden = false;
     kbdOpen = true;
     doc.documentElement.classList.add('osk_on');
+    // 22/12: the page below scrolls clear of the keyboard as tall as it really is (on a TV box it was most of the screen)
+    try { doc.documentElement.style.setProperty('--osk-h', (wrapEl().offsetHeight + 16) + 'px'); } catch (e) { /* 280px */ }
     const first = kbd.querySelector('.osk_k');
     if ((tv() || keys === true) && first) first.focus();   // the remote starts on the keys
     if (tv() && target && target.scrollIntoView) try { target.scrollIntoView({block: 'center'}); } catch (e) { /* stays */ }

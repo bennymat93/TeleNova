@@ -38,6 +38,13 @@ for (const f of files) {
     [/AbortSignal\.any\(/, 'AbortSignal.any'],
     [/Array\.fromAsync\(/, 'Array.fromAsync'],
     [/\.randomUUID\(/, 'crypto.randomUUID (Safari 15.4)'],
+    // 22/12: syntax that stops the whole file on the old WebViews of TV boxes (Android 9 ships Chrome 66-69): a BigInt
+    // literal (Chrome 67; syncdoc.js had 0n and every Android 9 box showed only the "browser too old" panel), optional
+    // chaining / ?? (80), logical assignment (85)
+    [/[^\w.$'"]\d+n\b/, 'a BigInt literal like 0n (Chrome 67)'],
+    [/[\w)\]]\?\.[\w$[(]/, 'optional chaining ?. (Chrome 80)'],
+    [/[\w)\]'"] *\?\? *[\w$('"[{!-]/, 'nullish ?? (Chrome 80)'],
+    [/(\|\||&&|\?\?)=/, 'logical assignment ||= &&= ??= (Chrome 85)'],
   ];
   for (const [rx, what] of rules) {
     const m = rx.exec(code);
@@ -50,6 +57,17 @@ for (const p of walk(path.join(WEB, 'vendor')).filter((x) => /\.m?js$/.test(x)))
   const name = path.basename(p), has = LOOKBEHIND.test(fs.readFileSync(p, 'utf8'));
   if (KNOWN[name]) ok(has, `web/vendor ${name} no longer has a look-behind: drop it from KNOWN`);
   else ok(!has, `web/vendor ${path.relative(WEB, p)}: look-behind`);
+}
+// 22/12: a selector list that mixes :focus-visible with other selectors: an engine without :focus-visible (Chrome < 86,
+// the WebView of many TV boxes) drops the whole rule, so the other selectors lost their focus mark too
+for (const f of fs.readdirSync(WEB).filter((x) => /\.(js|css)$/.test(x))) {
+  const s = fs.readFileSync(path.join(WEB, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rx = /([^{}'"`]+)\{/g;
+  let m;
+  while ((m = rx.exec(s))) {
+    const parts = m[1].split(','), fv = parts.filter((p) => p.includes(':focus-visible'));
+    ok(!fv.length || fv.length === parts.length, `web/${f}:${s.slice(0, m.index).split('\n').length}: :focus-visible in a mixed list: ${m[1].trim().slice(0, 100)}`);
+  }
 }
 // what the rules above allow because polyfill.js supplies it
 {

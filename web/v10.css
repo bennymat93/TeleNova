@@ -297,7 +297,7 @@ html[data-ui="v10"]:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-
 @supports (height:1dvh){html[data-ui="v10"]:not([data-shell="phone"]) .sheet.sz-player .iptv-player{max-height:calc(100dvh / var(--uiz,1) - 15rem);min-height:calc(40dvh / var(--uiz,1))}}
 
 /* ---------------------------------------------------------------- U5: seen on the comparison pictures */
-html[data-ui="v10"][data-shell="tv"] .card:focus .img,html[data-ui="v10"][data-shell="tv"] .card:focus-visible .img{transform:none}
+html[data-ui="v10"][data-shell="tv"] .card:focus .img{transform:none}html[data-ui="v10"][data-shell="tv"] .card:focus-visible .img{transform:none}
 html[data-ui="v10"][data-shell="phone"]:not([data-theme-pack]) .tabs{background:var(--s1)!important}
 html[data-ui="v10"][dir="rtl"] .vtxt h1,html[data-ui="v10"][dir="rtl"] .vmini b{text-align:right}
 html[data-ui="v10"][lang="ru"][data-shell="tv"] .vresume{grid-template-columns:minmax(0,.6fr) minmax(0,1.2fr)}

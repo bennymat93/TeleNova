@@ -68,6 +68,7 @@
     <string name="renderer_failed">The page keeps failing to load (low memory?). Close other apps and start BN Stream again.</string>
     <string name="renderer_restarted">The page was restarted (the system freed its memory)</string>
     <string name="wv_old_title">Update Android System WebView</string>
+    <string name="wv_never">Don\'t show again</string>
     <string name="wv_old_text">This device\'s web engine (Android System WebView %1$s) is too old for BN Stream, so some screens may not work. Update it in the app store, then start BN Stream again.</string>
     <string name="wv_update">Update</string>
     <string name="wv_no_store">No app store on this device: update Android System WebView or Chrome from the system settings.</string>

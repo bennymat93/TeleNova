@@ -67,6 +67,7 @@
     <string name="renderer_failed">Страница постоянно не загружается (мало памяти?). Закройте другие приложения и запустите BN Stream снова.</string>
     <string name="renderer_restarted">Страница перезапущена (система освободила её память)</string>
     <string name="wv_old_title">Обновите Android System WebView</string>
+    <string name="wv_never">Больше не показывать</string>
     <string name="wv_old_text">Веб-движок устройства (Android System WebView %1$s) слишком старый для BN Stream, поэтому часть экранов может не работать. Обновите его в магазине приложений и запустите BN Stream снова.</string>
     <string name="wv_update">Обновить</string>
     <string name="wv_no_store">На устройстве нет магазина приложений: обновите Android System WebView или Chrome в настройках системы.</string>
