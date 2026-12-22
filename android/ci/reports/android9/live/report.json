@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3226",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2836\nTotalTime: 2836\nWaitTime: 2963\nComplete",
+    "pid": "3450",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2159\nTotalTime: 2159\nWaitTime: 2174\nComplete",
     "log": ""
    }
   },
@@ -21,11 +21,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.8",
+    "web": "11.14.2",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/10.0.8-debug BNStream/10.0.8-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug",
     "dataShell": "phone",
     "dev": "",
     "bigint": true,
@@ -40,41 +40,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     1,
-     2,
      3,
      4,
-     5
+     1,
+     5,
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      636,
+      1381,
       ""
      ],
      [
       2,
       true,
-      802,
+      1575,
       ""
      ],
      [
       3,
       true,
-      853,
+      1137,
       ""
      ],
      [
       4,
       true,
-      1287,
+      1169,
       ""
      ],
      [
       5,
       true,
-      1398,
+      1533,
       ""
      ]
     ],
@@ -87,7 +87,7 @@
      [
       "clock",
       true,
-      "0"
+      "1"
      ],
      [
       "net",
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "1,2,3,4,5"
+      "3,4,1,5,2"
      ]
     ]
    }
@@ -108,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 4878,
+    "connectMs": 5787,
     "authKey": true,
     "dc": 4,
-    "answer": "ok:US",
-    "ms": 5044
+    "answer": "ok:CA",
+    "ms": 5976
    }
   },
   {
@@ -129,15 +129,15 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-14 09:07:20",
+    "body": "2026-12-22 20:58:49",
     "helper": "https://helper.telenova.invalid"
    }
   },
   {
    "name": "player plays a public HLS stream",
-   "ok": false,
+   "ok": true,
    "info": {
-    "time": 0,
+    "time": 3.9,
     "native": false
    }
   },
@@ -159,27 +159,27 @@
      [
       "movies",
       "movies",
-      1395
+      1392
      ],
      [
       "tv",
       "tv",
-      1119
+      1169
      ],
      [
       "live",
       "live",
-      3133
+      3054
      ],
      [
       "radio",
       "radio",
-      7822
+      7928
      ],
      [
       "youtube",
       "youtube",
-      1614
+      1863
      ],
      [
       "telegram",
@@ -189,12 +189,12 @@
      [
       "library",
       "library",
-      1830
+      1907
      ],
      [
       "catalog",
       "catalog",
-      1395
+      1392
      ],
      [
       "browse",
@@ -229,7 +229,7 @@
      [
       "srcedit",
       "srcedit",
-      267
+      291
      ],
      [
       "srccheck",
@@ -244,7 +244,7 @@
      [
       "gdrive",
       "gdrive",
-      169
+      194
      ],
      [
       "services",
@@ -269,12 +269,12 @@
      [
       "devcheck",
       "devcheck",
-      2123
+      2066
      ],
      [
       "status",
       "status",
-      1166
+      1167
      ],
      [
       "stats",
@@ -314,7 +314,7 @@
      [
       "ha",
       "ha",
-      64
+      269
      ]
     ],
     "empty": [],
@@ -327,7 +327,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 599,
+    "len": 610,
     "telegram": true,
     "state": "off"
    }
@@ -335,7 +335,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "e::handleMessage(android::Message const&)+34)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #14 pc 0001364e  /system/lib/libutils.so (android::Looper::pollInner(int)+414)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #15 pc 0001340b  /system/lib/libutils.so (android::Looper::pollOnce(int, int*, int*, void**)+43)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #16 pc 0008662d  /system/lib/libsurfaceflinger.so (android::impl::MessageQueue::waitMessage()+109)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #17 pc 00098c6d  /system/lib/libsurfaceflinger.so (android::SurfaceFlinger::run()+45)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #18 pc 00002884  /system/bin/surfaceflinger (main+1172)\n12-14 08:06:24.115  1782  1782 F DEBUG   :     #19 pc 000c0f54  /system/lib/libc.so (__libc_init+100)\n"
+   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-22 19:58:05.311  1917  1917 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-22 19:58:05.311  1917  1917 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-22 19:58:05.311  1917  1917 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-22 19:58:05.311  1917  1917 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-22 19:58:05.311  1917  1917 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-22 19:58:05.311  1917  1917 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
   },
   {
    "name": "release APK installs and starts",
@@ -343,6 +343,12 @@
    "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
- "ok": false,
- "mode": "live"
+ "ok": true,
+ "net": {
+  "online": true,
+  "how": "validated",
+  "revived": false
+ },
+ "mode": "live",
+ "skipped": []
 }

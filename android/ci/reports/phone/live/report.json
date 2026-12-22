@@ -11,8 +11,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "2910",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3032\nWaitTime: 3057\nComplete",
+    "pid": "3327",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 3989\nWaitTime: 4060\nComplete",
     "log": ""
    }
   },
@@ -21,11 +21,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "10.0.8",
+    "web": "11.14.2",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/10.0.8-debug BNStream/10.0.8-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.4.0-debug BNStream/11.4.0-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -41,40 +41,40 @@
     "reason": null,
     "reachable": [
      1,
-     5,
      4,
      3,
+     5,
      2
     ],
     "dcs": [
      [
       1,
       true,
-      392,
+      365,
       ""
      ],
      [
       2,
       true,
-      1141,
+      1100,
       ""
      ],
      [
       3,
       true,
-      641,
+      663,
       ""
      ],
      [
       4,
       true,
-      629,
+      540,
       ""
      ],
      [
       5,
       true,
-      618,
+      718,
       ""
      ]
     ],
@@ -97,7 +97,7 @@
      [
       "tg",
       true,
-      "1,5,4,3,2"
+      "1,4,3,5,2"
      ]
     ]
    }
@@ -108,11 +108,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3131,
+    "connectMs": 2906,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3373
+    "ms": 3148
    }
   },
   {
@@ -129,7 +129,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-14 09:07:13",
+    "body": "2026-12-22 20:59:22",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -137,7 +137,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.4,
+    "time": 3.1,
     "native": false
    }
   },
@@ -159,27 +159,27 @@
      [
       "movies",
       "movies",
-      886
+      1352
      ],
      [
       "tv",
       "tv",
-      1090
+      1140
      ],
      [
       "live",
       "live",
-      3168
+      3096
      ],
      [
       "radio",
       "radio",
-      7731
+      7835
      ],
      [
       "youtube",
       "youtube",
-      1588
+      1775
      ],
      [
       "telegram",
@@ -189,12 +189,12 @@
      [
       "library",
       "library",
-      1787
+      1862
      ],
      [
       "catalog",
       "catalog",
-      1355
+      1352
      ],
      [
       "browse",
@@ -229,7 +229,7 @@
      [
       "srcedit",
       "srcedit",
-      267
+      291
      ],
      [
       "srccheck",
@@ -244,7 +244,7 @@
      [
       "gdrive",
       "gdrive",
-      169
+      194
      ],
      [
       "services",
@@ -269,12 +269,12 @@
      [
       "devcheck",
       "devcheck",
-      1931
+      1873
      ],
      [
       "status",
       "status",
-      1169
+      1168
      ],
      [
       "stats",
@@ -314,7 +314,7 @@
      [
       "ha",
       "ha",
-      65
+      270
      ]
     ],
     "empty": [],
@@ -327,7 +327,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 529,
+    "len": 540,
     "telegram": true,
     "state": "off"
    }
@@ -344,5 +344,11 @@
   }
  ],
  "ok": true,
- "mode": "live"
+ "net": {
+  "online": true,
+  "how": "validated",
+  "revived": false
+ },
+ "mode": "live",
+ "skipped": []
 }
