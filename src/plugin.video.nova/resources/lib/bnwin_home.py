@@ -305,7 +305,7 @@ def open_window(xml_base, route, args):
             B.HOME.setProperty(ALIVE, 'p%f' % time.time())
             B.HOME.clearProperty(RESHELL)
             B.show(Home, xml_base, route, args)
-            if not B.HOME.getProperty(RESHELL) or xbmc.Monitor().abortRequested():
+            if not B.HOME.getProperty(RESHELL) or B.monitor().abortRequested():
                 break
     finally:
         B.HOME.clearProperty(ALIVE)

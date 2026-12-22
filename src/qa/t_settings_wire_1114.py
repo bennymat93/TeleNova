@@ -186,7 +186,9 @@ for d in sorted(os.listdir(SRC)):
         check('NovaTV' not in head, '%s: no NovaTV in name / provider-name' % d)
         check('NovaTV' not in re.sub(r'<news>.*?</news>|<!--.*?-->', '', read(p), flags=re.S), '%s: no NovaTV in summary / description' % d)
         prov = re.search(r'provider-name="([^"]*)"', head).group(1)
-        check(prov in ('BN Stream', 'TeleScope'), '%s: provider-name %s' % (d, prov))
+        # the skin keeps the credit Estuary's licence asks for: "BN Stream (based on Estuary by ...)"
+        check(prov in ('BN Stream', 'TeleScope') or (d == 'skin.bnstream' and prov.startswith('BN Stream (based on Estuary')),
+              '%s: provider-name %s' % (d, prov))
 
 
 def strings_of(path):

@@ -485,7 +485,7 @@ def _show_once(cls, xml_base, route, args):
     again = False
     try:
         w.doModal()
-        again = getattr(w, 'reopen', False) and not xbmc.Monitor().abortRequested()
+        again = getattr(w, "reopen", False) and not monitor().abortRequested()
     finally:
         # 18/12: the window is gone, also when Kodi closed it itself (a skin reload after an add-on update): the
         # workers still filling it stop before they touch its controls again (the reload frees them; a worker that
