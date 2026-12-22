@@ -607,7 +607,7 @@ public class MainActivity extends Activity {
         // 22/12: behind another TV app the page's drawing and animations rest (a weak box has no power to spare); not
         // while its radio / music plays on
         boolean audioOn = pageAudio || (nplay != null && nplay.active() && nplay.audioOnly() && nplay.wantsPlay());
-        if (web != null && !audioOn && !isChangingConfigurations() && !isFinishing() && !webPaused) { web.onPause(); webPaused = true; }
+        if (web != null && !audioOn && !webPaused) { web.onPause(); webPaused = true; }
     }
 
     @Override protected void onStart() {
