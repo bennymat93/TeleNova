@@ -322,6 +322,7 @@ const PROXY_VARY = 'Origin, X-TN-Target, X-TN-Cookie, Range, Authorization, X-St
 //   POST /gdtv/token  form: grant_type=urn:ietf:params:oauth:grant-type:device_code + device_code, or
 //                     grant_type=refresh_token + refresh_token (the TV keeps its sign-in past the first hour)
 //                     -> {access_token, expires_in, refresh_token?, scope, token_type} or Google's {error}
+//   GET  /gdtv/status -> 200 {ok: true} when set up, else 503 {error: 'notset'} (asks nothing of Google)
 // No other grant and no other scope passes. Without both secrets: 503 {"error":"notset"}. Nothing is kept or logged.
 export const GDTV = {
   SCOPES: ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.appdata'],
@@ -362,6 +363,17 @@ export function gdtvForm(kind, p, c) {
   return {error: 'grant'};
 }
 async function gdtvRoute(request, env, url, origin, okOrigins) {
+  // 23/12: GET /gdtv/status -> 200 {"ok":true} when both secrets are set, else 503 {"error":"notset"}: the page asks
+  // once before it shows the code button (it used to show it, and only a press told that nothing was set up). Nothing
+  // of the secrets is in the answer.
+  if (url.pathname === '/gdtv/status') {
+    if (request.method !== 'GET') return fail(405, 'method', origin, okOrigins);
+    if (!gdtvCreds(env)) return fail(503, 'notset', origin, okOrigins);
+    const h = cors(origin, okOrigins);
+    h.set('content-type', 'application/json');
+    h.set('cache-control', 'no-store');
+    return new Response('{"ok":true}', {status: 200, headers: h});
+  }
   const kind = url.pathname === '/gdtv/code' ? 'code' : url.pathname === '/gdtv/token' ? 'token' : '';
   if (!kind) return fail(404, 'none', origin, okOrigins);
   if (request.method !== 'POST') return fail(405, 'method', origin, okOrigins);

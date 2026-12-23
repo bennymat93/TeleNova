@@ -309,9 +309,12 @@
     };
     // Drive: signed in on this device (this tab's token, or a TV / car code sign-in's refresh token) - read without
     // loading gdrive.js; nothing of the token is used here
+    // 23/12: + the browser sign-in's copy in localStorage (tn_gd_tok, kept until it runs out). Never a sign-in prompt:
+    // signed out (or the hour over) is 'off', and the logs wait for the next sign-in (TN 'gdrive' 'signin' below).
+    const live = (st, k) => { try { const v = JSON.parse((st && st.getItem(k)) || 'null'); return !!(v && Number(v.until) > Date.now() + 30000); } catch (e) { return false; } };
     const signedIn = () => {
       try { if (ls && ls.getItem('tn_gd_rt')) return true; } catch (e) { /* none */ }
-      try { const v = JSON.parse((ss && ss.getItem('tn_gd')) || 'null'); return !!(v && Number(v.until) > Date.now() + 30000); } catch (e) { return false; }
+      return live(ss, 'tn_gd') || live(ls, 'tn_gd_tok');
     };
     const loadMod = async (name, global) => {
       if (root[global]) return root[global];

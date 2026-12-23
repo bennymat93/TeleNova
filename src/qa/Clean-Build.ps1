@@ -45,7 +45,7 @@ foreach ($a in 'plugin.video.nova', 'plugin.video.telescope', 'plugin.program.no
     Get-ChildItem $dst -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
     "updated $a"
 }
-[IO.File]::WriteAllText((Join-Path $Root 'userdata\novatv_build.txt'), "TeleNova 11.14.11`n", $enc)
+[IO.File]::WriteAllText((Join-Path $Root 'userdata\novatv_build.txt'), "TeleNova 11.14.12`n", $enc)
 
 # 4a. the build's start screen = the add-on's current splash (the stage carried the old one from build to build)
 $sp = Join-Path $Src 'plugin.video.nova\resources\media\bn_splash.jpg'

@@ -544,6 +544,16 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   ok(!up.length, 'gdtv: nothing refused reached Google');
   ok((await post('/gdtv/code', '', {origin: 'https://evil.io'})).status === 403 && !up.length, 'gdtv: another origin is refused');
   ok((await post('/gdtv/code', '', {m: 'GET'})).status === 405, 'gdtv: GET refused');
+  { // 23/12: the status probe - set up or not, never a secret, nothing asked of Google
+    up = [];
+    const s1 = await post('/gdtv/status', '', {m: 'GET'}), t1 = await s1.text();
+    ok(s1.status === 200 && JSON.parse(t1).ok === true && !t1.includes(SECRET) && !t1.includes(ID) && s1.headers.get('access-control-allow-origin') === O, 'gdtv: status set up -> 200 ok, no id or secret');
+    const s2 = await post('/gdtv/status', '', {m: 'GET', env});
+    ok(s2.status === 503 && (await s2.json()).error === 'notset', 'gdtv: status not set up -> 503 notset');
+    ok((await post('/gdtv/status', '')).status === 405, 'gdtv: status by POST refused');
+    ok((await post('/gdtv/status', '', {m: 'GET', origin: 'https://evil.io'})).status === 403, 'gdtv: status from another origin refused');
+    ok(!up.length, 'gdtv: the status asks nothing of Google');
+  }
   ok((await post('/gdtv/other', '')).status === 404 && (await post('/gdtv', '')).status === 404, 'gdtv: other paths refused');
   ok((await post('/gdtv/token', 'x'.repeat(GDTV.MAX_BODY + 1))).status === 413 && !up.length, 'gdtv: a large body refused');
   answer = () => { throw new Error('offline'); };

@@ -221,12 +221,18 @@
       });
     }
   }
+  // 23/12 (owner): one compact centred line right under Continue watching - the question as a small label beside the
+  // chips (above them on a narrow screen), on one raised tray; the picked shelf opens under the tray.
+  // The bar is the remote's group (.chips, the full width: Down from anywhere on the deck lands here, not on the row
+  // below it); the chips themselves are a .btnrow, so fitrow.js keeps them on one line
   function timeChips(root, cont, K, ctx) {
     const L = (k) => text(K.cfg.lang, k);
-    const h = el('h2', 'vh', L('time')), box = el('div', 'chips vtime'), shelf = el('div', 'vshelf');
+    const bar = el('section', 'chips wrap vtimebar'), tray = el('div', 'vtime-tray'), h = el('h2', 'vtime-q'), box = el('div', 'btnrow vtime'), shelf = el('div', 'vshelf');
+    h.innerHTML = K.icon('history') + '<span>' + K.esc(L('time')) + '</span>';
     box.setAttribute('role', 'group');
     h.id = 'vtime_h';
     box.setAttribute('aria-labelledby', h.id);
+    bar.setAttribute('aria-labelledby', h.id);
     let cur = '', asked = false;
     const draw = () => {
       shelf.replaceChildren();
@@ -256,7 +262,9 @@
       b.onclick = () => { cur = cur === k && k !== 'tsup' ? '' : k; draw(); };
       box.append(b);
     });
-    root.append(h, box, shelf);
+    tray.append(h, box);
+    bar.append(tray);
+    root.append(bar, shelf);
   }
   // one text line under the rail of the focused card (a hero costs a picture and long tasks; a line costs nothing).
   // It is placed over room every rail reserves (v10.css .v10home .row margin), so nothing moves when it appears.
@@ -334,18 +342,16 @@
     else if (K.featured) K.featured(rootEl, ctx);                                                        // 11.0: this week's top title as a banner
     quick(rootEl, cont, K);
     if (K.marksRow) K.marksRow(rootEl);              // 11.8.1: the marked Continue watching row (owner's answer 1), under the deck
+    // 23/12 (owner): "how much time do you have?" sits between Continue watching (or the banner in its place) and
+    // Favorites / the rows, one compact centred line (was at the very end of Home)
+    if (cont.length || K.tmdbKey()) { const at = el('div', 'vtimewrap'); rootEl.append(at); timeChips(at, cont, K, ctx); }
     K.homeBanners(rootEl, cont, ctx);
-    // 11.0 (owner 14/12): continue, "because you watched", movies, series, Israeli first; the time chips after them
-    let chipsAt = null;
-    const chips = () => { if (!chipsAt && (cont.length || K.tmdbKey())) { chipsAt = el('div'); rootEl.append(chipsAt); timeChips(chipsAt, cont, K, ctx); } };
     // the rows of 9.4.9 in the viewer's own order; the menu tiles and the "all sections" block are the 6-entry menu
     // and More now, "continue" is the deck above
     for (const r of K.SC.homeRows(K.get('home_rows', null), K.get('home_rows_v', 0))) {
-      if (r.id === 'mainmenu') chips();
       if (!r.on || !K.HOME[r.id] || r.id === 'mainmenu' || r.id === 'sections' || r.id === 'continue') continue;
       try { K.HOME[r.id](rootEl, cont); } catch (e) { /* one row less */ }
     }
-    chips();
     peek(rootEl, K);
   }
 

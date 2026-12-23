@@ -3,8 +3,9 @@
 // The fragment is wiped from the address at once. Then one of two things:
 //   pop-up flow    the answer goes to the app window that opened this one (same origin only) and this window closes
 //   same-tab flow  (no opener: TV browsers, blocked pop-ups) the state is compared with the one the app page kept in
-//                  sessionStorage, the token is kept there too (this tab only) and the tab returns to the app's Drive page
-// Nothing is logged, nothing is put in an address, and nothing is kept past this tab.
+//                  sessionStorage, the token is kept there too (and, 23/12, in this device's localStorage until it runs
+//                  out - an hour) and the tab returns to the app's Drive page
+// Nothing is logged and nothing is put in an address.
 (function () {
   var h = new URLSearchParams(location.hash.slice(1));
   try { history.replaceState(null, '', location.pathname); } catch (e) {}
@@ -40,12 +41,25 @@
     if (line) line.textContent = msg.token ? 'OK' : 'Google Drive: ' + (msg.error || 'no answer');
     return;
   }
+  // 23/12: a pop-up that the browser cut off from the app window (no opener: a security policy of a page it showed)
+  // still has the app's sessionStorage copy, with tn_gd_mode 'popup'. Its answer goes to the app window over a
+  // same-origin channel (web/gdrive.js takes it when the state is the one it asked for), and the pop-up closes. If it
+  // cannot close, it goes on as the same-tab flow below (the app opens in it, signed in).
+  var mode = '';
+  try { mode = sessionStorage.getItem('tn_gd_mode') || ''; sessionStorage.removeItem('tn_gd_mode'); } catch (e) {}
+  var handed = false;
+  if (mode === 'popup' && typeof BroadcastChannel === 'function') {
+    try { var bc = new BroadcastChannel('tn_gdrive'); bc.postMessage(msg); bc.close(); handed = true; } catch (e) {}
+  }
+  if (handed) { try { window.close(); } catch (e) {} }
   // the same-tab flow
   var want = '';
   try { want = sessionStorage.getItem('tn_gd_state') || ''; sessionStorage.removeItem('tn_gd_state'); } catch (e) {}
   var ok = !!(msg.token && want && msg.state === want);
   if (ok) {
-    try { sessionStorage.setItem('tn_gd', JSON.stringify({token: msg.token, until: Date.now() + (msg.expires || 3600) * 1000})); } catch (e) { ok = false; }
+    var kept = JSON.stringify({token: msg.token, until: Date.now() + (msg.expires || 3600) * 1000});
+    try { sessionStorage.setItem('tn_gd', kept); } catch (e) { ok = false; }
+    try { localStorage.setItem('tn_gd_tok', kept); } catch (e) {}   // 23/12: web/gdrive.js keeps it on this device until it runs out
   }
   if (line) line.textContent = ok ? 'OK' : 'Google Drive: ' + (msg.error || 'no answer');
   // back to the app (the error, when there is one, is a short word of Google's, never the token)

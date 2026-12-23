@@ -4,8 +4,9 @@
 //   are blocked (TV browsers, some phones) - in this tab (gdrive_cb.html keeps the answer in sessionStorage and returns).
 //   Kodi's device flow needs a client secret and must not ship in a web page; a browser needs an OAuth client id of the
 //   "Web application" type instead (a client id is public). The page shows the two addresses to register for it.
-//   The token lives in this tab's memory and sessionStorage only (never localStorage, never an address, never the
-//   console) and is sent only in the Authorization header.
+//   The token lives in this tab's memory and sessionStorage, and (23/12) in this device's localStorage until its hour
+//   ends, so an app restart keeps it; never in an address, a backup, the sync or the console, and it is sent only in
+//   the Authorization header.
 // What it does: account name and space, backup to "BN Stream/Backups" (kept: the newest N), restore, sync of the active
 //   user's favourites / history with "BN Stream/Sync" (the files Kodi's Drive sync keeps), browsing the BN Stream folder,
 //   uploading a video, the diagnostic logs of each device (23/12, logsync.js -> putLog: BN Stream/logs), and PLAYING a Drive video in the site player: a <video> cannot send the Authorization header, so
@@ -25,10 +26,22 @@
   const CLIENT_RX = /^[0-9]{6,}-[a-z0-9]{8,}\.apps\.googleusercontent\.com$/;
   const clientOk = (v) => CLIENT_RX.test(String(v || '').trim());
   // the address of Google's consent page (nothing secret in it: client id, where to return, the random state)
-  function authUrl(cid, redirect, state) {
-    return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({client_id: cid, redirect_uri: redirect, response_type: 'token', scope: SCOPES, state,
-      include_granted_scopes: 'true', prompt: 'select_account'});
+  // 23/12: with the account this device signed in with before (hint), Google skips its account list: signing in again
+  // after the hour is one tap (or none, when the grant is still there)
+  const hintOk = (h) => typeof h === 'string' && h.length <= 254 && /^[^\s@<>"'&]{1,64}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,24}$/.test(h);
+  function authUrl(cid, redirect, state, hint) {
+    const o = {client_id: cid, redirect_uri: redirect, response_type: 'token', scope: SCOPES, state, include_granted_scopes: 'true'};
+    if (hintOk(hint)) o.login_hint = hint; else o.prompt = 'select_account';
+    return 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams(o);
   }
+  // 23/12: a short error word (Google's answer, the apps') -> the text that explains it ('' = no special text). The
+  // code sign-in has its own words for a wrong client (the TV client in the Worker, not the site's Web client).
+  const ERR_KEYS = {access_denied: 'gd_denied', invalid_client: 'gd_e_client', unauthorized_client: 'gd_e_client', deleted_client: 'gd_e_client',
+    redirect_uri_mismatch: 'gd_mismatch', origin_mismatch: 'gd_mismatch', invalid_scope: 'gd_e_scope', org_internal: 'gd_e_org', admin_policy_enforced: 'gd_e_org',
+    no_browser: 'gd_nobrowser'};
+  const TV_ERR_KEYS = {invalid_client: 'gd_e_tvclient', unauthorized_client: 'gd_e_tvclient', deleted_client: 'gd_e_tvclient', invalid_scope: 'gd_e_scope'};
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const errKey = (w, tv) => { w = String(w || ''); return tv && has(TV_ERR_KEYS, w) ? TV_ERR_KEYS[w] : has(ERR_KEYS, w) ? ERR_KEYS[w] : ''; };
   // the #fragment Google returns -> {state, token, expires, error}
   function parseAnswer(hash) {
     const h = new URLSearchParams(String(hash || '').replace(/^#/, ''));
@@ -144,6 +157,13 @@
   // an answer that means "this place has no code sign-in": the Worker without its two secrets (503 notset), or an
   // older Worker without the routes (403 host / 404)
   const tvUnset = (status, j) => status === 503 || status === 404 || (status === 403 && !!j && j.error === 'host');
+  // 23/12: the Worker's GET /gdtv/status -> 'yes' (set up) | 'no' (not set up: 503, or an older Worker without the
+  // routes: 403 host) | 'unknown' (no answer, another error, or a Worker with the code routes but before /status: 404)
+  function tvState(status, j) {
+    if (status === 200 && j && j.ok === true) return 'yes';
+    if (status === 503 || (status === 403 && !!j && j.error === 'host')) return 'no';
+    return 'unknown';
+  }
   // 11.8.1: the layout of the Drive Sync folder (owner answer 7: "a shared folder with an internal division per user").
   //   BN Stream/Sync/                     shared by the household: users_index.json; Kodi's whole-file settings
   //                                       (iptv.json, providers.json); the flat files of layout 1 (kept, never deleted)
@@ -207,7 +227,7 @@
     return {v: 1, entries: out};
   }
   const layout = {SYNC_DIR, LAYOUT, INDEX_FILE, CONT_FILE, USER_FILES, HOUSE_FILES, uidOk, userPath, cleanLabel, normIndex, indexUser, flatPending, indexFlat, contEntries, mergeContinue};
-  const core = {tvConfig, deviceBody, pollBody, refreshBody, parseDevice, pollStep, wantDevice, tvBases, tvEnds, tvUnset, BUILTIN_HELPER, DEVICE_URL, TOKEN_URL, lateAnswer, SCOPE, APPDATA_SCOPE, SCOPES, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText, layout};
+  const core = {hintOk, errKey, tvState, tvConfig, deviceBody, pollBody, refreshBody, parseDevice, pollStep, wantDevice, tvBases, tvEnds, tvUnset, BUILTIN_HELPER, DEVICE_URL, TOKEN_URL, lateAnswer, SCOPE, APPDATA_SCOPE, SCOPES, CLIENT_RX, clientOk, DEFAULT_WEB_CLIENT, pickClient, authUrl, parseAnswer, prune, rangeOf, isVideo, mimeOf, sizeText, layout};
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const TN = root.TN;
@@ -216,7 +236,7 @@
   const API = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files';
   const FOLDER = 'application/vnd.google-apps.folder', ROOT = 'BN Stream', BLOB_MAX = 300 * 1024 * 1024, WEEK = 7 * 864e5;
   TN.i18n.add({
-    he: {gd_code: 'כניסה עם קוד (טלוויזיה)', gd_code_go: 'בטלפון או במחשב פתחו את %s והזינו את הקוד:', gd_code_qr: 'או סרקו את הקוד:', gd_code_wait: 'ממתין לאישור בטלפון...', gd_code_exp: 'הקוד פג. בקשו קוד חדש.', gd_cancel: 'ביטול', gd_tv_nocfg: 'כניסה עם קוד עדיין לא הוגדרה: מנהל האתר צריך להשלים את ההגדרה (מזהה לקוח של Google מסוג TVs and Limited Input devices, נשמר ב-Worker העוזר). עד אז אפשר להתחבר ל-Drive רק במכשיר שיש בו דפדפן.', gd_nobrowser: 'במכשיר הזה אין דפדפן, ולכן דף הכניסה של Google לא יכול להיפתח כאן (Google לא מאפשר כניסה בתוך האפליקציה). היכנסו עם קוד: הקוד מאושר בטלפון.', gd_code_hint: 'מומלץ בטלוויזיה וברכב: יופיע קוד קצר, ואותו מאשרים בטלפון או במחשב.', gd_browser_wait: 'דף הכניסה של Google נפתח בדפדפן. בסיום האישור חוזרים לאפליקציה (אם היא לא חוזרת לבד, לחצו "חזרה לאפליקציה").', gd_s1: 'Google Cloud Console > APIs & Services > Library: הפעילו את Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, סוג: Web application (לא Desktop app).', gd_s3: 'הוסיפו את ה-JavaScript origin ואת ה-redirect URI שלמעלה בדיוק כפי שהם (כפתורי ההעתקה).', gd_s4: 'שמרו, העתיקו את ה-Client ID והדביקו אותו כאן.', gd_mismatch: 'השגיאה redirect_uri_mismatch אומרת שהמזהה אינו מסוג Web application (למשל מזהה Desktop של Kodi) או שכתובת ה-redirect לא נוספה אליו.',
+    he: {gd_e_client: 'Google דחה את מזהה הלקוח (Client ID) של האתר: הוא נמחק, שגוי, או שאינו מסוג Web application. בעל האתר צריך לבדוק אותו ב-Google Cloud Console.', gd_e_scope: 'Google דחה את ההרשאות שהתבקשו. בעל האתר צריך להפעיל את Google Drive API באותו פרויקט Google Cloud.', gd_e_org: 'החשבון הזה חסום לאפליקציה הזו (היא מוגבלת לארגון, או שמנהל החשבון חסם אותה). נסו חשבון Google אחר.', gd_e_tvclient: 'הכניסה עם קוד נכשלה: המזהה שהוגדר ב-Worker העוזר אינו מסוג TVs and Limited Input devices, או שנמחק. בעל האתר צריך לבדוק את GD_TV_ID ו-GD_TV_SECRET.', gd_e_net: 'אין חיבור לשרת העזר של הכניסה (Worker). בדקו את החיבור לאינטרנט ונסו שוב.', gd_noanswer: 'לא חזרה תשובה מהדפדפן. אם אישרתם שם, חזרו לדפדפן ולחצו "חזרה לאפליקציה". אם לא נפתח דפדפן, אין במכשיר הזה דפדפן: היכנסו עם קוד, או התחברו ממכשיר אחר.', gd_again: 'החיבור ל-Google Drive הסתיים (כניסה דרך דפדפן תקפה לשעה). לחצו "כניסה עם Google" כדי להתחבר שוב, בדרך כלל בלחיצה אחת.', gd_blocked: 'אם Google הציג "הגישה נחסמה", האפליקציה ב-Google Cloud עדיין במצב Testing: בעל האתר צריך לפרסם אותה (In production) או להוסיף את החשבון כ-Test user.', gd_code: 'כניסה עם קוד (טלוויזיה)', gd_code_go: 'בטלפון או במחשב פתחו את %s והזינו את הקוד:', gd_code_qr: 'או סרקו את הקוד:', gd_code_wait: 'ממתין לאישור בטלפון...', gd_code_exp: 'הקוד פג. בקשו קוד חדש.', gd_cancel: 'ביטול', gd_tv_nocfg: 'כניסה עם קוד עדיין לא הוגדרה: מנהל האתר צריך להשלים את ההגדרה (מזהה לקוח של Google מסוג TVs and Limited Input devices, נשמר ב-Worker העוזר). עד אז אפשר להתחבר ל-Drive רק במכשיר שיש בו דפדפן.', gd_nobrowser: 'במכשיר הזה אין דפדפן, ולכן דף הכניסה של Google לא יכול להיפתח כאן (Google לא מאפשר כניסה בתוך האפליקציה). היכנסו עם קוד: הקוד מאושר בטלפון.', gd_code_hint: 'מומלץ בטלוויזיה וברכב: יופיע קוד קצר, ואותו מאשרים בטלפון או במחשב.', gd_browser_wait: 'דף הכניסה של Google נפתח בדפדפן. בסיום האישור חוזרים לאפליקציה (אם היא לא חוזרת לבד, לחצו "חזרה לאפליקציה").', gd_s1: 'Google Cloud Console > APIs & Services > Library: הפעילו את Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, סוג: Web application (לא Desktop app).', gd_s3: 'הוסיפו את ה-JavaScript origin ואת ה-redirect URI שלמעלה בדיוק כפי שהם (כפתורי ההעתקה).', gd_s4: 'שמרו, העתיקו את ה-Client ID והדביקו אותו כאן.', gd_mismatch: 'השגיאה redirect_uri_mismatch אומרת שהמזהה אינו מסוג Web application (למשל מזהה Desktop של Kodi) או שכתובת ה-redirect לא נוספה אליו.',
          gd_intro: 'גיבויים, סנכרון וסרטונים אישיים ב-Google Drive, בתיקייה "BN Stream" - אותה תיקייה של האפליקציה ב-Kodi.',
          gd_setup: 'הגדרה חד-פעמית', gd_noclient: 'כניסה ל-Google מדפדפן צריכה מזהה לקוח OAuth מסוג "Web application" (חינם). יוצרים אותו ב-Google Cloud Console > APIs & Services > Credentials, מפעילים את Google Drive API, ומזינים שם את שתי הכתובות האלה:',
          gd_origin: 'Authorized JavaScript origin', gd_redirect: 'Authorized redirect URI', gd_copy: 'העתקה', gd_copied: 'הועתק', gd_console: 'פתיחת Google Cloud Console',
@@ -230,7 +250,7 @@
          gd_too_big: 'הדפדפן הזה לא יכול להזרים את הקובץ (אין Service Worker) והוא גדול מדי לטעינה מלאה. אפשר להעתיק את הקישור שלו ב-Drive.',
          gd_expired: 'החיבור ל-Google פג (הוא תקף לשעה). התחברו שוב.', gd_closed: 'חלון הכניסה נסגר', gd_denied: 'הכניסה לא אושרה',
          gd_only_own: 'Google מציג לאתר רק קבצים שהאתר (או Kodi מאותו פרויקט) העלה. העלו סרטון מכאן כדי לנגן אותו בכל מכשיר.'},
-    en: {gd_code: 'Sign in with a code (TV)', gd_code_go: 'On a phone or computer open %s and enter the code:', gd_code_qr: 'Or scan this:', gd_code_wait: 'Waiting for approval on the phone...', gd_code_exp: 'The code expired. Ask for a new one.', gd_cancel: 'Cancel', gd_tv_nocfg: 'Signing in with a code is not set up yet: the site owner has to finish its setup (a Google client of the TVs and Limited Input devices type, kept in the helper Worker). Until then Drive can be signed in only on a device that has a browser.', gd_nobrowser: 'This device has no browser, so Google\'s sign-in page cannot open here (Google does not allow signing in inside the app). Sign in with a code: you approve it on your phone.', gd_code_hint: 'Recommended on a TV and in the car: a short code appears, and you approve it on a phone or computer.', gd_browser_wait: 'Google\'s sign-in page opened in the browser. When you have approved, come back to the app (if it does not return by itself, tap "Back to the app").', gd_s1: 'Google Cloud Console > APIs & Services > Library: enable the Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, type: Web application (not Desktop app).', gd_s3: 'Add the JavaScript origin and the redirect URI above exactly as shown (use the copy buttons).', gd_s4: 'Save, copy the Client ID and paste it here.', gd_mismatch: 'The error redirect_uri_mismatch means the client is not a Web application client (for example the Kodi Desktop client) or the redirect URI was not added to it.',
+    en: {gd_e_client: 'Google refused the site\'s client id: it was deleted, is wrong, or is not a Web application client. The site owner has to check it in the Google Cloud Console.', gd_e_scope: 'Google refused the permissions asked for. The site owner has to enable the Google Drive API in the same Google Cloud project.', gd_e_org: 'This account is blocked for this app (it is limited to an organisation, or the account\'s admin blocked it). Try another Google account.', gd_e_tvclient: 'Signing in with a code failed: the client set in the helper Worker is not of the TVs and Limited Input devices type, or was deleted. The site owner has to check GD_TV_ID and GD_TV_SECRET.', gd_e_net: 'The sign-in helper (Worker) cannot be reached. Check the internet connection and try again.', gd_noanswer: 'No answer came back from the browser. If you approved there, go back to the browser and tap "Back to the app". If no browser opened, this device has none: sign in with a code, or on another device.', gd_again: 'The Google Drive connection ended (a browser sign-in lasts one hour). Tap "Sign in with Google" to connect again, usually in one tap.', gd_blocked: 'If Google said "Access blocked", the Google Cloud app is still in Testing: the site owner has to publish it (In production) or add this account as a test user.', gd_code: 'Sign in with a code (TV)', gd_code_go: 'On a phone or computer open %s and enter the code:', gd_code_qr: 'Or scan this:', gd_code_wait: 'Waiting for approval on the phone...', gd_code_exp: 'The code expired. Ask for a new one.', gd_cancel: 'Cancel', gd_tv_nocfg: 'Signing in with a code is not set up yet: the site owner has to finish its setup (a Google client of the TVs and Limited Input devices type, kept in the helper Worker). Until then Drive can be signed in only on a device that has a browser.', gd_nobrowser: 'This device has no browser, so Google\'s sign-in page cannot open here (Google does not allow signing in inside the app). Sign in with a code: you approve it on your phone.', gd_code_hint: 'Recommended on a TV and in the car: a short code appears, and you approve it on a phone or computer.', gd_browser_wait: 'Google\'s sign-in page opened in the browser. When you have approved, come back to the app (if it does not return by itself, tap "Back to the app").', gd_s1: 'Google Cloud Console > APIs & Services > Library: enable the Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, type: Web application (not Desktop app).', gd_s3: 'Add the JavaScript origin and the redirect URI above exactly as shown (use the copy buttons).', gd_s4: 'Save, copy the Client ID and paste it here.', gd_mismatch: 'The error redirect_uri_mismatch means the client is not a Web application client (for example the Kodi Desktop client) or the redirect URI was not added to it.',
          gd_intro: 'Backups, sync and your own videos on Google Drive, in the "BN Stream" folder - the same folder the Kodi app uses.',
          gd_setup: 'One-time setup', gd_noclient: 'Signing in to Google from a browser needs an OAuth client id of the "Web application" type (free). Create it in the Google Cloud Console > APIs & Services > Credentials, enable the Google Drive API, and enter these two addresses there:',
          gd_origin: 'Authorized JavaScript origin', gd_redirect: 'Authorized redirect URI', gd_copy: 'Copy', gd_copied: 'Copied', gd_console: 'Open the Google Cloud Console',
@@ -244,7 +264,7 @@
          gd_too_big: 'This browser cannot stream the file (no service worker) and it is too large to load whole. Its Drive link can be copied.',
          gd_expired: 'The Google sign-in expired (it lasts one hour). Sign in again.', gd_closed: 'The sign-in window was closed', gd_denied: 'The sign-in was not approved',
          gd_only_own: 'Google shows the site only the files the site (or Kodi from the same project) uploaded. Upload a video here to play it on any device.'},
-    ru: {gd_code: 'Войти по коду (ТВ)', gd_code_go: 'На телефоне или компьютере откройте %s и введите код:', gd_code_qr: 'Или отсканируйте:', gd_code_wait: 'Ожидание подтверждения на телефоне...', gd_code_exp: 'Срок кода истёк. Запросите новый.', gd_cancel: 'Отмена', gd_tv_nocfg: 'Вход по коду ещё не настроен: владелец сайта должен завершить настройку (клиент Google типа TVs and Limited Input devices во вспомогательном Worker). До тех пор войти в Drive можно только на устройстве с браузером.', gd_nobrowser: 'На этом устройстве нет браузера, поэтому страница входа Google здесь не откроется (Google не разрешает вход внутри приложения). Войдите по коду: его подтверждают на телефоне.', gd_code_hint: 'Рекомендуется на ТВ и в машине: появится короткий код, его подтверждают на телефоне или компьютере.', gd_browser_wait: 'Страница входа Google открылась в браузере. После подтверждения вернитесь в приложение (если оно не вернулось само, нажмите «Вернуться в приложение»).', gd_s1: 'Google Cloud Console > APIs & Services > Library: включите Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, тип: Web application (не Desktop app).', gd_s3: 'Добавьте JavaScript origin и redirect URI, указанные выше, точно как есть (кнопки копирования).', gd_s4: 'Сохраните, скопируйте Client ID и вставьте его сюда.', gd_mismatch: 'Ошибка redirect_uri_mismatch означает, что клиент не типа Web application (например, Desktop-клиент Kodi) или в нём не добавлен redirect URI.',
+    ru: {gd_e_client: 'Google отклонил идентификатор клиента сайта: он удалён, неверен или не типа Web application. Владелец сайта должен проверить его в Google Cloud Console.', gd_e_scope: 'Google отклонил запрошенные разрешения. Владелец сайта должен включить Google Drive API в том же проекте Google Cloud.', gd_e_org: 'Этот аккаунт заблокирован для приложения (оно ограничено организацией, или администратор аккаунта его заблокировал). Попробуйте другой аккаунт Google.', gd_e_tvclient: 'Вход по коду не удался: клиент во вспомогательном Worker не типа TVs and Limited Input devices или удалён. Владелец сайта должен проверить GD_TV_ID и GD_TV_SECRET.', gd_e_net: 'Вспомогательный сервер входа (Worker) недоступен. Проверьте подключение к интернету и попробуйте снова.', gd_noanswer: 'Браузер не вернул ответ. Если вы подтвердили вход, вернитесь в браузер и нажмите «Вернуться в приложение». Если браузер не открылся, на этом устройстве его нет: войдите по коду или на другом устройстве.', gd_again: 'Подключение к Google Drive закончилось (вход через браузер действует час). Нажмите «Войти через Google», чтобы подключиться снова, обычно одним нажатием.', gd_blocked: 'Если Google написал «Доступ заблокирован», приложение в Google Cloud ещё в режиме Testing: владелец сайта должен опубликовать его (In production) или добавить этот аккаунт в тестовые пользователи.', gd_code: 'Войти по коду (ТВ)', gd_code_go: 'На телефоне или компьютере откройте %s и введите код:', gd_code_qr: 'Или отсканируйте:', gd_code_wait: 'Ожидание подтверждения на телефоне...', gd_code_exp: 'Срок кода истёк. Запросите новый.', gd_cancel: 'Отмена', gd_tv_nocfg: 'Вход по коду ещё не настроен: владелец сайта должен завершить настройку (клиент Google типа TVs and Limited Input devices во вспомогательном Worker). До тех пор войти в Drive можно только на устройстве с браузером.', gd_nobrowser: 'На этом устройстве нет браузера, поэтому страница входа Google здесь не откроется (Google не разрешает вход внутри приложения). Войдите по коду: его подтверждают на телефоне.', gd_code_hint: 'Рекомендуется на ТВ и в машине: появится короткий код, его подтверждают на телефоне или компьютере.', gd_browser_wait: 'Страница входа Google открылась в браузере. После подтверждения вернитесь в приложение (если оно не вернулось само, нажмите «Вернуться в приложение»).', gd_s1: 'Google Cloud Console > APIs & Services > Library: включите Google Drive API.', gd_s2: 'Credentials > Create credentials > OAuth client ID, тип: Web application (не Desktop app).', gd_s3: 'Добавьте JavaScript origin и redirect URI, указанные выше, точно как есть (кнопки копирования).', gd_s4: 'Сохраните, скопируйте Client ID и вставьте его сюда.', gd_mismatch: 'Ошибка redirect_uri_mismatch означает, что клиент не типа Web application (например, Desktop-клиент Kodi) или в нём не добавлен redirect URI.',
          gd_intro: 'Резервные копии, синхронизация и ваши видео в Google Drive, в папке «BN Stream» - той же, что использует приложение Kodi.',
          gd_setup: 'Разовая настройка', gd_noclient: 'Для входа в Google из браузера нужен идентификатор клиента OAuth типа «Web application» (бесплатно). Создайте его в Google Cloud Console > APIs & Services > Credentials, включите Google Drive API и введите там эти два адреса:',
          gd_origin: 'Authorized JavaScript origin', gd_redirect: 'Authorized redirect URI', gd_copy: 'Копировать', gd_copied: 'Скопировано', gd_console: 'Открыть Google Cloud Console',
@@ -268,9 +288,19 @@
     const u = TN.httpsOnly(link) || '';
     try { await navigator.clipboard.writeText(u); if (e && e.target) e.target.textContent = t('gd_copied'); } catch (er) { window.prompt(t('gd_copy_link'), u); }
   });
+  // 23/12: the browser sign-in's token (one hour) is also kept in this device's localStorage (tn_gd_tok) until it
+  // runs out: the apps restart often (Android closes a TV / car app, iOS ends it in the background), and the
+  // sessionStorage copy alone was gone after every restart - "connected" turned into "signed out" within minutes,
+  // and the logs / sync / Continue watching stopped without a word. Never in an address, a backup or the sync
+  // (twins.js: tn_gd* is device-only); removed on sign-out and when Google refuses it (401).
   let tok = null;                                    // {token, until}
+  const TOK_KEY = 'tn_gd_tok', HINT_KEY = 'tn_gd_hint';
+  const readTok = (st, key) => { try { const v = JSON.parse(st.getItem(key) || 'null'); return v && typeof v.token === 'string' && v.token && Number(v.until) > Date.now() ? {token: v.token, until: Number(v.until)} : null; } catch (e) { return null; } };
   function loadTok() {
-    try { const s = JSON.parse(sessionStorage.getItem('tn_gd') || 'null'); tok = s && s.token && s.until > Date.now() ? {token: String(s.token), until: Number(s.until)} : null; } catch (e) { tok = null; }
+    let a = null, b = null;
+    try { a = readTok(sessionStorage, 'tn_gd'); } catch (e) { a = null; }
+    try { b = readTok(localStorage, TOK_KEY); } catch (e) { b = null; }
+    tok = a && (!b || a.until >= b.until) ? a : b;
   }
   loadTok();
   const ready = () => !!(tok && tok.until > Date.now() + 30000);
@@ -278,7 +308,16 @@
   function keep(answer) {
     tok = {token: answer.token, until: Date.now() + (answer.expires || 3600) * 1000};
     try { sessionStorage.setItem('tn_gd', JSON.stringify(tok)); } catch (x) {}
+    try { localStorage.setItem(TOK_KEY, JSON.stringify(tok)); } catch (x) {}
   }
+  function dropTok() {
+    tok = null;
+    try { sessionStorage.removeItem('tn_gd'); } catch (e) {}
+    try { localStorage.removeItem(TOK_KEY); } catch (e) {}
+  }
+  // the account this device signed in with (its address, from Drive's about): the next sign-in skips Google's list
+  const getHint = () => { try { const h = String(localStorage.getItem(HINT_KEY) || ''); return hintOk(h) ? h : ''; } catch (e) { return ''; } };
+  const setHint = (h) => { try { if (hintOk(h)) localStorage.setItem(HINT_KEY, h); else localStorage.removeItem(HINT_KEY); } catch (e) {} };
   // 11.8.1: the folder ids found belong to one Google account: a sign-out or a new sign-in (maybe another account)
   // forgets them - before, the next account's backup / sync went to the first account's folder ids (404)
   const folderIds = {}, indexed = {};
@@ -339,11 +378,11 @@
       if (tvUnset(r.status, r.j)) continue;
       d = parseDevice(r.j);
       if (d) { end = e; break; }
-      why = 'device'; last = String(r.j.error_description || r.j.error || 'device_code').slice(0, 80);
+      why = 'device'; last = String((errKey(r.j.error, true) && r.j.error) || r.j.error_description || r.j.error || 'device_code').slice(0, 80);
     }
     if (!d) {
-      if (why === 'net') throw fail('net', t('gd_fail', 'network'));
-      if (why === 'device') throw fail('device', t('gd_fail', last));
+      if (why === 'net') throw fail('net', t('gd_e_net'));
+      if (why === 'device') throw fail('device', errKey(last, true) ? t(errKey(last, true)) : t('gd_fail', last));   // 23/12: explained
       throw fail('tvcfg', t('gd_tv_nocfg'));
     }
     onCode(d);
@@ -356,11 +395,33 @@
       if (stop && stop()) throw fail('cancel', '');
       if (a.s === 'ok') { setRt(a.refresh, end.via); signedIn(a); return true; }   // 11.8.1: signedIn (was keep)
       if (a.s === 'slow') wait += 5;
-      else if (a.s === 'denied') throw fail('denied', t('gd_denied'));
+      else if (a.s === 'denied') throw fail('denied', t('gd_denied') + ' ' + t('gd_blocked'));   // 23/12: + the Testing hint
       else if (a.s === 'expired') break;
-      else if (a.s === 'error') throw fail('device', t('gd_fail', a.error));
+      else if (a.s === 'error') throw fail('device', errKey(a.error, true) ? t(errKey(a.error, true)) : t('gd_fail', a.error));
     }
     throw fail('expired', t('gd_code_exp'));
+  }
+  // 23/12: is the code sign-in set up anywhere? gdrive_tv.json filled in, or a helper whose GET /gdtv/status says so.
+  // -> 'yes' | 'no' | 'unknown' (no answer: the button stays, and a press says what is wrong). Asked once in 5 minutes.
+  let tvSeen = '', tvSeenAt = 0;
+  async function tvAvailable() {
+    if (await loadTv()) return 'yes';
+    if (tvSeen && Date.now() - tvSeenAt < 5 * 60000) return tvSeen;
+    let out = 'no';
+    for (const b of tvBases(helperSetting())) {
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      const tm = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
+      let st = 'unknown';
+      try {
+        const r = await fetch(b + '/gdtv/status', {credentials: 'omit', cache: 'no-store', signal: ctl ? ctl.signal : undefined});
+        let j = {}; try { j = await r.json(); } catch (e) { j = {}; }
+        st = tvState(r.status, j);
+      } catch (e) { st = 'unknown'; } finally { if (tm) clearTimeout(tm); }
+      if (st === 'yes') { out = 'yes'; break; }
+      if (st === 'unknown') out = 'unknown';
+    }
+    if (out !== 'unknown') { tvSeen = out; tvSeenAt = Date.now(); }
+    return out;
   }
   const nativeTv = () => { try { const h = document.documentElement; return wantDevice(h.getAttribute('data-shell'), root.TeleNovaNative || null, root.TNShell || null, h.className); } catch (e) { return false; } };
   // 11.14.x: inside the iPhone / Android app (its bridge defines TeleNovaNative). Google refuses its sign-in page inside
@@ -378,32 +439,85 @@
     for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (qr.isDark(r, q)) g.fillRect(pad + q * cell, pad + r * cell, cell, cell);
   }
 
+  // 23/12: the Android app (old or new): Google's page opens in another app (a browser), so this page goes to the
+  // background meanwhile. The app 11.14.3 (on the owner's Google TV) had no "no browser" answer: on a device without a
+  // browser it showed a toast and the page waited ten silent minutes.
+  const androidApp = () => { try { return !!(root.TeleNovaAndroid || (root.TeleNovaNative && root.TeleNovaNative.platform === 'android')); } catch (e) { return false; } };
+  const NO_BROWSER_MS = 20000, BACK_MS = 4000, CUT_MS = 5000, CUT_WAIT_MS = 5 * 60000;
+  // 23/12: a pop-up that a browser cut off from this window (a security policy of the page it showed) cannot post
+  // back; gdrive_cb.html then hands the answer over this channel (same origin only). Listeners: the running sign-in
+  // and the late-answer check below.
+  const chanSubs = [];
+  let chan = null;
+  try { if (typeof BroadcastChannel === 'function') { chan = new BroadcastChannel('tn_gdrive'); chan.onmessage = (e) => { for (const f of chanSubs.slice()) f({origin: location.origin, data: e && e.data}); }; } } catch (e) { chan = null; }
+  const onChan = (f) => { chanSubs.push(f); return () => { const i = chanSubs.indexOf(f); if (i >= 0) chanSubs.splice(i, 1); }; };
+
   function signIn() {                                // the pop-up flow
     return new Promise((resolve, reject) => {
       const cid = client();
       if (!clientOk(cid)) return reject(fail('client', t('gd_bad_client')));
       const state = newState();
       // (a browser that cuts the pop-up off from this window lets gdrive_cb.html finish the sign-in inside the pop-up)
-      try { sessionStorage.setItem('tn_gd_state', state); } catch (e) {}
+      try { sessionStorage.setItem('tn_gd_state', state); sessionStorage.setItem('tn_gd_mode', 'popup'); } catch (e) {}
       try { localStorage.setItem('tn_gd_pend', JSON.stringify({state, at: Date.now()})); } catch (e) {}
-      const w = window.open(authUrl(cid, redirectUri(), state), 'tn_gdrive', 'width=520,height=680');
+      const w = window.open(authUrl(cid, redirectUri(), state, getHint()), 'tn_gdrive', 'width=520,height=680');
       if (!w) return reject(fail('popup', t('gd_popup')));
-      let watch = 0;
+      const t0 = Date.now(), app = androidApp();
+      let watch = 0, over = false, hidden = false, back = 0, unChan = () => {};
+      const onVis = () => {
+        let v = '';
+        try { v = String(document.visibilityState || ''); } catch (e) { v = ''; }
+        if (v === 'hidden') { hidden = true; back = 0; } else if (v === 'visible' && hidden && !back) back = Date.now();
+      };
+      // (the window's focus as a second sign: a WebView that keeps 'visible' while another app is in front)
+      const onBlur = () => { hidden = true; back = 0; }, onFocus = () => { if (hidden && !back) back = Date.now(); };
+      const end = () => {
+        over = true; clearInterval(watch); unChan();
+        window.removeEventListener('message', done);
+        if (app) { window.removeEventListener('blur', onBlur); window.removeEventListener('focus', onFocus); }
+        try { if (document.removeEventListener) document.removeEventListener('visibilitychange', onVis); } catch (e) {}
+      };
       const done = (e) => {
-        if (e.origin !== location.origin || !e.data || e.data.type !== 'tn_gdrive') return;
+        if (over || e.origin !== location.origin || !e.data || e.data.type !== 'tn_gdrive') return;
         if (e.data.state && e.data.state !== state) return;   // 11.14.x: an answer to an earlier try is not this one's (it used to end this one as "not approved")
-        window.removeEventListener('message', done); clearInterval(watch);
+        end();
         // 11.14.x: the Android app found no browser app for Google's page (a car head unit, a Google TV): the code sign-in
         if (e.data.error === 'no_browser') { noBrowserSeen = true; return reject(fail('nobrowser', t('gd_nobrowser'))); }
-        if (!e.data.token) return reject(fail('denied', t('gd_denied')));
+        if (!e.data.token) {
+          const k = errKey(e.data.error);             // 23/12: Google's reason in words (a wrong client, a blocked account...)
+          return reject(k && k !== 'gd_denied' ? fail('google', t(k)) : fail('denied', t('gd_denied')));
+        }
         signedIn({token: String(e.data.token), expires: Number(e.data.expires) || 3600});   // 11.8.1: signedIn (was keep)
         resolve(true);
       };
       window.addEventListener('message', done);
+      unChan = onChan(done);
+      if (app) {
+        try { if (document.addEventListener) document.addEventListener('visibilitychange', onVis); } catch (e) {}
+        window.addEventListener('blur', onBlur); window.addEventListener('focus', onFocus);
+      }
       watch = setInterval(() => {
-        if (!w.closed) return;
+        if (over) return;
+        if (!w.closed) {
+          if (!app) return;
+          try { if (document.visibilityState === 'hidden') { hidden = true; back = 0; } } catch (e) {}   // (a missed event; the return is the events' to tell)
+          // the app's browser never came up (the page stayed in front): this device has no browser app
+          if (!hidden && Date.now() - t0 > NO_BROWSER_MS) { end(); noBrowserSeen = true; return reject(fail('nobrowser', t('gd_nobrowser'))); }
+          // back in the app with no answer (the browser closed, a "no browser" notice, Chrome did not hand it back):
+          // said in words; an answer that still comes is taken by the late-answer check (15 minutes)
+          if (back && Date.now() - back > BACK_MS) { end(); return reject(fail('noanswer', t('gd_noanswer'))); }
+          return;
+        }
         clearInterval(watch);
-        setTimeout(() => { window.removeEventListener('message', done); loadTok(); if (ready()) { forget(); announce(); resolve(true); } else reject(fail('closed', t('gd_closed'))); }, 600);   // 11.8.1: + forget, announce
+        setTimeout(() => {
+          if (over) return;
+          loadTok();
+          if (ready()) { end(); forget(); announce(); return resolve(true); }   // 11.8.1: + forget, announce
+          // 23/12: "closed" seconds after it opened is a pop-up the browser cut off from this window, not the viewer
+          // (the answer then comes over the channel, or not at all)
+          if (chan && !app && Date.now() - t0 < CUT_MS) { const until = Date.now() + CUT_WAIT_MS; watch = setInterval(() => { if (!over && Date.now() > until) { end(); reject(fail('closed', t('gd_closed'))); } }, 1000); return; }
+          end(); reject(fail('closed', t('gd_closed')));
+        }, 600);
       }, 700);
     });
   }
@@ -415,14 +529,14 @@
     const cid = client();
     if (!clientOk(cid)) throw fail('client', t('gd_bad_client'));
     const state = newState();
-    try { sessionStorage.setItem('tn_gd_state', state); } catch (e) { throw fail('storage', 'sessionStorage'); }
+    try { sessionStorage.setItem('tn_gd_state', state); sessionStorage.setItem('tn_gd_mode', 'tab'); } catch (e) { throw fail('storage', 'sessionStorage'); }
     try { localStorage.setItem('tn_gd_pend', JSON.stringify({state, at: Date.now()})); } catch (e) {}   // (an app that hands the answer back as a message)
-    location.assign(authUrl(cid, redirectUri(), state));
+    location.assign(authUrl(cid, redirectUri(), state, getHint()));
   }
   // 11.1.2: in the apps the sign-in runs in the browser / system sheet; when the app page was reloaded meanwhile (the
   // Android system closes the app on low memory) nothing waits for the answer any more. It is still taken when its
   // state is the one this device asked for in the last 15 minutes (kept in localStorage: survives the reload).
-  if (typeof window.addEventListener === 'function') window.addEventListener('message', (e) => {
+  function late(e) {
     if (e.origin !== location.origin) return;
     let pend = null;
     try { pend = JSON.parse(localStorage.getItem('tn_gd_pend') || 'null'); } catch (x) { pend = null; }
@@ -432,10 +546,12 @@
     if (ready()) return;                             // the pop-up flow already took it
     signedIn(a);                                     // 11.8.1: signedIn (was keep)
     try { if (/^#\/gdrive/.test(location.hash)) TN.route(); else TN.go('#/gdrive'); } catch (x) {}
-  });
+  }
+  if (typeof window.addEventListener === 'function') window.addEventListener('message', late);
+  onChan(late);                                      // 23/12: + a cut-off pop-up's answer
   function signOut() {
-    const old = tok; tok = null; forget();           // 11.8.1: forget the account's folder ids
-    try { sessionStorage.removeItem('tn_gd'); } catch (e) {}
+    const old = tok; dropTok(); forget();            // 11.8.1: forget the account's folder ids
+    setHint('');                                     // 23/12: a sign-out forgets the account too
     const rt = getRt(); setRt('');
     if (rt) fetch('https://oauth2.googleapis.com/revoke', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'token=' + encodeURIComponent(rt), credentials: 'omit'}).catch(() => {});
     if (old) fetch('https://oauth2.googleapis.com/revoke', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'token=' + encodeURIComponent(old.token), credentials: 'omit'}).catch(() => {});
@@ -445,10 +561,10 @@
     if (!ready() && !(await fresh())) throw fail('expired', t('gd_expired'));
     let r = await fetch(url, Object.assign({}, opt, {headers: Object.assign({Authorization: 'Bearer ' + tok.token}, opt.headers || {}), credentials: 'omit'}));
     if (r.status === 401 && getRt()) {               // (a token revoked early: one refresh, one retry)
-      tok = null; try { sessionStorage.removeItem('tn_gd'); } catch (e) {}
+      dropTok();
       if (await fresh()) r = await fetch(url, Object.assign({}, opt, {headers: Object.assign({Authorization: 'Bearer ' + tok.token}, opt.headers || {}), credentials: 'omit'}));
     }
-    if (r.status === 401) { tok = null; try { sessionStorage.removeItem('tn_gd'); } catch (e) {} throw fail('expired', t('gd_expired')); }
+    if (r.status === 401) { dropTok(); throw fail('expired', t('gd_expired')); }
     if (!r.ok) throw fail('drive', 'Drive ' + r.status);
     return r;
   }
@@ -512,7 +628,7 @@
   const remove = (id) => call(fileUrl(id), {method: 'DELETE'});
   async function about() {
     const j = await (await call('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress),storageQuota(usage,limit)')).json();
-    return {name: (j.user && (j.user.displayName || j.user.emailAddress)) || '', usage: Number((j.storageQuota || {}).usage) || 0, limit: Number((j.storageQuota || {}).limit) || 0};
+    return {name: (j.user && (j.user.displayName || j.user.emailAddress)) || '', email: String((j.user && j.user.emailAddress) || ''), usage: Number((j.storageQuota || {}).usage) || 0, limit: Number((j.storageQuota || {}).limit) || 0};
   }
   // a JSON file of a folder: read (null when missing), write (the same file is replaced)
   async function readJson(parent, name) {
@@ -570,7 +686,7 @@
     },
   };
   core.appdata = appdata;
-  core.deviceSignIn = deviceSignIn; core.fresh = fresh;   // 11.14.x: the code sign-in (src/qa/web/t_gdrive_signin.js drives it)
+  core.deviceSignIn = deviceSignIn; core.fresh = fresh; core.tvAvailable = tvAvailable;   // 11.14.x: the code sign-in, 23/12: + the status probe (src/qa/web/t_gdrive_signin.js drives them)
 
   // ---- backup (K06): upload, then keep only the newest N
   const keepN = () => Math.max(1, Math.min(20, Number(S.get('gdrive_keep', 5)) || 5));
@@ -817,7 +933,16 @@
         }
       });
       const codeLine = el('div', 'links'); codeLine.append(codeBtn);
-      if (tv) box.append(codeLine, el('p', 'hint', t(nob ? 'gd_nobrowser' : 'gd_code_hint')), codeBox);
+      const tvHint = el('p', 'hint', t(nob ? 'gd_nobrowser' : 'gd_code_hint'));
+      if (getHint() && !getRt()) box.append(el('p', 'hint', t('gd_again')));   // 23/12: signed in here before: the hour ran out
+      if (tv) box.append(codeLine, tvHint, codeBox);
+      // 23/12: the code button only where the code sign-in is set up (gdrive_tv.json, or the helper Worker's
+      // /gdtv/status): it was shown everywhere, and only a press said that nothing was set up. Where it is the only way
+      // in (no browser) the reason stays on the page instead; with no answer the button stays (a press explains).
+      tvAvailable().then((st) => {
+        if (st !== 'no' || !ctx.current() || codeBtn.disabled) return;
+        if (tv && codeLine.parentNode) { codeLine.parentNode.replaceChild(el('p', 'hint', t('gd_tv_nocfg')), codeLine); tvHint.remove(); } else codeLine.remove();
+      }, () => {});
       const setup = el('details', ''); setup.open = !cid && !tv;
       setup.append(el('summary', '', t('gd_setup')), el('p', 'hint', t('gd_noclient')), copyLine(t('gd_origin'), location.origin), copyLine(t('gd_redirect'), redirectUri()),
         steps(), el('p', 'hint', t('gd_mismatch')), el('p', 'hint', t('gd_same')));
@@ -845,13 +970,13 @@
       }
       if (!tv) box.append(codeLine, codeBox);
       box.append(msg);
-      if (p.err) say(p.err === 'denied' ? t('gd_denied') : t('gd_fail', String(p.err).slice(0, 60)));
+      if (p.err) { const k = errKey(p.err === 'denied' ? 'access_denied' : p.err); say(k ? t(k) : t('gd_fail', String(p.err).slice(0, 60))); }   // 23/12: Google's reason in words
       return;
     }
 
     // ---------------- signed in
     const who = el('p', 'hint', ''); box.append(who);
-    about().then((a) => { if (ctx.current()) who.textContent = t('gd_acc', a.name) + (a.limit ? ' · ' + t('gd_space', sizeText(a.usage), sizeText(a.limit)) : ''); }, () => {});
+    about().then((a) => { setHint(a.email); if (ctx.current()) who.textContent = t('gd_acc', a.name) + (a.limit ? ' · ' + t('gd_space', sizeText(a.usage), sizeText(a.limit)) : ''); }, () => {});
     const acts = el('div', 'links');
     const result = (o) => (root.TNResult ? Promise.resolve() : TN.loadScript('result.js')).then(() => { if (root.TNResult) root.TNResult(o); }, () => {});
     acts.append(TN.button('btn', t('gd_backup'), async () => { say(t('gd_wait')); try { await backupNow(); say(t('gd_done')); TN.route(); result({ok: true, op: 'drive_backup', where: 'Google Drive > BN Stream > Backups'}); }

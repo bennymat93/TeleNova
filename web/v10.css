@@ -120,9 +120,6 @@ html[data-ui="v10"] .vpri{font-weight:700}
 html[data-ui="v10"] .ico{stroke-width:2}
 
 /* ---------------------------------------------------------------- Home: time chips, rails, the peek line */
-html[data-ui="v10"] .vh{display:block;margin:calc(var(--bn-gap) * 1.5) 0 0;font-size:var(--bn-fs-title);font-weight:500}
-html[data-ui="v10"] .vtime{flex-wrap:wrap;overflow:visible}
-html[data-ui="v10"] .vtime>*{margin-bottom:var(--sp-2)}
 html[data-ui="v10"] .vnone{margin:0 0 var(--bn-gap)}
 html[data-ui="v10"] .v10home .row{margin-bottom:var(--v-peek)}
 html[data-ui="v10"] .vpeek{position:absolute;left:0;right:0;margin-top:calc(var(--v-peek) * -1);height:var(--v-peek);line-height:var(--v-peek);font-size:var(--bn-fs-label);font-weight:500;color:var(--text2);
@@ -601,3 +598,34 @@ html[data-ui="v10"][data-shell="tv"]:not([data-theme-pack]){--dp-hi:rgba(255,255
    (the extra padding is given back by the margins: the page does not move) */
 html[data-ui="v10"][data-shell="tv"] #view .row{padding-top:1.75rem;padding-bottom:1.75rem;margin-top:-.75rem;margin-bottom:-.5rem}
 html[data-ui="v10"][data-shell="tv"] #view .v10home .row{margin-bottom:calc(var(--v-peek) - .5rem)}
+
+/* ---------------------------------------------------------------- 23/12 (owner): "how much time do you have?" between Continue
+   watching and Favorites - one compact centred line: a raised tray (the question as a small label, then the chips) on a
+   hairline that fades out to both sides. The bar (.chips) is the remote's group and spans the width; the chips (.btnrow)
+   stay one line (fitrow.js shrinks them, else they scroll; the auto margins keep them centred and the first one
+   reachable). Narrow screens: the label above the chips. No flex gap (old engines): margins between the chips. */
+html[data-ui="v10"] .chips.vtimebar{display:-webkit-box;display:flex;-ms-flex-wrap:nowrap;flex-wrap:nowrap;-webkit-box-pack:center;justify-content:center;-webkit-box-align:center;align-items:center;
+  margin:calc(var(--bn-gap) * .5) 0 calc(var(--bn-gap) * .25);padding:0;overflow:visible;
+  background-image:linear-gradient(to right,rgba(127,127,127,0),var(--dp-edge2) 20%,var(--dp-edge2) 80%,rgba(127,127,127,0));background-repeat:no-repeat;background-size:100% 1px;background-position:0 50%}
+html[data-ui="v10"] .vtime-tray{display:-webkit-box;display:flex;-ms-flex-wrap:wrap;flex-wrap:wrap;-webkit-box-pack:center;justify-content:center;-webkit-box-align:center;align-items:center;-webkit-box-flex:0;flex:0 1 auto;min-width:0;max-width:100%;
+  box-sizing:border-box;padding:4px;padding-inline-start:14px;border-radius:calc(var(--dp-r-s) + 4px);background-color:var(--s1);background-image:var(--dp-face);box-shadow:var(--dp-in),var(--dp-1)}
+html[data-ui="v10"] .vtime-q{display:-webkit-inline-box;display:inline-flex;-webkit-box-align:center;align-items:center;margin:0;margin-inline-end:12px;font-size:var(--bn-fs-label);font-weight:500;line-height:1.3;color:var(--text2);white-space:nowrap}
+html[data-ui="v10"] .vtime-q .ico{width:1.2em;height:1.2em;margin-inline-end:.45em;color:var(--accent);-webkit-box-flex:0;flex:none}
+html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"] .vtime-q .ico{color:var(--accent-text)}
+html[data-ui="v10"] .vtime-tray>.vtime{-ms-flex-wrap:nowrap;flex-wrap:nowrap;-webkit-box-flex:0;flex:0 1 auto;min-width:0;max-width:100%;margin:0;grid-gap:0;gap:0}
+html[data-ui="v10"] .vtime>.chip+.chip{margin-inline-start:8px}
+html[data-ui="v10"] .vtime[data-fit]>.chip+.chip{margin-inline-start:0}
+html[data-ui="v10"] .vtime>.chip:first-child{margin-inline-start:auto}
+html[data-ui="v10"] .vtime>.chip:last-child{margin-inline-end:auto}
+html[data-ui="v10"] .vtime[data-fit="scroll"]{padding:4px 2px}
+html[data-ui="v10"] .vtimewrap>.vshelf>.vnone{margin:0 0 var(--bn-gap);text-align:center}
+/* the phone: the label on a line of its own above the chips, the tray the full width */
+html[data-ui="v10"][data-shell="phone"] .vtime-tray{-webkit-box-flex:1;flex:1 1 auto;padding:6px 4px 4px}
+html[data-ui="v10"][data-shell="phone"] .vtime-q{-webkit-box-flex:0;flex:0 0 100%;-webkit-box-pack:center;justify-content:center;margin:0 0 4px}
+html[data-ui="v10"][data-shell="phone"] .chips.vtimebar{background-image:none}
+/* the TV (rem of the 1920 canvas): the label reads from the sofa, the tray hugs the chips, the remote's halo is not cut */
+html[data-ui="v10"][data-shell="tv"] .chips.vtimebar{margin:1rem 0 .5rem;padding:0}
+html[data-ui="v10"][data-shell="tv"] .vtime-tray{padding:.5rem;padding-inline-start:1.75rem;border-radius:calc(var(--dp-r-s) + .5rem)}
+html[data-ui="v10"][data-shell="tv"] .vtime-q{font-size:var(--bn-fs-body);margin-inline-end:1.5rem}
+html[data-ui="v10"][data-shell="tv"] .vtime>.chip+.chip{margin-inline-start:1rem}
+html[data-ui="v10"][data-shell="tv"] .vtime:not([data-fit="scroll"]){overflow:visible}

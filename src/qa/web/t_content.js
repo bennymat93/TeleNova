@@ -334,7 +334,10 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq([G.mimeOf({name: 'a.mkv', mimeType: 'video/x-matroska'}), G.mimeOf({name: 'a.mp4', mimeType: 'video/mp4'}), G.mimeOf({name: 'a.webm', mimeType: ''}), G.mimeOf({name: 'a', mimeType: ''})],
       ['video/webm', 'video/mp4', 'video/webm', 'video/mp4'], 'drive: the type the player is told');
     const src = read('gdrive.js') + read('gdrive_cb.js');
-    ok(!/localStorage/.test(src.replace(/\/\/.*$/gm, '').replace(/localStorage\.(set|get|remove)Item\('tn_gd_pend'/g, '').replace(/localStorage\.(set|get|remove)Item\((RT_KEY|VIA_KEY)/g, '')), 'drive: the access token never goes to localStorage (only the pending sign-in state, the TV device-flow refresh token and where it came from)');
+    // 23/12: + the browser sign-in's one-hour token (TOK_KEY / tn_gd_tok, kept until it runs out: the apps restart
+    // often, and the sessionStorage copy alone signed the viewer out at every restart) and the account hint (HINT_KEY)
+    ok(!/localStorage/.test(src.replace(/\/\/.*$/gm, '').replace(/localStorage\.(set|get|remove)Item\('(tn_gd_pend|tn_gd_tok)'/g, '').replace(/localStorage\.(set|get|remove)Item\((RT_KEY|VIA_KEY|TOK_KEY|HINT_KEY)/g, '').replace(/readTok\(localStorage, TOK_KEY\)/g, '')), 'drive: localStorage holds only the pending sign-in state, the TV refresh token and where it came from, the one-hour token (until it ends) and the account hint');
+    ok(/until: Date\.now\(\) \+ \(answer\.expires \|\| 3600\) \* 1000/.test(read('gdrive.js')) && /Number\(v\.until\) > Date\.now\(\)/.test(read('gdrive.js')), 'drive: the kept token carries its end and is not used after it');
     ok(!/alt=media&access_token|[?&]access_token=/.test(read('gdrive.js')), 'drive: the token is never put in an address');
     ok(/Content-Security-Policy/.test(read('gdrive_cb.html')) && /script-src 'self'/.test(read('gdrive_cb.html')), 'drive: the return page has its own strict policy');
   }

@@ -319,6 +319,10 @@ def main():
         # boxes, reduced motion) without heavy effects, visible focus, car and phone touch controls >= 44 px on the real
         # screen, nothing wider than the screen (browser part SKIPPED where no headless Chromium / playwright-core is found)
         run('t_design_2312.js (Node + Chromium)', [node, os.path.join(HERE, 't_design_2312.js')], quiet=True)
+        # 23/12 (owner): "how much time do you have?" between Continue watching and Favorites - one compact centred line,
+        # the remote's path deck > chips > Favorites, phone / computer / car centred and inside the screen (browser part
+        # SKIPPED where no headless Chromium / playwright-core is found)
+        run('t_timechips_2312.js (Node + Chromium)', [node, os.path.join(HERE, 't_timechips_2312.js')], quiet=True)
         static_checks()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
