@@ -425,9 +425,64 @@
   }
   // 11.14.6: a side read of the film that is not the picture (the subtitle auto-sync's 60 s of sound) waits until the
   // picture holds SIDE_AHEAD_S ahead or is paused (ready = readyState >= 3), or SIDE_MAX_MS passed.
-  // x = {ahead (s), paused, ready (readyState), waited (ms)} -> go now?
-  const SIDE_AHEAD_S = 15, SIDE_MAX_MS = 20000;
-  const sideReady = (x) => Number(x.waited) >= SIDE_MAX_MS || (Number(x.ready) >= 3 && (!!x.paused || Number(x.ahead) >= SIDE_AHEAD_S));
+  // x = {ahead (s), paused, ready (readyState), waited (ms), need (s, default SIDE_AHEAD_S)} -> go now?
+  // 11.14.11 (owner 23/12, stalls): after SIDE_MAX_MS it still never reads beside a picture that starves (under SIDE_MIN_S
+  // ahead while playing) - before, 20 s let it read whatever the buffer held. On a TV / the app's own player it waits for
+  // SIDE_AHEAD_TV_S (the box reads the same file through a second network stack: 60 s of an MKV is the whole picture too).
+  const SIDE_AHEAD_S = 15, SIDE_MAX_MS = 20000, SIDE_MIN_S = 5, SIDE_AHEAD_TV_S = 45;
+  const sideReady = (x) => {
+    const need = Number(x.need) > 0 ? Number(x.need) : SIDE_AHEAD_S, ahead = Number(x.ahead) || 0;
+    if (Number(x.ready) >= 3 && (!!x.paused || ahead >= need)) return true;
+    return Number(x.waited) >= SIDE_MAX_MS && (!!x.paused || ahead >= SIDE_MIN_S);
+  };
+  // 11.14.11 (owner 23/12: "fix these stalls"): the rebuffers of one playback (one link), one line in the fault log.
+  // A rebuffer: the element waits for data ('waiting') while it plays - not right after a jump (STALL_SEEK_MS), not
+  // while held - until it plays again; under STALL_MIN_MS is not counted. m = stallMeter(), times in ms, pos / ahead in s.
+  const STALL_MIN_MS = 300, STALL_SEEK_MS = 1500;
+  const stallMeter = () => ({n: 0, total: 0, longest: 0, longAt: 0, aheadSum: 0, on: 0, pos: 0, ahead: 0, played: 0, last: 0});
+  // x = {now, pos, ahead, paused, seeking, seekAt (ms of the last jump), started} -> true when a rebuffer began
+  function stallStart(m, x) {
+    if (m.on || !x.started || x.paused || x.seeking || (x.seekAt && x.now - x.seekAt < STALL_SEEK_MS)) return false;
+    m.on = x.now || 1; m.pos = Math.max(0, Number(x.pos) || 0); m.ahead = Math.max(0, Number(x.ahead) || 0);
+    return true;
+  }
+  // -> the length of the rebuffer that ended (0: none, or too short to count)
+  function stallEnd(m, now) {
+    if (!m.on) return 0;
+    const d = Math.max(0, now - m.on);
+    m.on = 0;
+    if (d < STALL_MIN_MS) return 0;
+    m.n++; m.total += d; m.aheadSum += m.ahead;
+    if (d > m.longest) { m.longest = d; m.longAt = m.pos; }
+    return d;
+  }
+  // the time really played: the clock moving while it plays; a gap over 1.5 s (a pause, a rebuffer) is not counted
+  function stallPlayed(m, now, playing) {
+    const d = m.last ? now - m.last : 0;
+    if (playing && !m.on && d > 0 && d <= 1500) m.played += d;
+    m.last = playing ? now : 0;
+  }
+  function mmss(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(sec / 3600), mi = Math.floor(sec / 60) % 60, se = sec % 60, p2 = (n) => (n < 10 ? '0' : '') + n;
+    return (h ? h + ':' + p2(mi) : String(mi)) + ':' + p2(se);
+  }
+  // m + x = {engine, kbps (the picture), net (the line), plan (the app player's buffer)} -> 'stalls: 2, total 9.4 s,
+  // longest 7.1 s at 2:42, ahead 0.3 s; video 18.2 Mbit/s, line 24.0 Mbit/s; nshell/media3, buffer mid 120s/113MB; played 48:10'
+  // (ahead: the average lead the picture had when each rebuffer began - near 0 = the line was too slow; a big lead = not
+  // the network). Numbers and short words only (the fault log keeps no address).
+  function stallLine(m, x) {
+    x = x || {};
+    const s1 = (ms) => (Math.round(ms / 100) / 10).toFixed(1), mbit = (k) => (Math.round(k / 100) / 10).toFixed(1);
+    let out = 'stalls: ' + m.n;
+    if (m.n) out += ', total ' + s1(m.total) + ' s, longest ' + s1(m.longest) + ' s at ' + mmss(m.longAt) + ', ahead ' + (Math.round((m.aheadSum / m.n) * 10) / 10).toFixed(1) + ' s';
+    const rates = [];
+    if (Number(x.kbps) > 0) rates.push('video ' + mbit(x.kbps) + ' Mbit/s');
+    if (Number(x.net) > 0) rates.push('line ' + mbit(x.net) + ' Mbit/s');
+    if (rates.length) out += '; ' + rates.join(', ');
+    if (x.engine) out += '; ' + String(x.engine).replace(/[^\w/.-]/g, '').slice(0, 24) + (x.plan ? ', buffer ' + String(x.plan).replace(/[^\w/. -]/g, '').slice(0, 24) : '');
+    return out + '; played ' + mmss(m.played / 1000);
+  }
   // 11.14.6: the half-playing check (no picture / no sound, player softCheck) counts the time a link has really played.
   // st = {gen, ms, last} kept by the caller, gen = the start it belongs to, now = ms -> ms played so far. A gap of more
   // than 1.5 s between two calls (a pause, a rebuffer, a hidden page) is not counted.
@@ -439,7 +494,7 @@
     st.last = now;
     return st.ms;
   }
-  const pure = {softPlayed, SOFT_MS, sideReady, SIDE_AHEAD_S, SIDE_MAX_MS, embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, subsGate, SUBS_FIND_MS, SUBS_GET_MS, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
+  const pure = {softPlayed, SOFT_MS, sideReady, SIDE_AHEAD_S, SIDE_MAX_MS, SIDE_MIN_S, SIDE_AHEAD_TV_S, stallMeter, stallStart, stallEnd, stallPlayed, stallLine, STALL_MIN_MS, STALL_SEEK_MS, mmss, embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, subsGate, SUBS_FIND_MS, SUBS_GET_MS, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -1732,6 +1787,7 @@
       if (!keepPre) preCancel();
       s.wdGen = (s.wdGen || 0) + 1;                   // the watchdog and the pending seeks of the failed link end here
       if (s.netSet) { v.removeEventListener('loadedmetadata', s.netSet); s.netSet = null; s.netWait = false; }
+      if (s.stallFlush) s.stallFlush();               // 11.14.11: the stall line of the link that is left
       s.linkGen++;                                    // a check of the failed link (o.pre) has nothing to say any more
       perfMark('switch', why);
       subsUnbind();                                   // before the file and its hls object go
@@ -2865,7 +2921,7 @@
             const proxy = {addSegments: (list) => { if (alive() && s.skip === sk && s.url === u) { s.fpSeg = list[0]; sk.addSegments(list); } }};
             return W.run({skip: proxy, series: key, season: m.season == null ? 1 : m.season, ep: Number(m.episode), tmdb: m.id || m.tmdb || '',
               src: u, mime: s.mime, title: o.title, duration: total() || undefined, neighbor: typeof o.neighbor === 'function' ? o.neighbor : null,
-              AF: A, FP: F, ac, get: TN.get, set: TN.put, signal: ctl ? ctl.signal : undefined}).then((r) => { s.fpWhy = r && r.why; return r; });
+              AF: sideAF(A, ctl ? ctl.signal : null), FP: F, ac, get: TN.get, set: TN.put, signal: ctl ? ctl.signal : undefined}).then((r) => { s.fpWhy = r && r.why; return r; });
           }).catch(() => null);
         };
         on(v, 'playing', () => setTimeout(fingerprint, 4000));
@@ -2911,6 +2967,56 @@
     // (an embedded player never fires 'canplay': a seek while paused would leave the spinner on)
     on(v, 'seeked', () => { if (alive() && (s.embed || (!v.paused && v.readyState >= 3))) spin.hidden = true; if (alive()) mediaPos(); });
     on(v, 'canplay', () => { if (alive()) spin.hidden = true; });
+    // ---------- 11.14.11 (owner 23/12: a spinner over a playing film, "fix these stalls thoroughly")
+    // (1) a picture whose clock moves while it plays is not waiting for data: whatever event went missing (an engine that
+    // never says it plays again after a refill), the spinner goes. Not during a jump, a link switch or an engine attach.
+    // (2) the pre-roll card of the AI and the subtitle wait's status line never stay over a film that plays.
+    // (3) the rebuffers of each playback are counted (stallMeter) and written to the fault log as one line.
+    const sm = {m: stallMeter(), seekAt: 0, lastT: -1, eng: null, engAt: 0};
+    const aheadNow = () => { try { const b = v.buffered, ct = Number(v.currentTime) || 0; for (let i = 0; i < b.length; i++) if (b.start(i) <= ct + 0.5 && b.end(i) > ct) return b.end(i) - ct; } catch (e) { /* none */ } return 0; };
+    function engNow() {
+      const c = s.compat;
+      let x = {engine: s.embed ? 'embed' : c ? String(c.engine || 'engine') : s.hls ? 'hls' : 'video', kbps: 0, net: 0, plan: ''};
+      try {
+        const i = c && typeof c.info === 'function' ? c.info() || {} : {};
+        if (c && c.engine === 'nshell') x = {engine: 'nshell/' + String(i.sub || 'media3'), kbps: Number(i.kbps) || 0, net: Number(i.net) || 0, plan: String(i.plan || '')};
+      } catch (e) { /* the engine went */ }
+      return x;
+    }
+    function stallFlush() {
+      const m = sm.m, eng = sm.eng || engNow();
+      sm.m = stallMeter(); sm.eng = null; sm.lastT = -1;
+      stallEnd(m, Date.now());
+      if (!m.n && m.played < 30000) return;            // a start that did not really play: nothing to say
+      const line = stallLine(m, eng);
+      const note = () => { try { const F = G.TNFaults; if (F && typeof F.note === 'function') F.note('player', line, {file: 'player.js'}); } catch (e) { /* the log is optional */ } };
+      if (G.TNFaults) note();
+      else { try { if (TN.load) Promise.resolve(TN.load('faultlog')).then(note, () => null); } catch (e) { /* not now */ } }
+    }
+    s.stallFlush = stallFlush;
+    s.cleanup.push(stallFlush);
+    on(v, 'seeking', () => { sm.seekAt = Date.now(); stallEnd(sm.m, Date.now()); });
+    on(v, 'waiting', () => {
+      if (!alive() || s.failed || s.switching) return;
+      stallStart(sm.m, {now: Date.now(), pos: v.currentTime, ahead: aheadNow(), paused: v.paused, seeking: v.seeking, seekAt: sm.seekAt, started: s.started});
+    });
+    ['playing', 'canplay', 'pause', 'ended'].forEach((k) => on(v, k, () => { stallEnd(sm.m, Date.now()); }));
+    on(v, 'playing', () => {
+      if (!alive()) return;
+      if (s.started && !(s.pre && s.pre.active()) && !pre.hidden && !pre.classList.contains('pl-pre-out')) preHide('playing');
+      if (!s.subHoldT && status.textContent === t('pl_subs_searching') && !s.subsBusy) say('');
+    });
+    on(v, 'ended', () => { if (alive()) stallFlush(); });
+    on(v, 'timeupdate', () => {
+      if (!alive()) return;
+      const now = Date.now(), ct = Number(v.currentTime) || 0, playing = !v.paused && !v.seeking && !s.switching;
+      const moved = sm.lastT >= 0 && ct > sm.lastT + 0.25 && ct - sm.lastT < 5;
+      sm.lastT = ct;
+      if (moved && playing && sm.m.on) stallEnd(sm.m, now);
+      stallPlayed(sm.m, now, playing && s.started);
+      if (now - sm.engAt > 2000 && s.started) { sm.engAt = now; sm.eng = engNow(); }
+      if (moved && playing && s.started && !spin.hidden && !s.failed && !s.compatBusy && !s.netBusy && !s.netWait && now - sm.seekAt > STALL_SEEK_MS && v.readyState >= 3) spin.hidden = true;
+    });
     on(v, 'playing', () => { s.netWait = false; s.netTries = 0; if (alive()) netPlay('playing'); });   // 6.1.5; 11.6.0: three retries per drop, not per film
     on(v, 'waiting', () => { if (alive()) netPlay('waiting'); });
     on(v, 'stalled', () => { if (alive() && !v.paused) netPlay('stalled'); });
@@ -3535,6 +3641,23 @@
       }
       return false;
     }
+    // 11.14.11: the lead a side read waits for: a TV, or the app's own player (it reads the film through its own stack)
+    const sideNeed = () => (tv || (s.compat && s.compat.engine === 'nshell') ? SIDE_AHEAD_TV_S : SIDE_AHEAD_S);
+    // 11.14.11 (owner 23/12, stalls): every read of the intro fingerprint (introfp: the first 6 minutes of this episode and
+    // of 1-2 neighbours, 60 s at a time - of an MKV that is the whole picture as well) waits for the same lead as the
+    // auto-sync (sideWait): it started 4 s after 'playing' and read beside the film's first minutes with no gate at all
+    function sideAF(A, signal) {
+      if (!A || typeof A.open !== 'function') return A;
+      const W = Object.create(A);
+      W.open = async (ctx, deps) => {
+        const r = await A.open(ctx, deps);
+        if (!r || typeof r.read !== 'function') return r;
+        const read = r.read.bind(r);
+        r.read = async (a, b, sig) => ((await sideWait(sig || signal)) ? read(a, b, sig) : null);
+        return r;
+      };
+      return W;
+    }
     // 11.14.6: a side read of the film (the auto-sync's sound) waits for sideReady -> Promise<bool> (false: closed / aborted)
     function sideWait(signal) {
       const t0 = Date.now();
@@ -3545,7 +3668,7 @@
           try { const b = v.buffered, ct = Number(v.currentTime) || 0; for (let i = 0; i < b.length; i++) if (b.start(i) <= ct + 0.5 && b.end(i) > ct) { ahead = b.end(i) - ct; break; } } catch (e) { ahead = 0; }
           let ready = 0;
           try { ready = Number(v.readyState) || 0; } catch (e) { ready = 0; }
-          if (sideReady({ahead, paused: !!v.paused, ready, waited: Date.now() - t0})) { res(true); return; }
+          if (sideReady({ahead, paused: !!v.paused, ready, waited: Date.now() - t0, need: sideNeed()})) { res(true); return; }
           setTimeout(look, 500);
         };
         look();

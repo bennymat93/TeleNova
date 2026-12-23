@@ -308,6 +308,10 @@ def main():
         # 23/12 (owner): the subtitle order of the first play - the file's own Hebrew track, then a Hebrew subtitle from the
         # sources, and only then the AI (no engine, no card, no hearing before; the wait bounded at 20 s / 50 s)
         run('t_subs_order_2312.js (Node)', [node, os.path.join(HERE, 't_subs_order_2312.js')], quiet=True)
+        # 23/12 (owner, TV box, the app's own player): one subtitle renderer (the page's line, the app's track off), the
+        # spinner from the player's real state, the rebuffer line in the fault log, side reads never beside a starving
+        # picture, the Android buffer plan / retries / Wi-Fi lock / libVLC refill (sources; BufferPlanTest on the JVM)
+        run('t_nshell_stalls_2312.js (Node)', [node, os.path.join(HERE, 't_nshell_stalls_2312.js')], quiet=True)
         # 23/12 (owner): the fault log and the remote log saved as a file on every device, and copied to his Google Drive
         # (one file per device per log, written over in place) / Telegram Saved Messages (once a day, off by default)
         run('t_logsync.js (Node)', [node, os.path.join(HERE, 't_logsync.js')], quiet=True)

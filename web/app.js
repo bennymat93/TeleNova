@@ -2628,7 +2628,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.10.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.11.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -4057,7 +4057,9 @@ function applyCfg() {
   for (const c of ['phone', 'desktop']) HTML.classList.toggle(c, legacyDev === c || chosenKind === c);
   HTML.classList.toggle('tv', shellName === 'tv');
   // the lite look: this device's own choice, else the preset's (a 2 GB box, a car unit), else data saver, else auto
+  // (23/12: the Google TV Streamer / KM6 presets answer 'off' = full depth, or 'on' on 2 GB / data saver: fit.js liteOf)
   let lp = litePref();
+  if (lp === 'auto' && /[?&]lite=1(?:&|$)/.test(location.search)) lp = 'on';
   if (lp === 'auto' && fitRes && fitRes.lite !== 'auto') lp = fitRes.lite;
   if (lp === 'auto' && facts && facts.saveData) lp = 'on';
   HTML.classList.toggle('lite', SC.wantLite(lp, shellName, navigator.deviceMemory, location.search));

@@ -107,6 +107,55 @@ const g = run('gtv');
 ok(g.dpad && g.osk === 'on' && g.player.maxH === 2160 && g.player.codecs.includes('av1'), 'Google TV: remote, keyboard, 4K AV1');
 eq(run('partner').lite, 'on', 'Partner TV (2 GB): lite');
 eq(run('partner').poster, 'w342', 'Partner TV: smaller posters');
+// 23/12 "Full depth" (owner): the Google TV Streamer and the KM6 Deluxe get the full depth look (not lite), and lite
+// again on a 2 GB device / Android's low-RAM flag / data saver; every other TV preset stays lite
+{
+  const dec = (k, extra, choice) => F.decide(Object.assign({}, S[k], extra || {}), choice || 'auto', {zoom: 100, v10: true, legacyShell: SC.pickShell('auto', SC.isTvUA(S[k].ua), S[k].w, S[k].nat)});
+  // app.js applyCfg: the viewer's own choice, else the preset's answer, else data saver, else shell_core wantLite
+  const look = (r, pref, f) => { let lp = pref || 'auto'; if (lp === 'auto' && r.lite !== 'auto') lp = r.lite; if (lp === 'auto' && f && f.saveData) lp = 'on'; return SC.wantLite(lp, r.shell, f && f.mem, ''); };
+  eq(F.PRESETS.filter((p) => p.depth === 'full').map((p) => p.id), ['gtv', 'km6'], 'full depth: only the Google TV Streamer and the KM6 Deluxe presets');
+  for (const k of ['gtv', 'km6', 'km6_4k']) {
+    const r = dec(k);
+    eq([r.id, r.lite, r.liteWhy], [k === 'km6_4k' ? 'km6' : k, 'off', 'full'], k + ': full depth by default');
+    eq(look(r), false, k + ': no html.lite by default');
+    eq(look(dec(k, {mem: 4})), false, k + ': 4 GB reported - still full depth');
+    eq([dec(k, {mem: 2}).lite, dec(k, {mem: 2}).liteWhy], ['on', 'memory'], k + ': deviceMemory 2 - lite again');
+    eq(look(dec(k, {mem: 1}), 'auto', {mem: 1}), true, k + ': deviceMemory 1 - html.lite');
+    eq(dec(k, {ramMb: 1900}).lite, 'on', k + ': the Android profile says 1.9 GB of RAM - lite');
+    eq(dec(k, {ramMb: 3800}).lite, 'off', k + ': 3.8 GB of RAM - full depth');
+    eq(dec(k, {lowRam: true}).lite, 'on', k + ': Android low-RAM device - lite');
+    eq([dec(k, {saveData: true}).lite, dec(k, {saveData: true}).liteWhy], ['on', 'savedata'], k + ': data saver - lite');
+    eq(look(dec(k, {saveData: true}), 'auto', {saveData: true}), true, k + ': data saver - html.lite');
+    eq(look(r, 'on'), true, k + ': the viewer\'s own lite choice in Settings still wins');
+    eq(dec(k, {motion: 'reduce'}).lite, 'off', k + ': reduced motion keeps the look (only the motion stops, v10.css)');
+  }
+  // chosen by hand in Settings (Device type) on a screen that detects as something else
+  eq(dec('tv219', {}, 'gtv').lite, 'off', 'Google TV chosen in Settings: full depth');
+  eq(dec('tv219', {mem: 2}, 'km6').lite, 'on', 'KM6 chosen in Settings on a 2 GB box: lite');
+  // the other TV presets stay lite (detected or chosen)
+  for (const [k, id] of [['partner', 'partner'], ['firetv', 'firetv'], ['tv219', 'tvbox'], ['tizen', 'smarttv']]) {
+    const r = dec(k);
+    eq(r.id, id, k + ': preset ' + id);
+    eq(look(r), true, id + ': still lite');
+    eq(look(dec(k, {mem: 8})), true, id + ': still lite with 8 GB');
+  }
+  for (const id of ['partner', 'firetv', 'tvbox', 'smarttv']) eq(look(dec('d1920', {}, id)), true, id + ' chosen in Settings: lite');
+  eq(look(dec('carbox', {mem: 8})), true, 'a car box: still lite');
+  // facts(): the Android profile's RAM / low-RAM flag when it sends them (not sent yet: then 0 / false)
+  const G0 = globalThis.TNAndroidJ;
+  globalThis.TNAndroidJ = {device: () => JSON.stringify({v: 1, type: 'tv', ramMb: 1900, lowRam: true})};
+  const ff = F.facts();
+  eq([ff.ramMb, ff.lowRam], [1900, true], 'facts: ramMb / lowRam from the Android profile');
+  globalThis.TNAndroidJ = {device: () => JSON.stringify({v: 1, type: 'tv', memory: {totalMb: 3900}})};
+  eq([F.facts().ramMb, F.facts().lowRam], [3900, false], 'facts: memory.totalMb');
+  globalThis.TNAndroidJ = {device: () => JSON.stringify({v: 1, type: 'tv'})};
+  eq([F.facts().ramMb, F.facts().lowRam], [0, false], 'facts: no memory in the profile - 0 / false');
+  if (G0 === undefined) delete globalThis.TNAndroidJ; else globalThis.TNAndroidJ = G0;
+  // app.js: ?lite=1 still forces the lite look over a full-depth preset
+  const appSrc = fs.readFileSync(path.join(WEB, 'app.js'), 'utf8');
+  const i = appSrc.indexOf("let lp = litePref();"), seg = appSrc.slice(i, i + 600);
+  ok(i > 0 && seg.indexOf("lite=1") > 0 && seg.indexOf("lite=1") < seg.indexOf('fitRes.lite') && /SC\.wantLite\(lp, shellName/.test(seg), 'app.js: ?lite=1 checked before the preset answer, then wantLite');
+}
 eq(run('km6').why, 'model:KM6 Deluxe', 'KM6 by its model string');
 eq(run('firetv').why, 'ua:AFT', 'Fire TV by its user agent');
 ok(run('d1366').hover && run('d1366').osk === 'off' && !run('d1366').dpad, 'computer: hover, no keyboard bar, no remote');

@@ -74,6 +74,8 @@
     <supports-screens android:anyDensity="true" android:smallScreens="true" android:normalScreens="true"
         android:largeScreens="true" android:xlargeScreens="true" />
 
+    <!-- 11.14.11: largeHeap - the app's own player keeps the film's forward buffer in this heap (NativePlayer / BufferPlan:
+         half of the free heap, 32-320 MB); a TV box's standard heap (often 192-256 MB) held barely a minute of a 4K file -->
     <application
         android:usesCleartextTraffic="true"
         android:label="@string/app_name"
@@ -85,6 +87,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
+        android:largeHeap="true"
         android:resizeableActivity="true">
 
         <activity

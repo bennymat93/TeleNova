@@ -99,7 +99,11 @@ const ESRC = fs.readFileSync(path.join(WEB, 'subengine.js'), 'utf8');
     ok(!R({ahead: 0, paused: false, ready: 1, waited: 5000}), 'no data yet: waits');
     ok(R({ahead: P.SIDE_AHEAD_S, paused: false, ready: 4, waited: 6000}), '15 s ahead: reads');
     ok(R({ahead: 0, paused: true, ready: 3, waited: 100}), 'paused by the viewer (the line is free): reads');
-    ok(R({ahead: 0, paused: false, ready: 0, waited: P.SIDE_MAX_MS}), 'never more than 20 s late');
+    // 11.14.11 (owner 23/12, stalls): after 20 s it still waits while the picture starves (it read whatever the buffer held)
+    ok(!R({ahead: 0, paused: false, ready: 0, waited: P.SIDE_MAX_MS}), 'after 20 s: still not beside a picture with nothing ahead');
+    ok(!R({ahead: 2, paused: false, ready: 3, waited: P.SIDE_MAX_MS * 5}), 'after 20 s: not beside a picture under 5 s ahead');
+    ok(R({ahead: P.SIDE_MIN_S, paused: false, ready: 3, waited: P.SIDE_MAX_MS}), 'after 20 s: 5 s ahead is enough');
+    ok(R({ahead: 0, paused: true, ready: 0, waited: P.SIDE_MAX_MS}), 'after 20 s: a held picture leaves the line free');
   }
   // ---------------------------------------------------------------- 5. wiring
   {

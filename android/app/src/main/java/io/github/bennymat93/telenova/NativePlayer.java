@@ -23,8 +23,12 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.upstream.DefaultAllocator;
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.ui.SubtitleView;
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -61,6 +65,13 @@ final class NativePlayer {
     private int seq;
     private boolean readySent, frameSent;
     private long t0;
+    // 11.14.11 (owner 23/12, stalls): the state the page was last told (one event per real change; see stateNow), a quiet
+    // network retry in progress (the page keeps its spinner meanwhile), when the last error was, the buffer of this item
+    private String lastSt;
+    private boolean retrying;
+    private long lastErrAt;
+    private BufferPlan plan;
+    private DefaultBandwidthMeter bw;
     private boolean live;
     private int liveRetries;
     int w, h;
@@ -140,7 +151,7 @@ final class NativePlayer {
                     ui.post(() -> {
                         if (me != id || v == null) return;
                         if ("ended".equals(s)) ev(me, "ended", null, null);
-                        else { if (!"buffering".equals(s)) sendReady(me); ev(me, "state", "state", s); }
+                        else { if (!"buffering".equals(s)) sendReady(me); sendState(me, s); }
                         if ("playing".equals(s) || "paused".equals(s)) { tick(); host.nativeState(true, "playing".equals(s)); }
                         if ("playing".equals(s) && v.wantsPlay()) vlcFocus(true);      // 11.7.0: audio focus (see vlcFocus)
                     });
@@ -165,6 +176,7 @@ final class NativePlayer {
         root.addView(sv, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER));
         if (subs != null) subs.setCues(java.util.Collections.emptyList());
         readySent = frameSent = false;
+        lastSt = null; retrying = false;
         v.volume(muted ? 0f : volume);
         v.open(curUri, curUa, curRef, live ? 0 : posMs, play);
         ev(me, "engine", "engine", "vlc");
@@ -185,7 +197,7 @@ final class NativePlayer {
             boolean was = v.wantsPlay();
             if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS) vlcFocus(false);
             else focusPaused = was;
-            if (was) { v.pause(); ev(id, "state", "state", "paused"); }
+            if (was) { v.pause(); sendState(id, "paused"); }
         } else if (ch == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
             ducked = true; v.volume(muted ? 0f : volume * 0.25f);
         } else if (ch == android.media.AudioManager.AUDIOFOCUS_GAIN) {
@@ -195,7 +207,7 @@ final class NativePlayer {
     });
     private final android.content.BroadcastReceiver noisy = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, android.content.Intent i) {
-            ui.post(() -> { if (v != null && v.wantsPlay()) { v.pause(); ev(id, "state", "state", "paused"); } });
+            ui.post(() -> { if (v != null && v.wantsPlay()) { v.pause(); sendState(id, "paused"); } });
         }
     };
     private boolean noisyOn;
@@ -306,6 +318,7 @@ final class NativePlayer {
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
                 .setDefaultRequestProperties(hd);
+        live = o.optBoolean("live");
         if (ua != null) http.setUserAgent(ua);
         curUa = ua;
         // V10: audio focus (a navigation prompt, a call or another player pauses / ducks it - critical in a car) and
@@ -319,9 +332,28 @@ final class NativePlayer {
             ffmpegOk = false;
             rf = new DefaultRenderersFactory(a).setEnableDecoderFallback(true);
         }
-        p = new ExoPlayer.Builder(a, rf).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http))
+        // 11.14.11 (owner 23/12, stalls on a TV box): the forward buffer by the heap this device really has (BufferPlan), one
+        // steady stream of reads (min = max), a longer refill after a stall; a read that fails is retried inside the loader
+        // (6 times, 1-5 s apart, from the same byte) before the player hears of it - the buffer the picture plays from is kept;
+        // the Wi-Fi stays in its high-performance mode while the film plays (WAKE_MODE_NETWORK: a TV box's Wi-Fi power saving
+        // throttled the line), and the network estimate (the stall line of the fault log) comes from the shared meter
+        plan = planNow(live);
+        DefaultLoadControl lc = new DefaultLoadControl.Builder()
+                .setAllocator(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
+                .setBufferDurationsMs(plan.minMs, plan.maxMs, plan.playMs, plan.rebufMs)
+                .setTargetBufferBytes(plan.bytes)
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .setBackBuffer(0, false)
+                .build();
+        try { bw = DefaultBandwidthMeter.getSingletonInstance(a); } catch (Throwable t) { bw = null; }
+        ExoPlayer.Builder pb = new ExoPlayer.Builder(a, rf).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http)
+                        .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(live ? DefaultLoadErrorHandlingPolicy.DEFAULT_MIN_LOADABLE_RETRY_COUNT_PROGRESSIVE_LIVE : LOAD_RETRIES)))
+                .setLoadControl(lc)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-                .setHandleAudioBecomingNoisy(true).build();
+                .setHandleAudioBecomingNoisy(true);
+        if (bw != null) pb.setBandwidthMeter(bw);
+        p = pb.build();
         // the viewer's languages first (contract field langs, default ['he']): audio track and embedded subtitles
         JSONArray langs = o.optJSONArray("langs");
         if (langs != null && langs.length() > 0) {
@@ -329,9 +361,9 @@ final class NativePlayer {
             for (int i = 0; i < l.length; i++) l[i] = langs.optString(i, "");
             p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setPreferredAudioLanguages(l).setPreferredTextLanguages(l).build());
         }
-        live = o.optBoolean("live");
         liveRetries = 0;
         netRetries = 0;
+        lastSt = null; retrying = false; lastErrAt = 0;
         volume = 1f; muted = false;
         sv = new SurfaceView(a);
         subs = new SubtitleView(a);
@@ -372,15 +404,17 @@ final class NativePlayer {
         p.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int s) {
                 if (me != id) return;
-                if (s == Player.STATE_BUFFERING) ev(me, "state", "state", "buffering");
-                else if (s == Player.STATE_READY) { sendReady(me); ev(me, "state", "state", p.getPlayWhenReady() ? "playing" : "paused"); }
-                else if (s == Player.STATE_ENDED) ev(me, "ended", null, null);
+                if (s == Player.STATE_READY) { retrying = false; sendReady(me); }
+                if (s == Player.STATE_ENDED) { lastSt = null; ev(me, "ended", null, null); }
+                else stateNow(me);                             // 11.14.11: buffering / playing / paused, once per change
                 host.nativeState(true, keepOn());              // 11.10.0: see keepOn
             }
             // 11.10.0: "playing" for the activity (screen on, PiP, lock-screen state) is keepOn(), not isPlaying(): isPlaying is
             // false while the player buffers, so the screen went dark in the middle of a film that waited for the network
             @Override public void onIsPlayingChanged(boolean on) { if (me == id) { tick(); host.nativeState(true, keepOn()); } }
-            @Override public void onPlayWhenReadyChanged(boolean pwr, int reason) { if (me == id) host.nativeState(true, keepOn()); }
+            // 11.14.11: play() / pause() of a player that is already READY changes no playback state, so the page never heard
+            // "playing" after the subtitle hold let the film go (its spinner had only the 'time' ticks to go by)
+            @Override public void onPlayWhenReadyChanged(boolean pwr, int reason) { if (me == id) host.nativeState(true, keepOn()); if (me == id && p != null && p.getPlaybackState() == Player.STATE_READY) stateNow(me); }
             @Override public void onVideoSizeChanged(VideoSize vs) { if (me == id && vs.width > 0) { w = vs.width; h = vs.height; fit(); } }
             @Override public void onRenderedFirstFrame() {
                 if (me != id || frameSent) return;
@@ -419,12 +453,19 @@ final class NativePlayer {
                     return;
                 }
                 // a video on demand that lost its connection: three quiet retries from where it stopped
-                if (!live && p != null && netRetries++ < 3 && (e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
-                        || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) {
+                // 11.14.11: per drop, not per film (a minute without an error gives them back), also a connection that broke
+                // mid-read (IO_UNSPECIFIED: "unexpected end of stream", a reset); the page keeps its spinner meanwhile
+                long now = System.currentTimeMillis();
+                netRetries = BufferPlan.retriesAfter(netRetries, lastErrAt == 0 ? Long.MAX_VALUE : now - lastErrAt);
+                lastErrAt = now;
+                if (!live && p != null && BufferPlan.netRetry(e.errorCode, NET_RETRY) && netRetries++ < 3) {
                     final long pos = p.getCurrentPosition();
+                    retrying = true;
+                    sendState(me, "buffering");
                     ui.postDelayed(() -> { if (me == id && p != null) { p.seekTo(pos); p.prepare(); } }, 1500L * netRetries);
                     return;
                 }
+                retrying = false;
                 // 11.4.0: a container / codec Media3 cannot handle: the same item in libVLC, same id and controls
                 if (p != null && exoCantPlay(e.errorCode) && toVlc(me, p.getCurrentPosition(), p.getPlayWhenReady())) return;
                 try {
@@ -463,7 +504,7 @@ final class NativePlayer {
         if (p == null) return;
         switch (name) {
             case "play": p.play(); break;
-            case "pause": p.pause(); ev(id, "state", "state", "paused"); break;
+            case "pause": p.pause(); sendState(id, "paused"); break;
             case "seek": p.seekTo((long) (num(value, 0) * 1000)); break;
             case "rate": p.setPlaybackParameters(new PlaybackParameters((float) Math.max(0.25, Math.min(4, num(value, 1))))); break;
             case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) p.setVolume(volume); break;
@@ -478,7 +519,7 @@ final class NativePlayer {
     private void vlcCmd(String name, Object value) {
         switch (name) {
             case "play": focusPaused = false; vlcFocus(true); v.play(); break;           // 11.7.0: focus before the sound
-            case "pause": focusPaused = false; v.pause(); ev(id, "state", "state", "paused"); break;
+            case "pause": focusPaused = false; v.pause(); sendState(id, "paused"); break;
             case "seek": v.seek((long) (num(value, 0) * 1000)); ev(id, "state", "state", "seeked"); break;
             case "rate": v.rate((float) Math.max(0.25, Math.min(4, num(value, 1)))); break;
             case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) v.volume(ducked ? volume * 0.25f : volume); break;
@@ -595,7 +636,8 @@ final class NativePlayer {
             if (vs.width > 0) { w = vs.width; h = vs.height; }
             // 11.6.0: pics = its 'cues' events count the picture subtitles too (the page may then call a silent track empty)
             dispatch(new JSONObject().put("id", me).put("ev", "ready").put("dur", d == C.TIME_UNSET ? 0 : d / 1000.0)
-                    .put("w", w).put("h", h).put("tracks", tr).put("pics", true));
+                    .put("w", w).put("h", h).put("tracks", tr).put("pics", true)
+                    .put("engine", "media3").put("plan", plan == null ? "" : plan.toString()));
         } catch (Exception e) { /* no page */ }
     }
 
@@ -621,21 +663,69 @@ final class NativePlayer {
             if (v != null) {
                 try {
                     dispatch(new JSONObject().put("id", id).put("ev", "time").put("pos", v.time() / 1000.0)
-                            .put("buffered", v.time() / 1000.0).put("playing", v.wantsPlay()));
+                            .put("buffered", v.time() / 1000.0).put("playing", v.wantsPlay()).put("buf", v.buffering()));
                 } catch (Exception e) { /* no page */ }
                 ui.postDelayed(this, 500);
                 return;
             }
             if (p == null) return;
             try {
+                // 11.14.11: buf = the player waits for data right now (the page's spinner follows it every tick, so a lost
+                // event can no longer leave the spinner over a playing film); kbps / net: the stall line of the fault log
                 dispatch(new JSONObject().put("id", id).put("ev", "time").put("pos", p.getCurrentPosition() / 1000.0)
-                        .put("buffered", p.getBufferedPosition() / 1000.0).put("playing", p.getPlayWhenReady()));
+                        .put("buffered", p.getBufferedPosition() / 1000.0).put("playing", p.getPlayWhenReady())
+                        .put("buf", retrying || p.getPlaybackState() == Player.STATE_BUFFERING).put("kbps", videoKbps()).put("net", netKbps()));
             } catch (Exception e) { /* no page */ }
             ui.postDelayed(this, 500);
         }
     };
 
     private void tick() { ui.removeCallbacks(ticker); ui.post(ticker); }
+
+    // ------------------------------------------------------------------ 11.14.11: state, buffer, rates
+    /** quiet retries inside Media3's loader before a read error reaches the player (default 3) */
+    static final int LOAD_RETRIES = 6;
+    /** the errors a fresh read from the same place may cure (see onPlayerError) */
+    static final int[] NET_RETRY = {PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, PlaybackException.ERROR_CODE_IO_UNSPECIFIED};
+
+    private BufferPlan planNow(boolean isLive) {
+        boolean low = false;
+        try {
+            android.app.ActivityManager am0 = (android.app.ActivityManager) a.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+            low = am0 != null && am0.isLowRamDevice();
+        } catch (Exception e) { /* unknown: not low */ }
+        Runtime rt = Runtime.getRuntime();
+        return BufferPlan.of(rt.maxMemory(), rt.totalMemory() - rt.freeMemory(), low, isLive);
+    }
+
+    /** the page hears the player's state once per real change: buffering (waits for data, or a quiet network retry) |
+     *  playing (ready and play wanted) | paused (ready, held) */
+    private void stateNow(int me) {
+        if (p == null || me != id) return;
+        int s = p.getPlaybackState();
+        String st = retrying || s == Player.STATE_BUFFERING ? "buffering" : s == Player.STATE_READY ? (p.getPlayWhenReady() ? "playing" : "paused") : null;
+        if (st != null) sendState(me, st);
+    }
+    private void sendState(int me, String st) {
+        if (me != id || st == null || st.equals(lastSt)) return;
+        lastSt = st;
+        ev(me, "state", "state", st);
+    }
+
+    /** the picture's bit rate (kbit/s) as the file states it; 0 = not stated (most MKV) */
+    private int videoKbps() {
+        try {
+            Format f = p == null ? null : p.getVideoFormat();
+            if (f == null) return 0;
+            int b = f.bitrate > 0 ? f.bitrate : f.averageBitrate > 0 ? f.averageBitrate : f.peakBitrate;
+            return b > 0 ? b / 1000 : 0;
+        } catch (Exception e) { return 0; }
+    }
+    /** what the line gives (kbit/s), Media3's own estimate of the reads so far */
+    private int netKbps() {
+        try { long b = bw == null ? 0 : bw.getBitrateEstimate(); return b > 0 ? (int) Math.min(Integer.MAX_VALUE, b / 1000) : 0; } catch (Exception e) { return 0; }
+    }
 
     private void ev(int me, String ev, String k, Object v) {
         try { JSONObject d = new JSONObject().put("id", me).put("ev", ev); if (k != null) d.put(k, v); dispatch(d); } catch (Exception e) { /* no page */ }

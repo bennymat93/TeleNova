@@ -323,9 +323,10 @@ html[data-ui="v10"] .btn[data-trailer][aria-busy="true"] { opacity: .7; cursor: 
    Levels: --dp-1 resting control / tile · --dp-2 panel, poster · --dp-3 hover, focus, menu, toast · --dp-4 sheet, dialog.
    --dp-in = the edge of a raised plane (1 px top highlight + 1 px hairline, both inset: no layout change).
    Radii: --dp-r-s control (10) · --dp-r surface / poster (12) · --dp-r-l overlay (16); TV in rem of a 1920 canvas.
-   Cheap paths: html.lite (every TV shell, car boxes, Fire TV, Partner, 2 GB devices, data saver), reduced motion, more
-   contrast: small single shadows or a hairline only, no blur behind anything, no perspective, no lift. On a TV only the
-   focused poster carries a real shadow (one element at a time: 60 fps rows). Old engines: backdrop-filter and max()
+   Cheap paths: html.lite (the TV shells but the two full-depth boxes, car boxes, Fire TV, Partner, 2 GB devices, data
+   saver), reduced motion, more contrast: small single shadows or a hairline only, no blur behind anything, no
+   perspective, no lift. On a lite TV only the focused poster carries a real shadow (one element at a time: 60 fps rows);
+   a full-depth TV (Google TV Streamer, KM6 Deluxe) adds one soft layer under the resting posters, never a backdrop blur. Old engines: backdrop-filter and max()
    sit behind @supports; no :is / :where / clamp / inset / flex gap here (t_v10.js). */
 html[data-ui="v10"]{--dp-hi:rgba(255,255,255,.08);--dp-edge:rgba(255,255,255,.07);--dp-edge2:rgba(255,255,255,.14);
   --dp-face:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,0) 52%);
@@ -427,6 +428,21 @@ html[data-ui="v10"][data-shell="tv"] .card:focus{box-shadow:var(--dp-glow)}
 html[data-ui="v10"][data-shell="tv"] .card:focus .img{box-shadow:0 .75rem 2rem rgba(0,0,0,.62),inset 0 0 0 1px var(--dp-edge2)}
 html[data-ui="v10"][data-shell="tv"] .card:focus .img::before{opacity:1;display:block}
 html[data-ui="v10"][data-shell="tv"].lite .card:focus .img::before{opacity:.7}
+/* TV, full depth (not lite: the Google TV Streamer / KM6 Deluxe presets, fit.js depth 'full'). Kept cheap for 60 fps rows:
+   every resting poster one soft shadow layer (painted once, never animated); the focused poster alone gets the deep
+   two-layer lift; focus moves by transform / opacity only (the shadow swaps at once, no box-shadow transition = no
+   repaint of a 2rem blur on every frame); no backdrop-filter anywhere on the TV shell (a full-screen blur over a
+   scrolling page or a playing video costs every frame) - the scrim alone dims behind a sheet */
+html[data-ui="v10"][data-shell="tv"]{--dp-rest:0 .375rem .875rem -.25rem rgba(0,0,0,.55)}
+html[data-ui="v10"][data-shell="tv"]:not([data-theme-pack])[data-theme="light"]{--dp-rest:0 .25rem .75rem -.25rem rgba(20,24,33,.22)}
+html[data-ui="v10"][data-shell="tv"][data-theme-pack]{--dp-rest:var(--e1,0 .375rem .875rem -.25rem rgba(0,0,0,.55))}
+html[data-ui="v10"][data-shell="tv"]:not(.lite) .card .img{box-shadow:var(--dp-rest),inset 0 0 0 1px var(--dp-edge);
+  -webkit-transition:-webkit-transform var(--dp-t) var(--bn-ease-out);transition:transform var(--dp-t) var(--bn-ease-out)}
+html[data-ui="v10"][data-shell="tv"]:not(.lite) .card:focus .img{box-shadow:0 1rem 2.5rem rgba(0,0,0,.6),0 .25rem .625rem rgba(0,0,0,.42),inset 0 0 0 1px var(--dp-edge2)}
+html[data-ui="v10"][data-shell="tv"]:not(.lite)[data-theme="light"]:not([data-theme-pack]) .card:focus .img{box-shadow:0 1rem 2.25rem rgba(20,24,33,.28),0 .25rem .5rem rgba(20,24,33,.16),inset 0 0 0 1px var(--dp-edge2)}
+html[data-ui="v10"][data-shell="tv"]:not(.lite) .card .img::before{-webkit-transition:opacity var(--dp-t) var(--bn-ease-out);transition:opacity var(--dp-t) var(--bn-ease-out)}
+@media (prefers-reduced-motion:reduce){html[data-ui="v10"][data-shell="tv"] .card,html[data-ui="v10"][data-shell="tv"] .card .img,html[data-ui="v10"][data-shell="tv"] .card .img::before{-webkit-transition:none;transition:none}}
+html[data-ui="v10"][data-shell="tv"].reduce-motion .card,html[data-ui="v10"][data-shell="tv"].reduce-motion .card .img{-webkit-transition:none;transition:none}
 /* the rating badge reads as a raised chip */
 html[data-ui="v10"] .card .img .rate{box-shadow:0 1px 3px rgba(0,0,0,.45)}
 
@@ -498,7 +514,7 @@ html[data-ui="v10"] .plotfull{max-width:60em;margin-top:var(--bn-gap);line-heigh
 html[data-ui="v10"] .modal{background:var(--dp-scrim)}
 html[data-ui="v10"] .pop:not(.at){background:var(--dp-scrim)}
 @supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
-  html[data-ui="v10"]:not(.lite) .modal:not(.full),html[data-ui="v10"]:not(.lite) .pop:not(.at){-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+  html[data-ui="v10"]:not(.lite):not([data-shell="tv"]) .modal:not(.full),html[data-ui="v10"]:not(.lite):not([data-shell="tv"]) .pop:not(.at){-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 }
 html[data-ui="v10"] .sheet:not(.sz-player){border-radius:var(--dp-r-l);background-image:var(--dp-face);box-shadow:var(--dp-in),var(--dp-4)}
 html[data-ui="v10"][data-shell="phone"] .sheet:not(.sz-player){border-radius:var(--dp-r-l) var(--dp-r-l) 0 0}

@@ -29,6 +29,7 @@ final class VlcEngine {
     private final MediaPlayer mp;
     private final Listener l;
     private boolean wantPlay = true, first, ended;
+    private volatile boolean buffering;     // 11.14.11: waits for data now (between a Buffering < 100 and its 100 / Playing)
     private long startAt;
 
     /** throws when the native library is missing for this ABI (x86 builds leave it out): the caller shows the error */
@@ -54,12 +55,20 @@ final class VlcEngine {
         });
         mp.setEventListener(e -> {
             switch (e.type) {
-                case MediaPlayer.Event.Buffering: if (e.getBuffering() < 100f && !ended) l.onState("buffering"); break;
+                // 11.14.11 (owner 23/12, a spinner over a playing film): libVLC sends Buffering many times a second while its
+                // cache refills and, once playing, never a second Playing when it is full again - the page heard "buffering"
+                // and nothing after it. Now: one "buffering" when the wait begins, and the state it ends in at 100 %.
+                case MediaPlayer.Event.Buffering:
+                    if (ended) break;
+                    if (e.getBuffering() < 100f) { if (!buffering) { buffering = true; l.onState("buffering"); } }
+                    else if (buffering) { buffering = false; l.onState(wantPlay ? "playing" : "paused"); }
+                    break;
                 case MediaPlayer.Event.Playing:
                     if (startAt > 0) { mp.setTime(startAt); startAt = 0; }
+                    buffering = false;
                     l.onState("playing"); break;
-                case MediaPlayer.Event.Paused: l.onState("paused"); break;
-                case MediaPlayer.Event.EndReached: ended = true; l.onState("ended"); break;
+                case MediaPlayer.Event.Paused: buffering = false; l.onState("paused"); break;
+                case MediaPlayer.Event.EndReached: ended = true; buffering = false; l.onState("ended"); break;
                 case MediaPlayer.Event.EncounteredError: l.onError("vlc"); break;
                 case MediaPlayer.Event.Vout: if (e.getVoutCount() > 0 && !first) { first = true; l.onFirstFrame(); } break;
                 case MediaPlayer.Event.ESAdded: case MediaPlayer.Event.ESDeleted: case MediaPlayer.Event.LengthChanged: l.onTracks(); break;
@@ -88,6 +97,7 @@ final class VlcEngine {
     void volume(float v) { mp.setVolume(Math.round(Math.max(0, Math.min(1, v)) * 100)); }
     boolean wantsPlay() { return wantPlay; }
     boolean playing() { return mp.isPlaying(); }
+    boolean buffering() { return buffering && wantPlay; }
     long time() { return Math.max(0, mp.getTime()); }
     long length() { return Math.max(0, mp.getLength()); }
     boolean hasVideo() { return mp.getVideoTracksCount() > 0; }

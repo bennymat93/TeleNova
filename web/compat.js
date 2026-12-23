@@ -440,7 +440,10 @@
     }
     const applyVol = () => { try { player.setVolume(st.muted ? 0 : st.vol, true); } catch (e) { /* not ready */ } };
     function drawCues() {
-      const list = activeCues(Array.prototype.slice.call(v.textTracks || []), st.t);
+      // 11.14.11: one renderer - the player's burned-in-subtitle mask (.pl-masked) draws the page's lines itself
+      let masked = false;
+      try { masked = !!(cues.parentNode && cues.parentNode.classList && cues.parentNode.classList.contains('pl-masked')); } catch (e) { masked = false; }
+      const list = masked ? [] : activeCues(Array.prototype.slice.call(v.textTracks || []), st.t);
       const html = list.map(cueHtml).join('<br>');
       if (cues._html !== html) { cues._html = html; cues.innerHTML = html ? '<span dir="auto" style="background:rgba(0,0,0,.45);padding:.08em .4em;border-radius:.2em;box-decoration-break:clone;-webkit-box-decoration-break:clone">' + html + '</span>' : ''; }
     }

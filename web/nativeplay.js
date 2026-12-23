@@ -12,8 +12,15 @@
 //       V7.0: also paused: bool (caps v: 2 opens without playing; v: 1 bridges get a 'pause' right after the open),
 //     cmd(id, name, value) -> Promise      name: play | pause | seek | rate | volume | mute | audio | sub | close}
 //   window 'tn-nplayer' events, detail = {id, ev, ...}   (every time is in SECONDS)
-//     ready {dur, w, h, tracks: [{id, type: 'audio' | 'sub', lang, title, on}], pics (11.6.0: true = 'cues' carries pics)}, firstframe {ms}, time {pos, buffered, playing},
-//     state {state: 'buffering' | 'playing' | 'paused' | 'seeked'}, cues {lines: [text], pics (11.6.0: the picture cues now)}, ended, error {code, detail}
+//     ready {dur, w, h, tracks: [{id, type: 'audio' | 'sub', lang, title, on}], pics (11.6.0: true = 'cues' carries pics),
+//            engine ('media3' | 'vlc'), plan (11.14.11: the forward buffer, 'mid 120s/113MB')}, firstframe {ms},
+//     time {pos, buffered, playing, buf (11.14.11: waits for data now), kbps (the picture's rate, 0 = unknown), net (the line, kbit/s)},
+//     state {state: 'buffering' | 'playing' | 'paused' | 'seeked'}, cues {lines: [text], pics (11.6.0: the picture cues now)}, ended, error {code, detail},
+//     engine {engine: 'vlc'} (the same item moved to libVLC)
+//   11.14.11 (owner 23/12): ONE subtitle renderer. The page draws (here: its own subtitle / the AI, in the viewer's style and
+//   place; the app's text lines when the page has none); the moment a subtitle of the page is on, the app's own track is
+//   switched off (a picture track drawn by Media3's SubtitleView, libVLC's own drawing) - never both. The spinner follows
+//   the app player's real state (time.buf every 500 ms, not only its events).
 //
 // attach(v, url, opts) returns the same handle shape as compat.attach (engine: 'nshell'): it patches the same <video>
 // properties and fires the same events on it, so the player's toolbar, resume store and subtitles do not know the
@@ -77,7 +84,8 @@
     if (!p) throw fail('unsupported');
     const tg = opts.tg && opts.tg.key ? {key: String(opts.tg.key), size: num(opts.tg.size, 0), mime: String(opts.tg.mime || ''), name: String(opts.tg.name || '')} : null;
     const st = {t: Math.max(0, num(opts.at, 0)), dur: NaN, paused: true, ended: false, vol: num(v.volume, 1), muted: !!v.muted, rate: 1, ready: 0, seeking: false,
-      err: null, w: 0, h: 0, buf: 0, dead: false, tracks: [], lines: [], id: null, shown: false, cueN: 0, picsKnown: false, seekT: 0};
+      err: null, w: 0, h: 0, buf: 0, dead: false, tracks: [], lines: [], id: null, shown: false, cueN: 0, picsKnown: false, seekT: 0,
+      waiting: false, engine: '', kbps: 0, net: 0, plan: '', natOff: 0};
     const doc = v.ownerDocument || G.document;
     const fire = (name) => { if (!st.dead) { try { v.dispatchEvent(new Event(name)); } catch (e) { /* closed */ } } };
     const cmd = (name, value) => {
@@ -85,23 +93,53 @@
       try { return Promise.resolve(p.cmd(st.id, name, value)).catch(() => {}); } catch (e) { return Promise.resolve(); }
     };
     // the cue layer: the native text lines and the external subtitles of the page, one place, above the native view
+    // 11.14.11: its own class (np-cues, player.css): the subtitle place the viewer chose (--sub-pos), not the engine's
+    // fixed lift (cp-cues), and the viewer's size / colour / box (subs.js cueCss) - before, a fixed black box
     let cues = null;
     try {
       cues = doc.createElement('div');
-      cues.className = 'cp-cues np-cues';
+      cues.className = 'np-cues';
       cues.setAttribute('aria-live', 'off');
-      cues.style.cssText = 'position:absolute;left:4%;right:4%;bottom:9%;text-align:center;pointer-events:none;font-size:clamp(16px,2.6vw,40px);' +
+      cues.style.cssText = 'position:absolute;left:4%;right:4%;text-align:center;pointer-events:none;font-size:clamp(16px,2.6vw,40px);' +
         'line-height:1.35;color:#fff;text-shadow:0 0 4px #000,0 0 4px #000,0 2px 6px #000;white-space:pre-wrap;z-index:1';
       if (v.parentNode) v.parentNode.insertBefore(cues, v.nextSibling);
     } catch (e) { cues = null; }
+    const host = () => { try { return v.parentNode && v.parentNode.classList ? v.parentNode : null; } catch (e) { return null; } };
+    // a subtitle of the page is on (subs.js / the AI: a track in 'showing' mode), whether or not a line is due now
+    const pageOn = () => { try { return Array.prototype.some.call(v.textTracks || [], (tr) => !!tr && tr.mode === 'showing'); } catch (e) { return false; } };
+    function nativeOff() {
+      // the app's own track off once per choice (Media3's picture subtitles / libVLC draw by themselves, under the page)
+      if (!st.tracks.some((x) => String(x.type) === 'sub' && x.on)) return;
+      for (const x of st.tracks) if (String(x.type) === 'sub') x.on = false;
+      st.natOff++; st.lines = [];
+      cmd('sub', -1);
+    }
     function drawCues() {
       if (!cues) return;
+      const mine = pageOn();
+      if (mine) nativeOff();
       let page = [];
       try { page = activeCues(Array.prototype.slice.call(v.textTracks || []), st.t); } catch (e) { page = []; }
-      const html = (page.length ? page : st.lines).map(cueHtml).join('<br>');
-      if (cues._html === html) return;
-      cues._html = html;
-      cues.innerHTML = html ? '<span dir="auto" style="background:rgba(0,0,0,.45);padding:.08em .4em;border-radius:.2em">' + html + '</span>' : '';
+      // the player's burned-in-subtitle mask (player.js subPosApply, html .pl-masked) draws the page's lines itself
+      const h0 = host();
+      if (h0 && h0.classList.contains('pl-masked')) page = [];
+      const html = (mine ? page : st.lines).map(cueHtml).join('<br>');
+      let css = null;
+      try { const S = G.TNSubs; css = S && typeof S.cueCss === 'function' ? S.cueCss() : null; } catch (e) { css = null; }
+      const look = css ? 'font-size:' + css.size + ';color:' + css.color + ';background:' + css.bg : 'background:rgba(0,0,0,.45)';
+      const key = html + '|' + look;
+      if (cues._html === key) return;
+      cues._html = key;
+      cues.innerHTML = html ? '<span dir="auto" style="' + look + ';padding:.08em .4em;border-radius:.2em;box-decoration-break:clone;-webkit-box-decoration-break:clone">' + html + '</span>' : '';
+    }
+    // 11.14.11: the spinner follows the app player's real state. 'waiting' once when it starts to wait, and the end of the
+    // wait once ('playing' while it plays, 'canplay' while held) - from its events, and from every 'time' tick (buf), so an
+    // event that never came (a play() of a player that was already ready, libVLC's refill) cannot leave the spinner up
+    function waitOn() { if (st.waiting) return; st.waiting = true; fire('waiting'); }
+    function waitOff() {
+      if (!st.waiting) return;
+      st.waiting = false;
+      if (st.paused) fire('canplay'); else { st.ended = false; fire('playing'); }
     }
     function onEv(e) {
       const d = e && e.detail;
@@ -112,6 +150,8 @@
         st.w = num(d.w, 0); st.h = num(d.h, 0);
         st.tracks = Array.isArray(d.tracks) ? d.tracks.filter((x) => x && x.id != null) : [];
         if (d.pics === true) st.picsKnown = true;        // 11.6.0: its 'cues' report picture subtitles too (cueSeen)
+        if (d.engine) st.engine = String(d.engine).slice(0, 12);
+        if (d.plan) st.plan = String(d.plan).slice(0, 24);
         if (st.ready < 1) st.ready = 1;
         fire('durationchange'); fire('loadedmetadata');
       } else if (d.ev === 'firstframe') {
@@ -122,19 +162,28 @@
         const pos = num(d.pos, st.t);
         if (!st.seeking) st.t = Math.max(0, pos);
         st.buf = Math.max(0, num(d.buffered, st.buf));
+        if (d.kbps != null) st.kbps = Math.max(0, num(d.kbps, 0));
+        if (d.net != null) st.net = Math.max(0, num(d.net, 0));
         if (typeof d.playing === 'boolean' && d.playing === st.paused) {
           st.paused = !d.playing;
-          if (d.playing) { st.ended = false; fire('play'); if (st.shown) fire('playing'); } else fire('pause');
+          if (d.playing) { st.ended = false; fire('play'); if (st.shown && !st.waiting) fire('playing'); } else fire('pause');
         }
+        // 11.14.11: buf - the player's own word, every tick (older apps do not send it: their events alone, as before)
+        if (d.buf === true && !st.paused && st.shown && !st.seeking) waitOn();
+        else if (d.buf === false) waitOff();
         drawCues(); fire('timeupdate'); fire('progress');
       } else if (d.ev === 'state') {
         const s = String(d.state || '');
-        if (s === 'buffering') fire('waiting');
-        else if (s === 'playing') { if (st.paused) { st.paused = false; fire('play'); } st.ended = false; fire('playing'); }
+        if (s === 'buffering') { st.waiting = false; waitOn(); }
+        else if (s === 'playing') { st.waiting = false; if (st.paused) { st.paused = false; fire('play'); } st.ended = false; fire('playing'); }
         // 10.0.2 QA: 'paused' also ends a seek / a wait made while paused (the picture is there): without 'canplay' the
         // page's spinner stayed over a paused picture until Play
-        else if (s === 'paused') { if (!st.paused) { st.paused = true; fire('pause'); } fire('canplay'); }
-        else if (s === 'seeked') { G.clearTimeout(st.seekT); st.seekT = 0; st.seeking = false; fire('seeked'); }   // 11.7.0: its timer ends with it
+        else if (s === 'paused') { st.waiting = false; if (!st.paused) { st.paused = true; fire('pause'); } fire('canplay'); }
+        else if (s === 'seeked') {
+          G.clearTimeout(st.seekT); st.seekT = 0; st.seeking = false; fire('seeked');   // 11.7.0: its timer ends with it
+          // 11.14.11: a jump inside what is already loaded, while held: the player stays ready and says nothing more
+          if (st.paused && !st.waiting && st.ready >= 3) fire('canplay');
+        }
       } else if (d.ev === 'cues') {
         st.lines = Array.isArray(d.lines) ? d.lines.map((x) => String(x == null ? '' : x)).filter(Boolean).slice(0, 4) : [];
         // 11.6.0: the lines the chosen track showed (cueSeen): text, or pictures (PGS / VobSub, drawn by the app; a bridge
@@ -142,8 +191,10 @@
         if (d.pics != null) st.picsKnown = true;
         if (st.lines.length || num(d.pics, 0) > 0) st.cueN++;
         drawCues();
+      } else if (d.ev === 'engine') {
+        st.engine = String(d.engine || '').slice(0, 12);
       } else if (d.ev === 'ended') {
-        st.ended = true; st.paused = true; fire('pause'); fire('ended');
+        st.ended = true; st.paused = true; st.waiting = false; fire('pause'); fire('ended');
       } else if (d.ev === 'error') {
         if (st.err) return;
         // code 4 (the source is not supported here): the player falls through to the built-in engine, then the card
@@ -175,7 +226,9 @@
     }
     const tracksOf = (type) => st.tracks.filter((x) => String(x.type) === type).map((x) => ({id: x.id, lang: String(x.lang || ''), title: String(x.title || ''), on: !!x.on}));
     const mark1 = (type, id) => { for (const x of st.tracks) if (String(x.type) === type) x.on = x.id === id; };
-    const api = {detach, engine: 'nshell', info: () => ({native: true, w: st.w, h: st.h, embeddedSubs: tracksOf('sub')}),
+    // 11.14.11: info() also carries what the stall line of the fault log needs (engine, rates, the buffer plan)
+    const api = {detach, engine: 'nshell', info: () => ({native: true, w: st.w, h: st.h, embeddedSubs: tracksOf('sub'),
+      sub: st.engine || 'media3', kbps: st.kbps, net: st.net, plan: st.plan, waiting: st.waiting, natOff: st.natOff}),
       subtitles: () => tracksOf('sub'),
       selectSubtitle: (id) => { mark1('sub', id); st.cueN = 0; if (id < 0) { st.lines = []; drawCues(); } return cmd('sub', id); },
       // 11.6.0: how many times the chosen track showed a line since it was chosen; null = cannot be told yet (none seen, and

@@ -25,7 +25,12 @@
   // input     touch | remote | pointer | mixed (remote = D-pad: focus rings, something always focused)
   // hover     hover effects (a mouse / a Magic Remote pointer)
   // osk       our on-screen keyboard bar: on | off | auto (osk.js decides as before)
-  // lite      lite look (no blur / shadows): on | off | auto (auto = shell_core wantLite)
+  // lite      lite look (no blur / shadows): on | off | auto (auto = shell_core wantLite: lite on every TV shell)
+  // depth     'full' = the full depth look on a capable TV box (owner 23/12: "Full depth" for the Google TV Streamer and
+  //           the KM6 Deluxe): decide() answers lite 'off', and 'on' again when the device reports 2 GB or less
+  //           (navigator.deviceMemory, the Android profile's RAM / low-RAM flag when it sends one) or data saver is on.
+  //           Reduced motion keeps the look and stops only the motion (v10.css tokens). The viewer's own Settings
+  //           choice (bn_lite on / off) still wins in app.js.
   // poster    cap of the poster / backdrop size: '' = by the screen, else a TMDb size ('w342' on a 2 GB box)
   // maxH      the highest video the device should be offered first (player hint, TNFit.current().player)
   // codecs    what its hardware decodes (hint), hdr: HDR10 output
@@ -47,10 +52,10 @@
      icon: 'fold', names: {he: 'טלפון מתקפל', en: 'Foldable phone', ru: 'Складной телефон'}},
     {id: 'computer', kind: 'desktop', input: 'pointer', hover: true, osk: 'off', lite: 'auto', poster: '', maxH: 2160, codecs: ['h264', 'vp9', 'hevc', 'av1'], hdr: false, overscan: 0, dist: 60, touchMin: 0,
      icon: 'computer', names: {he: 'מחשב (Windows / Mac / Linux)', en: 'Computer (Windows / Mac / Linux)', ru: 'Компьютер (Windows / Mac / Linux)'}},
-    {id: 'gtv', kind: 'tv', input: 'remote', hover: false, osk: 'on', lite: 'auto', poster: '', maxH: 2160, codecs: ['hevc', 'av1', 'vp9', 'h264'], hdr: true, overscan: 0, dist: 250, touchMin: 0,
+    {id: 'gtv', kind: 'tv', input: 'remote', hover: false, osk: 'on', lite: 'auto', depth: 'full', poster: '', maxH: 2160, codecs: ['hevc', 'av1', 'vp9', 'h264'], hdr: true, overscan: 0, dist: 250, touchMin: 0,
      model: /google tv streamer|chromecast|sabrina|boreal|kirkwood/i,
      icon: 'tvbox', names: {he: 'סטרימר Google TV / Android TV', en: 'Google TV / Android TV streamer', ru: 'Приставка Google TV / Android TV'}},
-    {id: 'km6', kind: 'tv', input: 'remote', hover: false, osk: 'on', lite: 'auto', poster: '', maxH: 2160, codecs: ['hevc', 'av1', 'vp9', 'h264'], hdr: true, overscan: 0, dist: 250, touchMin: 0,
+    {id: 'km6', kind: 'tv', input: 'remote', hover: false, osk: 'on', lite: 'auto', depth: 'full', poster: '', maxH: 2160, codecs: ['hevc', 'av1', 'vp9', 'h264'], hdr: true, overscan: 0, dist: 250, touchMin: 0,
      model: /\bkm6\b|km6[ _-]?deluxe|mecool/i,
      icon: 'tvbox', names: {he: 'סטרימר MeCool KM6 Deluxe', en: 'MeCool KM6 Deluxe streamer', ru: 'Приставка MeCool KM6 Deluxe'}},
     {id: 'partner', kind: 'tv', input: 'remote', hover: false, osk: 'on', lite: 'on', poster: 'w342', maxH: 2160, codecs: ['hevc', 'vp9', 'h264'], hdr: true, overscan: 0, dist: 250, touchMin: 0,
@@ -220,6 +225,20 @@
     return {t: ey, r: ex, b: ey, l: ex, x: px, y: py};
   }
 
+  // the lite look of a preset on this device: {lite: 'on' | 'off' | 'auto', why}. A 'full' depth preset (a capable TV
+  // box) is 'off' unless the device is weak after all (2 GB or less, Android's low-RAM flag) or data saver is on.
+  const LOW_MB = 2560;                               // Android's total RAM of a 2 GB box is ~1.8-1.9 GB; a 3 GB one ~2.8
+  function lowMem(f) {
+    const m = num(f.mem, 0), mb = num(f.ramMb, 0);
+    return (m > 0 && m <= 2) || (mb > 0 && mb <= LOW_MB) || f.lowRam === true;
+  }
+  function liteOf(p, f) {
+    if (!p || p.depth !== 'full') return {lite: (p && p.lite) || 'auto', why: ''};
+    if (lowMem(f)) return {lite: 'on', why: 'memory'};
+    if (f.saveData) return {lite: 'on', why: 'savedata'};
+    return {lite: 'off', why: 'full'};
+  }
+
   // ------------------------------------------------------------------ decide: everything for one screen
   // f = facts(); choice = cfg.device; o = {zoom (%), cal (bn_fit_cal), v10, legacyShell (SC.pickShell answer)}
   function decide(f, choice, o) {
@@ -253,6 +272,7 @@
     if (shell !== 'tv' && shell !== 'phone' && effH < 640) variant.push('short');
     if (num(f.w, 0) >= num(f.h, 0) * 2.2) variant.push('strip');
     const hdr = !!f.hdr && p.hdr !== false;
+    const lt = liteOf(p, f);
     return {
       choice: chosen.id, id: preset ? preset.id : '', detected: det.id, why: det.why, kind, shell, variant,
       auto: a.s, autoWhy: a.why, user: userPct, scale, lim,
@@ -261,7 +281,7 @@
       zoom: shell === 'tv' ? 1 : scale, remScale: shell === 'tv' ? scale : 1,
       eff: {w: Math.round(effW), h: Math.round(effH)},
       input: p.input, dpad: p.input === 'remote' || (kind === 'tv' && p.input !== 'touch'), hover: !!p.hover && !f.touchOnly,
-      osk: p.osk, lite: p.lite || 'auto', poster: p.poster || '', posterDpr: r2(Math.max(1, num(f.dpr, 1)) * (shell === 'tv' ? 1 : scale)),
+      osk: p.osk, lite: lt.lite, liteWhy: lt.why, poster: p.poster || '', posterDpr: r2(Math.max(1, num(f.dpr, 1)) * (shell === 'tv' ? 1 : scale)),
       touchMin: p.touchMin || 0, dist: p.dist || 60,
       player: {maxH: p.maxH || 1080, codecs: (p.codecs || []).slice(), hdr},
       safe: safeOf(f, o.cal, preset), name: preset ? preset.id : kind,
@@ -308,6 +328,8 @@
       gamut: mq('(color-gamut: rec2020)') ? 'rec2020' : mq('(color-gamut: p3)') ? 'p3' : 'srgb',
       saveData: !!conn.saveData || mq('(prefers-reduced-data: reduce)'),
       mem: num(nav.deviceMemory, 0), cores: num(nav.hardwareConcurrency, 0),
+      // the Android profile's memory, if it sends it (ramMb = total RAM, lowRam = ActivityManager.isLowRamDevice)
+      ramMb: nat ? num(nat.ramMb, 0) || num(nat.memory && nat.memory.totalMb, 0) : 0, lowRam: !!(nat && (nat.lowRam === true || (nat.memory && nat.memory.low === true))),
       portrait: mq('(orientation: portrait)'),
       segments: mq('(horizontal-viewport-segments: 2)') ? 'h' : mq('(vertical-viewport-segments: 2)') ? 'v' : '',
       env: envInsets(d),
@@ -364,7 +386,7 @@
   };
   const iconSvg = (id) => '<svg class="ico fit-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (ICONS[id] || ICONS.auto) + '</svg>';
 
-  const api = {PRESETS, BY_ID, ALIAS, KINDS, DESIGN, MIN_EFF, REF_DPI, presetOf, label, detect, modelMatch, cssDpi, shellOf, autoScale, limits, safeOf, decide,
+  const api = {PRESETS, BY_ID, ALIAS, KINDS, DESIGN, MIN_EFF, REF_DPI, presetOf, label, detect, modelMatch, cssDpi, shellOf, autoScale, limits, safeOf, decide, liteOf, lowMem,
                facts, apply, readCal, writeCal, CAL_KEY, iconSvg, current: () => last, facts0: () => lastFacts};
   G.TNFit = api;
   if (typeof module === 'object' && module.exports) module.exports = api;

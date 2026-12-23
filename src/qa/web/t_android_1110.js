@@ -35,7 +35,7 @@ ok(!/ACT_STOP\.equals\(act\)\) \{[^}]*shutdown\(\); return START_NOT_STICKY/.tes
 // ---- 3. Media3: the screen stays on while the film buffers
 ok(/private boolean keepOn\(\)/.test(NP) && /p\.getPlayWhenReady\(\) && \(st == Player\.STATE_READY \|\| st == Player\.STATE_BUFFERING\)/.test(NP), 'keepOn = play wanted and ready / buffering');
 ok(/onIsPlayingChanged\(boolean on\) \{ if \(me == id\) \{ tick\(\); host\.nativeState\(true, keepOn\(\)\); \} \}/.test(NP), 'isPlaying no longer drives the screen');
-ok(/onPlayWhenReadyChanged\(boolean pwr, int reason\) \{ if \(me == id\) host\.nativeState\(true, keepOn\(\)\); \}/.test(NP), 'play / pause changes are heard');
+ok(/onPlayWhenReadyChanged\(boolean pwr, int reason\) \{ if \(me == id\) host\.nativeState\(true, keepOn\(\)\);/.test(NP), 'play / pause changes are heard');
 ok(/host\.nativeState\(true, keepOn\(\)\);/.test(between(NP, 'public void onPlaybackStateChanged(int s)', 'public void onIsPlayingChanged')), 'an end / error turns the screen rule off');
 ok(!/host\.nativeState\(true, on\)/.test(NP), 'no isPlaying-based screen rule left');
 

@@ -221,6 +221,11 @@ html[data-shell=tv] .pl-root .pl-lbl{font-size:1.1rem}html[data-shell=tv] .pl-ro
 .pl-submask[hidden]{display:none}
 .pl-maskcues{text-align:center;color:#fff;font-size:2.6vw;font-size:clamp(16px,2.6vw,40px);line-height:1.3;white-space:pre-wrap;padding:0 4%}
 .pl-root.pl-masked video::cue{color:transparent !important;background:transparent !important;text-shadow:none !important}
+/* 11.14.11: the app's own player's subtitle layer (nativeplay.js .np-cues) sits where the viewer put the subtitles (--sub-pos),
+   lifted over the toolbar while it shows - one place for every engine (it had the engine's fixed lift, cp-cues) */
+.pl-root .np-cues{bottom:12%;bottom:var(--sub-pos,12%)}
+.pl-root:not(.pl-idle) .np-cues{bottom:22%;bottom:max(var(--sub-pos,22%),150px)}
+html.tv .pl-root:not(.pl-idle) .np-cues,html[data-shell=tv] .pl-root:not(.pl-idle) .np-cues{bottom:24%;bottom:max(var(--sub-pos,24%),170px)}
 /* 22/12: old TV-box WebViews (no flex gap before Chromium 84, `inset` is the test as in style.css): spacing by margins */
 @supports not (inset:0){
 .pl-top>*+*,.pl-seekrow>*+*{margin-inline-start:12px}

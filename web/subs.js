@@ -1323,6 +1323,8 @@
   const COLORS = {white: '#fff', yellow: '#ffeb3b', cyan: '#7ff'};
   const BGS = {none: 'transparent', half: 'rgba(0,0,0,.55)', full: 'rgba(0,0,0,.9)'};
   S.style = () => ({size: getS('subs_size', 'm'), color: getS('subs_color', 'white'), bg: getS('subs_bg', 'half')});
+  // 11.14.11: the same look as CSS values, for a layer that draws the lines itself (nativeplay.js: the app's own player)
+  S.cueCss = () => { const s = S.style(); return {size: SIZES[s.size] || '100%', color: COLORS[s.color] || '#fff', bg: BGS[s.bg] || BGS.half}; };
   S.setStyle = function (o) {
     for (const k of ['size', 'color', 'bg']) if (o && o[k]) TN.settings.set('subs_' + k, o[k]);
     applyStyle();

@@ -5,6 +5,9 @@
 //           every TV shell, car boxes, Fire TV, Partner, data saver; reduced motion; reduced transparency) drop the
 //           heavy effects; blur behind things only behind @supports and never on lite; the 3D lean only on capable
 //           pointers; a TV row carries no blurred shadow on a poster that has no focus; the app.js wiring
+//   full depth (owner 23/12): the Google TV Streamer / KM6 Deluxe presets are not lite (one soft shadow under a resting
+//           poster, the deep lift on the focused one, transform-only motion, never a backdrop blur on a TV), lite again
+//           on 2 GB / data saver; Partner, Fire TV, other boxes, car boxes stay lite
 //   browser (headless Chromium, mock TMDb, no network): a Google TV, a car head unit, a CarPlay strip at 0.8, an iPhone,
 //           a computer - the tokens are live, nothing is wider than the screen, the focus is visible (remote / Tab),
 //           every touch control in the car and on the phone is >= 44 px on the real screen, the selected chip reads
@@ -66,6 +69,22 @@ ok(/@media \(prefers-reduced-transparency:reduce\)\{html\[data-ui="v10"\]\{--dp-
 // TV: a blurred shadow only on the focused poster
 ok(/box-shadow:0 \.75rem 2rem/.test(body('html[data-ui="v10"][data-shell="tv"] .card:focus .img')), 'TV: the focused poster is lifted by a shadow');
 ok(!/html\[data-ui="v10"\]\[data-shell="tv"\] \.card \.img\{/.test(D), 'TV: no shadow rule for every poster of a row');
+// TV full depth (23/12, owner: "Full depth" for the Google TV Streamer / KM6 Deluxe = a TV shell without html.lite)
+{
+  const rest = body('html[data-ui="v10"][data-shell="tv"]:not(.lite) .card .img');
+  const sh = (/box-shadow:([^;]+)/.exec(rest) || [])[1] || '';
+  ok(sh === 'var(--dp-rest),inset 0 0 0 1px var(--dp-edge)', 'full-depth TV: a resting poster = one soft layer + the rim (' + sh + ')');
+  const tv = /html\[data-ui="v10"\]\[data-shell="tv"\]\{--dp-rest:([^;}]+)/.exec(D);
+  ok(tv && tv[1].split(/,(?![^(]*\))/).length === 1 && Number((/\S+\s+\S+\s+([\d.]+)rem/.exec(tv[1]) || [])[1]) <= 1, 'full-depth TV: --dp-rest is one layer, blur <= 1rem (' + (tv && tv[1]) + ')');
+  ok(/transition:transform var\(--dp-t\)/.test(rest) && !/box-shadow var/.test(rest), 'full-depth TV: a poster animates transform only (the shadow swaps at once: no repaint of a blur per frame)');
+  const foc = body('html[data-ui="v10"][data-shell="tv"]:not(.lite) .card:focus .img');
+  ok(/box-shadow:0 1rem 2\.5rem/.test(foc) && foc.split(/,(?![^(]*\))/).length === 3, 'full-depth TV: the focused poster carries the deep two-layer lift + rim');
+  ok(/@media \(prefers-reduced-motion:reduce\)\{html\[data-ui="v10"\]\[data-shell="tv"\] \.card,html\[data-ui="v10"\]\[data-shell="tv"\] \.card \.img/.test(D), 'TV + reduced motion: the poster grows at once (no transition)');
+  // no backdrop-filter on the TV shell at all (a full-screen blur over a scrolling page / a playing video)
+  const re = /[{;](?:-webkit-)?backdrop-filter:(?!none)/g; let m, bad = 0;
+  while ((m = re.exec(D))) { const own = D.lastIndexOf('{', m.index + 1), sel = D.slice(Math.max(D.lastIndexOf('}', own), D.lastIndexOf('{', own - 1)) + 1, own); if (sel.split(',').some((x) => !/:not\(\[data-shell="tv"\]\)/.test(x))) bad++; }
+  ok(bad === 0, 'no backdrop-filter selector of the layer reaches the TV shell (' + bad + ')');
+}
 // old engines: max() behind @supports, a plain fallback first
 ok(/--ctl:56px;--ctl-s:48px;--dp-tt:56px/.test(D) && /@supports \(width:max\(1px,2px\)\)\{\s*html\[data-ui="v10"\]:root\[data-screen~="car"\]/.test(D), 'car sizes: a plain value, then max() behind @supports');
 // app.js wiring
@@ -178,6 +197,9 @@ function contrastOf(el) {
         ok(!!st.dp2, at + ': the depth tokens are live');
         ok(st.sw <= st.W + 2, at + ': page no wider than the screen (' + st.sw + ' > ' + st.W + ')');
         ok(!st.bad.length, at + ': nothing outside the screen ' + JSON.stringify(st.bad));
+        if (name === 'gtv') ok(!st.lite, at + ': the Google TV Streamer gets the full depth (no html.lite)');
+        if (name === 'gtv' && st.imgShadow) ok(st.imgShadow.split(/,(?![^(]*\))/).filter((x) => !/inset/.test(x)).length === 1, at + ': full depth - a poster without focus has one soft shadow (' + st.imgShadow + ')');
+        if (/car/.test(name)) ok(st.lite, at + ': a car box stays lite');
         if (st.lite && st.imgShadow) ok(st.imgShadow.split(/,(?![^(]*\))/).every((s) => /inset/.test(s)), at + ': lite - a poster without focus has no blurred shadow (' + st.imgShadow + ')');
         if (touch && r === '') ok(st.input === 'touch', at + ': a touch screen starts in touch mode (' + st.input + ')');
         if (targets) { const small = await p.evaluate(smallTargets); ok(!small.length, at + ': every touch control >= 44 px on the real screen ' + JSON.stringify(small)); }
@@ -215,6 +237,54 @@ function contrastOf(el) {
         await p.close();
       }
       await ctx.close();
+    }
+    // full depth on the TV boxes: lite again on 2 GB / data saver; the other TV presets stay lite; reduced motion keeps
+    // the look and stops the motion only
+    {
+      const TVS = [
+        ['gtv 2 GB', AUA('Google TV Streamer', true), 'Google TV Streamer', {mem: 2}, true],
+        ['gtv data saver', AUA('Google TV Streamer', true), 'Google TV Streamer', {save: true}, true],
+        ['gtv reduced motion', AUA('Google TV Streamer', true), 'Google TV Streamer', {rm: true}, false],
+        ['km6', AUA('KM6 Deluxe', true), 'KM6 Deluxe', {mem: 4}, false],
+        ['partner', AUA('UZW4054PTN', true), 'UZW4054PTN', {mem: 8}, true],
+        ['firetv', 'Mozilla/5.0 (Linux; Android 9; AFTSSS Build/PS7633) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36', null, {}, true],
+        ['other box', AUA('X96', true), 'X96', {mem: 4}, true],
+      ];
+      for (const [name, ua, model, o, wantLite] of TVS) {
+        const ctx = await b.newContext({viewport: {width: 960, height: 540}, deviceScaleFactor: 2, userAgent: ua, serviceWorkers: 'block', colorScheme: 'dark', reducedMotion: o.rm ? 'reduce' : 'no-preference'});
+        await ctx.addInitScript((x) => {
+          if (!sessionStorage.getItem('_i')) { sessionStorage.setItem('_i', '1'); localStorage.setItem('bn_cfg', JSON.stringify({lang: 'he', tmdb: 'mock-test-key'})); localStorage.setItem('bn_fit_offer', '1'); }
+          if (x.mem) Object.defineProperty(Navigator.prototype, 'deviceMemory', {configurable: true, get: () => x.mem});
+          if (x.save) Object.defineProperty(Navigator.prototype, 'connection', {configurable: true, get: () => ({saveData: true, effectiveType: '4g', addEventListener() {}})});
+        }, o);
+        if (model) {
+          const nat = tv(960, 540, 2); nat.build = {model}; if (model !== 'Google TV Streamer') nat.cls = 'androidtv';
+          await ctx.addInitScript(() => { window.TNAndroid = {postMessage() {}, onmessage: null}; });
+          await ctx.addInitScript(SHELL_JS);
+          await ctx.addInitScript('window.__tnDevInit=' + JSON.stringify(nat) + ';window.TNAndroidJ={device:function(){return ' + JSON.stringify(JSON.stringify(nat)) + '}};');
+          await ctx.addInitScript(DEV_JS);
+        }
+        await mock(ctx, {raster: true});
+        const p = await ctx.newPage(), errs = [];
+        p.on('pageerror', (e) => errs.push(e.message.slice(0, 160)));
+        await p.goto(base + '#/');
+        try { await p.waitForFunction(() => window.TN && TN.view && document.documentElement.getAttribute('data-ui') === 'v10', null, {timeout: 20000}); } catch (e) { errs.push('no app'); }
+        await p.waitForTimeout(1500);
+        const st = await p.evaluate(() => {
+          const H = document.documentElement, cs = getComputedStyle(H), img = document.querySelector('#view .card:not(:focus) .img');
+          const m = document.querySelector('.modal') || document.body;
+          return {shell: H.getAttribute('data-shell'), preset: H.getAttribute('data-preset'), lite: H.classList.contains('lite'), t: cs.getPropertyValue('--dp-t').trim(),
+            tr: img ? getComputedStyle(img).transitionProperty : '', bd: getComputedStyle(m).backdropFilter || getComputedStyle(m).webkitBackdropFilter || 'none'};
+        });
+        const at = 'TV ' + name + ' (' + st.preset + ')';
+        ok(!errs.length, at + ': no page errors ' + JSON.stringify(errs));
+        ok(st.shell === 'tv', at + ': the TV shell');
+        ok(st.lite === wantLite, at + ': lite ' + st.lite + ', want ' + wantLite);
+        if (o.rm) ok(st.t === '0ms' && (st.tr === 'none' || st.tr === 'all'), at + ': reduced motion - no transition (' + st.t + ', ' + st.tr + ')');
+        if (!wantLite && !o.rm) ok(st.tr === 'transform', at + ': a poster animates transform only (' + st.tr + ')');
+        ok(st.bd === 'none', at + ': no backdrop blur on the TV shell (' + st.bd + ')');
+        await ctx.close();
+      }
     }
     // reduced motion: no lift
     {
