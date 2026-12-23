@@ -110,6 +110,31 @@ class HaFindTest(unittest.TestCase):
         self.assertEqual((h.code, h.body['found']), (200, [1]))
         hafind._cache.update(at=0, body=None)
 
+    def test_status_hebrew_names_any_codepage(self):
+        # 23/12: `tailscale status --json` is UTF-8; it was read in the PC's code page (cp1255 / cp1252), so a device
+        # with a Hebrew name made every read fail and nothing was found
+        st = {'Self': ST['Self'], 'Peer': {'k1': dict(ST['Peer']['k1'], HostName='\u05d4\u05de\u05d7\u05e9\u05d1 \u05e9\u05dc\u05da')}}
+        raw = json.dumps(st, ensure_ascii=False).encode('utf-8')
+
+        class R:
+            stdout = raw
+
+        real_run, real_cmds = hafind.subprocess.run, hafind._tailscale_cmds
+
+        def fake_run(cmd, **kw):
+            self.assertFalse(kw.get('text') or kw.get('universal_newlines') or kw.get('encoding'), 'decoded by the code page')
+            return R()
+        hafind.subprocess.run, hafind._tailscale_cmds = fake_run, lambda: [['tailscale']]
+        try:
+            got = hafind.status()
+        finally:
+            hafind.subprocess.run, hafind._tailscale_cmds = real_run, real_cmds
+        self.assertEqual(got['Peer']['k1']['HostName'], '\u05d4\u05de\u05d7\u05e9\u05d1 \u05e9\u05dc\u05da')
+        self.assertEqual([h['ip'] for h in hafind.hosts(got)], ['100.64.0.1', '100.64.0.7'])
+        # and what text=True did on a Hebrew Windows: the same bytes are not cp1255 text
+        with self.assertRaises(UnicodeDecodeError):
+            raw.decode('cp1255')
+
 
 if __name__ == '__main__':
     unittest.main()

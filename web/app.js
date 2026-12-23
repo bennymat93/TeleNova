@@ -317,7 +317,10 @@ const AIR = (function () {
     const s = String(v == null ? '' : v).trim();
     if (ISO_DAY.test(s)) return s;
     if (!/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) return '';
-    const ms = Date.parse(s);
+    // 23/12: Safari's Date.parse gives NaN for "2026-12-23 21:00" (a space, not T): the day was then the source's day,
+    // not the viewer's, on every iPhone / iPad / Mac; the T form means the same time in every engine
+    let ms = Date.parse(s.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/, '$1T$2'));
+    if (isNaN(ms)) ms = Date.parse(s);
     return isNaN(ms) ? s.slice(0, 10) : dayIn(ms, tz);
   }
   const unaired = (v, now, tz) => { const d = day(v, tz); return !!d && d > today(now, tz); };
@@ -414,6 +417,16 @@ const isTvShell = () => shellName === 'tv';
 // something always has the focus, a frame never keeps it, arrows in a text box leave it at its ends.
 let keyRemote = false, padOn = false;      // (padOn: a game pad in a computer's browser, below)
 const remoteNav = () => isTvShell() || padOn || keyRemote || HTML.classList.contains('dpad');
+// 23/12: a computer by its user agent. Linux desktops (Chrome / Firefox / Edge on Ubuntu, Fedora...: "X11; Linux x86_64")
+// were not on the list, so the first arrow press before a click there counted as a TV remote: "Switch to the TV layout?"
+// popped up and the TV focus rules took over (arrows leaving a text box). X11 with a mouse is a computer; an Android
+// browser in desktop mode also says X11, so a set without any fine pointer (a TV box) still counts as a possible TV.
+const computerUA = () => {
+  const u = navigator.userAgent || '';
+  if (/Windows|Macintosh|CrOS/.test(u)) return true;
+  if (!/X11/.test(u) || /Android/.test(u)) return false;
+  try { return matchMedia('(any-pointer:fine)').matches; } catch (e) { return true; }
+};
 
 // ---------------------------------------------------------------- the last input method (<html data-input>)
 // 'key' (keyboard / remote), 'pointer' (mouse), 'touch'. Hover styles apply with a pointer only; a page drawn after a
@@ -440,7 +453,7 @@ let remapped = false;                                  // 11.7.0: a key renamed 
     // remote's own events, and this copy clicked again on every repeat: a held OK opened the title, a link, a film)
     if (type === 'keydown' && key === 'Enter' && e.repeat) return;
     // 11.5.2: the copy below is not trusted, so the remote detector never saw these remotes: mark it here
-    if (DIR[key] && !sawPointer && !/Windows|Macintosh|CrOS/.test(navigator.userAgent || '')) keyRemote = true;
+    if (DIR[key] && !sawPointer && !computerUA()) keyRemote = true;
     const a = document.activeElement || document.body;
     let free = true;
     remapped = true;
@@ -454,7 +467,7 @@ let remapped = false;                                  // 11.7.0: a key renamed 
 let appBack = false;                                   // TNBack() runs (the app's Back on a phone is not "keyboard navigation")
 document.addEventListener('keydown', (e) => {
   if (DIR[e.key] || e.key === 'Tab' || (isBackKey(e) && !appBack)) setInput('key');
-  if (DIR[e.key] && e.isTrusted && !sawPointer && !/Windows|Macintosh|CrOS/.test(navigator.userAgent || '')) keyRemote = true;
+  if (DIR[e.key] && e.isTrusted && !sawPointer && !computerUA()) keyRemote = true;
 }, true);
 let touchT = 0, moved = 0, movedAt = 0;
 document.addEventListener('pointerdown', (e) => { sawPointer = true; keyRemote = false; if (e.pointerType === 'touch') touchT = Date.now(); setInput(e.pointerType === 'touch' ? 'touch' : 'pointer'); }, true);
@@ -1862,7 +1875,14 @@ function litePref() { try { return localStorage.getItem('bn_lite') || 'auto'; } 
 function setLite(v) { try { if (v === 'auto') localStorage.removeItem('bn_lite'); else localStorage.setItem('bn_lite', v); } catch (e) {} applyCfg(); }
 const ZOOM_MIN = 50, ZOOM_MAX = 200, ZOOM_STEP = 10;
 const zoomOf = (x) => { const n = Math.round(Number(String(x).replace('%', '').trim())); return n >= ZOOM_MIN && n <= ZOOM_MAX ? n : (n > ZOOM_MAX ? ZOOM_MAX : n > 0 ? ZOOM_MIN : 100); };
+// 23/12: CSS zoom exists in Chrome / Edge / Safari and in Firefox only since 126. In an older Firefox (ESR 115: the last
+// one for Windows 7 / 8.1 and macOS 10.12-10.14) the zoom did nothing, but --uiz still divided the "in windows" heights
+// (style.css / v10.css): on a monitor wider than 1920 px the player filled only 3/4 of the screen and dialogs were cut
+// short, and the display-size buttons did nothing. There: no --uiz, and the display-size row is hidden (the browser's
+// own Ctrl + / Ctrl - still works).
+const zoomWorks = () => { try { return !window.CSS || !CSS.supports || CSS.supports('zoom', '2'); } catch (e) { return true; } };
 function applyZoom() {
+  if (!zoomWorks()) { HTML.style.removeProperty('zoom'); HTML.style.removeProperty('--uiz'); return; }
   let z = zoomOf(cfg.zoom || 100) / 100;
   // V10 U2 (defect D5): the desktop shell is sized in px, so a window wider than 1920 (a 4K monitor) is drawn as a
   // 1920-wide page scaled up - the same layout, larger - instead of a narrow column with small text
@@ -1895,6 +1915,8 @@ function zoomControl() {
   inp.onfocus = () => { try { inp.select(); } catch (e) { /* not selectable */ } };
   box.append(minus, inp, plus, reset);
   show();
+  // 23/12: no CSS zoom in this browser (above): the row that holds the control is not shown
+  if (!zoomWorks()) { box.hidden = true; setTimeout(() => { const r = box.closest('.setrow,.zoomrow'); if (r) r.hidden = true; }, 0); }
   return box;
 }
 function pageMenu() {
@@ -2537,7 +2559,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.5.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.6.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -4454,7 +4476,7 @@ document.addEventListener('keydown', (e) => {
 // a set whose first input is a D-pad key and that never showed a pointer is probably a television the user agent did
 // not give away: TV mode is offered once (never forced)
 document.addEventListener('keydown', (e) => {
-  if (!DIR[e.key] || padOn || /Windows|Macintosh|CrOS/.test(navigator.userAgent || '') || sawPointer || isTvShell() || get('tv_offer', 0) || ['tv', 'phone', 'desktop'].includes(cfg.device) || window.innerWidth < 900) return;
+  if (!DIR[e.key] || padOn || computerUA() || sawPointer || isTvShell() || get('tv_offer', 0) || ['tv', 'phone', 'desktop'].includes(cfg.device) || window.innerWidth < 900) return;
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
   put('tv_offer', 1);
@@ -4527,7 +4549,9 @@ window.addEventListener('online', () => netState(false));
       ticking = false;
     });
   }, {passive: true});
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { HTML.classList.toggle('kbd', window.visualViewport.height < window.innerHeight - 140); });
+  // 23/12: times the zoom - iOS keeps the pinch zoom (it ignores maximum-scale for a pinch): a zoomed page has a small
+  // visual viewport too, and the tab bar went away as if the keyboard were open
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { const vv = window.visualViewport; HTML.classList.toggle('kbd', vv.height * (vv.scale || 1) < window.innerHeight - 140); });
 }
 
 // ---------------------------------------------------------------- a new version: "Update now / Later"

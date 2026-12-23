@@ -2,7 +2,10 @@
 rem TeleNova 4.0 - Windows installer. Double-click to run.
 rem Installs Kodi (if missing) and the TeleNova build (Telegram engine included).
 title TeleNova 4.0 Setup
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$f='%~f0'; $s=(Get-Content -LiteralPath $f -Raw) -split '(?m)^#PSBEGIN\r?$',2; Invoke-Expression $s[1]"
+rem 23/12: the file's own path goes to PowerShell in a variable, not inside '...': a folder with an apostrophe
+rem (C:\Users\O'Brien\Downloads) ended the PowerShell string early and Setup stopped with a syntax error
+set "TN_SETUP_SELF=%~f0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$f=$env:TN_SETUP_SELF; $s=(Get-Content -LiteralPath $f -Raw) -split '(?m)^#PSBEGIN\r?$',2; Invoke-Expression $s[1]"
 echo.
 pause
 exit /b

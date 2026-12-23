@@ -74,4 +74,24 @@ public class LinkRouterTest {
         assertFalse(MainActivity.okHash(""));
         assertFalse(MainActivity.okHash(null));
     }
+    /** 11.14.x: Google's sign-in page goes to a browser app; the system's "no browser" stubs are no browser. */
+    @Test public void googleAuthAndBrowserStubs() {
+        assertTrue(LinkRouter.isGoogleAuth("https", "accounts.google.com", "/o/oauth2/v2/auth"));
+        assertTrue(LinkRouter.isGoogleAuth("https", "accounts.google.com", "/o/oauth2/auth"));
+        assertFalse(LinkRouter.isGoogleAuth("http", "accounts.google.com", "/o/oauth2/v2/auth"));
+        assertFalse(LinkRouter.isGoogleAuth("https", "accounts.google.com.evil.io", "/o/oauth2/v2/auth"));
+        assertFalse(LinkRouter.isGoogleAuth("https", "accounts.google.com", "/signin"));
+        assertFalse(LinkRouter.isGoogleAuth("https", "accounts.google.com", null));
+        assertTrue(LinkRouter.browserStub("com.google.android.tv.frameworkpackagestubs"));
+        assertTrue(LinkRouter.browserStub("com.android.car.frameworkpackagestubs"));
+        assertTrue(LinkRouter.browserStub(null));
+        assertTrue(LinkRouter.browserStub(""));
+        assertFalse(LinkRouter.browserStub("com.android.chrome"));
+        assertFalse(LinkRouter.browserStub("org.mozilla.firefox"));
+        assertFalse(LinkRouter.browserStub("com.android.browser"));
+        assertEquals("ab12cd", LinkRouter.gdState("tnapp-ab12cd"));
+        assertEquals("ab12cd", LinkRouter.gdState("ab12cd"));
+        assertEquals("", LinkRouter.gdState("a\"b"));
+        assertEquals("", LinkRouter.gdState(null));
+    }
 }

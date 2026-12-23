@@ -37,8 +37,9 @@
 //   with part 0 alone (first bytes first) and queues parts 1-3 behind it; closed ranges are answered as before.
 (function (TN) {
   const PART = 512 * 1024;                       // Telegram: offset and limit multiples of 4096, no 1 MiB crossing
-  // 6.1.6: room for 30-60 s of read-ahead: 16 MB on iOS (memory), 64 MB elsewhere
-  const CACHE_PARTS = /iPhone|iPad|iPod/.test(navigator.userAgent) ? 32 : 128;
+  // 6.1.6: room for 30-60 s of read-ahead: 16 MB on iOS (memory), 64 MB elsewhere. 23/12: an iPad (Safari and the app)
+  // says "Macintosh" in its user agent since iPadOS 13 and got the 64 MB (iPad Air 2 / mini 4: 2 GB, page reloaded)
+  const CACHE_PARTS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 32 : 128;
   const PART_TIMEOUT = 15000;                    // 6.1.5: one Telegram part read, then it counts as a hiccup
   const AHEAD = 3, PARALLEL = 4, BLOB_MAX = 300 * 1024 * 1024, MAX_STREAMS = 4;
   const RATE_GUESS = 4e6;                        // 6.1.6: bits/s of a file whose duration is unknown

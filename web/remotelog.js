@@ -101,7 +101,10 @@
   function shellName() {
     const S = G.TNShell;
     if (S && S.android) return 'android';
-    if (G.webkit && G.webkit.messageHandlers && G.webkit.messageHandlers.tn) return 'apple';
+    // 23/12: the iOS / Mac apps register 'telenova' and 'tnRemote' (WebViewController / MacWebController.swift); 'tn' never
+    // existed, so every log from the Apple apps said 'web'
+    const H = G.webkit && G.webkit.messageHandlers;
+    if (H && (H.telenova || H.tnRemote)) return 'apple';
     return S ? 'app' : 'web';
   }
   function navOn() {

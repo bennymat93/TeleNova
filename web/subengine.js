@@ -89,6 +89,21 @@
   // 9.4.8: up to 3 units in flight (read N+1 while transcribing N while translating N-1), a short first chunk for a
   // fast start (11.2.1: 20 s), then 2.5-minute chunks; 2 s overlap on both sides (the cue midpoint decides the owner: no duplicates)
   const KMIN = 1, KMAX = 3, K0 = 3, FIRST = 20, UNIT = 150, LIVE_UNIT = 20, OVERLAP = 2, HORIZON = 1200;
+  // 11.14.6 (owner's car log 23/12: 10 s from the address to the film's header on mobile data while the sound of the
+  // same file was read 3 units at a time): how many sound reads may run. x = {K, gs (the governor's slots; null = no
+  // governor / the text path, nothing is read), playing, wants (play was asked and the picture is not running: a start
+  // or a rebuffer), starting (the picture has no data yet, ctx.starting)}. The +KMAX of a free line (paused / held by
+  // the hold) never goes to a picture that is starting or rebuffering, and until the picture has its first data only
+  // the first unit reads (the head start's chunk): the film's header / first frame come first, the hold waits for
+  // both either way. -> units in flight
+  const START_MS = 20000;                         // a picture that never reports data does not slow the sound past this
+  function readSlots(x) {
+    const K = Number(x && x.K) || KMIN;
+    if (!x || x.gs == null) return Math.min(K, KMAX);
+    if (x.gs === 0) return 0;
+    if (x.starting) return Math.min(K, 1);
+    return Math.min(K, x.gs + (x.playing || x.wants ? 0 : KMAX));
+  }
   const IDLE_BACKOFF = 30000;                     // 7.0: a paused refine pass that raised nothing waits this long
   const PROTECT_BEFORE = 1, PROTECT_AFTER = 30;
   // 11.6.0: the automatic reset: no unit finished for STALL_MS while work was in flight or failing (network up, no quota
@@ -652,6 +667,17 @@
       const c = r.ctx;
       try { if (typeof c.playing === 'function') return !!c.playing(); return !!(c.video && !c.video.paused && !c.video.ended); } catch (e) { return true; }
     };
+    // 11.14.6 (readSlots): the sound read from the line the picture also uses (a YouTube clip is heard by Gemini from its address)
+    const sameLine = (r) => !r.text && !!r.gov && r.kind !== 'embed' && !(r.reader && r.reader.how === 'yt');
+    // play was asked and the picture does not run (its start, a rebuffer): the line is not free
+    const wants = (r) => { const vd = r.ctx.video; try { return sameLine(r) && !!vd && !vd.paused && !vd.ended && !playing(r); } catch (e) { return false; } };
+    // the picture has no data yet (the player's ctx.starting); START_MS after the run began it counts no more
+    const starting = (r) => {
+      if (!sameLine(r) || r.live || typeof r.ctx.starting !== 'function') return false;
+      if (r.st0 == null) r.st0 = D.now();
+      if (D.now() - r.st0 >= START_MS) return false;
+      try { return !!r.ctx.starting(); } catch (e) { return false; }
+    };
     function log(r, what, act, text, model) {
       const x = {t: D.now(), what, act, text: text || '', model: model || ''};
       r.recover.push(x); if (r.recover.length > 12) r.recover.shift();
@@ -804,8 +830,8 @@
       // 11.6.0: a whole-video hold plans every unit to the last second (the 20-minute horizon is for playback)
       const end = r.live ? (r.reader && r.reader.edge ? r.reader.edge() : p + 60) : !r.ready && fullOn(r) ? r.duration : (r.duration ? Math.min(r.duration, p + HORIZON) : p + HORIZON);
       // 7.0.2 (harmony 5): 0 governor slots (rebuffer, lead > 20 s) stay 0 - the next tick (250 ms) asks again
-      const gs = r.gov && !r.text ? r.gov.slots(r.lead) : KMAX;
-      const slots = Math.min(r.K, gs === 0 ? 0 : r.gov && !r.text ? gs + (playing(r) ? 0 : KMAX) : KMAX);
+      // 11.14.6: the picture's start / a rebuffer keeps the line (readSlots)
+      const slots = readSlots({K: r.K, gs: r.gov && !r.text ? r.gov.slots(r.lead) : null, playing: playing(r), wants: wants(r), starting: starting(r)});
       while (r.inflight < slots) {
         const a = nextGap(r, Math.max(0, r.live ? Math.max(p, (r.liveFrom || p)) : p), end);
         if (a < 0 || a >= end - 0.5) break;
@@ -1440,6 +1466,7 @@
   function vadMime(m) { return /^audio\/(aac|mp4|x-m4a|m4a|mpeg|mp3|webm|ogg|wav|x-wav|wave)(?![a-z0-9-])/i.test(String(m || '')); }
   const ENGINE = create();
   ENGINE._vadMime = vadMime;
+  ENGINE._readSlots = readSlots;
   G.TNSubEngine = ENGINE;
   if (typeof module !== 'undefined' && module.exports) module.exports = ENGINE;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -356,7 +356,7 @@
         if (seen.has(u) || all.length >= LIM.dirLinks || seen.size >= LIM.dirPages || over()) return;
         seen.add(u);
         const html = await ctx.fetchText(u, ctx), p = parseDir(html, u);
-        (html.match(/\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}\b|\b\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}\b/g) || []).forEach((d) => { dirNewest = Math.max(dirNewest, Date.parse(d.replace(/-(?=[A-Z]|\d{4} )/g, ' ')) || 0); });
+        (html.match(/\b\d{4}-\d{2}-\d{2} \d{2}:\d{2}\b|\b\d{2}-[A-Z][a-z]{2}-\d{4} \d{2}:\d{2}\b/g) || []).forEach((d) => { dirNewest = Math.max(dirNewest, Date.parse(d.replace(/-(?=[A-Z]|\d{4} )/g, ' ').replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T')) || 0); });   // 23/12: T - Safari's Date.parse has no "2026-12-23 10:00"
         p.items.forEach((x) => { if (all.length < LIM.dirLinks) all.push(x); });
         if (depth < LIM.dirDepth) for (const s of p.subdirs.slice(0, 20)) { if (over()) return; try { await walk(s, depth + 1); } catch (e) { /* skip */ } }
       };

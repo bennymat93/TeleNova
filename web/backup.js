@@ -498,7 +498,9 @@
       // a phone's camera opens the link in the browser, not in the BN Stream app: one press hands it to the app
       // (the apps answer bnstream://setup/<setup>); the copy button is for pasting it there by hand
       const inApp = !!(root.TeleNovaNative || root.TeleNovaAndroid || /BNStream|TeleNovaApp/i.test(navigator.userAgent));
-      if (!inApp && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      // 23/12: an iPad's Safari says "Macintosh" (iPadOS 13+): the touch points tell it from a Mac
+      const ipad = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+      if (!inApp && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ipad)) {
         const row = el('div', 'links');
         const full = location.origin + location.pathname + '#setup=' + text;
         const cp = TN.button('btn ghost', t('bk_move_copy'), async () => { try { await navigator.clipboard.writeText(full); cp.textContent = t('bk_move_copied'); } catch (e) { box.say(full); } });

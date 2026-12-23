@@ -55,8 +55,12 @@ def _tailscale_cmds():
 def status(run=None):
     """-> the parsed `tailscale status --json` ({} when none answers). run(cmd) -> stdout text (tests)."""
     def _run(cmd):
-        return subprocess.run(cmd, capture_output=True, timeout=8, text=True,
-                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
+        # 23/12: the JSON is UTF-8. text=True read it in the PC's own code page (cp1255 on a Hebrew Windows, cp1252 on
+        # an English one): a device with a Hebrew name on the tailnet ("ך" = bytes D7 9A, 0x9A has no cp1255 letter)
+        # raised UnicodeDecodeError, every candidate failed and Home Assistant was never found
+        r = subprocess.run(cmd, capture_output=True, timeout=8,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        return (r.stdout or b'').decode('utf-8', 'replace')
     run = run or _run
     for base in _tailscale_cmds():
         try:

@@ -222,7 +222,8 @@ public class MainActivity extends Activity {
         tv = profile.tvUserAgent();
         if (BuildConfig.DEBUG) android.util.Log.i("TNDevice", deviceJson);     // debug builds only: emulator checks
         live = wantLive();
-        shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + readAsset("shell.js");
+        // 11.14.x: "__tnNoBrowser": no browser app here (a car head unit, a Google TV): the Drive page offers the code sign-in only
+        shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + (hasBrowser() ? "" : "window.__tnNoBrowser=1;") + readAsset("shell.js");
         deviceJs = readAsset("device.js");
         watchFold();
         if (HeartRate.available(this)) hr = new HeartRate(this, js -> { if (web != null) web.evaluateJavascript(js, null); });
@@ -876,6 +877,9 @@ public class MainActivity extends Activity {
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (isApp(u)) return false;
+            // 11.14.x: the Drive sign-in "in this tab" - Google refuses its page inside the WebView; it goes to a browser
+            // app the same way as the pop-up's (the answer comes back to the page), or the page hears there is none
+            if (r.isForMainFrame() && LinkRouter.isGoogleAuth(u.getScheme(), u.getHost(), u.getPath())) { openGoogleAuth(u); return true; }
             String sch = String.valueOf(u.getScheme());
             if (!r.isForMainFrame() && (sch.equals("https") || sch.equals("http") || sch.equals("about") || sch.equals("blob") || sch.equals("data"))) return false;
             openExternal(u.toString());
@@ -1023,12 +1027,9 @@ public class MainActivity extends Activity {
                     Uri u = r.getUrl();
                     // Google Drive sign-in: the browser does it, the answer comes back by telenova://gdrive (state marked "tnapp-");
                     // the pop-up window object stays open meanwhile, so the page does not think the pop-up was closed
-                    if ("accounts.google.com".equals(u.getHost()) && String.valueOf(u.getPath()).startsWith("/o/oauth2")) {
-                        Uri.Builder nb = u.buildUpon().clearQuery();
-                        for (String n : u.getQueryParameterNames()) {
-                            for (String val : u.getQueryParameters(n)) nb.appendQueryParameter(n, "state".equals(n) ? LinkRouter.gdPrefix(val) : val);
-                        }
-                        openExternal(nb.build().toString());
+                    if (LinkRouter.isGoogleAuth(u.getScheme(), u.getHost(), u.getPath())) {
+                        // 11.14.x: no browser app (car head unit, Google TV): the page was told so; this window closes
+                        if (!openGoogleAuth(u)) { ui.post(drop); return true; }
                         gone[0] = true;                      // 'drop' no longer destroys it
                         if (oauthWin != null && oauthWin != tmp) { try { oauthWin.destroy(); } catch (Exception e) { /* gone */ } }
                         oauthWin = tmp;
@@ -1059,6 +1060,52 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     : View.SYSTEM_UI_FLAG_VISIBLE);
         }
+    }
+
+    /** 11.14.x: a browser app that can show Google's sign-in page: a real browser, not this app and not the system's
+     *  "no browser" stub (Android TV / Google TV / Android Automotive answer web links with one). Needs the VIEW https
+     *  entry in the manifest's queries (Android 11+ shows only what is listed). */
+    private boolean hasBrowser() {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://accounts.google.com/")).addCategory(Intent.CATEGORY_BROWSABLE);
+            java.util.List<android.content.pm.ResolveInfo> l = getPackageManager().queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY);
+            if (l == null) return false;
+            for (android.content.pm.ResolveInfo r : l) {
+                String p = r == null || r.activityInfo == null ? null : r.activityInfo.packageName;
+                if (p != null && !p.equals(getPackageName()) && !LinkRouter.browserStub(p)) return true;
+            }
+        } catch (Exception e) { /* no package manager answer: none */ }
+        return false;
+    }
+
+    /** 11.14.x: Google's sign-in page in a browser app, its state marked "tnapp-" (gdrive_cb.html then hands the answer
+     *  back by telenova://gdrive). false when this device has no browser app: the page hears "no_browser" (the state
+     *  it asked for) and offers the sign-in with a code - before, a toast with the whole address and a page that
+     *  waited 10 minutes. */
+    private boolean openGoogleAuth(Uri u) {
+        String state = LinkRouter.gdState(u.getQueryParameter("state"));
+        if (hasBrowser()) {
+            Uri.Builder nb = u.buildUpon().clearQuery();
+            for (String n : u.getQueryParameterNames()) {
+                for (String val : u.getQueryParameters(n)) nb.appendQueryParameter(n, "state".equals(n) ? LinkRouter.gdPrefix(val) : val);
+            }
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, nb.build()).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (ActivityNotFoundException | SecurityException e) { /* the browser went away: as none */ }
+        }
+        tellGdrive(state, "no_browser");
+        return false;
+    }
+
+    /** A Drive sign-in answer without a token (an error word) for the page, as its pop-up would send it. */
+    private void tellGdrive(String state, String error) {
+        if (web == null || !appPage()) return;
+        try {
+            JSONObject msg = new JSONObject().put("type", "tn_gdrive").put("state", state == null ? "" : state).put("token", "").put("expires", 0)
+                    .put("error", String.valueOf(error).replaceAll("[^a-z_]", ""));
+            web.evaluateJavascript("window.postMessage(" + msg + ", location.origin)", null);
+        } catch (Exception e) { /* no page */ }
     }
 
     private void openExternal(String url) {

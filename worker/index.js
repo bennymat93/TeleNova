@@ -257,6 +257,8 @@ export async function handle(request, env) {
   if (url.pathname.startsWith('/intro/')) return introRoute(request, env, url, origin, okOrigins);
   // 7.1 Transfer & Sync: the rendezvous of two devices (web/transfer.js). Only opaque bytes pass; see XferHub below.
   if (url.pathname === '/xfer' || url.pathname.startsWith('/xfer/')) return xferRoute(request, env, url, origin, okOrigins);
+  // 11.14.x: the Google Drive sign-in with a code (TVs, car head units): see gdtvRoute() below
+  if (url.pathname === '/gdtv' || url.pathname.startsWith('/gdtv/')) return gdtvRoute(request, env, url, origin, okOrigins);
   const target = allowed(request.headers.get('x-tn-target') || '', env);
   if (!target) return fail(403, 'host', origin, okOrigins);
 
@@ -309,6 +311,93 @@ export async function handle(request, env) {
   return new Response(res.body, {status: res.status, headers: h});
 }
 const PROXY_VARY = 'Origin, X-TN-Target, X-TN-Cookie, Range, Authorization, X-StremThru-Authorization, X-Goog-Api-Key';
+
+// ------------------------------------------------------------------------------------------------ 11.14.x Drive code sign-in
+// The Google Drive sign-in with a code (OAuth device flow, RFC 8628; web/gdrive.js) for TVs and car head units, which
+// have no browser for Google's sign-in page. Google's token endpoint wants the client secret of the "TVs and Limited
+// Input devices" client. It is kept here as the Worker secrets GD_TV_ID / GD_TV_SECRET (wrangler secret put) - never
+// in the repository, never sent to the page.
+//   POST /gdtv/code   form: scope (optional; only drive.file / drive.appdata)
+//                     -> Google's {device_code, user_code, verification_url, expires_in, interval} or {error}
+//   POST /gdtv/token  form: grant_type=urn:ietf:params:oauth:grant-type:device_code + device_code, or
+//                     grant_type=refresh_token + refresh_token (the TV keeps its sign-in past the first hour)
+//                     -> {access_token, expires_in, refresh_token?, scope, token_type} or Google's {error}
+// No other grant and no other scope passes. Without both secrets: 503 {"error":"notset"}. Nothing is kept or logged.
+export const GDTV = {
+  SCOPES: ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.appdata'],
+  DEVICE_GRANT: 'urn:ietf:params:oauth:grant-type:device_code',
+  CODE_URL: 'https://oauth2.googleapis.com/device/code', TOKEN_URL: 'https://oauth2.googleapis.com/token',
+  MAX_BODY: 4096, MAX_ANSWER: 16384,
+};
+const GDTV_CODE_KEYS = ['device_code', 'user_code', 'verification_url', 'verification_uri', 'expires_in', 'interval', 'error', 'error_description'];
+const GDTV_TOKEN_KEYS = ['access_token', 'expires_in', 'refresh_token', 'scope', 'token_type', 'error', 'error_description'];
+function gdtvCreds(env) {
+  const id = String((env && env.GD_TV_ID) || '').trim(), secret = String((env && env.GD_TV_SECRET) || '').trim();
+  return /^[0-9]{6,}-[a-z0-9]{8,}\.apps\.googleusercontent\.com$/.test(id) && /^[A-Za-z0-9_-]{10,100}$/.test(secret) ? {id, secret} : null;
+}
+// a scope list -> the scopes to ask for, or null when one is not allowed ('' = both)
+export function gdtvScopes(raw) {
+  const asked = String(raw || '').trim().split(/\s+/).filter(Boolean);
+  if (!asked.length) return GDTV.SCOPES.join(' ');
+  if (asked.length > 4 || asked.some((s) => !GDTV.SCOPES.includes(s))) return null;
+  return Array.from(new Set(asked)).join(' ');
+}
+// the form for Google, or {error} for a request that is not allowed
+export function gdtvForm(kind, p, c) {
+  if (kind === 'code') {
+    const scope = gdtvScopes(p.get('scope'));
+    return scope ? {body: new URLSearchParams({client_id: c.id, scope})} : {error: 'scope'};
+  }
+  const grant = p.get('grant_type') || '';
+  if (grant === GDTV.DEVICE_GRANT) {
+    const dc = p.get('device_code') || '';
+    if (!/^[A-Za-z0-9._~+/=-]{8,512}$/.test(dc)) return {error: 'device_code'};
+    return {body: new URLSearchParams({client_id: c.id, client_secret: c.secret, device_code: dc, grant_type: grant})};
+  }
+  if (grant === 'refresh_token') {
+    const rt = p.get('refresh_token') || '';
+    if (!/^[A-Za-z0-9._~+/-]{10,1024}$/.test(rt)) return {error: 'refresh_token'};
+    return {body: new URLSearchParams({client_id: c.id, client_secret: c.secret, refresh_token: rt, grant_type: grant})};
+  }
+  return {error: 'grant'};
+}
+async function gdtvRoute(request, env, url, origin, okOrigins) {
+  const kind = url.pathname === '/gdtv/code' ? 'code' : url.pathname === '/gdtv/token' ? 'token' : '';
+  if (!kind) return fail(404, 'none', origin, okOrigins);
+  if (request.method !== 'POST') return fail(405, 'method', origin, okOrigins);
+  const c = gdtvCreds(env);
+  if (!c) return fail(503, 'notset', origin, okOrigins);
+  const buf = await readCapped(request, GDTV.MAX_BODY);
+  if (!buf) return fail(413, 'size', origin, okOrigins);
+  const f = gdtvForm(kind, new URLSearchParams(new TextDecoder().decode(buf)), c);
+  if (f.error) return fail(400, f.error, origin, okOrigins);
+  let res;
+  try {
+    res = await fetch(kind === 'code' ? GDTV.CODE_URL : GDTV.TOKEN_URL, {method: 'POST', redirect: 'manual',
+      headers: {'content-type': 'application/x-www-form-urlencoded', accept: 'application/json'}, body: f.body.toString()});
+  } catch (e) {
+    return fail(502, 'upstream', origin, okOrigins);
+  }
+  const raw = await readCapped(res, GDTV.MAX_ANSWER);
+  let j = null;
+  try { j = raw ? JSON.parse(new TextDecoder().decode(raw)) : null; } catch (e) { j = null; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return fail(502, 'upstream', origin, okOrigins);
+  const out = {};
+  for (const k of kind === 'code' ? GDTV_CODE_KEYS : GDTV_TOKEN_KEYS) {
+    const v = j[k];
+    if (typeof v === 'number' && isFinite(v)) out[k] = v;
+    else if (typeof v === 'string') out[k] = v.slice(0, k === 'error_description' ? 200 : 4096);
+  }
+  // a token for any other scope is never handed out (Google gives only what was asked; this is the second lock)
+  if (out.access_token && out.scope && out.scope.split(/\s+/).some((s) => s && !GDTV.SCOPES.includes(s))) return fail(502, 'scope', origin, okOrigins);
+  const text = JSON.stringify(out);
+  if (text.includes(c.secret)) return fail(502, 'upstream', origin, okOrigins);   // (never: the secret is not echoed)
+  const h = cors(origin, okOrigins);
+  h.set('content-type', 'application/json');
+  h.set('cache-control', 'no-store');
+  const st = res.status >= 200 && res.status < 600 && !(res.status >= 300 && res.status < 400) ? res.status : 502;
+  return new Response(text, {status: st, headers: h});
+}
 
 // ------------------------------------------------------------------------------------------------ 7.1 Transfer & Sync
 // The relay of the Transfer & Sync tool. It never sees anything it could read: the two devices agree a key with

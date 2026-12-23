@@ -490,4 +490,69 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   ok((await handle(new Request('https://w.dev/dlx', {headers: {origin: O}}), de)).status === 403, 'dl: /dlx is not a /dl route');
   globalThis.fetch = saved;
 }
+{ // 11.14.x: the Google Drive sign-in with a code (/gdtv/code, /gdtv/token) - the secret stays in the Worker
+  const {GDTV, gdtvScopes} = await import('./index.js');
+  const ID = '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com', SECRET = 'GOCSPX-test_secret_ABC123';
+  const ge = Object.assign({}, env, {GD_TV_ID: ID, GD_TV_SECRET: SECRET});
+  const saved = globalThis.fetch;
+  let up = [], answer = null;
+  globalThis.fetch = async (u, init) => { up.push({u: String(u), init}); return answer ? answer() : new Response('{}', {status: 200}); };
+  const post = (p, body, o = {}) => handle(new Request('https://w.dev' + p, {method: o.m || 'POST', headers: Object.assign({origin: o.origin || O, 'content-type': 'application/x-www-form-urlencoded'}, o.h || {}),
+    body: o.m === 'GET' ? undefined : body}), o.env || ge);
+  const json = (o, st) => () => new Response(JSON.stringify(o), {status: st || 200, headers: {'content-type': 'application/json'}});
+  // not set up: 503 notset, nothing sent to Google
+  for (const [label, e2] of [['no secrets', env], ['no secret', Object.assign({}, env, {GD_TV_ID: ID})], ['a bad id', Object.assign({}, ge, {GD_TV_ID: 'nope'})]]) {
+    up = [];
+    const r = await post('/gdtv/code', '', {env: e2});
+    ok(r.status === 503 && (await r.json()).error === 'notset' && !up.length && r.headers.get('access-control-allow-origin') === O, 'gdtv: ' + label + ' -> 503 notset, nothing sent');
+  }
+  // the code: the client id is added, the scopes are the Drive ones, the secret is not sent (the code call needs none)
+  up = []; answer = json({device_code: 'AH-1Ng' + 'x'.repeat(40), user_code: 'GQVQ-JKEC', verification_url: 'https://www.google.com/device', expires_in: 1800, interval: 5, extra: 'dropped'});
+  const rc = await post('/gdtv/code', 'scope=' + encodeURIComponent(GDTV.SCOPES.join(' ')));
+  const jc = await rc.json(), fc = new URLSearchParams(up[0].init.body);
+  ok(rc.status === 200 && jc.user_code === 'GQVQ-JKEC' && !('extra' in jc) && up[0].u === 'https://oauth2.googleapis.com/device/code', 'gdtv: code -> Google device/code, the answer passed (known fields only)');
+  ok(fc.get('client_id') === ID && fc.get('scope') === GDTV.SCOPES.join(' ') && !fc.has('client_secret'), 'gdtv: code carries the client id and the Drive scopes, no secret');
+  up = []; await post('/gdtv/code', '');
+  ok(new URLSearchParams(up[0].init.body).get('scope') === GDTV.SCOPES.join(' '), 'gdtv: no scope asked -> drive.file + drive.appdata');
+  up = [];
+  ok((await post('/gdtv/code', 'scope=' + encodeURIComponent('https://www.googleapis.com/auth/drive'))).status === 400 && !up.length, 'gdtv: the full drive scope is refused');
+  ok((await post('/gdtv/code', 'scope=openid%20email')).status === 400 && !up.length, 'gdtv: other scopes are refused');
+  ok(gdtvScopes(GDTV.SCOPES[0]) === GDTV.SCOPES[0] && gdtvScopes('') === GDTV.SCOPES.join(' ') && gdtvScopes('x') === null, 'gdtv: scope check');
+  // the token poll: the secret is added for Google, never returned
+  up = []; answer = json({error: 'authorization_pending', error_description: 'Precondition Required'}, 428);
+  const rp = await post('/gdtv/token', new URLSearchParams({grant_type: GDTV.DEVICE_GRANT, device_code: 'AH-1Ng' + 'x'.repeat(40)}).toString());
+  const fp = new URLSearchParams(up[0].init.body);
+  ok(rp.status === 428 && (await rp.json()).error === 'authorization_pending' && up[0].u === 'https://oauth2.googleapis.com/token', 'gdtv: pending passes with its status');
+  ok(fp.get('client_secret') === SECRET && fp.get('client_id') === ID && fp.get('grant_type') === GDTV.DEVICE_GRANT, 'gdtv: the secret goes to Google only');
+  up = []; answer = json({access_token: 'ya29.' + 'a'.repeat(60), expires_in: 3599, refresh_token: '1//0g' + 'r'.repeat(40), scope: GDTV.SCOPES.join(' '), token_type: 'Bearer', id_token: 'dropped', client_secret: SECRET});
+  const rt = await post('/gdtv/token', new URLSearchParams({grant_type: GDTV.DEVICE_GRANT, device_code: 'AH-1Ng' + 'x'.repeat(40)}).toString());
+  const tt = await rt.text();
+  ok(rt.status === 200 && JSON.parse(tt).access_token.startsWith('ya29.') && JSON.parse(tt).refresh_token && !tt.includes(SECRET) && !tt.includes('id_token'), 'gdtv: the token comes back, the secret never');
+  up = []; answer = json({access_token: 'ya29.' + 'b'.repeat(60), expires_in: 3599, scope: 'https://www.googleapis.com/auth/drive', token_type: 'Bearer'});
+  ok((await post('/gdtv/token', new URLSearchParams({grant_type: 'refresh_token', refresh_token: '1//0g' + 'r'.repeat(40)}).toString())).status === 502, 'gdtv: a token of another scope is not handed out');
+  answer = json({access_token: 'ya29.' + 'c'.repeat(60), expires_in: 3599, scope: GDTV.SCOPES[0], token_type: 'Bearer'});
+  up = [];
+  const rr = await post('/gdtv/token', new URLSearchParams({grant_type: 'refresh_token', refresh_token: '1//0g' + 'r'.repeat(40)}).toString());
+  ok(rr.status === 200 && (await rr.json()).access_token && new URLSearchParams(up[0].init.body).get('refresh_token') === '1//0g' + 'r'.repeat(40), 'gdtv: refresh of the TV sign-in');
+  // other grants / bad input / other origins / methods / sizes
+  up = [];
+  for (const [label, body] of [['authorization_code', 'grant_type=authorization_code&code=abc&redirect_uri=x'], ['password', 'grant_type=password&username=a&password=b'],
+    ['client_credentials', 'grant_type=client_credentials'], ['no grant', 'device_code=abcdefghij'], ['a bad device code', 'grant_type=' + encodeURIComponent(GDTV.DEVICE_GRANT) + '&device_code=a%20b'],
+    ['a bad refresh token', 'grant_type=refresh_token&refresh_token=x']]) {
+    ok((await post('/gdtv/token', body)).status === 400, 'gdtv: ' + label + ' refused');
+  }
+  ok(!up.length, 'gdtv: nothing refused reached Google');
+  ok((await post('/gdtv/code', '', {origin: 'https://evil.io'})).status === 403 && !up.length, 'gdtv: another origin is refused');
+  ok((await post('/gdtv/code', '', {m: 'GET'})).status === 405, 'gdtv: GET refused');
+  ok((await post('/gdtv/other', '')).status === 404 && (await post('/gdtv', '')).status === 404, 'gdtv: other paths refused');
+  ok((await post('/gdtv/token', 'x'.repeat(GDTV.MAX_BODY + 1))).status === 413 && !up.length, 'gdtv: a large body refused');
+  answer = () => { throw new Error('offline'); };
+  ok((await post('/gdtv/code', '')).status === 502, 'gdtv: Google unreachable -> 502');
+  answer = () => new Response('<html>', {status: 500});
+  ok((await post('/gdtv/code', '')).status === 502, 'gdtv: a non-JSON answer -> 502');
+  answer = () => new Response('{"error":"' + 'x'.repeat(GDTV.MAX_ANSWER) + '"}', {status: 200});
+  ok((await post('/gdtv/code', '')).status === 502, 'gdtv: an oversized answer -> 502');
+  answer = null;
+  globalThis.fetch = saved;
+}
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

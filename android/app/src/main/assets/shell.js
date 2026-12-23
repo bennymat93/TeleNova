@@ -376,6 +376,9 @@
   window.TeleNovaNative = {
     helper: HELPER,
     platform: 'android',
+    // 11.14.x: no browser app on this device (MainActivity.hasBrowser): Google's sign-in page cannot open, so the
+    // Drive page (web/gdrive.js) offers the sign-in with a code only
+    noBrowser: !!window.__tnNoBrowser,
     save: function (blob, name) { return save(blob, name); },
     files: function () { post({t: 'files'}); },
     // 7.0.1: QR code -> its text (Google Play services scanner); only where Play services exist

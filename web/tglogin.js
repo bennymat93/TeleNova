@@ -326,7 +326,13 @@
             codeIn.addEventListener('input', () => {
               const d = codeIn.value.replace(/\D+/g, '').slice(0, 12);
               if (d !== codeIn.value) codeIn.value = d;
-              if (st.length && d.length === st.length && !sentOnce) { sentOnce = true; if (f.requestSubmit) f.requestSubmit(); }
+              // 23/12: form.requestSubmit is Safari / iOS 16: on iOS 15 and the Mac app on macOS 12 the full code waited
+              // for a tap on Send; the submit event reaches f.onsubmit there (osk.js does the same)
+              if (st.length && d.length === st.length && !sentOnce) {
+                sentOnce = true;
+                if (f.requestSubmit) f.requestSubmit();
+                else { try { f.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})); } catch (e) { /* Send still works */ } }
+              }
             });
           }
         } else {

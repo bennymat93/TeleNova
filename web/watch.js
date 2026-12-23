@@ -67,7 +67,9 @@
     const w = typeof window === 'object' ? window : {};
     const ua = (w.navigator && w.navigator.userAgent) || '';
     const sh = w.TNShell || {};
-    return {intents: sh.intents === true, os: /Android/i.test(ua) ? 'android' : /iPhone|iPad|Macintosh.*Mobile/i.test(ua) ? 'ios' : 'other',
+    // 23/12: an iPad's Safari says "Macintosh" with no "Mobile" since iPadOS 13 (the App Store link was missing there)
+    const ipad = /Macintosh/.test(ua) && Number(w.navigator && w.navigator.maxTouchPoints) > 1;
+    return {intents: sh.intents === true, os: /Android/i.test(ua) ? 'android' : /iPhone|iPad|Macintosh.*Mobile/i.test(ua) || ipad ? 'ios' : 'other',
       tv: /\bTV\b|AFT|BRAVIA|GoogleTV/i.test(ua)};
   }
   // the shell's in-app overlay for a service's own web player (iOS / Mac: TeleNovaNative.official, Android: the

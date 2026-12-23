@@ -70,6 +70,25 @@ final class LinkRouter {
     /** A token as web/gdrive_cb.js accepts it (it never goes into a page unchecked). */
     static boolean gdTokenOk(String t) { return t != null && t.matches("[A-Za-z0-9._~+/-]{20,4096}"); }
 
+    /** Google's sign-in (consent) page: https://accounts.google.com/o/oauth2/... Google refuses it inside a WebView
+     *  (403 disallowed_useragent), so it is never loaded in the app's own page or pop-up. */
+    static boolean isGoogleAuth(String scheme, String host, String path) {
+        return "https".equals(scheme) && "accounts.google.com".equals(host) && path != null && path.startsWith("/o/oauth2/");
+    }
+
+    /** A package that takes web links only to say that there is no browser: the "framework package stubs" of Android TV /
+     *  Google TV (com.google.android.tv.frameworkpackagestubs) and Android Automotive (com.android.car.frameworkpackagestubs). */
+    static boolean browserStub(String pkg) {
+        return pkg == null || pkg.isEmpty() || pkg.toLowerCase(Locale.ROOT).contains("packagestubs");
+    }
+
+    /** The state of a sign-in request (its "state" query value) the page asked for, without the app's mark; "" when none. */
+    static String gdState(String q) {
+        if (q == null) return "";
+        String s = gdStrip(q);
+        return s != null && s.matches("[A-Za-z0-9_-]{1,80}") ? s : "";
+    }
+
     /** An intent: link -> {fallback browser url or null}; "intent://x#Intent;scheme=https;S.browser_fallback_url=...;end" */
     static String intentFallback(String url) {
         if (url == null) return null;

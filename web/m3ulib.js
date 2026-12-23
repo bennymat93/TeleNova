@@ -19,7 +19,7 @@
   // part (optional): an answer past the limit, or half a gzip file, gives what could be read and part.cut = true
   async function unpack(buf, part, max) {
     if (!(buf[0] === 0x1f && buf[1] === 0x8b)) return buf;
-    if (typeof DecompressionStream !== 'function') throw err('gzip');
+    if (typeof DecompressionStream !== 'function') return gunzipLib(buf, part, max);
     const out = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
     if (!part) return new Uint8Array(await new Response(out).arrayBuffer());
     const rd = out.getReader(), parts = [];
@@ -31,6 +31,24 @@
       parts.push(x.value); size += x.value.length;
       if (size > max) { part.cut = true; rd.cancel().catch(() => {}); break; }
     }
+    return join(parts, size);
+  }
+  // 23/12: DecompressionStream is Safari / iOS 16.4 and Chrome 80: on iOS 15 - 16.3 (iPhone 6s / 7 / SE and iPad Air 2
+  // stay on 15.8), Safari 15 on a Mac, the Mac app on macOS 12 and the Android 7 - 9 WebViews every .gz playlist and
+  // guide (epg.xml.gz) failed with 'gzip'. fflate (web/vendor, loaded through the page's TN.loadScript) does it there.
+  const FFLATE = ['vendor/fflate-0.8.2.umd.js', 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT'];
+  async function gunzipLib(buf, part, max) {
+    const T = root.TN;
+    if (!root.fflate && T && typeof T.loadScript === 'function') { try { await T.loadScript(FFLATE[0], FFLATE[1]); } catch (e) { /* below */ } }
+    const F = root.fflate;
+    if (!F) throw err('gzip');
+    if (!part) return F.gunzipSync(buf);
+    // half a file (part.cut) or a limit: what could be inflated, as the stream path keeps it
+    const parts = [];
+    let size = 0;
+    const g = new F.Gunzip((d) => { if (size <= max) { parts.push(d); size += d.length; } });
+    try { g.push(buf, !part.cut); } catch (e) { if (!part.cut || !size) throw e; }
+    if (size > max) part.cut = true;
     return join(parts, size);
   }
   // the complete lines of an answer that was cut in the middle

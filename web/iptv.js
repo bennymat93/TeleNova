@@ -594,7 +594,17 @@
       // V10 INPUT: the film player's keys, by their place on the keyboard
       if (!v || !v.isConnected || e.repeat) return;
       if (e.code === 'KeyM') { e.preventDefault(); v.muted = !v.muted; }
-      else if (e.code === 'KeyF') { e.preventDefault(); try { if (document.fullscreenElement) document.exitFullscreen(); else if (v.requestFullscreen) v.requestFullscreen(); } catch (er) { /* refused */ } }
+      // 23/12: the prefixed calls too - Safari / iPadOS before 16.4 and the Mac app on macOS 12 have only webkit*Fullscreen
+      // (F did nothing there), and an iPhone with a keyboard only the video's own webkitEnterFullscreen
+      else if (e.code === 'KeyF') {
+        e.preventDefault();
+        try {
+          const d = document, fe = d.fullscreenElement || d.webkitFullscreenElement;
+          if (fe) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+          else if (v.requestFullscreen || v.webkitRequestFullscreen) { const p = (v.requestFullscreen || v.webkitRequestFullscreen).call(v); if (p && p.catch) p.catch(() => {}); }
+          else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+        } catch (er) { /* refused */ }
+      }
       else if (e.code === 'KeyK' || e.key === 'MediaPlayPause' || (e.code === 'Space' && !(e.target && e.target.closest && e.target.closest('button,a,summary')))) { e.preventDefault(); if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); }
     }
     document.addEventListener('keydown', keys, true);

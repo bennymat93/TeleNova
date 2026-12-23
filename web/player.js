@@ -403,7 +403,23 @@
     if (x.cues > 0) return 'ok';
     return Number(x.played) >= EMB_CHECK_S ? 'empty' : 'wait';
   }
-  const pure = {embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
+  // 11.14.6: a side read of the film that is not the picture (the subtitle auto-sync's 60 s of sound) waits until the
+  // picture holds SIDE_AHEAD_S ahead or is paused (ready = readyState >= 3), or SIDE_MAX_MS passed.
+  // x = {ahead (s), paused, ready (readyState), waited (ms)} -> go now?
+  const SIDE_AHEAD_S = 15, SIDE_MAX_MS = 20000;
+  const sideReady = (x) => Number(x.waited) >= SIDE_MAX_MS || (Number(x.ready) >= 3 && (!!x.paused || Number(x.ahead) >= SIDE_AHEAD_S));
+  // 11.14.6: the half-playing check (no picture / no sound, player softCheck) counts the time a link has really played.
+  // st = {gen, ms, last} kept by the caller, gen = the start it belongs to, now = ms -> ms played so far. A gap of more
+  // than 1.5 s between two calls (a pause, a rebuffer, a hidden page) is not counted.
+  const SOFT_MS = 4000;
+  function softPlayed(st, gen, now) {
+    if (st.gen !== gen) { st.gen = gen; st.ms = 0; st.last = 0; }
+    const d = st.last ? now - st.last : 0;
+    if (d > 0 && d <= 1500) st.ms += d;
+    st.last = now;
+    return st.ms;
+  }
+  const pure = {softPlayed, SOFT_MS, sideReady, SIDE_AHEAD_S, SIDE_MAX_MS, embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -1346,7 +1362,7 @@
           const t0 = Date.now();                          // 6.5.1: >= attach's own 25 s load + 12 s play; RD start: longer while bytes arrive
           dl = setInterval(() => { const n = Date.now(); if (n - t0 >= 40000 && n - Math.max(t0, s.engAt || 0) >= 13000) res(null); }, 1000);
         })]).finally(() => clearInterval(dl));
-        if (!h) { pr.then((x) => x && x.detach(), () => {}); if (!alive()) return false; if (!here()) { closePg(false); return true; } if (!s.engErr) s.engErr = 'play timeout'; engNote(engSig(s.sniff, url), s.engErr); say(''); closePg(true); return false; }
+        if (!h) { pr.then((x) => x && x.detach(), () => {}); if (!alive()) return false; if (!here()) { closePg(false); return true; } if (!s.engErr) s.engErr = 'play timeout'; engNote(engSig(s.sniff, url), s.engErr); say(''); spinOff(); closePg(true); return false; }
         if (pg && here()) pg.step(2);
         closePg(false);
         if (!here()) { h.detach(); return true; }
@@ -1362,8 +1378,11 @@
         // 6.1.5: iOS holds the engine's sound until a tap
         if (typeof h.suspended === 'function' && typeof h.resumeAudio === 'function' && h.suspended()) { bigTxt.textContent = t('pl_tap_sound'); big.hidden = false; bigTxt.hidden = false; }
         return true;
-      } catch (e) { if (alive() && !here()) { closePg(false); return true; } if (!s.engErr) s.engErr = String((e && (e.code || e.message)) || ''); engNote(engSig(s.sniff, url), s.engErr); say(''); closePg(true); return false; } finally { s.compatBusy = false; }
+      } catch (e) { if (alive() && !here()) { closePg(false); return true; } if (!s.engErr) s.engErr = String((e && (e.code || e.message)) || ''); engNote(engSig(s.sniff, url), s.engErr); say(''); spinOff(); closePg(true); return false; } finally { s.compatBusy = false; }
     }
+    // 11.14.6: an engine try that failed before it touched the element (its read check: 'http' / no CORS) leaves the
+    // film playing: the spinner it put up goes (it stayed over the running picture until the next 'canplay')
+    function spinOff() { try { if (alive() && !s.compat && !s.failed && !v.paused && v.readyState >= 3) spin.hidden = true; } catch (e) { /* the next canplay */ } }
     // 11.2.x: the play ladder for a file this device cannot decode (web/playladder.js): Real-Debrid's transcode (HLS
     // H.264/AAC: native HLS on iOS, hls.js elsewhere), TorBox's stream, then the app's own player. Once per step per link.
     async function tryLadder(at) {
@@ -1747,10 +1766,15 @@
     }
     // it plays, but half of it: no picture (HEVC in a browser without it) or no sound (AC3 / DTS)
     let softDone = false;
+    on(v, 'loadstart', () => { s.softSt = null; });   // 11.14.6: a new load (a network retry) counts its own playing time
     function softCheck() {
       // 11.6.0: not while an engine (compat / the app's player) draws the picture: its videoWidth can read 0 (a bridge that
       // reports no size) and the built-in engine was attached over a film that played
-      if (softDone || !alive() || s.failed || s.embed || s.compat || v.paused || !(v.currentTime > 4) || s.live) return;
+      // 11.14.6: 4 s of THIS link really playing (softPlayed), not a clock past 4 s: a film resumed at 40:00 was judged on
+      // its first frame, the sound counter still 0 (the owner's car 23/12: the built-in engine tried 0.9 s after the start)
+      if (softDone || !alive() || s.failed || s.embed || s.compat || v.paused || s.live) return;
+      const played = softPlayed(s.softSt || (s.softSt = {}), s.wdGen, Date.now());
+      if (played < SOFT_MS || !(v.currentTime > 0)) return;
       const audioOnly = /^audio\//.test(s.mime || '');
       let kind = '';
       if (!audioOnly && v.videoWidth === 0 && v.readyState >= 2) kind = 'nopicture';
@@ -1758,7 +1782,7 @@
       else if (!v.muted && v.volume > 0 && !s.hls && !s.compat && v.audioTracks && v.audioTracks.length === 0 && typeof v.webkitAudioDecodedByteCount !== 'number' && v.mozHasAudio === undefined &&
                s.sniff && s.sniff.audio && s.sniff.audio.length) kind = 'nosound';
       else if (!v.muted && v.volume > 0 && ((typeof v.webkitAudioDecodedByteCount === 'number' && v.webkitAudioDecodedByteCount === 0 && v.webkitVideoDecodedByteCount > 0) || v.mozHasAudio === false) && !s.hls) kind = 'nosound';
-      if (v.currentTime > 12) softDone = true;
+      if (played > 3 * SOFT_MS) softDone = true;
       if (!kind) return;
       softDone = true;
       const softCard = () => diagnose().then((probe) => {
@@ -3459,6 +3483,22 @@
       }
       return false;
     }
+    // 11.14.6: a side read of the film (the auto-sync's sound) waits for sideReady -> Promise<bool> (false: closed / aborted)
+    function sideWait(signal) {
+      const t0 = Date.now();
+      return new Promise((res) => {
+        const look = () => {
+          if (!alive() || (signal && signal.aborted)) { res(false); return; }
+          let ahead = 0;
+          try { const b = v.buffered, ct = Number(v.currentTime) || 0; for (let i = 0; i < b.length; i++) if (b.start(i) <= ct + 0.5 && b.end(i) > ct) { ahead = b.end(i) - ct; break; } } catch (e) { ahead = 0; }
+          let ready = 0;
+          try { ready = Number(v.readyState) || 0; } catch (e) { ready = 0; }
+          if (sideReady({ahead, paused: !!v.paused, ready, waited: Date.now() - t0})) { res(true); return; }
+          setTimeout(look, 500);
+        };
+        look();
+      });
+    }
     function autoSyncFor(x) {
       if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; }
       const A = G.TNAI;
@@ -3472,6 +3512,9 @@
         let audio = null;
         if (cx.ytUrl) audio = {fileUri: cx.ytUrl, from: a, to: b, start: a, mime: 'video/*'};
         else {
+          // 11.14.6: 60 s of the film's sound at the viewer's place is read only once the picture holds its own lead
+          // (sideReady): it was read beside the player's first seconds and a slow line rebuffered the picture
+          if (!(await sideWait(signal)) || aiCtx(0).src !== cx.src) return null;
           const AF = G.TNAudioFetch;
           if (!AF || typeof AF.open !== 'function') return null;
           if (reader && readFor !== cx.src) { try { reader.close(); } catch (e) { /* gone */ } reader = null; }
@@ -3743,7 +3786,10 @@
       const ytUrl = emb && ek.kind === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(ek.id || '')) ? 'https://www.youtube.com/watch?v=' + ek.id : '';
       return {video: v, clock: emb && typeof emb.time === 'function' ? () => emb.time() : null, src: s.url, kind, ytUrl, hls: s.hls || null, compat: !!s.compat,
         lang: {src: aiSrc(), dst: aiDst()}, srcHint: srcHint(), titleId: s.key || seriesKey() || urlId(s.url), title: o.title || '', meta: o.meta || null, at: Math.max(0, Number(at) || 0),
-        quality: aiPreset(), hold: {maxMs: PRE_MS, full: !!(s.preMain && s.pre && s.pre.active()), fullMaxMs: FULL_MS}, textFallback: aiTextCues, headers: o.headers || null, preferText: (s.extra || []).some((x) => x && x.addonSub), playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active())};   // 7.0.2: a rebuffer is not playing
+        quality: aiPreset(), hold: {maxMs: PRE_MS, full: !!(s.preMain && s.pre && s.pre.active()), fullMaxMs: FULL_MS}, textFallback: aiTextCues, headers: o.headers || null, preferText: (s.extra || []).some((x) => x && x.addonSub), playing: () => !v.paused && (!!emb || v.readyState >= 3) && !(s.pre && s.pre.active()),   // 7.0.2: a rebuffer is not playing
+        // 11.14.6: the picture of this link has no data yet (its header / first frame are on the way): the engine reads
+        // only its first chunk meanwhile (subengine.js readSlots)
+        starting: () => !emb && !s.live && !s.failed && !(v.readyState >= 2)};
     }
     // 8.0.1 (4ב5): the text path for the engine when the sound cannot be read (Real-Debrid without CORS, AC-3):
     // cues of a track already on the video (found / embedded subtitles), else the subtitles that came with it

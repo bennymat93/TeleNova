@@ -160,7 +160,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(src.length > 200, 'app.js: zoomControl found');
     const document = makeDom();
     const cfg = {zoom: 190};
-    const ctx = {document, cfg, V10: null, N: (k) => k, put() {}, applyZoom() {}, emit() {},
+    const ctx = {document, cfg, V10: null, N: (k) => k, put() {}, applyZoom() {}, emit() {}, zoomWorks: () => true,      // (23/12: a browser with CSS zoom)
       ZOOM_MIN: 50, ZOOM_MAX: 200, ZOOM_STEP: 10,
       zoomOf: (x) => { const v = Math.round(Number(String(x).replace('%', '').trim())); return v >= 50 && v <= 200 ? v : (v > 200 ? 200 : v > 0 ? 50 : 100); },
       focusEl: (el) => { el.focus(); return document.activeElement === el; }};

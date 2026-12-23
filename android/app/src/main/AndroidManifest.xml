@@ -51,7 +51,8 @@
     <uses-feature android:name="android.hardware.type.television" android:required="false" />
 
     <!-- V10: the device profiler (DeviceSignals.java) looks for these system packages only: head-unit vendor
-         services and the Google TV launcher. Nothing else installed on the device is visible to the app. -->
+         services and the Google TV launcher (and, below, whether any browser app exists). Nothing else installed on
+         the device is visible to the app. -->
     <queries>
         <package android:name="com.syu.canbus" />
         <package android:name="com.syu.radio" />
@@ -62,6 +63,13 @@
         <package android:name="com.microntek.controlsettings" />
         <package android:name="com.ts.MainUI" />
         <package android:name="com.google.android.apps.tv.launcherx" />
+        <!-- 11.14.x: is there a browser app for Google's sign-in page (MainActivity.hasBrowser)? Car head units and
+             Google TV often have none (or only the system's "no browser" stub): the Drive page then offers the code. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
     <supports-screens android:anyDensity="true" android:smallScreens="true" android:normalScreens="true"
         android:largeScreens="true" android:xlargeScreens="true" />

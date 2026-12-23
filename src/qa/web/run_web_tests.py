@@ -143,7 +143,7 @@ def main():
                      # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact
                      't_rdv', 't_rd_press', 't_linkeval', 't_subsync', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702',
                      # 7.0.3: A AI search, R resilience, M My sources
-                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_drives', 't_gdrive_device', 't_srcstat', 't_iptv_inputs', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
+                     't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_drives', 't_gdrive_device', 't_gdrive_signin', 't_srcstat', 't_iptv_inputs', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
                      # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
                      't_v711',
                      # 7.1.2: no automatic move to an uncached RD row, click confirm, verified mark
@@ -200,6 +200,8 @@ def main():
         run('t_android_r5.js (Node)', [node, os.path.join(HERE, 't_android_r5.js')], quiet=True)
         run('t_matcher_lb.js (Node)', [node, os.path.join(HERE, 't_matcher_lb.js')], quiet=True)
         run('t_oldengine.js (Node)', [node, os.path.join(HERE, 't_oldengine.js')], quiet=True)
+        # 23/12: Apple engines (iOS 15 / macOS 12 WebKit, iPad's desktop user agent, the apps' bridges)
+        run('t_apple_compat.js (Node)', [node, os.path.join(HERE, 't_apple_compat.js')], quiet=True)
         run('t_nav117.js (Node)', [node, os.path.join(HERE, 't_nav117.js')], quiet=True)
         run('t_store1170.js (Node)', [node, os.path.join(HERE, 't_store1170.js')], quiet=True)
         # 11.8.0: audit rounds 9-12
@@ -289,6 +291,12 @@ def main():
         run('t_tglinks.js (Node)', [node, os.path.join(HERE, 't_tglinks.js')], quiet=True)
         run('TorBox, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_torbox.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
+        # 23/12: computers (Linux arrows no TV remote, CSS zoom in old Firefox, help print, keyboard bar in a narrow
+        # window, the Windows installer's path, the PC helper's tool output in UTF-8)
+        run('t_desktop_2312.js (Node)', [node, os.path.join(HERE, 't_desktop_2312.js')], quiet=True)
+        # 23/12: the owner's car log (Real-Debrid start on mobile data): the AI's sound reads leave the line to a starting
+        # picture, the no-sound check counts real playing time (not a resume point), the auto-sync waits for the lead
+        run('t_rdstart_2312.js (Node)', [node, os.path.join(HERE, 't_rdstart_2312.js')], quiet=True)
         static_checks()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

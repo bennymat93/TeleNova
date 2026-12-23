@@ -352,7 +352,9 @@
     throw err('bad_file');
   }
   function canvas(w, h) {
-    if (G.OffscreenCanvas) return new G.OffscreenCanvas(w, h);
+    // 23/12: an OffscreenCanvas whose 2d context is missing (WebKit has the 2d one only since Safari / iOS 16.4) gave
+    // draw() a null context and a TypeError; the page's own canvas is used then
+    if (G.OffscreenCanvas) { try { const o = new G.OffscreenCanvas(w, h); if (o.getContext('2d')) return o; } catch (e) { /* below */ } }
     const c = G.document.createElement('canvas'); c.width = w; c.height = h; return c;
   }
   async function toJpeg(c, q) {

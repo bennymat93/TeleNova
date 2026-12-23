@@ -2,7 +2,7 @@
 // TeleNova web, WP-6: subtitle text tools. Pure logic, no DOM: also runs in node (module.exports) for
 // src/qa/web/t_srt.js. In the page: `const S = await TN.provider('srt')` (a 'service'), or self.TNSrt.
 //   decode(bytes, langHint)      -> string   (BOM, strict UTF-8, else windows-1255 for Hebrew / windows-1251 / 1252)
-//   unzip(bytes)                 -> Promise<[{name, bytes}]>   (stored + deflate entries, DecompressionStream)
+//   unzip(bytes)                 -> Promise<[{name, bytes}]>   (stored + deflate entries, DecompressionStream / fflate)
 //   parse(text)                  -> [{start, end, text}]       (SRT or WebVTT, seconds)
 //   toVtt(cuesOrText)            -> string   (WebVTT; SRT text is parsed first)
 //   toSrt(cues)                  -> string
@@ -104,8 +104,22 @@
     return null;
   }
   // ------------------------------------------------------------ zip (local headers + central directory sizes)
+  // 23/12: DecompressionStream is Safari / iOS 16.4 and Chrome 80, its 'deflate-raw' Chrome 103: on iOS 15 - 16.3
+  // (iPhone 6s / 7 / SE and iPad Air 2 stay on 15.8), Safari 15 - 16.3 on a Mac, the Mac app on macOS 12 and the
+  // Android 7 - 9 WebViews every zipped subtitle (Wizdom, YIFY...) failed with "no DecompressionStream". fflate
+  // (web/vendor, the copy backup.js / srccheck.js load) inflates there instead.
+  const FFLATE = ['vendor/fflate-0.8.2.umd.js', 'sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT'];
+  function streamFormat(fmt) {
+    if (typeof DecompressionStream !== 'function') return false;
+    try { new DecompressionStream(fmt); return true; } catch (e) { return false; }      // Chrome 80 - 102: no 'deflate-raw'
+  }
+  async function fflate() {
+    if (!root.fflate && root.TN && typeof root.TN.loadScript === 'function') { try { await root.TN.loadScript(FFLATE[0], FFLATE[1]); } catch (e) { /* below */ } }
+    if (!root.fflate) throw new Error('no DecompressionStream');
+    return root.fflate;
+  }
   async function inflateRaw(data) {
-    if (typeof DecompressionStream === 'undefined') throw new Error('no DecompressionStream');
+    if (!streamFormat('deflate-raw')) return (await fflate()).inflateSync(data);
     const ds = new DecompressionStream('deflate-raw');
     const out = new Blob([data]).stream().pipeThrough(ds);
     return new Uint8Array(await new Response(out).arrayBuffer());

@@ -90,6 +90,19 @@ Each `secret put` asks for the value: type / paste it there (not on the command 
 ואז בתיקייה הזו: `npx wrangler@3 secret put DL_PIN` (מקלידים קוד של 4 עד 12 ספרות), `npx wrangler@3 secret put GH_DL_TOKEN`
 (מדביקים את הטוקן), `npx wrangler@3 deploy`. את הערכים מקלידים רק כשהפקודה מבקשת אותם.
 
+## Google Drive sign-in with a code (`/gdtv`, 11.14.x)
+
+For TVs and car head units, which have no browser for Google's sign-in page, the web app's Drive page signs in with
+a code (OAuth device flow, `web/gdrive.js`). Google's token call needs the secret of the "TVs and Limited Input devices"
+client, so it lives here and never in the site:
+
+- `POST /gdtv/code` (form `scope`, optional; only `drive.file` / `drive.appdata`) -> Google's device code answer.
+- `POST /gdtv/token` (form `grant_type=urn:ietf:params:oauth:grant-type:device_code` + `device_code`, or
+  `grant_type=refresh_token` + `refresh_token`) -> the token answer. No other grant or scope passes; the secret is
+  added here and never returned; bodies up to 4 KB, answers up to 16 KB; allowed origins only.
+- Without both secrets `GD_TV_ID` (the client id) and `GD_TV_SECRET` (its secret) both routes answer `503 {"error":"notset"}`,
+  and the page says that the code sign-in is not set up yet.
+
 ## Test
 `node test.mjs` (in this folder) runs the allowlist / CORS checks with a mocked upstream, and the `/dl` checks (right /
 wrong PIN, the lock, expired / forged tokens, the header PIN, missing secrets) with a mocked GitHub and KV.

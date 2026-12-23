@@ -75,7 +75,7 @@ def encoders():
     ff = tool('ffmpeg')
     out = ''
     try:
-        out = subprocess.run([ff, '-hide_banner', '-encoders'], capture_output=True, text=True, timeout=15, creationflags=NOWIN).stdout
+        out = subprocess.run([ff, '-hide_banner', '-encoders'], capture_output=True, timeout=15, creationflags=NOWIN).stdout.decode('utf-8', 'replace')   # 23/12: not the PC's code page
     except (OSError, subprocess.SubprocessError, TypeError):
         pass
     nv = 'h264_nvenc' in out

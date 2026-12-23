@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<addon id="skin.bnstream" version="11.14.5" name="BN Stream" provider-name="BN Stream (based on Estuary by phil65 and Piers)">
+<addon id="skin.bnstream" version="11.14.6" name="BN Stream" provider-name="BN Stream (based on Estuary by phil65 and Piers)">
 	<requires>
 		<import addon="xbmc.gui" version="5.17.0"/>
 	</requires>

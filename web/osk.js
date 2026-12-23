@@ -294,8 +294,14 @@
   function wanted() {
     try {
       const sh = TN.shell ? TN.shell() : '';
-      if (sh === 'tv' || sh === 'phone' || sh === 'tablet') return true;
       const nav = root.navigator || {};
+      // 23/12: a computer's browser window narrower than 1024 px (snapped to half of the screen, or zoomed to 150-200 %)
+      // gets the tablet shell, and the bar covered the bottom of the page under every text box there, also after typing
+      // on the real keyboard. A tablet-sized window of a computer (its user agent, a fine pointer, no touch) is a computer
+      // here; a TV box seen as a tablet (Android, no fine pointer) still gets the bar.
+      const pc = sh === 'tablet' && !(nav.maxTouchPoints > 0) && /Windows|Macintosh|CrOS|X11/.test(nav.userAgent || '') && !/Android/.test(nav.userAgent || '') &&
+        !!(root.matchMedia && root.matchMedia('(any-pointer: fine)').matches);
+      if (sh === 'tv' || sh === 'phone' || (sh === 'tablet' && !pc)) return true;
       if (nav.maxTouchPoints > 0) return true;
       if (root.matchMedia && root.matchMedia('(any-pointer: coarse)').matches) return true;
       if (root.BNNative) return true;

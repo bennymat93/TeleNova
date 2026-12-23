@@ -19,6 +19,16 @@ const LOOKBEHIND = /\(\?<[=!]/;
 const KNOWN = {};   // 11.8.0: gramjs-2.26.21-c69-nlb.min.js replaced the -c69 bundle (build_gramjs.py postprocess())
 const files = fs.readdirSync(WEB).filter((f) => f.endsWith('.js')).sort();
 ok(files.length > 50, 'web/*.js found (' + files.length + ')');
+// 23/12: the phone remote page (web/remote, opened in the phone's own browser - an iPhone's Safari too), web/icons and
+// the scripts the iOS / Mac apps inject at document start (before polyfill.js: none of its calls either) were not read
+const BRIDGES = ['../ios-app/Resources/bridge.js', '../mac-app/Resources/bridge.js'];
+for (const d of ['remote', 'icons']) files.push(...fs.readdirSync(path.join(WEB, d)).filter((f) => f.endsWith('.js')).map((f) => d + '/' + f));
+files.push(...BRIDGES);
+for (const b of BRIDGES) {
+  const src = fs.readFileSync(path.join(WEB, b), 'utf8');
+  const m = /\.replaceAll\(|\.matchAll\(|Object\.fromEntries|Promise\.allSettled|AbortSignal\.timeout/.exec(src);
+  ok(!m, `web/${b}: ${m && m[0]} runs before polyfill.js (AbortSignal.timeout is Safari 16)`);
+}
 for (const f of files) {
   const src = fs.readFileSync(path.join(WEB, f), 'utf8');
   const lines = src.split('\n');

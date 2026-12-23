@@ -215,7 +215,7 @@ html[data-shell=tv] .pl-root .pl-lbl{font-size:1.1rem}html[data-shell=tv] .pl-ro
 /* 11.2 subtitle position (subpos.js: --sub-pos = px from the player bottom), drag grip, black box over burned-in subtitles */
 .pl-root .pl-cues,.pl-root.pl-idle .pl-cues{bottom:var(--sub-pos,22%)}
 .pl-root:not(.pl-idle) .pl-cues{bottom:22%;bottom:max(var(--sub-pos,22%),150px)}
-.pl-subgrip{position:absolute;left:50%;transform:translate(-50%,50%);z-index:3;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:ns-resize;touch-action:none;user-select:none;opacity:.85}
+.pl-subgrip{position:absolute;left:50%;transform:translate(-50%,50%);z-index:3;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;cursor:ns-resize;touch-action:none;-webkit-user-select:none;user-select:none;opacity:.85}
 .pl-root.pl-idle .pl-subgrip{display:none}
 .pl-submask{position:absolute;left:0;right:0;background:#000;z-index:1;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .pl-submask[hidden]{display:none}

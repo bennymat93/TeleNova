@@ -334,7 +334,7 @@ const ctxOf = (arg) => ({key: '', arg, rest: arg ? [arg] : [], current: () => tr
     eq([G.mimeOf({name: 'a.mkv', mimeType: 'video/x-matroska'}), G.mimeOf({name: 'a.mp4', mimeType: 'video/mp4'}), G.mimeOf({name: 'a.webm', mimeType: ''}), G.mimeOf({name: 'a', mimeType: ''})],
       ['video/webm', 'video/mp4', 'video/webm', 'video/mp4'], 'drive: the type the player is told');
     const src = read('gdrive.js') + read('gdrive_cb.js');
-    ok(!/localStorage/.test(src.replace(/\/\/.*$/gm, '').replace(/localStorage\.(set|get|remove)Item\('tn_gd_pend'/g, '').replace(/localStorage\.(set|get|remove)Item\(RT_KEY/g, '')), 'drive: the access token never goes to localStorage (only the pending sign-in state and the TV device-flow refresh token)');
+    ok(!/localStorage/.test(src.replace(/\/\/.*$/gm, '').replace(/localStorage\.(set|get|remove)Item\('tn_gd_pend'/g, '').replace(/localStorage\.(set|get|remove)Item\((RT_KEY|VIA_KEY)/g, '')), 'drive: the access token never goes to localStorage (only the pending sign-in state, the TV device-flow refresh token and where it came from)');
     ok(!/alt=media&access_token|[?&]access_token=/.test(read('gdrive.js')), 'drive: the token is never put in an address');
     ok(/Content-Security-Policy/.test(read('gdrive_cb.html')) && /script-src 'self'/.test(read('gdrive_cb.html')), 'drive: the return page has its own strict policy');
   }

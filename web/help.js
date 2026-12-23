@@ -357,7 +357,10 @@
       '@media (max-width:760px){.tnh-page .tnh-ib[aria-expanded]{display:inline-grid}.tnh-page .tnh-body{grid-template-columns:1fr}.tnh-page .tnh-tree{display:none}.tnh-page.tree .tnh-tree{display:block}.tnh-page.tree .tnh-art{display:none}}',
       '@media (prefers-reduced-motion:reduce){.tnh-panel,.tnh-scrim,.tnh-q{transition:none!important}.tnh-art.swap{animation:none}}',
       '@media (prefers-contrast:more){.tnh-panel{border-color:var(--text2)}.tnh-art dd,.tnh-crumbs{color:var(--text)}}',
-      '@media print{.tnh-scrim,.tnh-head,.tnh-tools,.tnh-tree{display:none}}',
+      // 23/12: printed, the hidden tree left its 30 % column first in the grid and the topic went into it: a third of the
+      // paper wide (desktop Chrome / Edge / Firefox, "Print" on #/help). Now one column, the whole width, no 68ch cap
+      '@media print{.tnh-scrim,.tnh-head,.tnh-tools,.tnh-tree{display:none}.tnh-body{display:block;overflow:visible}',
+      '.tnh-art{overflow:visible;animation:none}.tnh-art>*,.tnh[data-layout=full] .tnh-art>*{max-inline-size:none}.tnh-page .tnh-panel{min-block-size:0}}',
     ].join('');
     document.head.appendChild(s);
   }
