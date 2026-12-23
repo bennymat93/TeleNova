@@ -1,45 +1,16 @@
-# Puts the published Android APK (apk/TeleNova.apk, version from apk/version.json) next to the iOS IPA:
-# uploaded to the newest ios-* release as BN-Stream-Android-<version>.apk, so both downloads sit on one page.
-# Runs on push to gh-pages when apk/version.json changes, on push to an assets-* branch, or by hand.
+# 11.14.x: NO-OP ON PURPOSE. This workflow used to copy the published Android APK (apk/TeleNova.apk) into the newest
+# public ios-* release as BN-Stream-Android-<version>.apk. The APK is private now: the android workflow uploads it to
+# the DRAFT release apk-private, and the helper Worker (worker/index.js, /dl) hands it out only after the owner's PIN.
+# Putting it into a public release would undo that, so nothing is uploaded any more. Kept (by hand only) so that a
+# run from an old link explains itself instead of failing.
 name: apk-asset
 on:
-  push:
-    branches: [gh-pages, 'assets-*']
-    paths:
-      - 'apk/version.json'
-      - '.github/workflows/apk-asset.yml'
   workflow_dispatch:
 permissions:
-  contents: write
-concurrency:
-  group: apk-asset
-  cancel-in-progress: false
+  contents: read
 jobs:
   upload:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Upload the APK to the newest iOS release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          V="$(python3 -c "import json; print(json.load(open('apk/version.json'))['versionName'])")"
-          SHA="$(python3 -c "import json; print(json.load(open('apk/version.json'))['sha256'])")"
-          echo "$SHA  apk/TeleNova.apk" | sha256sum -c -
-          # the iOS workflow of the same push publishes ios-<ios-app/VERSION> with the APK inside: nothing to do then
-          IOSV="$(tr -d ' \r\n' < ios-app/VERSION)"
-          if echo "$IOSV" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && ! gh release view "ios-$IOSV" >/dev/null 2>&1; then echo "::notice::ios-$IOSV is not published yet: the iOS workflow adds the APK"; exit 0; fi
-          TAG="$(gh release list --limit 100 --json tagName,createdAt -q '[.[]|select(.tagName|startswith("ios-"))]|sort_by(.createdAt)|last|.tagName')"
-          test -n "$TAG"
-          FILE="BN-Stream-Android-$V.apk"
-          cp apk/TeleNova.apk "$RUNNER_TEMP/$FILE"
-          # one Android APK per release: older ones are replaced
-          for a in $(gh release view "$TAG" --json assets -q '.assets[].name' | grep '^BN-Stream-Android-.*\.apk$' || true); do
-            [ "$a" = "$FILE" ] || gh release delete-asset "$TAG" "$a" -y
-          done
-          gh release upload "$TAG" "$RUNNER_TEMP/$FILE" --clobber
-          IOS="${TAG#ios-}"
-          gh release edit "$TAG" --title "BN Stream iOS $IOS + Android $V"
-          echo "::notice title=APK uploaded::$FILE -> https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
-          gh release view "$TAG" --json assets -q '.assets[]|.name+" "+(.size|tostring)'
+      - name: Nothing to do
+        run: echo "::notice::the Android APK is private (draft release apk-private, PIN download through the helper Worker /dl); it is no longer added to public releases"

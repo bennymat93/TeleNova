@@ -63,6 +63,11 @@
     <string name="upd_allow">Чтобы установить обновление, разрешите BN Stream устанавливать приложения на следующем экране и вернитесь.</string>
     <string name="upd_allow_tv">Чтобы установить обновление: Настройки, Безопасность, Установка неизвестных приложений - разрешите BN Stream. Затем вернитесь.</string>
     <string name="upd_installing">Подтвердите обновление на открывшемся экране. BN Stream закроется на время установки: затем откройте его снова.</string>
+    <string name="upd_pin_title">PIN для загрузки</string>
+    <string name="upd_pin_text">Введите PIN для загрузки (от 4 до 12 цифр). На этом устройстве он запрашивается только один раз.</string>
+    <string name="upd_pin_wrong">PIN не принят. Введите его снова.</string>
+    <string name="upd_pin_busy">Слишком много неверных PIN. Попробуйте через 10 минут.</string>
+    <string name="upd_pin_short">PIN состоит из 4–12 цифр.</string>
     <string name="hr_pick">Выберите пульсометр</string>
     <string name="renderer_failed">Страница постоянно не загружается (мало памяти?). Закройте другие приложения и запустите BN Stream снова.</string>
     <string name="renderer_restarted">Страница перезапущена (система освободила её память)</string>

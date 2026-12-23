@@ -260,3 +260,19 @@ directNative -> nativeplay attach(tg) -> NativePlayer -> TgServer -> TNNPlay.tgR
   no sync, no matching, Telegram dead. Fixed in web 10.0.7 (see PROGRESS 13/12); all 5 emulators pass on it.
 - Not verified: real Telegram sign-in, real devices, Automotive. The app's "WebView too old" dialog still says below
   Chrome 80 (native, ships with the next signed APK if changed).
+
+## 11.14.x - the APK is private (PIN download)
+
+- The signed APK left the public site: CI (`.github/workflows/android.yml`, job `publish`) uploads it to the **draft**
+  release `apk-private` as `TeleNova-<versionCode>.apk` (5 newest kept) and commits only `apk/version.json` (+ reports,
+  `build.gradle`). The certificate check takes the published APK from that draft. `apk-asset.yml` is a no-op and
+  `ios-app.yml` no longer adds the APK to the public `ios-*` releases.
+- Download: the helper Worker (`worker/index.js`): `/dl` is a TV page (digit pad for the remote, for the Downloader
+  app) that asks the owner's PIN (`DL_PIN` secret) and then streams the APK; `/dl/apk` with the header `X-TN-Pin` is for
+  the app. The Worker reads the draft with the `GH_DL_TOKEN` secret and serves the version the site's
+  `apk/version.json` names (or `?v=`).
+- Self-update (`Updater.java`): version check from the site as before; the APK from
+  `https://telenova-helper.hmi-analyzer.workers.dev/dl/apk?v=<versionCode>` with the PIN (`DlPin.java`, tested in
+  `DlPinTest`). The PIN is asked once in a numeric dialog, kept in the private `upd` preferences, asked again after
+  401 / 403; 429 shows "too many wrong PINs". SHA-256 check unchanged.
+- Apps from before this change still look for the old public file: they need one manual install of the new version.

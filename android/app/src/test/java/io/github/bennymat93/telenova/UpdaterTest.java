@@ -20,6 +20,7 @@ public class UpdaterTest {
         assertEquals("10.0.2", i.name);
         assertEquals("BN-Stream-10.0.2.apk", i.file);
         assertEquals(SHA, i.sha);
+        assertEquals(100002L, i.code);            // 11.14.x: sent to the Worker (?v=) so the file matches this sha256
     }
 
     @Test public void notNewerWhenEqualOrLower() {

@@ -132,6 +132,12 @@ export function allowed(target, env) {
 export {SECRET_HOSTS, COOKIE_HOSTS};
 
 export async function handle(request, env) {
+  // 11.14.x: the PIN-protected APK download for the Downloader app (TV streamers). A page that a TV browser opens
+  // (no Origin on a navigation), so it is answered before the origin check: see dlRoute() at the end of this file.
+  {
+    const p = new URL(request.url).pathname;
+    if (p === '/dl' || p.startsWith('/dl/')) return dlRoute(request, env, p);
+  }
   const okOrigins = origins(env);
   const origin = request.headers.get('origin') || '';
   if (!okOrigins.includes(origin)) return fail(403, 'origin', origin, okOrigins);
@@ -752,4 +758,263 @@ async function introRoute(request, env, url, origin, okOrigins) {
     return new Response(null, {status: 204, headers: h});
   }
   return fail(405, 'method', origin, okOrigins);
+}
+// ------------------------------------------------------------------------------------- 11.14.x the private APK download
+// The Android app (BN Stream) is no longer a public file on the site: it sits in a DRAFT GitHub release (tag
+// apk-private, one asset TeleNova-<versionCode>.apk per version - see dlPick), which only a token with write access to
+// the repository can read. This Worker hands it out after a PIN that the owner chose:
+//   GET  /dl              a page for the Downloader app on a TV (remote D-pad + OK, number keys): a digit pad
+//   POST /dl  pin=<PIN>   right -> 303 to /dl/apk?t=<10-minute token>; wrong -> the page again (5 wrong a 10 minutes
+//                         per network, then "try again later")
+//   GET  /dl/apk?t=<token>  or with the header X-TN-Pin: <PIN> (the app's own updater, + ?v=<versionCode>): the APK
+//   GET  /dl/version      the public apk/version.json, so the app could need one host only
+// Secrets (the owner types them: npx wrangler secret put DL_PIN / GH_DL_TOKEN): DL_PIN (4-12 digits) and GH_DL_TOKEN (a
+// fine-grained token for bennymat93/TeleNova, Contents: read and write - GitHub shows a draft only to writers).
+// Without them every /dl route answers 503 "not set up yet". The PIN and the token are never logged or echoed.
+export const DL = {REPO: 'bennymat93/TeleNova', TAG: 'apk-private', ASSET: 'TeleNova.apk', NAME: 'BN-Stream.apk',
+  TOKEN_TTL: 600, FAIL_MAX: 5, FAIL_TTL: 600, ID_MS: 60000, PAGES: 5,
+  VERSION: 'https://bennymat93.github.io/TeleNova/apk/version.json'};
+let dlAsset = null, dlSiteCode = null;                 // the draft's files and the site's versionCode, one minute at most
+export function dlForget() { dlAsset = null; dlSiteCode = null; }
+const dlEnc = new TextEncoder();
+const b64u = (buf) => btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(buf)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sha256 = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', dlEnc.encode(s)));
+// constant time: both sides are hashed to 32 bytes first, so neither the length nor the first differing digit shows
+export async function dlSame(a, b) {
+  const x = await sha256('tn-dl-cmp\u0000' + String(a)), y = await sha256('tn-dl-cmp\u0000' + String(b));
+  let d = 0;
+  for (let i = 0; i < 32; i++) d |= x[i] ^ y[i];
+  return d === 0;
+}
+function dlConfig(env) {
+  const pin = String((env && env.DL_PIN) || '').trim(), tok = String((env && env.GH_DL_TOKEN) || '').trim();
+  return /^\d{4,12}$/.test(pin) && tok.length >= 20 && env.DROP ? {pin, tok} : null;
+}
+// the token key comes from the PIN and the GitHub token together: a token seen on a screen or in a history cannot be
+// tried against every PIN offline (the GitHub token is long and secret), and a new PIN ends every token at once
+async function dlKey(cfg) {
+  return crypto.subtle.importKey('raw', await sha256('tn-dl-token-v1\u0000' + cfg.pin + '\u0000' + cfg.tok),
+    {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+}
+export async function dlToken(cfg, now) {
+  const exp = Math.floor((now || Date.now()) / 1000) + DL.TOKEN_TTL;
+  return exp + '.' + b64u(await crypto.subtle.sign('HMAC', await dlKey(cfg), dlEnc.encode('dl:' + exp)));
+}
+export async function dlTokenOk(cfg, t, now) {
+  const m = /^(\d{9,12})\.([A-Za-z0-9_-]{43})$/.exec(String(t || ''));
+  if (!m) return false;
+  const exp = Number(m[1]), s = Math.floor((now || Date.now()) / 1000);
+  if (exp <= s || exp > s + DL.TOKEN_TTL + 60) return false;
+  return dlSame(b64u(await crypto.subtle.sign('HMAC', await dlKey(cfg), dlEnc.encode('dl:' + exp))), m[2]);
+}
+// wrong PINs per network (an IPv6 /64 is one network), the address kept only as a hash; KV trouble counts as locked
+async function dlCheck(request, env, cfg, pin) {
+  const k = 'dlfail:' + b64u(await sha256('tn-dl-ip\u0000' + netKey(request.headers.get('cf-connecting-ip') || 'x'))).slice(0, 22);
+  let n;
+  try { n = Number(await env.DROP.get(k)) || 0; } catch (e) { return {busy: true}; }
+  if (n >= DL.FAIL_MAX) return {busy: true};
+  if (await dlSame(pin, cfg.pin)) {
+    if (n) { try { await env.DROP.delete(k); } catch (e) { /* ends by itself */ } }
+    return {ok: true};
+  }
+  // a wrong try that cannot be counted (KV down, or its daily write quota used up) locks too: never unlimited guesses
+  try { await env.DROP.put(k, String(n + 1), {expirationTtl: DL.FAIL_TTL}); } catch (e) { return {busy: true}; }
+  return n + 1 >= DL.FAIL_MAX ? {busy: true} : {wrong: true, left: DL.FAIL_MAX - n - 1};
+}
+const dlGh = (cfg, accept) => ({authorization: 'Bearer ' + cfg.tok, accept, 'user-agent': 'telenova-helper', 'x-github-api-version': '2022-11-28'});
+// Which file: the draft keeps one APK per version, TeleNova-<versionCode>.apk (CI keeps the last few). The one served is
+// the version the app asked for (?v=, from the version.json it read), else the version that the SITE's apk/version.json
+// names - an android-* build is uploaded before its branch reaches gh-pages and must not go out before it, and the app
+// checks the SHA-256 of what the site names - else TeleNova.apk (a file the owner put there by hand).
+export function dlPick(assets, want, site) {
+  for (const code of [want, site]) if (/^\d{1,9}$/.test(String(code || '')) && assets['TeleNova-' + code + '.apk']) return assets['TeleNova-' + code + '.apk'];
+  return assets[DL.ASSET] || null;
+}
+async function dlSite() {
+  if (dlSiteCode && Date.now() - dlSiteCode.at < DL.ID_MS) return dlSiteCode.code;
+  let code = '';
+  try {
+    const r = await fetch(DL.VERSION, {headers: {'cache-control': 'no-cache', 'user-agent': 'telenova-helper'}});
+    if (r.ok) code = String(JSON.parse(new TextDecoder().decode(await readCapped(r, 64 * 1024))).versionCode || '');
+  } catch (e) { code = ''; }
+  if (code) dlSiteCode = {code, at: Date.now()};
+  return code;
+}
+async function dlFind(cfg, fresh, want) {
+  if (fresh || !dlAsset || Date.now() - dlAsset.at >= DL.ID_MS) {
+    dlAsset = null;
+    // the draft keeps its first date, so newer public releases (ios-*, mac-*) push it down the list: a few pages
+    let rel = null;
+    for (let page = 1; page <= DL.PAGES && !rel; page++) {
+      const r = await fetch('https://api.github.com/repos/' + DL.REPO + '/releases?per_page=100&page=' + page, {headers: dlGh(cfg, 'application/vnd.github+json')});
+      if (!r.ok) return {error: 'github ' + r.status};
+      const list = await r.json();
+      if (!Array.isArray(list)) return {error: 'github list'};
+      rel = list.find((x) => x && x.draft === true && x.tag_name === DL.TAG) || null;
+      if (list.length < 100) break;
+    }
+    if (!rel) return {error: 'none'};
+    const assets = {};
+    for (const x of rel.assets || []) if (x && typeof x.name === 'string' && (!x.state || x.state === 'uploaded')) assets[x.name] = {id: x.id, size: Number(x.size) || 0};
+    dlAsset = {assets, at: Date.now()};
+  }
+  const a = dlPick(dlAsset.assets, want, await dlSite());
+  return a || {error: 'none'};
+}
+// GitHub answers the asset with a redirect to its storage; the storage address is signed, so it gets no Authorization
+const DL_STORE = /^(?:[a-z0-9-]+\.)*githubusercontent\.com$|^github-production-release-asset-[a-z0-9]+\.s3\.amazonaws\.com$/;
+async function dlApk(request, cfg, app) {
+  const want = new URL(request.url).searchParams.get('v') || '';
+  let info = await dlFind(cfg, false, want);
+  if (info.error) return dlFail(app, 503, info.error === 'none' ? 'noapk' : 'down');
+  const h = new Headers({'content-type': 'application/vnd.android.package-archive',
+    'content-disposition': 'attachment; filename="' + DL.NAME + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer'});
+  if (request.method === 'HEAD') {
+    if (info.size) h.set('content-length', String(info.size));
+    h.set('accept-ranges', 'bytes');
+    return new Response(null, {status: 200, headers: h});
+  }
+  const get = (id) => fetch('https://api.github.com/repos/' + DL.REPO + '/releases/assets/' + id, {headers: dlGh(cfg, 'application/octet-stream'), redirect: 'manual'});
+  let r = await get(info.id);
+  if (r.status === 404 || r.status === 410) {                // a new upload (--clobber) gave the asset a new id
+    info = await dlFind(cfg, true, want);
+    if (info.error) return dlFail(app, 503, info.error === 'none' ? 'noapk' : 'down');
+    r = await get(info.id);
+  }
+  const range = String(request.headers.get('range') || '');
+  if (r.status >= 300 && r.status < 400) {
+    let loc = null;
+    try { loc = new URL(r.headers.get('location') || ''); } catch (e) { loc = null; }
+    if (!loc || loc.protocol !== 'https:' || !DL_STORE.test(loc.hostname)) return dlFail(app, 502, 'down');
+    const fh = new Headers({'user-agent': 'telenova-helper'});
+    if (/^bytes=\d*-\d*$/.test(range)) fh.set('range', range);   // a resumed download (a TV on weak Wi-Fi)
+    r = await fetch(loc.toString(), {headers: fh});
+  }
+  if (r.status !== 200 && r.status !== 206) { if (r.status === 401 || r.status === 403) dlAsset = null; return dlFail(app, 502, 'down'); }
+  const len = r.headers.get('content-length') || (r.status === 200 && info.size ? String(info.size) : '');
+  if (len) h.set('content-length', len);
+  if (r.status === 206 && r.headers.get('content-range')) h.set('content-range', r.headers.get('content-range'));
+  h.set('accept-ranges', 'bytes');
+  return new Response(r.body, {status: r.status, headers: h});
+}
+async function dlVersion(request) {
+  let r;
+  try { r = await fetch(DL.VERSION, {headers: {'cache-control': 'no-cache', 'user-agent': 'telenova-helper'}}); } catch (e) { r = null; }
+  const h = new Headers({'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*'});
+  if (!r || !r.ok) return new Response('{"error":"version"}', {status: 502, headers: h});
+  const buf = await readCapped(r, 64 * 1024);
+  let txt = '';
+  try { txt = new TextDecoder().decode(buf); JSON.parse(txt); } catch (e) { return new Response('{"error":"version"}', {status: 502, headers: h}); }
+  return new Response(request.method === 'HEAD' ? null : txt, {headers: h});
+}
+// an answer for the app (JSON, never a page) or for the TV browser (the page)
+function dlFail(app, status, kind) {
+  if (!app) return dlPage(status, kind);
+  const h = new Headers({'content-type': 'application/json', 'cache-control': 'no-store'});
+  if (status === 429) h.set('retry-after', String(DL.FAIL_TTL));
+  return new Response(JSON.stringify({error: kind}), {status, headers: h});
+}
+const DL_MSG = {
+  wrong: ['הקוד שגוי. נשארו {n} ניסיונות.', 'Wrong PIN. {n} tries left.'],
+  empty: ['הקלידו את הקוד ולחצו "הורדה".', 'Type the PIN, then press Download.'],
+  expired: ['הקישור פג. הקלידו את הקוד שוב.', 'The link has expired. Type the PIN again.'],
+  busy: ['יותר מדי ניסיונות שגויים. נסו שוב בעוד 10 דקות.', 'Too many wrong tries. Try again in 10 minutes.'],
+  notset: ['ההורדה עוד לא הוגדרה.', 'The download is not set up yet.'],
+  noapk: ['אין עדיין קובץ להורדה. נסו שוב מאוחר יותר.', 'No app file is published yet. Try again later.'],
+  down: ['ההורדה לא זמינה כרגע. נסו שוב בעוד כמה דקות.', 'The download is not available right now. Try again in a few minutes.'],
+  error: ['משהו השתבש. נסו שוב.', 'Something went wrong. Try again.'],
+  gone: ['אין כאן דף כזה.', 'No such page.'],
+};
+// One page, no outside file: plain ES5 and CSS 2 for the old WebView inside Downloader; a TV remote (arrows + OK)
+// moves a focus ring over a 3 x 4 digit pad; number keys type directly; 540 / 720 CSS pixels high (1080p / 720p TVs).
+export function dlPage(status, kind, n) {
+  const msg = DL_MSG[kind];
+  const form = !kind || ['wrong', 'empty', 'expired'].includes(kind);
+  const say = msg ? '<p class="msg">' + msg[0].replace('{n}', String(n | 0)) + '<br><span class="en">' + msg[1].replace('{n}', String(n | 0)) + '</span></p>' : '';
+  const key = (k, label, r, c, cls) => '<td><button type="button" data-k="' + k + '" data-r="' + r + '" data-c="' + c + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</button></td>';
+  const pad = !form ? '' : '<div id="dots" class="dots">&nbsp;</div>'
+    + '<table dir="ltr" id="pad"><tr>' + key('1', '1', 0, 0) + key('2', '2', 0, 1) + key('3', '3', 0, 2) + '</tr>'
+    + '<tr>' + key('4', '4', 1, 0) + key('5', '5', 1, 1) + key('6', '6', 1, 2) + '</tr>'
+    + '<tr>' + key('7', '7', 2, 0) + key('8', '8', 2, 1) + key('9', '9', 2, 2) + '</tr>'
+    + '<tr>' + key('del', 'מחק<br><small>Delete</small>', 3, 0, 'del') + key('0', '0', 3, 1) + key('go', 'הורדה<br><small>Download</small>', 3, 2, 'go') + '</tr></table>'
+    + '<form id="f" method="post" action="/dl" autocomplete="off"><input type="hidden" name="pin" id="pin" value=""></form>'
+    + '<noscript><form method="post" action="/dl" autocomplete="off"><input class="nj" type="password" name="pin" inputmode="numeric" maxlength="12">'
+    + ' <input class="nj" type="submit" value="הורדה / Download"></form></noscript>'
+    + '<p class="hint">חצים ו-OK בשלט, או מקשי המספרים. <span class="en">Arrows + OK on the remote, or the number keys.</span></p>';
+  const js = !form ? '' : '<script>(function(){'
+    + 'var pin="",MAX=12,cur=null,g=[[],[],[],[]],bs=document.getElementsByTagName("button"),i,b;'
+    + 'var dots=document.getElementById("dots");'
+    + 'function show(){var s="";for(var j=0;j<pin.length;j++)s+="\\u25CF ";dots.innerHTML=s||"&nbsp;";}'
+    + 'function at(b){if(cur)cur.className=cur.className.replace(/ ?\\bf\\b/,"");cur=b;b.className=(b.className?b.className+" ":"")+"f";try{b.focus();}catch(e){}}'
+    + 'function go(){if(pin.length<4){dots.innerHTML="\\u2190 4-12";return;}document.getElementById("pin").value=pin;document.getElementById("f").submit();}'
+    + 'function press(k){if(k==="go"){go();return;}if(k==="del")pin=pin.substring(0,pin.length-1);else if(pin.length<MAX)pin+=k;show();}'
+    + 'for(i=0;i<bs.length;i++){b=bs[i];g[+b.getAttribute("data-r")][+b.getAttribute("data-c")]=b;'
+    + 'b.onclick=function(){at(this);press(this.getAttribute("data-k"));return false;};}'
+    + 'function move(dr,dc){var r=+cur.getAttribute("data-r")+dr,c=+cur.getAttribute("data-c")+dc;'
+    + 'if(r<0)r=0;if(r>3)r=3;if(c<0)c=0;if(c>2)c=2;at(g[r][c]);}'
+    + 'document.onkeydown=function(e){e=e||window.event;var k=e.keyCode||e.which,d=-1;'
+    + 'if(k>=48&&k<=57)d=k-48;else if(k>=96&&k<=105)d=k-96;'
+    + 'if(d>=0){press(String(d));at(g[3][2]);}'
+    + 'else if(k===37)move(0,-1);else if(k===39)move(0,1);else if(k===38)move(-1,0);else if(k===40)move(1,0);'
+    + 'else if(k===13||k===23){press(cur.getAttribute("data-k"));}'
+    + 'else if(k===8||k===46){press("del");}'
+    + 'else return true;'
+    + 'if(e.preventDefault)e.preventDefault();e.returnValue=false;return false;};'
+    + 'at(g[0][0]);show();})();</script>';
+  const html = '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">'
+    + '<title>BN Stream - הורדה</title><style>'
+    + 'body{margin:0;padding:8px 0;background:#101418;color:#fff;font-family:Arial,Helvetica,sans-serif;text-align:center}'
+    + 'h1{font-size:30px;margin:6px 0 0}.en{color:#b8c2cc;font-size:18px}p.sub{margin:2px 0 8px}'
+    + '.dots{font-size:30px;height:44px;line-height:44px;width:340px;margin:0 auto 4px;border:2px solid #5b6b7b;background:#000;color:#ffd400}'
+    + 'table{margin:0 auto;border-collapse:separate;border-spacing:8px}td{padding:0}'
+    + 'button{width:110px;height:58px;font-size:30px;font-weight:bold;color:#fff;background:#26313c;border:3px solid #3c4b5a;margin:0;padding:0;font-family:Arial,Helvetica,sans-serif}'
+    + 'button small{font-size:13px;font-weight:normal}button.del,button.go{font-size:20px;line-height:20px}button.go{background:#13703a}'
+    + 'button.f,button:focus{background:#ffd400;color:#000;border-color:#fff;outline:none}'
+    + '.msg{font-size:22px;color:#ff8a80;margin:6px 0}.msg .en{color:#ffb4ab}.hint{font-size:15px;color:#8a98a6;margin:6px 0}'
+    + '.nj{font-size:28px;margin:8px}'
+    + '@media (min-height:700px){h1{font-size:42px}.en{font-size:24px}.dots{font-size:42px;height:60px;line-height:60px;width:480px}'
+    + 'button{width:150px;height:80px;font-size:42px}button small{font-size:18px}button.del,button.go{font-size:28px;line-height:28px}.msg{font-size:30px}.hint{font-size:20px}}'
+    + '</style></head><body><h1>BN Stream</h1>'
+    + '<p class="sub">' + (form ? 'הקלידו את הקוד כדי להוריד את האפליקציה' : 'הורדת האפליקציה') + '<br><span class="en">'
+    + (form ? 'Type the PIN to download the app' : 'App download') + '</span></p>'
+    + say + pad + js + '</body></html>';
+  return new Response(html, {status, headers: {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+    'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+}
+async function dlRoute(request, env, path) {
+  const m = request.method, app = request.headers.get('x-tn-pin') != null;
+  try {
+    if (path === '/dl/version') return m === 'GET' || m === 'HEAD' ? await dlVersion(request) : dlFail(true, 405, 'method');
+    const cfg = dlConfig(env);
+    if (path === '/dl' || path === '/dl/') {
+      if (m === 'GET' || m === 'HEAD') return cfg ? dlPage(200, '') : dlPage(503, 'notset');
+      if (m !== 'POST') return dlPage(405, 'error');
+      if (!cfg) return dlPage(503, 'notset');
+      const buf = await readCapped(request, 2048);
+      let pin = '';
+      try { pin = String(new URLSearchParams(new TextDecoder().decode(buf || new ArrayBuffer(0))).get('pin') || '').replace(/\s+/g, ''); } catch (e) { pin = ''; }
+      if (!pin) return dlPage(400, 'empty');
+      const r = await dlCheck(request, env, cfg, pin.slice(0, 64));
+      if (r.busy) return dlPage(429, 'busy');
+      if (r.wrong) return dlPage(401, 'wrong', r.left);
+      return new Response(null, {status: 303, headers: {location: new URL(request.url).origin + '/dl/apk?t=' + (await dlToken(cfg)),
+        'cache-control': 'no-store', 'referrer-policy': 'no-referrer'}});
+    }
+    if (path === '/dl/apk') {
+      if (m !== 'GET' && m !== 'HEAD') return dlFail(app, 405, 'error');
+      if (!cfg) return dlFail(app, 503, 'notset');
+      if (app) {
+        const r = await dlCheck(request, env, cfg, String(request.headers.get('x-tn-pin') || '').trim().slice(0, 64));
+        if (r.busy) return dlFail(true, 429, 'busy');
+        if (r.wrong) return dlFail(true, 401, 'pin');
+      } else if (!(await dlTokenOk(cfg, new URL(request.url).searchParams.get('t')))) return dlPage(403, 'expired');
+      return await dlApk(request, cfg, app);
+    }
+    return dlFail(app, 404, 'gone');
+  } catch (e) {
+    return dlFail(app, 500, 'error');
+  }
 }

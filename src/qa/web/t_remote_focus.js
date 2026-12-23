@@ -36,5 +36,12 @@ const mv = body(app, 'function move(dir)');
 ok(/if \(!cur \|\| cur === document\.body \|\| !scope\.contains\(cur\)[^\n]*\n\s+const first = \(scope === document\.body \? firstTarget\(\) : null\) \|\| raw\(scope\)\.find\(can\);/.test(mv), 'an arrow with the focus nowhere takes the first item');
 ok(/window\.addEventListener\('focus', guardSoon\)/.test(app) && /document\.addEventListener\('visibilitychange', guardSoon\)/.test(app), 'the page refocuses when the window comes back');
 
+// ---- 23/12: a remote that Android lists as a game pad (Google TV streamer: only OK and Back worked)
+ok(/if \(!window\.TeleNovaAndroid && !\/BNStream\\\/\/\.test\(navigator\.userAgent \|\| ''\)\) window\.addEventListener\('gamepadconnected'/.test(app), 'the page never listens for game pads inside the Android app');
+ok((app.match(/addEventListener\('gamepad/g) || []).length === 1 && !/getGamepads\(\)/.test(app.replace(/for \(const p of Array\.from\(navigator\.getGamepads \? navigator\.getGamepads\(\) : \[\]\)\)/, '')), 'no other game pad use in the page');
+const rk = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'android/app/src/main/java/io/github/bennymat93/telenova/RemoteKeys.java'), 'utf8');
+ok(/static KeyEvent unpad\(KeyEvent e\)[\s\S]{0,400}VIRTUAL_KEYBOARD, e\.getScanCode\(\), e\.getFlags\(\), android\.view\.InputDevice\.SOURCE_DPAD\)/.test(rk), 'RemoteKeys.unpad: an arrow goes on with no device behind it');
+ok(/public boolean dispatchKeyEvent\(KeyEvent e\) \{ return super\.dispatchKeyEvent\(RemoteKeys\.unpad\(e\)\); \}/.test(act) && /super\.dispatchKeyEvent\(RemoteKeys\.unpad\(n == k \? e :/.test(act), 'every arrow into the WebView goes through unpad');
+
 console.log(fails ? `t_remote_focus: ${fails}/${n} FAILED` : `t_remote_focus OK (${n})`);
 process.exit(fails ? 1 : 0);

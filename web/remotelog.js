@@ -114,16 +114,49 @@
     const out = all.filter((x) => x && x.type === 'warn');
     const nat = all.filter((x) => x.src === 'app' && x.type === 'key' && x.action === 'down' && x.repeat === 0 && /^(19|20|21|22|23|66|280|281|282|283)$/.test(String(x.code)));
     const page = all.filter((x) => x.src !== 'app' && x.type === 'key');
+    // 23/12: the page keeps 300 entries and the app 500: an app key older than the page's oldest entry has nothing to
+    // be compared with (it was counted as lost: a false page_missed on a box whose keys all arrived)
+    const pageAny = all.filter((x) => x.src !== 'app' && x.type !== 'warn');
+    const since = pageAny.length ? Math.min.apply(null, pageAny.map((x) => x.t || 0)) - 1500 : -Infinity;
     if (nat.length >= 5) {
       const toPage = nat.filter((n) => n.route === 'pageFirst' || n.route === 'sysnav->page' || (n.route === 'activity' && n.player === 'page'))
         .filter((n, i, a) => !a.some((m, j) => j < i && m.code === n.code && Math.abs(m.t - n.t) < 60));   // one press seen at two stages
-      const lost = toPage.filter((n) => !page.some((p) => Math.abs(p.t - n.t) < 1500));
+      const lost = toPage.filter((n) => n.t >= since && !page.some((p) => Math.abs(p.t - n.t) < 1500));
       if (lost.length >= 5) out.push({t: lost[lost.length - 1].t, type: 'warn', code: 'page_missed', src: 'analysis',
         msg: lost.length + ' keys passed by the app to the page never arrived as a page keydown',
         cause: 'the WebView did not have the focus, the page was still loading, or an embedded frame / player took the keys'});
     }
     return out;
   }
+
+  // 23/12: one short table per key (what the app got, where it sent it, what the page got, whether the focus moved):
+  // readable in one photo of the TV, where a box has no app to send the whole log with
+  const GROUPS = [['Up', [19, 280], ['ArrowUp', 'Up']], ['Down', [20, 281], ['ArrowDown', 'Down']], ['Left', [21, 282], ['ArrowLeft', 'Left']],
+    ['Right', [22, 283], ['ArrowRight', 'Right']], ['OK', [23, 66, 160], ['Enter']], ['Back', [4, 111], ['GoBack', 'BrowserBack', 'Escape']],
+    ['Play/Pause', [85, 126, 127], ['MediaPlayPause', 'MediaPlay', 'MediaPause']], ['FF/RW', [90, 89], ['MediaFastForward', 'MediaRewind']]];
+  function summary(all) {
+    const nat = all.filter((x) => x.src === 'app' && x.type === 'key' && x.action === 'down' && x.repeat === 0)
+      .filter((n, i, a) => !a.some((m, j) => j < i && m.code === n.code && Math.abs(m.t - n.t) < 60));
+    const page = all.filter((x) => x.src !== 'app' && x.type === 'key' && !x.repeat);
+    const rows = [];
+    for (const g of GROUPS) {
+      const a = nat.filter((n) => g[1].indexOf(Number(n.code)) >= 0), p = page.filter((x) => g[2].indexOf(x.key) >= 0);
+      if (!a.length && !p.length) continue;
+      const routes = {};
+      for (const n of all.filter((x) => x.src === 'app' && x.type === 'key' && x.action === 'down' && x.repeat === 0 && g[1].indexOf(Number(x.code)) >= 0)) routes[n.route] = (routes[n.route] || 0) + 1;
+      rows.push(g[0] + ': app ' + a.length + ' | page ' + p.length + ' | moved ' + p.filter((x) => x.moved).length + ' | action ' + p.filter((x) => x.action).length +
+        ' | ' + Object.keys(routes).map((r) => r + ' ' + routes[r]).join(', '));
+    }
+    const s = all.filter((x) => x.src === 'app' && x.type === 'session').pop();
+    let c = null;
+    try { c = s && (typeof s.ctx === 'string' ? JSON.parse(s.ctx) : s.ctx); } catch (e) { c = null; }
+    if (c) rows.unshift('Device: ' + [c.model, 'Android ' + c.android, 'app ' + c.app, c.profile && c.profile.cls, 'ime ' + c.imeShown, 'okFirst ' + c.okFirst,
+      'focus ' + c.focus, 'webFocus ' + c.webFocus, 'player ' + c.player].filter(Boolean).join(' | '));
+    const last = page.filter((x) => g0(x.key)).pop();
+    if (last) rows.push('Last arrow: ' + last.key + ' on ' + (last.route || '#/') + ' at ' + (last.active || last.target || '') + ' | remoteNav ' + last.remoteNav + ' | via ' + last.via);
+    return rows;
+  }
+  function g0(k) { return !!ARROWS[k]; }
 
   function merge(page, native) {
     const a = (page || []).map((x) => Object.assign({src: 'page'}, x));
@@ -136,6 +169,8 @@
     const lines = [];
     if (head) lines.push(head);
     const w = analyze(entries);
+    const sm = summary(entries);
+    if (sm.length) { lines.push('== SUMMARY =='); for (const x of sm) lines.push(x); lines.push(''); }
     if (w.length) { lines.push('== WARNINGS =='); for (const x of w) lines.push(iso(x.t) + ' ' + x.code + ': ' + x.msg + ' | likely cause: ' + x.cause); lines.push(''); }
     lines.push('== LOG (' + entries.length + ' entries, oldest first) ==');
     for (const x of entries) {
@@ -256,6 +291,12 @@
         const all = merge(list(), await native());
         if (!body.isConnected && body.parentNode) return;
         body.textContent = '';
+        const sm = summary(all);
+        if (sm.length) {
+          const box = el('pre', 'panel', sm.join('\n'));
+          box.dir = 'ltr'; box.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.05em;line-height:1.5;text-align:left';
+          body.append(box);
+        }
         const w = analyze(all);
         if (w.length) {
           body.append(el('h2', '', t('rl_warn')));
@@ -282,7 +323,7 @@
     });
   }
 
-  const api = {list, clear, record, analyze, merge, text, native, send, keyEntry, settle, desc, header, _toPc: toPc,
+  const api = {list, clear, record, analyze, summary, merge, text, native, send, keyEntry, settle, desc, header, _toPc: toPc,
     _env: env, _reset() { ring = null; stuck = 0; for (const k in lastWarn) delete lastWarn[k]; }, KEY, MAX};
   G.TNRemoteLog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

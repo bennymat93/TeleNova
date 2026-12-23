@@ -173,8 +173,8 @@ public class MainActivity extends Activity {
             if (hasFocus() && RemoteKeys.pageFirst(k, okFirst, e.isFromSource(android.view.InputDevice.SOURCE_DPAD), ime,
                     RemoteKeys.hardware(e.getDeviceId(), e.getFlags()))) {
                 int n = RemoteKeys.normalize(k);
-                boolean ans = super.dispatchKeyEvent(n == k ? e : new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), n, e.getRepeatCount(),
-                        e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource()));   // the page; consumed here whatever it answers
+                boolean ans = super.dispatchKeyEvent(RemoteKeys.unpad(n == k ? e : new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), n, e.getRepeatCount(),
+                        e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource())));   // the page; consumed here whatever it answers
                 RemoteKeys.key(e, "preIme", "pageFirst", ans, ime ? "ime" : "");                          // 11.4.4: remote log
                 return true;
             }
@@ -200,6 +200,8 @@ public class MainActivity extends Activity {
             int h = getRootView().getHeight();
             return h > 0 && h - r.bottom > h * 0.15f;
         }
+        /** 23/12: every key that reaches the page, whatever the route (RemoteKeys.unpad). */
+        @Override public boolean dispatchKeyEvent(KeyEvent e) { return super.dispatchKeyEvent(RemoteKeys.unpad(e)); }
         @Override public android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo out) {
             return noIme ? null : super.onCreateInputConnection(out);
         }

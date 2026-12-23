@@ -62,7 +62,14 @@ ok(an.some((x) => x.code === 'soft_only'), 'native warning kept');
 const pm = an.find((x) => x.code === 'page_missed');
 ok(pm && /^5 keys/.test(pm.msg), 'page_missed (5 of 6 lost): ' + (pm && pm.msg));
 const txt = R.text(all, 'HEAD');
-ok(/^HEAD\n== WARNINGS ==/.test(txt) && /likely cause/.test(txt) && /\[app\] /.test(txt) && /\[page\] /.test(txt), 'text export');
+// 23/12: app keys older than the page's oldest entry are not counted as lost (the page keeps fewer entries)
+const old = [{t: 100, type: 'key', code: 19, action: 'down', repeat: 0, route: 'pageFirst'}, {t: 200, type: 'key', code: 19, action: 'down', repeat: 0, route: 'pageFirst'},
+  {t: 300, type: 'key', code: 19, action: 'down', repeat: 0, route: 'pageFirst'}, {t: 400, type: 'key', code: 19, action: 'down', repeat: 0, route: 'pageFirst'},
+  {t: 500, type: 'key', code: 19, action: 'down', repeat: 0, route: 'pageFirst'}];
+ok(!R.analyze(R.merge([{t: 90000, type: 'key', key: 'ArrowUp'}], old)).some((x) => x.code === 'page_missed'), 'no page_missed before the page log starts');
+const sm = R.summary(R.merge([{t: 5010, type: 'key', key: 'ArrowDown', moved: true}], nat.concat([{t: 1, type: 'session', why: 'page', ctx: {model: 'Google X', android: '14', app: '11.14.5', profile: {cls: 'googletv'}, imeShown: false}}])));
+ok(/^Device: Google X \| Android 14 \| app 11\.14\.5 \| googletv/.test(sm[0]) && /^Down: app 6 \| page 1 \| moved 1/.test(sm[1]), 'summary: ' + JSON.stringify(sm));
+ok(/^HEAD\n== SUMMARY ==\nDown: app 6 \| page 1 [^\n]*pageFirst 6, activity 1\nLast arrow: ArrowDown[^\n]*\n\n== WARNINGS ==/.test(txt) && /likely cause/.test(txt) && /\[app\] /.test(txt) && /\[page\] /.test(txt), 'text export');
 
 // 4. send to PC
 (async () => {

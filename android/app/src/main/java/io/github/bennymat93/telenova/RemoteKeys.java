@@ -94,6 +94,17 @@ final class RemoteKeys {
                 + " hat=" + ev.getAxisValue(MotionEvent.AXIS_HAT_X) + "," + ev.getAxisValue(MotionEvent.AXIS_HAT_Y)
                 + " dev=" + ev.getDeviceId() + (d != null ? " '" + d.getName() + "'" : "");
     }
+    /** 23/12: a D-pad arrow of a real input device goes to the WebView as a plain virtual-keyboard arrow. Chromium hands the
+     *  arrows of a device that Android lists as a game pad (the Google TV remote and many Bluetooth remotes) to the page's
+     *  Gamepad API instead of a keydown, once a page listened for game pads: only OK and Back still worked on such a box.
+     *  With no device behind it the key is a key for every Chromium version. Everything else is passed on unchanged. */
+    static KeyEvent unpad(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k < KeyEvent.KEYCODE_DPAD_UP || k > KeyEvent.KEYCODE_DPAD_RIGHT || e.getDeviceId() == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) return e;
+        return new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), k, e.getRepeatCount(), e.getMetaState(),
+                android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, e.getScanCode(), e.getFlags(), android.view.InputDevice.SOURCE_DPAD);
+    }
+
     // ------------------------------------------------------------------ 11.4.4: the persistent journal (RemoteJournal)
     /** One key event into the short ring and the persistent journal: route = pageFirst / toIme / activity / ..., answer = the
      *  page's (or the activity's) return value, player = which player is open. Key codes only, never typed characters. */

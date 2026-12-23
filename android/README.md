@@ -12,7 +12,31 @@ unit tests, debug APK, then 5 emulators (phone 15, tablet 11, Android TV 11, And
 round trip from inside the app's WebView (no account). Reports are committed to `ci/reports/README.md`. With the
 repository secrets `TN_KEYSTORE_B64` (the .jks in base64), `TN_KEYSTORE_PASSWORD`, `TN_KEY_ALIAS`, `TN_KEY_PASSWORD` it
 also builds the signed next version (`build_release.py next`), checks that its certificate equals the published APK's,
-and commits `apk/TeleNova.apk` + `apk/version.json` when every check passed. `build_release.py` runs on Linux too.
+and, when every check passed, uploads the APK to the private draft release and commits `apk/version.json` (see
+"Publishing" below). `build_release.py` runs on Linux too.
+
+## Publishing (11.14.x: the APK is private, downloaded with a PIN)
+
+- The APK is **not** in the public site any more (`apk/TeleNova.apk` is gone from the tree and ignored by
+  `apk/.gitignore`). CI uploads it to the **draft** GitHub release `apk-private` of this repository - a draft is seen
+  only by people with write access - as `TeleNova-<versionCode>.apk` (the 5 newest versions are kept). It is never
+  added to a public release any more (`apk-asset.yml` is a no-op; `ios-app.yml` puts only the IPA in `ios-*`).
+- Only `apk/version.json` stays public: the app's update check reads it from the site as before.
+- Downloads go through the helper Worker (`worker/index.js`, `worker/README.md`):
+  - **TV / Downloader app:** `https://telenova-helper.hmi-analyzer.workers.dev/dl` - a page with a digit pad for the
+    remote; the owner's PIN (Worker secret `DL_PIN`), then the APK downloads. 5 wrong PINs per network lock it for
+    10 minutes.
+  - **The app's own updater** (`Updater.java` + `DlPin.java`): `GET /dl/apk?v=<versionCode>` with the header
+    `X-TN-Pin`. The PIN is asked once (numeric dialog), kept in the app's private preferences, asked again after a
+    401 / 403. The SHA-256 check against `apk/version.json` is unchanged.
+  - The Worker serves the file of the version that the **site's** `apk/version.json` names (or the one the app asks
+    for), so an `android-*` build goes out only when its branch reaches `gh-pages`, as before.
+- An app older than this change downloads updates from the old public address, which no longer exists: install the new
+  version once by hand (Downloader + PIN); from then on it updates itself.
+- A local build (`build_release.py` / `build.ps1`) still writes `apk/TeleNova.apk` + `apk/version.json`. To publish
+  it by hand (`gh` names the asset after the file): `cp apk/TeleNova.apk TeleNova-<versionCode>.apk`, then
+  `gh release upload apk-private TeleNova-<versionCode>.apk --clobber`, then commit `apk/version.json` only.
+  The old `gh release create apk-X.Y.Z ...` line (a PUBLIC release) is no longer used.
 
 ## Build (one command)
 
@@ -23,9 +47,9 @@ powershell -ExecutionPolicy Bypass -File android\build.ps1
 **Version numbers.** Every release goes up by one inside the series in `android/VERSION` (now `6.5` -> 6.5.N,
 ...), the same rule as the iOS app (`ios-app/VERSION`). `build.ps1` counts the published GitHub releases
 `apk-<series>.N`, builds `<series>.(N+1)` and writes `versionName` / `versionCode` (`major*10000 + minor*100 + N`) into
-`app/build.gradle` - do not edit them by hand; it stops when the number is not above the published `apk/version.json`; `build.ps1 -DryRun` only prints the next number. After commit + push:
-`gh release create apk-X.Y.Z BN-Stream-Android-X.Y.Z.apk --target gh-pages --latest --title "BN Stream Android X.Y.Z"`
-(the script prints the exact line). A new series = edit `android/VERSION`. One exact version (to align with Kodi / web, e.g. 6.0.0) =
+`app/build.gradle` - do not edit them by hand; it stops when the number is not above the published `apk/version.json`; `build.ps1 -DryRun` only prints the next number.
+Since 11.14.x the APK is published to the private draft release, not with `gh release create apk-X.Y.Z` (the line the
+script still prints): see "Publishing" above. A new series = edit `android/VERSION`. One exact version (to align with Kodi / web, e.g. 6.0.0) =
 `build.ps1 -Version 6.0.0`; the next plain build of series 6.0 is then 6.0.1.
 `build_release.py next` (the GitHub workflow) builds one above `apk/version.json`, but a newer series in `android/VERSION`
 wins: VERSION `11.4` over a published 11.0.x builds **11.4.0** (then 11.4.1, ...).
@@ -37,7 +61,8 @@ reopens the same item in libVLC at the same position (page event `engine` = `vlc
 are left out (emulators keep Media3 only); native libraries are stored compressed, so the universal APK is ~74 MB.
 
 It copies `web/` into the app (Gradle task `syncWeb`, see `sync_web.gradle`; `web/tests` and `*.md` are left out),
-builds the signed release and writes `apk/TeleNova.apk` + `apk/version.json`. After a web release: run it again.
+builds the signed release and writes `apk/TeleNova.apk` (local only, not committed) + `apk/version.json`. After a web
+release: run it again. Publishing: see "Publishing" above.
 
 The Gradle build folder is outside the repository (`%USERPROFILE%\.telenova-build`): folders under the project are
 scanned / synced by other programs, which kept files open and failed builds ("Failed to delete some children").

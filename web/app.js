@@ -2537,7 +2537,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.4.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.5.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -4310,6 +4310,10 @@ function move(dir) {
   }
   // 2. leaving the rail towards the content: back to the item that had the focus there
   if (g && g.id === 'rail' && horiz && (dir === 'right') !== rtl && shown(lastContent) && scope === document.body && focusEl(lastContent)) return true;
+  // 23/12: a floating control outside the page and every group (the Android app's round Files button in a corner, drawn
+  // over the list): nothing lies wholly beyond its edges, so the arrows found nothing and the focus stayed on it, or Up jumped to the
+  // top of the screen (seen in a streamer's remote log). Any arrow but Down (the end of the page) goes back to the page item it came from
+  if (!g && dir !== 'down' && scope === document.body && !view.contains(cur) && lastContent && lastContent !== cur && shown(lastContent) && focusEl(lastContent)) return true;
   // 3. another group (one rectangle each), or a control that belongs to no group. Up / Down never leave the content for
   // the side menu or the tab bar. Whether an item can take the focus is asked only for what was picked.
   const bars = !horiz && view.contains(cur), buckets = new Map(), cands = [], rects = [], vh = window.innerHeight;
@@ -4486,7 +4490,11 @@ document.addEventListener('keydown', (e) => {
     if (!any) { on = false; padOn = false; return; }
     setTimeout(tick, document.hidden ? 500 : 16);
   };
-  window.addEventListener('gamepadconnected', () => { if (!on && !window.BNNative && !isTvShell()) { on = true; tick(); } });
+  // 23/12: never inside the Android app. Only listening for a game pad switches the WebView's game pad support on, and
+  // from then on the D-pad arrows of every input device that Android counts as a game pad (a streamer's remote: the
+  // Google TV one, and many Bluetooth remotes) went to the page's game pad state instead of the page as keys: on such a
+  // box only OK and Back worked (seen on a Google TV streamer). The app hands a real game pad's keys to the page itself.
+  if (!window.TeleNovaAndroid && !/BNStream\//.test(navigator.userAgent || '')) window.addEventListener('gamepadconnected', () => { if (!on && !window.BNNative && !isTvShell()) { on = true; tick(); } });
   document.addEventListener('pointerdown', () => { padOn = false; }, true);
 }
 

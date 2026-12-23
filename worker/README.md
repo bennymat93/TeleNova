@@ -16,7 +16,8 @@ What it does
   hosts; `X-Goog-Api-Key` -> `www.youtube.com` / `youtubei.googleapis.com`. Hosts added through `ALLOW_HOSTS` never
   receive a secret header. The cookie relay (`X-TN-Cookie` -> `Cookie`, `Set-Cookie` -> `X-TN-Set-Cookie`) works
   only for `www.ktuvit.me`.
-- Stores nothing and logs nothing. Your tokens pass through in headers and are not kept.
+- Stores nothing and logs nothing. Your tokens pass through in headers and are not kept. (The `/dl` download keeps
+  only a count of wrong PINs per network for 10 minutes - see below.)
 - The target URL is sent in the `X-TN-Target` header, never in a query string.
 - `GET /ping` returns `{"ok":true,"app":"telenova-helper"}` so the app can test the URL.
 
@@ -46,5 +47,49 @@ paste `index.js` -> Deploy. `ALLOW_ORIGINS` is optional: set it under Settings -
 
 ה-Worker לא שומר שום דבר ולא רושם לוגים. הטוקנים שלכם עוברים רק בכותרות הבקשה.
 
+## Private APK download with a PIN (`/dl`, 11.14.x)
+
+The Android app (BN Stream APK) is no longer a public file on the site. The GitHub workflow puts it in the **draft**
+release `apk-private` of `bennymat93/TeleNova` (a draft is visible only to people with write access), one file per
+version: `TeleNova-<versionCode>.apk`. This Worker hands it out after a PIN that the owner chooses:
+
+- `GET /dl` - a page for a TV (the Downloader app's browser): a big digit pad, moved with the remote's arrows + OK, or
+  typed with the number keys; Hebrew first, English under it; no outside file. Downloader code -> this page.
+- `POST /dl` (`pin=`) - the right PIN answers `303` to `/dl/apk?t=<token>` (an HMAC token, 10 minutes); a wrong PIN
+  shows the page again with the tries left. **5 wrong PINs in 10 minutes per network** (KV `DROP`, key `dlfail:` +
+  a hash of the address) lock it for 10 minutes, the right PIN included.
+- `GET /dl/apk?t=<token>` or with the header `X-TN-Pin: <PIN>` (the app's updater; wrong -> `401`, locked -> `429`;
+  optional `?v=<versionCode>`): streams the APK as `BN-Stream.apk`. The file served is the version that the site's
+  `apk/version.json` names (or `?v=`), so a build goes out only when it reaches `gh-pages`; `TeleNova.apk` in the draft
+  is the fallback.
+- `GET /dl/version` - the public `apk/version.json`, passed through.
+- These routes answer without an `Origin` (a TV page). Every other route still needs an allowed origin.
+- Without both secrets every `/dl` route answers `503` "not set up yet". The PIN and the GitHub token are never shown,
+  echoed or logged; the GitHub download address is signed and gets no `Authorization` header.
+
+Secrets (typed by the owner - the values never go into the repository):
+
+| Secret | What |
+|---|---|
+| `DL_PIN` | 4-12 digits that you choose (6-8 recommended). Changing it ends every open download link at once. |
+| `GH_DL_TOKEN` | a fine-grained GitHub token: Repository access "Only select repositories" -> `bennymat93/TeleNova`; Permissions -> Contents: **Read and write** (GitHub lists a draft release only for writers). Note its expiry date and renew it. |
+
+```
+npx wrangler@3 secret put DL_PIN
+npx wrangler@3 secret put GH_DL_TOKEN
+npx wrangler@3 deploy
+```
+Each `secret put` asks for the value: type / paste it there (not on the command line). Then open
+`https://telenova-helper.hmi-analyzer.workers.dev/dl` and try it.
+
+### הורדה פרטית עם קוד (עברית)
+קובץ ה-APK כבר לא באתר הפתוח: הוא נשמר בטיוטת Release פרטית (`apk-private`), וה-Worker מוריד אותו רק אחרי קוד שאתם
+בוחרים. בטלוויזיה: באפליקציית Downloader פותחים את `https://telenova-helper.hmi-analyzer.workers.dev/dl` (או את קוד ה-Downloader
+שלה), מקלידים את הקוד בחצים ו-OK או במקשי המספרים, ולוחצים "הורדה". 5 קודים שגויים מאותה רשת נועלים לעשר דקות.
+הגדרה חד-פעמית: יוצרים ב-GitHub טוקן מסוג fine-grained לריפו `bennymat93/TeleNova` בלבד עם הרשאת Contents: Read and write,
+ואז בתיקייה הזו: `npx wrangler@3 secret put DL_PIN` (מקלידים קוד של 4 עד 12 ספרות), `npx wrangler@3 secret put GH_DL_TOKEN`
+(מדביקים את הטוקן), `npx wrangler@3 deploy`. את הערכים מקלידים רק כשהפקודה מבקשת אותם.
+
 ## Test
-`node test.mjs` (in this folder) runs the allowlist / CORS checks with a mocked upstream.
+`node test.mjs` (in this folder) runs the allowlist / CORS checks with a mocked upstream, and the `/dl` checks (right /
+wrong PIN, the lock, expired / forged tokens, the header PIN, missing secrets) with a mocked GitHub and KV.

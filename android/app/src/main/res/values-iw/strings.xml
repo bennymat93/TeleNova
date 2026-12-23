@@ -63,6 +63,11 @@
     <string name="upd_allow">כדי להתקין את העדכון, אשרו ל-BN Stream להתקין אפליקציות במסך הבא, ואז חזרו.</string>
     <string name="upd_allow_tv">כדי להתקין את העדכון: הגדרות, אבטחה, התקנת אפליקציות לא ידועות, ואשרו ל-BN Stream. ואז חזרו.</string>
     <string name="upd_installing">אשרו את העדכון במסך שנפתח. BN Stream נסגרת בזמן ההתקנה: פתחו אותה שוב בסיום.</string>
+    <string name="upd_pin_title">קוד הורדה</string>
+    <string name="upd_pin_text">הקלידו את קוד ההורדה (4 עד 12 ספרות). הוא נשאל רק פעם אחת במכשיר הזה.</string>
+    <string name="upd_pin_wrong">הקוד לא התקבל. הקלידו אותו שוב.</string>
+    <string name="upd_pin_busy">יותר מדי קודים שגויים. נסו שוב בעוד 10 דקות.</string>
+    <string name="upd_pin_short">לקוד יש 4 עד 12 ספרות.</string>
     <string name="hr_pick">בחירת רצועת דופק</string>
     <string name="renderer_failed">הדף נכשל שוב ושוב (חסר זיכרון?). סגרו אפליקציות אחרות והפעילו את BN Stream מחדש.</string>
     <string name="renderer_restarted">הדף הופעל מחדש (המערכת שחררה את הזיכרון שלו)</string>

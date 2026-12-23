@@ -1,6 +1,7 @@
 # TeleNova – Handoff
 
 ## IN PROGRESS (17/12) – BN Stream על Kodi 21.3 (ענף `kodi-bn`)
+- 23/12 (11.14.5): שלט Google TV - רק OK וחזור עבדו: מאזין gamepadconnected ב-app.js הפעיל את Gamepad API של Chromium, והחצים של שלט שמסומן כבקר משחק נבלעו. תוקן בדף ובאפליקציה (RemoteKeys.unpad). הורדת APK עם PIN (worker /dl, טיוטת שחרור apk-private) בקוד; ה-APK הציבורי והקישורים באתר נשארים עד שבני מגדיר סודות ב-Worker.
 - מה יש: skin.bnstream (Estuary 21.3 בעיצוב Kav, נוצר ב-`python src/tools/skin_kav.py --estuary <xbmc>/addons/skin.estuary`), הנגן של האפליקציות בתוך הסקין, קבצי התקנה ב-`kodi-bn/` ובוורקפלואו `kodi-bn.yml` (אנדרואיד, Windows, Mac, אייפון/אייפד).
 - iOS: החתימה נכשלה אצל הבעלים באייפון ובאייפד. ב-IPA כל שמות הקבצים ב-ASCII (`ascii_names` ב-kodi_bn_pack.py משנה שמות לתמונות הרדיו ו-index.json בהתאם; שם אחר שאינו ASCII עוצר את הבנייה), וספריות אנדרואיד/Windows (ELF/PE, למשל tnige של telescope) מושמטות ממנו (`strip_foreign`).
 - נבדק ב-CI: Windows ואמולטורים של טלפון (API 30) ו-Google TV (API 36) עולים ישר לסקין BN בעברית והשירותים רצים. ב-Mac של GitHub אין OpenGL (גם Kodi רגיל קורס שם), לכן רק CreateGUI נבדק. ל-Kodi אין APK ל-x86_64; האמולטורים מריצים את גרסת ARM.

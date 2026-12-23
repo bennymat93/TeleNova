@@ -320,4 +320,174 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   ok((await handle(new Request('https://w.dev/sleep/' + ch, {method: 'PUT', headers: {origin: O}, body: JSON.stringify({v: 1, state: 'AWAKE'})}), e2)).status === 204
      && typeof K.get('s:' + ch) === 'string', 'sleep: KV fallback when no Durable Object is bound');
 }
+{ // 11.14.x: the PIN-protected APK download (/dl): a page for the Downloader app, a 10-minute token, the app's header PIN
+  const {DL, dlToken, dlTokenOk, dlForget, dlSame} = await import('./index.js');
+  const saved = globalThis.fetch;
+  const PIN = '482915', GHT = 'github_pat_' + 'x'.repeat(40);
+  const kvd = new Map(), KVD = {put: async (k, v) => { kvd.set(k, v); }, get: async (k) => (kvd.has(k) ? kvd.get(k) : null), delete: async (k) => { kvd.delete(k); }};
+  const de = Object.assign({}, env, {DROP: KVD, DL_PIN: PIN, GH_DL_TOKEN: GHT});
+  const APK = new Uint8Array(3000).map((_, i) => i & 255), OLD = new Uint8Array(1500).fill(4), HAND = new Uint8Array(700).fill(9);
+  // the draft: the site's version (111405, see the version.json below), an older one, and a file put there by hand
+  let calls = [], assetId = 77, draft = true, storageAuth = 'unset', siteHas = true;
+  const files = () => Object.assign(siteHas ? {[assetId]: ['TeleNova-111405.apk', APK]} : {}, {60: ['TeleNova-111404.apk', OLD], 61: ['TeleNova.apk', HAND]});
+  globalThis.fetch = async (u, init = {}) => {
+    u = String(u); const hd = new Headers(init.headers || {}); calls.push({u, auth: hd.get('authorization'), accept: hd.get('accept'), range: hd.get('range')});
+    if (u.startsWith('https://api.github.com/repos/bennymat93/TeleNova/releases?')) {
+      if (hd.get('authorization') !== 'Bearer ' + GHT) return new Response('{}', {status: 401});
+      const pub = Array.from({length: 100}, (_, i) => ({id: i + 1, tag_name: 'ios-1.0.' + i, draft: false, assets: [{id: 900 + i, name: 'TeleNova.apk', state: 'uploaded', size: 1}]}));
+      const page = Number(new URL(u).searchParams.get('page'));
+      // the draft sits on the second page (older than 100 public releases); a public TeleNova.apk elsewhere is never taken
+      if (page === 1) return Response.json(pub);
+      return Response.json([{id: 5, tag_name: 'apk-private', draft, assets: Object.entries(files()).map(([id, [name, b]]) => ({id: Number(id), name, state: 'uploaded', size: b.length}))
+        .concat([{id: 1, name: 'x.txt', state: 'uploaded', size: 1}, {id: 2, name: 'TeleNova-111406.apk', state: 'starter', size: 5}])}]);
+    }
+    if (u.startsWith('https://api.github.com/repos/bennymat93/TeleNova/releases/assets/')) {
+      if (hd.get('accept') !== 'application/octet-stream' || hd.get('authorization') !== 'Bearer ' + GHT) return new Response('', {status: 415});
+      const id = u.slice(u.lastIndexOf('/') + 1);
+      if (!files()[id]) return new Response('', {status: 404});
+      return new Response(null, {status: 302, headers: {location: 'https://release-assets.githubusercontent.com/x/' + id + '?sig=abc'}});
+    }
+    if (u.startsWith('https://release-assets.githubusercontent.com/')) {
+      storageAuth = hd.get('authorization');
+      const APK = files()[new URL(u).pathname.split('/').pop()][1];
+      const rg = /^bytes=(\d+)-(\d*)$/.exec(hd.get('range') || '');
+      if (rg) { const a = Number(rg[1]), b = rg[2] ? Number(rg[2]) : APK.length - 1;
+        return new Response(APK.slice(a, b + 1), {status: 206, headers: {'content-range': 'bytes ' + a + '-' + b + '/' + APK.length, 'content-length': String(b - a + 1)}}); }
+      return new Response(APK, {status: 200, headers: {'content-length': String(APK.length), 'content-type': 'application/octet-stream'}});
+    }
+    if (u === DL.VERSION) return new Response('{"versionName":"11.14.5","versionCode":111405,"file":"TeleNova.apk","sha256":"' + 'a'.repeat(64) + '"}', {status: 200});
+    return new Response('nope', {status: 599});
+  };
+  // a TV browser: no Origin header at all
+  const tv = (p, o = {}) => handle(new Request('https://helper.dev' + p, {method: o.m || 'GET', redirect: 'manual',
+    headers: Object.assign({'cf-connecting-ip': o.ip || '203.0.113.7'}, o.b ? {'content-type': 'application/x-www-form-urlencoded'} : {}, o.h || {}), body: o.b}), o.env || de);
+  const page = await tv('/dl');
+  const html = await page.text();
+  ok(page.status === 200 && /text\/html/.test(page.headers.get('content-type')) && html.includes('dir="rtl"') && html.includes('Download')
+     && (html.match(/data-k="\d"/g) || []).length === 10 && html.includes('data-k="del"') && html.includes('data-k="go"'), 'dl: the page has a 0-9 pad, Delete and Download, Hebrew RTL first');
+  ok(!/(src|href)="(https?:)?\/\//.test(html) && !html.includes(PIN) && !html.includes(GHT) && /default-src 'none'/.test(page.headers.get('content-security-policy')), 'dl: no outside resource, no secret in the page');
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+  ok(!/=>|`|\blet\b|\bconst\b|\bclass\b/.test(script), 'dl: the page script is plain ES5');
+  { // the page script on a tiny fake DOM: remote arrows + OK, number keys, delete, submit
+    const {parse} = await import('/opt/node-tools/node_modules/acorn/dist/acorn.mjs').catch(() => ({}));
+    if (parse) { let es5 = true; try { parse(script, {ecmaVersion: 5}); } catch (e) { es5 = false; } ok(es5, 'dl: the page script parses as ECMAScript 5 (acorn)'); }
+    const btns = [...html.matchAll(/<button type="button" data-k="([^"]+)" data-r="(\d)" data-c="(\d)"(?: class="([^"]*)")?/g)].map((x) => ({
+      k: x[1], className: x[4] || '', getAttribute(a) { return {'data-k': x[1], 'data-r': x[2], 'data-c': x[3]}[a]; }, focus() { focused = this; } }));
+    let focused = null, submitted = null;
+    const els = {dots: {innerHTML: ''}, pin: {value: ''}, f: {submit() { submitted = els.pin.value; }}};
+    const doc = {getElementsByTagName: () => btns, getElementById: (i) => els[i], onkeydown: null};
+    new Function('document', 'window', script)(doc, {});
+    const key = (c) => doc.onkeydown({keyCode: c, preventDefault() {}});
+    ok(focused && focused.k === '1' && /\bf\b/.test(focused.className), 'dl: the focus starts on the pad (1) with a ring');
+    key(39); key(40); ok(focused.k === '5', 'dl: arrows move over the pad (left-to-right even on an RTL page)');
+    key(13); key(37); key(13); key(40); key(13);
+    ok(els.dots.innerHTML.split('\u25CF').length - 1 === 3, 'dl: OK types the focused digit (5, 4, 7 = 3 dots)');
+    key(40); ok(focused.k === 'del', 'dl: down from 7 is Delete');
+    key(13); key(8); ok(els.dots.innerHTML.split('\u25CF').length - 1 === 1, 'dl: OK on Delete and Backspace each delete one');
+    key(55); key(51); key(57); ok(focused.k === 'go', 'dl: a number key types and moves the focus to Download');
+    key(13); ok(submitted === '5739', 'dl: Download submits the typed PIN');
+    submitted = null; const go = btns.find((b) => b.k === 'go');
+    btns.find((b) => b.k === 'del').onclick.call(btns.find((b) => b.k === 'del'));
+    for (let i = 0; i < 4; i++) btns.find((b) => b.k === 'del').onclick.call(btns.find((b) => b.k === 'del'));
+    go.onclick.call(go); ok(submitted === null, 'dl: under 4 digits nothing is sent');
+  }
+  const form = (pin, ip) => tv('/dl', {m: 'POST', b: 'pin=' + encodeURIComponent(pin), ip});
+  const right = await form(PIN);
+  const loc = right.headers.get('location') || '';
+  ok(right.status === 303 && /^https:\/\/helper\.dev\/dl\/apk\?t=\d+\.[A-Za-z0-9_-]{43}$/.test(loc) && !loc.includes(PIN), 'dl: the right PIN -> 303 to /dl/apk with a token');
+  calls = [];
+  const got = await tv(new URL(loc).pathname + new URL(loc).search);
+  const body = new Uint8Array(await got.arrayBuffer());
+  ok(got.status === 200 && got.headers.get('content-type') === 'application/vnd.android.package-archive' && /attachment; filename="BN-Stream\.apk"/.test(got.headers.get('content-disposition'))
+     && got.headers.get('content-length') === String(APK.length) && body.length === APK.length && body[2999] === APK[2999], 'dl: the token streams the APK (type, length, attachment)');
+  ok(calls.some((c) => /releases\?per_page=/.test(c.u) && c.auth === 'Bearer ' + GHT) && calls.some((c) => c.u.endsWith('/releases/assets/77') && c.accept === 'application/octet-stream') && calls.some((c) => c.u === DL.VERSION)
+     && storageAuth === null, 'dl: the draft is found on a later page, the file the SITE\'s version.json names is served, and the signed storage address gets no Authorization');
+  calls = [];
+  ok((await tv(new URL(loc).pathname + new URL(loc).search)).status === 200 && !calls.some((c) => /releases\?/.test(c.u)), 'dl: the asset id is kept for a minute (no second listing)');
+  const part = await tv(new URL(loc).pathname + new URL(loc).search, {h: {range: 'bytes=1000-'}});
+  ok(part.status === 206 && part.headers.get('content-range') === 'bytes 1000-2999/3000' && (await part.arrayBuffer()).byteLength === 2000, 'dl: a resumed download (Range) is answered 206');
+  const hd = await tv(new URL(loc).pathname + new URL(loc).search, {m: 'HEAD'});
+  ok(hd.status === 200 && hd.headers.get('content-length') === '3000', 'dl: HEAD answers the length');
+  assetId = 78;   // a new upload (--clobber) has a new asset id: the cached id gets a 404 and is looked up again
+  ok((await tv(new URL(loc).pathname + new URL(loc).search)).status === 200, 'dl: a replaced asset is found again');
+  { // which file: the version the app asks for, else the site's, else TeleNova.apk
+    const v4 = await tv('/dl/apk?v=111404', {h: {'x-tn-pin': PIN}, ip: '192.0.2.30'});
+    ok(v4.status === 200 && (await v4.arrayBuffer()).byteLength === 1500, 'dl: the app gets the version it asked for (?v=, an older one kept in the draft)');
+    const v9 = await tv('/dl/apk?v=999999', {h: {'x-tn-pin': PIN}, ip: '192.0.2.30'});
+    ok(v9.status === 200 && (await v9.arrayBuffer()).byteLength === 3000, 'dl: a version not in the draft -> the site\'s version');
+    dlForget(); siteHas = false;   // an android-* build not merged yet: the site still names 111405, the draft lacks it
+    const vh = await tv('/dl/apk', {h: {'x-tn-pin': PIN}, ip: '192.0.2.30'});
+    ok(vh.status === 200 && (await vh.arrayBuffer()).byteLength === 700, 'dl: no file for the site\'s version -> TeleNova.apk (put there by hand)');
+    siteHas = true; dlForget();
+    const {dlPick} = await import('./index.js');
+    ok(dlPick({}, '1', '2') === null && dlPick({'TeleNova-1.apk': 1, 'TeleNova.apk': 3}, '../x', '1') === 1 && dlPick({'TeleNova.apk': 3}, '', '') === 3, 'dl: dlPick');
+  }
+  // wrong PINs: the page again with the tries left, then locked for 10 minutes per network (also for the right PIN)
+  const w1 = await form('000000', '198.51.100.1');
+  const w1t = await w1.text();
+  ok(w1.status === 401 && w1t.includes('נשארו 4') && w1t.includes('data-k="go"') && !w1t.includes('000000'), 'dl: a wrong PIN -> the page again, 4 tries left, the PIN not echoed');
+  for (let i = 0; i < 3; i++) await form('11111' + i, '198.51.100.1');
+  const w5 = await form('999999', '198.51.100.1');
+  ok(w5.status === 429 && !(await w5.text()).includes('data-k="go"'), 'dl: the 5th wrong PIN locks this network');
+  ok((await form(PIN, '198.51.100.1')).status === 429, 'dl: while locked even the right PIN is refused');
+  ok((await form(PIN, '198.51.100.2')).status === 303, 'dl: another network is not locked');
+  const fk = [...kvd.keys()].filter((k) => k.startsWith('dlfail:'));
+  ok(fk.length === 1 && !fk[0].includes('198.51') && Number(kvd.get(fk[0])) === 5, 'dl: the count is in KV under dlfail:, the address only hashed');
+  let ttl = 0; const KVT = Object.assign({}, KVD, {put: async (k, v, o) => { ttl = o && o.expirationTtl; kvd.set(k, v); }});
+  await tv('/dl', {m: 'POST', b: 'pin=1', ip: '198.51.100.9', env: Object.assign({}, de, {DROP: KVT})});
+  ok(ttl === 600, 'dl: a wrong try is kept 600 s');
+  ok((await form('')).status === 400, 'dl: an empty PIN asks again (not counted)');
+  { // KV trouble never means unlimited guesses: a read or a write that fails locks
+    const KVR = {get: async () => { throw new Error('kv'); }, put: async () => {}, delete: async () => {}};
+    const KVW = {get: async () => null, put: async () => { throw new Error('KV PUT failed: 429'); }, delete: async () => {}};
+    ok((await tv('/dl', {m: 'POST', b: 'pin=' + PIN, env: Object.assign({}, de, {DROP: KVR})})).status === 429, 'dl: a KV read that fails locks (even the right PIN)');
+    ok((await tv('/dl', {m: 'POST', b: 'pin=000000', env: Object.assign({}, de, {DROP: KVW})})).status === 429
+       && (await tv('/dl', {m: 'POST', b: 'pin=' + PIN, env: Object.assign({}, de, {DROP: KVW})})).status === 303, 'dl: a wrong PIN that cannot be counted locks; the right one still works');
+  }
+  // tokens: expired, forged, from another PIN
+  const cfg = {pin: PIN, tok: GHT};
+  const old = await dlToken(cfg, Date.now() - 11 * 60 * 1000);
+  ok(!(await dlTokenOk(cfg, old)) && (await tv('/dl/apk?t=' + old)).status === 403, 'dl: a token older than 10 minutes is refused');
+  const fresh = await dlToken(cfg);
+  const forged = fresh.replace(/^\d+/, (n) => String(Number(n) + 30));
+  ok((await tv('/dl/apk?t=' + forged)).status === 403 && (await tv('/dl/apk?t=' + fresh.slice(0, -1) + (fresh.endsWith('A') ? 'B' : 'A'))).status === 403, 'dl: a forged token is refused');
+  ok((await tv('/dl/apk?t=' + (await dlToken({pin: '123456', tok: GHT})))).status === 403 && (await tv('/dl/apk')).status === 403, 'dl: a token of another PIN, or none, is refused');
+  ok((await tv('/dl/apk?t=' + (await dlToken(cfg, Date.now() + 3600 * 1000)))).status === 403, 'dl: a token that claims a far expiry is refused');
+  // the app's updater: header PIN, JSON errors, the same limit
+  const appGet = (pin, ip) => tv('/dl/apk', {h: {'x-tn-pin': pin}, ip});
+  const a1 = await appGet(PIN, '192.0.2.10');
+  ok(a1.status === 200 && (await a1.arrayBuffer()).byteLength === 3000, 'dl: X-TN-Pin with the right PIN streams the APK');
+  const a2 = await appGet('1234', '192.0.2.11');
+  ok(a2.status === 401 && /json/.test(a2.headers.get('content-type')) && (await a2.json()).error === 'pin', 'dl: X-TN-Pin wrong -> 401 JSON');
+  for (let i = 0; i < 4; i++) await appGet('1234', '192.0.2.11');
+  const a3 = await appGet(PIN, '192.0.2.11');
+  ok(a3.status === 429 && a3.headers.get('retry-after') === '600', 'dl: X-TN-Pin is limited the same way (429 + Retry-After)');
+  ok((await tv('/dl/apk', {h: {'x-tn-pin': PIN}, ip: '2001:db8:5:5::1'})).status === 200, 'dl: IPv6 client works');
+  // the secrets / the draft missing
+  for (const [label, e2] of [['no secrets', Object.assign({}, env, {DROP: KVD})], ['no PIN', Object.assign({}, de, {DL_PIN: ''})], ['a PIN of letters', Object.assign({}, de, {DL_PIN: 'abcd'})],
+    ['no GitHub token', Object.assign({}, de, {GH_DL_TOKEN: ''})], ['no KV', Object.assign({}, de, {DROP: undefined})]]) {
+    const r1 = await tv('/dl', {env: e2}), t1 = await r1.text();
+    const r2 = await tv('/dl', {m: 'POST', b: 'pin=' + PIN, env: e2});
+    const r3 = await tv('/dl/apk', {h: {'x-tn-pin': PIN}, env: e2});
+    ok(r1.status === 503 && t1.includes('not set up') && r2.status === 503 && r3.status === 503 && (await r3.json()).error === 'notset', 'dl: ' + label + ' -> 503 "not set up yet"');
+  }
+  dlForget(); draft = false;   // a PUBLISHED release named apk-private is not the private draft
+  const nd = await tv('/dl/apk', {h: {'x-tn-pin': PIN}, ip: '192.0.2.20'});
+  ok(nd.status === 503 && (await nd.json()).error === 'noapk', 'dl: no draft release -> 503 noapk');
+  draft = true; dlForget();
+  const badTok = Object.assign({}, de, {GH_DL_TOKEN: 'github_pat_' + 'y'.repeat(40)});
+  const bt = await tv('/dl/apk', {h: {'x-tn-pin': PIN}, ip: '192.0.2.21', env: badTok});
+  const btTxt = await bt.text();
+  ok(bt.status === 503 && !btTxt.includes('github_pat') && !btTxt.includes('401'), 'dl: a refused GitHub token -> 503, nothing of it shown');
+  dlForget();
+  const vr = await tv('/dl/version');
+  ok(vr.status === 200 && (await vr.json()).versionCode === 111405 && /json/.test(vr.headers.get('content-type')), 'dl: /dl/version passes the public version.json');
+  ok((await tv('/dl/nothing')).status === 404 && (await tv('/dl', {m: 'PUT', b: 'x'})).status === 405, 'dl: other paths / methods refused');
+  ok(await dlSame('abc', 'abc') && !(await dlSame('abc', 'abd')) && !(await dlSame('abc', 'abcd')), 'dl: constant-time compare');
+  // the existing routes still answer as before (with an Origin), and still refuse a request without one
+  ok((await (await handle(new Request('https://w.dev/ping', {headers: {origin: O}}), de)).json()).app === 'telenova-helper', 'dl: /ping still answers');
+  ok((await handle(new Request('https://w.dev/ping'), de)).status === 403 && (await handle(new Request('https://w.dev/drop/' + 'ab'.repeat(16)), de)).status === 403, 'dl: other routes still need an allowed origin');
+  ok((await handle(new Request('https://w.dev/dlx', {headers: {origin: O}}), de)).status === 403, 'dl: /dlx is not a /dl route');
+  globalThis.fetch = saved;
+}
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

@@ -2,12 +2,16 @@
 # the owner's PC. On every push to a branch named android-* (and by hand):
 #   build     JVM unit tests, the debug APK, and - when the signing secrets exist - the signed release APK of the next
 #             version (android/build_release.py next). The release certificate must equal the one of the published
-#             apk/TeleNova.apk, otherwise nothing is published (an APK with another key cannot update the app).
+#             APK, otherwise nothing is published (an APK with another key cannot update the app).
+# 11.14.x: the APK is no longer a public file on the site. It is kept in the DRAFT release "apk-private" of this repo
+# (only people with write access see a draft), one file per version, TeleNova-<versionCode>.apk; the helper Worker
+# (worker/index.js, /dl) hands it out after the owner's PIN. Only apk/version.json stays public (the app's update check).
 #   emulator  phone (Android 15), tablet (Android 11), TV (Android TV 11): installs the app and runs android/ci/smoke.py -
 #             the page loads, and a REAL Telegram connection from inside the app's WebView (every DC over wss://,
 #             MTProto auth key + one request with an invalid API id; no account, no phone number, nothing kept).
-#   publish   (android-* branches only, push or by hand / android/set_signing_secrets.cmd) commits the reports to android/ci/reports/, and the signed APK + apk/version.json
-#             + the version in android/app/build.gradle when the build was signed and every emulator check passed.
+#   publish   (android-* branches only, push or by hand / android/set_signing_secrets.cmd) commits the reports to android/ci/reports/, and - when the build
+#             was signed and every emulator check passed - uploads the signed APK to the draft release apk-private and
+#             commits apk/version.json + the version in android/app/build.gradle (never the APK itself).
 # Secrets (typed by the owner in Settings > Secrets > Actions; never printed): TN_KEYSTORE_B64 (the .jks file in
 # base64), TN_KEYSTORE_PASSWORD, TN_KEY_ALIAS, TN_KEY_PASSWORD. Without them: debug build + checks only.
 name: android
@@ -73,8 +77,17 @@ jobs:
           TN_KEYSTORE_PASSWORD: ${{ secrets.TN_KEYSTORE_PASSWORD }}
           TN_KEY_ALIAS: ${{ secrets.TN_KEY_ALIAS }}
           TN_KEY_PASSWORD: ${{ secrets.TN_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          git show HEAD:apk/TeleNova.apk > "$RUNNER_TEMP/published.apk"
+          # the published APK, for the certificate check below: the draft release's file of the version in apk/version.json
+          # (TeleNova.apk there when that is missing), or - on a branch from before 11.14.x - the file still in the tree
+          PUB=$(python -c "import json;print(json.load(open('apk/version.json'))['versionCode'])")
+          mkdir -p "$RUNNER_TEMP/pub"
+          if gh release download apk-private -p "TeleNova-$PUB.apk" -D "$RUNNER_TEMP/pub" >/dev/null 2>&1; then mv "$RUNNER_TEMP/pub/TeleNova-$PUB.apk" "$RUNNER_TEMP/published.apk"
+          elif gh release download apk-private -p TeleNova.apk -D "$RUNNER_TEMP/pub" >/dev/null 2>&1; then mv "$RUNNER_TEMP/pub/TeleNova.apk" "$RUNNER_TEMP/published.apk"
+          elif git show HEAD:apk/TeleNova.apk > "$RUNNER_TEMP/published.apk" 2>/dev/null; then echo "::notice::published APK taken from the tree (no draft release apk-private yet)"
+          else echo "::error::no published APK to compare the certificate with: put it in the draft release apk-private (android/README.md)"; exit 1; fi
           python android/build_release.py next > "$RUNNER_TEMP/rel.log" 2>&1 || { python android/ci/annotate.py "$RUNNER_TEMP/rel.log" "release build"; exit 1; }
           echo "version=$(python -c "import json;print(json.load(open('apk/version.json'))['versionName'])")" >> "$GITHUB_OUTPUT"
       - name: Same certificate as the published APK
@@ -92,11 +105,13 @@ jobs:
           cp "$TN_BUILD_DIR/app/outputs/apk/debug/app-debug.apk" out/debug.apk
           if [ -f apk/version.json ] && [ "${{ steps.key.outputs.signed }}" = "true" ]; then cp apk/TeleNova.apk apk/version.json android/app/build.gradle out/; fi
           ls -la out
+      # 11.14.x: a public repository's artifacts can be downloaded by any signed-in GitHub user: the signed APK in this
+      # one is kept one day only (the emulator and publish jobs of the same run need it)
       - uses: actions/upload-artifact@v4
         with:
           name: apks
           path: out/
-          retention-days: 14
+          retention-days: 1
 
   emulator:
     needs: build
@@ -160,11 +175,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dl
-      - name: Commit reports (+ the signed APK when every check passed)
+      - name: Commit reports (+ the signed APK to the private draft release when every check passed)
         env:
           SIGNED: ${{ needs.build.outputs.signed }}
           EMU: ${{ needs.emulator.result }}
           VER: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           rm -rf android/ci/reports && mkdir -p android/ci/reports
           for d in dl/report-*; do [ -d "$d" ] && cp -r "$d"/. android/ci/reports/; done
@@ -196,13 +213,31 @@ jobs:
           GATE=$(cat net_gate 2>/dev/null); rm -f net_gate
           if [ "$GATE" != "ok" ]; then echo "::warning::no required emulator really passed the Telegram checks (offline emulators): no APK is published"; fi
           if [ "$SIGNED" = "true" ] && [ "$EMU" = "success" ] && [ "$GATE" = "ok" ] && [ -f dl/apks/TeleNova.apk ]; then
-            cp dl/apks/TeleNova.apk dl/apks/version.json apk/ && cp dl/apks/build.gradle android/app/build.gradle
-            MSG="Android app $VER: signed APK built by GitHub Actions, emulator checks passed (phone / tablet / TV, Telegram)"
+            # 11.14.x: the APK goes to the DRAFT release apk-private (never public), as TeleNova-<versionCode>.apk; the
+            # helper Worker serves the file that the site's apk/version.json names, so nothing goes out before the
+            # android-* branch reaches gh-pages. Only version.json (+ build.gradle) is committed.
+            CODE=$(python -c "import json;print(json.load(open('dl/apks/version.json'))['versionCode'])")
+            SHA=$(python -c "import json;print(json.load(open('dl/apks/version.json'))['sha256'])")
+            echo "$SHA  dl/apks/TeleNova.apk" | sha256sum -c - >/dev/null
+            if ! gh release view apk-private >/dev/null 2>&1; then
+              gh release create apk-private --draft --title "BN Stream Android (private)" \
+                --notes "Private: the Android APK, one file per version (TeleNova-<versionCode>.apk). Kept as a DRAFT on purpose - never publish it. Served after a PIN by the helper Worker (/dl)."
+            fi
+            [ "$(gh release view apk-private --json isDraft -q .isDraft)" = "true" ] || { echo "::error::the release apk-private is not a draft - refusing to put the APK in a public release"; exit 1; }
+            cp dl/apks/TeleNova.apk "$RUNNER_TEMP/TeleNova-$CODE.apk"
+            gh release upload apk-private "$RUNNER_TEMP/TeleNova-$CODE.apk" --clobber
+            # keep the 5 newest versions (an app that read an older version.json can still get its file)
+            for a in $(gh release view apk-private --json assets -q '.assets[].name' | grep -E '^TeleNova-[0-9]+\.apk$' | sort -t- -k2 -n -r | tail -n +6); do
+              gh release delete-asset apk-private "$a" -y
+            done
+            cp dl/apks/version.json apk/ && cp dl/apks/build.gradle android/app/build.gradle
+            MSG="Android app $VER: signed APK built by GitHub Actions, emulator checks passed (phone / tablet / TV, Telegram); APK in the private draft release"
           else
             MSG="Android CI report (signed: $SIGNED, emulator: $EMU, network checks: $GATE) - no APK published"
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f apk/TeleNova.apk       # 11.14.x: the APK never goes back into the public tree
           git add -A android/ci/reports apk android/app/build.gradle
           git diff --cached --quiet && exit 0
           git commit -m "$MSG"
