@@ -21,6 +21,7 @@
 //   backToLive()                   T: the player drops the time-shift; state.liveLead -> 0 (lines then lag slightly)
 //   cuesAt(t) -> [{s, e, t}]       for a clock-only overlay (embedded players)
 //   useText(cues, {lang}) -> Promise<false | {off, hits}>   11.6.0: a found subtitle becomes the source (checked and shifted)
+//   warm(ctx, {asr}) / unwarm()     11.4.x: the head start at the link pick; 23/12: unwarm() drops it (its sound read stops)
 //   11.6.0: the cache entry of the title may come from another link: its lines are checked against this video (hearAt +
 //   TNAiCache.match) and shifted, or dropped; a run with no finished unit for 90 s while work was asked is reset from
 //   what it has (twice per video), then state.err {code: 'stalled'} with the viewer's choice
@@ -1446,6 +1447,8 @@
         });
       },
       warm,
+      // 23/12: the head start is dropped (a subtitle in the viewer's language came first: its sound read stops, nothing is heard)
+      unwarm() { pfDrop(); },
       _tick() { if (run) tick(run); },
       _run: () => run,
       _stats: stats,

@@ -394,6 +394,26 @@
     if (!x.readable || (Number(x.since) || 0) < (x.grace == null ? EMB_GRACE_MS : Number(x.grace) || 0)) return 'wait';
     return 'none';
   }
+  // 23/12 (owner): the subtitle order of the first play. 1) a track of the file in the viewer's language, 2) a subtitle
+  // in that language from the subtitle sources, 3) only then the AI. The first play() waits (no AI, no card) until 1-2
+  // are decided. x = {dec ('' undecided | 'sub' one in the language is on screen | 'ai' none: the AI's turn | 'none'
+  // something else is on screen, plays without the AI hold), aiMan (the viewer turned the AI on by hand), picked (the
+  // viewer chose a subtitle / none meanwhile), skip (the viewer asked to play now), heb (the search found one in the language,
+  // being fetched / checked), ms (since the first play() began to wait)}
+  // -> 'wait' | 'sub' (play, no AI) | 'play' (play, the AI not started by the gate) | 'ai' (the AI pre-roll as before)
+  // The wait is bounded: SUBS_FIND_MS for the search (the longest request of a subtitle source in subs.js: 20 s),
+  // + SUBS_GET_MS when a subtitle in the language was found and is being downloaded (subs.js file download: 30 s).
+  const SUBS_FIND_MS = 20000, SUBS_GET_MS = 30000;
+  function subsGate(x) {
+    x = x || {};
+    if (x.aiMan) return 'ai';
+    if (x.dec === 'sub') return 'sub';
+    if (x.picked || x.skip || x.dec === 'none') return 'play';
+    if (x.dec === 'ai') return 'ai';
+    const ms = Number(x.ms) || 0;
+    if (ms < SUBS_FIND_MS || (x.heb && ms < SUBS_FIND_MS + SUBS_GET_MS)) return 'wait';
+    return 'ai';
+  }
   // 11.6.0: the file's track that was put on screen, empty or unreadable? x = {played (seconds of playback since),
   // cues (lines it holds / showed so far; null = cannot be told)} -> 'ok' | 'wait' | 'empty' (none in 2 minutes)
   const EMB_CHECK_S = 120;
@@ -419,7 +439,7 @@
     st.last = now;
     return st.ms;
   }
-  const pure = {softPlayed, SOFT_MS, sideReady, SIDE_AHEAD_S, SIDE_MAX_MS, embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
+  const pure = {softPlayed, SOFT_MS, sideReady, SIDE_AHEAD_S, SIDE_MAX_MS, embLangOf, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, subsGate, SUBS_FIND_MS, SUBS_GET_MS, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
     keyAction, stepSpeed, SPEEDS};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
@@ -941,7 +961,7 @@
     // ---------- play / pause / seek / volume
     // 6.7.5: the engine's sound is unlocked inside the tap itself (compat.js TNCompat.unlock: synchronous, safe to repeat)
     function unlock() { try { const c = G.TNCompat; if (c && typeof c.unlock === 'function') c.unlock(); } catch (e) { /* no engine yet */ } }
-    function toggle() { iosPlayback(); unlock(); if (s.failed) return; if (s.pre && s.pre.active()) { s.pre.go('now'); poke(); return; } if (v.paused || v.ended) play(); else v.pause(); poke(); }
+    function toggle() { iosPlayback(); unlock(); if (s.failed) return; if (s.pre && s.pre.active()) { s.pre.go('now'); poke(); return; } if (s.subHoldT) { s.subHoldSkip = true; poke(); return; } if (v.paused || v.ended) play(); else v.pause(); poke(); }
     // V7.0: every play() passes the pre-roll gate first: while the AI prepares, the calls (start, MANIFEST_PARSED,
     // recovery, network retry...) are held, and the end of the pre-roll plays exactly once (airesolve.js preroll)
     function play() {
@@ -3271,23 +3291,27 @@
       try { S.off(v, s.hls); } catch (e) { /* gone */ }
       s.subSel = {kind: 'off'}; s.lastPick = null; s.subPrev = null;
       s.aiAgain = b === 'ai';
-      s.subsInit = false;
+      s.subsInit = false; s.subsDec = '';             // 23/12: the next link decides its own subtitle order
       if (s.panelKind === 'subs' || s.panelKind === 'ai') redraw();
     }
     // V10 P9 (flag subsearly): the subtitle search starts at the press, beside the link; initSubs uses its answer. Not
     // when the video brings its own file, or when the viewer's subtitle server would be asked (it needs the address)
+    // 23/12 (owner): also whenever the AI could come next (aiWanted + a key): the order (subsGate) asks the sources
+    // before any AI, so their answer is wanted as early as possible (it also tells the gate that one is being fetched)
     function subsEarly() {
       let on = false;
       try { const ov = TN.get('link_v10_subsearly', null); on = G.TNLink ? G.TNLink.flag('subsearly', ov) : ov === true; } catch (e) { on = false; }
+      try { if (!on) on = aiWanted() && aiKeys(); } catch (e) { /* the flag alone */ }
       if (!on || s.live || o.embed || s.extra.length || !hasId() || (o.meta || {}).embeddedHe) return;
       subsSvc().then((sv) => {
         if (!sv || !alive() || s.found || s.early || !sv.autoOn || !sv.autoOn() || (sv._internal && sv._internal.srvUrl && sv._internal.srvUrl())) return;
         const errors = {};
         perfMark('subs_early');
-        s.early = {errors, p: Promise.resolve(sv.find(subQuery(), {errors})).catch(() => null)};
+        const p = Promise.resolve(sv.find(subQuery(), {errors})).catch(() => null);
+        p.then((l) => { if (l && hebIn(l)) s.subsHeb = true; }, () => null);
+        s.early = {errors, p};
       }).catch(() => null);
     }
-    subsEarly();
     async function initSubs() {
       if (s.subsInit) return;
       s.subsInit = true;
@@ -3299,14 +3323,14 @@
       perfMark('subs_start');
       if (s.embed) { try { await embedCaptions(); } catch (e) { /* no captions */ } if (!alive()) return; }
       if (!s.embed) embWatch();                       // 11.6.0: the file's own track in the viewer's language (embOn)
-      if (!sv.autoOn || !sv.autoOn()) return;
+      if (!sv.autoOn || !sv.autoOn()) { subsDecide('ai'); return; }   // 23/12: no automatic subtitles: the AI by its own setting, as before
       try {
         // 11.6.0 (owner 17/12): a track of the file in the viewer's language comes first, before a given subtitle: it is
         // on screen (embOn) and nothing is searched, improved or translated by itself. While the row says one is there
         // and the list is still being read, this waits for the answer (embSettled; a fallback goes on below as before)
         if (s.emb.ph === 'wait') await embSettled();
         if (!alive()) return;
-        if (s.emb.ph === 'on') { if (s.panelKind === 'subs') redraw(); return; }
+        if (s.emb.ph === 'on') { subsDecide('sub'); if (s.panelKind === 'subs') redraw(); return; }
         // a subtitle that came with the video; of an embedded video's own captions only one in the viewer's language
         const wantCc = sv.prefLang ? sv.prefLang() : TN.lang();
         // 11.0.2 (owner 14/12): a given subtitle in another language no longer stops the search for one in the
@@ -3326,6 +3350,7 @@
             // 11.6.0 (owner 17/12): a given subtitle in the viewer's language is checked, its weak lines improved and its
             // timing measured against the sound, like one found online
             if (!x.embedCc && x.lang && normL(x.lang) === wantL) { subImprove(); autoSyncFor(x); }
+            subsDecide(x.lang && normL(x.lang) === wantL ? 'sub' : 'ai');      // 23/12: (one in another language: the AI, as before)
           }
           return;
         }
@@ -3350,12 +3375,15 @@
         // 11.6.0 (owner 17/12): a track of the file is never improved (the translation tools stay off for it); after a
         // fallback (embFallback: the track proved empty) it is not taken again
         const emb = s.emb.ph === 'fb' ? null : await sv.auto(v, subQuery(), {hls: s.hls, embeddedOnly: true});
-        if (emb) { if (alive()) flash(t('pl_subs_on', emb.label)); return; }
-        if (plan && plan.mode === 'native') return;    // (a picture track in the language: the browser shows it; no search, no AI)
+        if (emb) { subsDecide('sub'); if (alive()) flash(t('pl_subs_on', emb.label)); return; }
+        if (plan && plan.mode === 'native') { subsDecide('sub'); return; }    // (a picture track in the language: the browser shows it; no search, no AI)
         // the viewer chose AI for this series: the next episode starts with it
         const sk = seriesKey();
         // 6.7.4: also when the AI was on for the link the player just left
-        if ((again || (sk && (TN.get('subs_ai_series', {}) || {})[sk])) && s.subSel.kind === 'off') {
+        // 23/12 (owner): where the engine would start by itself (aiPreCan) the series memory no longer runs before the
+        // sources: the order decides (before, the engine's own pre-roll had already started there and a subtitle found in
+        // the language replaced it). Without the engine (the 6.7 path) it stays as it was.
+        if ((again || (sk && (TN.get('subs_ai_series', {}) || {})[sk] && !aiPreCan())) && s.subSel.kind === 'off') {
           // aiNow raises aiSeq once at its start; any other move of the counters means the viewer chose something
           // meanwhile (off, another subtitle, AI by hand): that is not a failure, so the automatic flow stays away
           const want = s.aiSeq + 1, p0 = s.pickSeq;
@@ -3366,7 +3394,7 @@
         // sources (auto-synced) -> AI by itself. The AI may have started on its own (pre-roll / aiLate) before the
         // search ended: the search still runs, and a subtitle found in the language takes the AI's place.
         const autoAi = () => !!(s.engOn && s.aiAuto != null && s.aiAuto === s.pickSeq);
-        if (!hasId() || (s.subSel.kind !== 'off' && !autoAi())) return;
+        if (!hasId() || (s.subSel.kind !== 'off' && !autoAi())) { if (!hasId()) subsDecide('ai'); return; }
         const seq = s.aiSeq, pseq = s.pickSeq, mine = () => alive() && seq === s.aiSeq && pseq === s.pickSeq;
         s.subsBusy = t('pl_subs_searching'); say(s.subsBusy);
         if (!s.found) {
@@ -3378,18 +3406,29 @@
           if (s.g6m) { try { s.g6m.feed('found', s.found || []); } catch (e) { /* the machine is optional */ } }
         }
         if (!alive()) return;
+        s.subsHeb = hebIn(s.found);
+        // 23/12 (owner): the first play still waits on this answer (subsGate) - nothing in the language from the sources:
+        // now it is the AI's turn, and the gate starts it with its pre-roll (aiTextSwitch then feeds it a subtitle in
+        // another language as text, as before). One in the language: it is fetched and checked below, still without AI.
+        const held = subsOrderOn();
+        if (held && !s.subsHeb) { if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); } if (mine()) subsDecide('ai'); return; }
         if (autoAi()) {
           const inLang = (s.found || []).some((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) === aiDst());
           // 11.6.0 (owner 17/12): no subtitle in the language, but one in another: it becomes the AI's source (aiTextSwitch)
           if (!inLang || !mine()) { s.subsBusy = ''; say(''); if (!inLang && mine()) aiTextSwitch().catch(() => false); return; }       // nothing better: the AI goes on
-          engStop(); s.aiAuto = null; s.subSel = {kind: 'off'}; s.lastPick = null;
+          engStop(); s.aiAuto = null; s.subSel = {kind: 'off'}; s.lastPick = null; aiUnwarm();
           if (s.pre && s.pre.active()) s.pre.go('found');                       // the held play() runs now
         }
-        const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: s.found, dur: total(), skipEmbedded: s.emb.ph === 'fb', alive: () => mine() && s.subSel.kind === 'off',   // 11.6.0: dur for the coverage check; a file track that proved empty is skipped
+        // 23/12: while the first play waits, only human subtitles (an AI entry here would be a second AI beside the
+        // engine the gate starts when none of them works); the AI the gate started after its time limit gives way to one
+        // that arrives late (as a found subtitle always replaced the AI that started by itself)
+        const got = await sv.auto(v, subQuery(), {hls: s.hls, key: s.key, list: held ? (s.found || []).filter((x) => !isAiEntry(x)) : s.found, dur: total(), skipEmbedded: s.emb.ph === 'fb', alive: () => mine() && (s.subSel.kind === 'off' || autoAi()),   // 11.6.0: dur for the coverage check; a file track that proved empty is skipped
           say: (x) => { if (mine()) { s.subsBusy = x; say(x); } }});
         if (!alive()) return;
         if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); }   // (a subtitle the viewer picked meanwhile owns the line)
+        if (got && !isAiEntry(got) && mine() && autoAi()) { engStop(); s.aiAuto = null; s.subSel = {kind: 'off'}; s.lastPick = null; if (s.pre && s.pre.active()) s.pre.go('found'); }
         if (got && mine() && s.subSel.kind === 'off') {
+          subsDecide(isAiEntry(got) ? 'none' : 'sub');
           if (isAiEntry(got)) {
             s.subSel = {kind: 'ai'}; s.lastPick = {ai: true};
             // a live translation that gave up before this one worked left "failed": the server's subtitles are on now
@@ -3400,6 +3439,8 @@
           flash(t('pl_subs_on', got.label || ''));
         } else if (!got && sv.aiState(v).phase === 'failed' && s.subSel.kind === 'off') sv.setAi(v, {phase: 'idle'});   // nobody asked for it: no sticky failure
         if (!got && mine() && s.subSel.kind === 'off') {
+          // 23/12: the first play still waits: the gate starts the AI with its pre-roll (the owner's hold rule)
+          if (subsOrderOn()) { subsDecide('ai'); return; }
           // 11.0.2: nothing in the language from the sources -> AI by itself (keys + setting), else the given fallback
           if (aiWanted() && aiKeys() && !s.embed && !s.live && !s.engOn && ENG()) { s.aiAuto = s.pickSeq; if (engStart(v.currentTime || 0)) { s.preDone = true; paintAiB(); return; } s.aiAuto = null; }
           const fb = s.subFallback;
@@ -3408,7 +3449,8 @@
           // start by themselves; before, they ran only after an AI attempt failed, so "automatic subtitles without AI" never came
           else if (alive() && mine() && s.subSel.kind === 'off' && aiWanted() && !aiKeys() && !s.live) freeAuto(true).then((ok) => { if (ok && alive()) flash(t('pl_free_fb')); }, () => {});
         }
-      } catch (e) { if (alive()) { s.subsBusy = ''; say(''); } }
+        if (!got && !s.subsDec) subsDecide('ai');
+      } catch (e) { if (alive()) { s.subsBusy = ''; say(''); if (!s.subsDec) subsDecide('ai'); } }
       if (alive() && s.panelKind === 'subs') redraw();
     }
     function subsOn() { return !!(S && (s.subSel.kind === 'ai' || S.current(v) || embList().some((x) => x.on))); }   // 11.6.0: + the app player's tracks
@@ -3788,6 +3830,7 @@
     try { if (!G.TNAiResolve && TN.loadScript) TN.loadScript('airesolve.js').catch(() => null); } catch (e) { /* the 6.7 path */ }
     try { if (aiWanted() && !G.TNSubEngine) (TN.loadAi ? TN.loadAi() : TN.loadScript ? TN.loadScript('subengine.js') : Promise.resolve()).catch(() => null); } catch (e) { /* the 6.7 path */ }
     s.aiEng = {phase: 'off'}; s.aiProg = null; s.aiLog = []; s.engOn = false; s.pre = null; s.preDone = false;
+    subsEarly();                                     // (here: it asks aiWanted, whose settings are read above)
     function aiCtx(at) {
       const kind = s.live ? 'live' : s.embed ? 'embed' : isHlsUrl(s.url, s.mime) ? 'hls' : 'file';
       const emb = s.embed, ek = o.embed || {};
@@ -3900,7 +3943,10 @@
         // 11.6.0 (owner 17/12): no head start when the row says the file carries a subtitle track in the viewer's language
         // and the engine that plays it can list it (the app's player on a TV box, hls.js, WebKit)
         if (!s.emb.man && embHintNow(true) && (embCanList(url, mime) || (G.TeleNovaNative && G.TeleNovaNative.player && engPref() === 'app'))) return;
-        const sk = seriesKey(), sure = String(aiCfg('ai_mode', '') || '') === 'on' || TN.get('ai_auto', false) === true || !!(sk && (TN.get('subs_ai_series', {}) || {})[sk]);
+        // 23/12 (owner): a subtitle in the language already decided: no head start; while the file's track / the sources
+        // may still bring one (subsWaitAi): the sound is only read, never heard by the AI, and dropped when one is shown
+        if (s.subsDec === 'sub' && !s.emb.man) return;
+        const sk = seriesKey(), sure = (String(aiCfg('ai_mode', '') || '') === 'on' || TN.get('ai_auto', false) === true || !!(sk && (TN.get('subs_ai_series', {}) || {})[sk])) && !subsWaitAi();
         const go = () => {
           const E = ENG();
           if (!E || typeof E.warm !== 'function' || !alive()) return;
@@ -3998,6 +4044,49 @@
       paintAiB();
     }
 
+    // ---------- 23/12 (owner): "if the video has Hebrew subtitles built in, use them; if not, but a Hebrew subtitle can be
+    // downloaded from the sources, load it; only if none of these is there, the AI starts". The order of the first play
+    // (subsGate): no pre-roll, no engine, no hearing before the file's own tracks and the subtitle sources were asked.
+    // s.subsDec: '' | 'sub' | 'ai' | 'none' (initSubs decides; per link); s.subsHeb: the search found one in the language
+    const hebIn = (list) => (list || []).some((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) === aiDst());
+    // the engine would start by itself here (the old pre-roll's own conditions)
+    const aiPreCan = () => !s.live && !s.embed && !o.embed && aiWanted() && aiKeys() && !!ENG() && !!AIR();
+    // the first play() waits for the order: a title the sources can be asked for, automatic subtitles on
+    function subsOrderOn() {
+      return !s.preDone && !s.started && hasId() && !(S && S.autoOn && !S.autoOn()) && aiPreCan();
+    }
+    // no AI by itself yet: the sources were not answered (or gave one in the language)
+    const subsWaitAi = () => hasId() && !s.live && !o.embed && !(S && S.autoOn && !S.autoOn()) && s.subsDec !== 'ai';
+    function subsDecide(d) {
+      s.subsDec = d;
+      perfMark('subs_order', d);
+      if (d === 'sub') aiUnwarm();
+    }
+    // the AI's head start (aiWarm: the sound read at the link pick) is dropped: it uses no more of the line
+    function aiUnwarm() { const E = ENG(); if (E && typeof E.unwarm === 'function') { try { E.unwarm(); } catch (e) { /* nothing warm */ } } }
+    function subsGateNow() {
+      if (!subsOrderOn() || embNoAi()) return 'go';    // (a track of the file in the language: the 11.6.0 rule below, as before)
+      if (wantSubHere()) return 'sub';
+      return subsGate({dec: s.subsDec || '', aiMan: !!(s.engOn && s.aiAuto == null), picked: !!s.subHoldAt && (s.pickSeq !== s.subHoldPick || s.aiSeq !== s.subHoldAi),
+        skip: !!s.subHoldSkip, heb: !!s.subsHeb, ms: Date.now() - (s.subHoldAt || Date.now())});
+    }
+    function subsHold() {
+      if (s.subHoldT || !alive()) return;
+      s.subHoldAt = Date.now(); s.subHoldPick = s.pickSeq; s.subHoldAi = s.aiSeq; s.subHoldSkip = false;
+      perfMark('subs_hold');
+      if (!s.subsBusy) say(t('pl_subs_searching'));
+      s.subHoldT = setInterval(() => {
+        if (alive() && subsGateNow() === 'wait') return;
+        subsHoldEnd();
+        if (alive() && !s.failed) play();
+      }, 200);
+      if (!s.subHoldC) { s.subHoldC = true; s.cleanup.push(() => { clearInterval(s.subHoldT); s.subHoldT = 0; }); }
+    }
+    function subsHoldEnd() {
+      if (!s.subHoldT) return;
+      clearInterval(s.subHoldT); s.subHoldT = 0;
+      if (!s.subsBusy && status.textContent === t('pl_subs_searching')) say('');
+    }
     // the pre-roll: the first play() of the film is held while the AI prepares; 15 s at most
     function preGate() {
       if (s.pre) return s.pre.active() ? s.pre.request() : false;
@@ -4015,6 +4104,13 @@
         s.cleanup.push(() => { clearInterval(s.embHoldT); s.embHoldT = 0; });
         return true;
       }
+      // 23/12 (owner): the subtitle order (subsGate): the file's own track in the language, then one from the subtitle
+      // sources, and only then the AI - so the first play() waits here, with no AI at all, until those two are decided
+      // (bounded: SUBS_FIND_MS / + SUBS_GET_MS); one in the language on screen ends the wait and the film plays
+      if (s.subHoldT) return true;
+      const sg = subsGateNow();
+      if (sg === 'wait') { subsHold(); return true; }
+      if (sg === 'sub' || sg === 'play') { s.preDone = true; perfMark('subs_order', sg); return false; }
       const R = AIR();
       // 7.0: the scripts load async - while they are missing this play() passes, but the pre-roll is not spent
       if (!R || typeof R.preroll !== 'function' || !ENG()) {
@@ -4043,8 +4139,9 @@
       const pr = R.preroll({maxMs: FULL_MS, onGo: (why) => { perfMark('ai_preroll_end', why); stSig('preroll_off'); preHide(why); if (alive() && !s.failed) playNow(); }});
       perfMark('ai_preroll'); stSig('preroll_on'); stSig('eng_on');
       s.pre = pr; s.preMain = true; s.preFull = false; pr.begin(); pr.request();
-      s.aiAuto = s.pickSeq;                            // 11.0.2: started by itself - a subtitle found in the language replaces it
+      if (!(s.engOn && s.aiAuto == null)) s.aiAuto = s.pickSeq;   // 11.0.2: started by itself - a subtitle found in the language replaces it (23/12: not the viewer's own press during the subtitle wait)
       if (!engStart(v.currentTime || s.atAsk || 0)) { pr.go('noengine'); return true; }
+      if (s.found && !s.subsHeb) aiTextSwitch().catch(() => false);   // 23/12: a subtitle in another language feeds the AI as text (was done after the search)
       preShow();
       // 11.6.0: a whole-video hold that fails waits for the viewer's choice (the card says why); before, any outage played at once
       s.preT = setInterval(() => { if (!alive() || !s.pre || !s.pre.active()) { clearInterval(s.preT); return; } if (preNative()) return; if (!s.preFull && preOutage()) { pr.go('error'); return; }
@@ -4083,6 +4180,7 @@
       s.aiLateT = setInterval(() => {
         const done = !alive() || s.engOn || ++n > 80;
         if (!done && !(ENG() && AIR())) return;
+        if (!done && subsWaitAi()) return;             // 23/12 (owner): the file's track / the subtitle sources first (initSubs starts it after them)
         clearInterval(s.aiLateT);
         if (done || s.embed || !aiWanted() || !aiKeys() || wantSubHere() || embNoAi()) return;   // 11.6.0: + a track of the file in the language
         s.preDone = true;
@@ -4219,6 +4317,7 @@
       if (s.engOn) { engStop(); s.aiAuto = null; }
       if (s.subSel.kind === 'ai' || s.aiBusy) aiCancel();
       if (s.subImp) { try { s.subImp.abort(); } catch (x) { /* done */ } s.subImp = null; }
+      aiUnwarm();                                      // 23/12: and the AI's head start (its sound read)
       const auto = !S || !S.autoOn || S.autoOn();      // the viewer's "automatic subtitles" switch
       if (auto) {
         try { tr.select(); } catch (x) { /* the track went away */ }
@@ -4238,7 +4337,7 @@
       perfMark('emb_fb', why);
       if (own) {                                       // the empty track goes, and the subtitle flow runs again without it
         try { if (e.tr && e.tr.nat) natOff(); else if (S) S.off(v, s.hls); } catch (x) { /* gone */ }
-        s.subSel = {kind: 'off'}; s.lastPick = null;
+        s.subSel = {kind: 'off'}; s.lastPick = null; s.subsDec = '';
         if (s.subsInit) { s.subsInit = false; initSubs(); }
       }
       // the film plays already (the pre-roll was passed by): the engine starts on the fly, as aiLate does
@@ -4264,6 +4363,7 @@
     });
     // 7.0: the link failed (or is left) while the pre-roll is up: the overlay goes, nothing plays behind the card
     function preCancel() {
+      subsHoldEnd(); s.subHoldAt = 0; s.subHoldSkip = false;   // 23/12: the subtitle wait too (the next link / Retry waits again)
       if (s.pre && s.pre.active()) {
         // 11.9.0: the first pre-roll (the film never played): the next link / Retry gets its own (whole-video hold) - before,
         // the spent gate let the next link start at once with no subtitles while the engine began again from nothing

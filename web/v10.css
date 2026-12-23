@@ -315,3 +315,273 @@ html[data-ui="v10"] .v10home .vreach { flex-wrap: wrap; }
 html[data-ui="v10"] .v10home .vreach small { opacity: .8; font-variant-numeric: tabular-nums; }
 html[data-ui="v10"] .btn[data-trailer][aria-busy="true"] { opacity: .7; cursor: progress; }
 @media (prefers-reduced-motion: reduce) { html[data-ui="v10"] .v10home .vreach .chip { transition: none; } }
+
+/* ================================================================ 23/12 DEPTH (owner: "raise the style by several levels:
+   3D, shading, clear separation between the parts"). One token set, every look benefits:
+     Kav (no pack)   its own values below: lightness planes + a top rim + soft layered shadows (light from the top)
+     a theme pack    the pack's own --e1..--e4 / --rim-c / --glow-accent (theme.js), so each pack keeps its colour of shadow
+   Levels: --dp-1 resting control / tile · --dp-2 panel, poster · --dp-3 hover, focus, menu, toast · --dp-4 sheet, dialog.
+   --dp-in = the edge of a raised plane (1 px top highlight + 1 px hairline, both inset: no layout change).
+   Radii: --dp-r-s control (10) · --dp-r surface / poster (12) · --dp-r-l overlay (16); TV in rem of a 1920 canvas.
+   Cheap paths: html.lite (every TV shell, car boxes, Fire TV, Partner, 2 GB devices, data saver), reduced motion, more
+   contrast: small single shadows or a hairline only, no blur behind anything, no perspective, no lift. On a TV only the
+   focused poster carries a real shadow (one element at a time: 60 fps rows). Old engines: backdrop-filter and max()
+   sit behind @supports; no :is / :where / clamp / inset / flex gap here (t_v10.js). */
+html[data-ui="v10"]{--dp-hi:rgba(255,255,255,.08);--dp-edge:rgba(255,255,255,.07);--dp-edge2:rgba(255,255,255,.14);
+  --dp-face:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,0) 52%);
+  --dp-gloss:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.05) 50%,rgba(0,0,0,.08));
+  --dp-gloss-q:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,0) 62%);
+  --dp-1:0 1px 2px rgba(0,0,0,.38),0 3px 8px rgba(0,0,0,.22);
+  --dp-2:0 2px 4px rgba(0,0,0,.34),0 8px 22px rgba(0,0,0,.34);
+  --dp-3:0 6px 12px rgba(0,0,0,.38),0 18px 40px rgba(0,0,0,.46);
+  --dp-4:0 12px 24px rgba(0,0,0,.46),0 32px 72px rgba(0,0,0,.58);
+  --dp-in:inset 0 1px 0 var(--dp-hi),inset 0 0 0 1px var(--dp-edge);
+  --dp-glow:0 0 0 1px rgba(248,240,218,.25),0 0 24px rgba(248,240,218,.30);
+  --dp-acc:0 3px 12px rgba(237,179,69,.28);
+  --dp-sel:rgba(237,179,69,.16);
+  --dp-scrim:rgba(3,5,10,.74);--dp-glass:rgba(13,17,27,.78);--dp-glass-solid:rgba(13,17,27,.94);--dp-blur:blur(18px) saturate(140%);
+  --dp-lift:-3px;--dp-press:.97;--dp-t:180ms;--dp-tt:44px;
+  --dp-r-s:10px;--dp-r:12px;--dp-r-l:16px}
+html[data-ui="v10"][data-shell="tv"]{--dp-r-s:.625rem;--dp-r:.75rem;--dp-r-l:1rem}
+/* Kav, light */
+html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"]{--dp-hi:rgba(255,255,255,.95);--dp-edge:rgba(20,24,33,.08);--dp-edge2:rgba(20,24,33,.16);
+  --dp-face:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0) 60%);--dp-gloss-q:linear-gradient(180deg,rgba(255,255,255,.8),rgba(255,255,255,0) 70%);
+  --dp-1:0 1px 2px rgba(20,24,33,.10),0 2px 6px rgba(20,24,33,.06);--dp-2:0 1px 3px rgba(20,24,33,.10),0 6px 18px rgba(20,24,33,.10);
+  --dp-3:0 4px 10px rgba(20,24,33,.12),0 16px 36px rgba(20,24,33,.16);--dp-4:0 10px 22px rgba(20,24,33,.14),0 30px 64px rgba(20,24,33,.22);
+  --dp-glow:0 0 0 1px rgba(19,24,35,.18),0 0 20px rgba(19,24,35,.18);--dp-acc:0 3px 10px rgba(160,110,10,.25);--dp-sel:rgba(237,179,69,.24);
+  --dp-scrim:rgba(20,24,33,.45);--dp-glass:rgba(255,255,255,.82);--dp-glass-solid:rgba(255,255,255,.96)}
+@media (prefers-color-scheme:light){html[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]){--dp-hi:rgba(255,255,255,.95);--dp-edge:rgba(20,24,33,.08);--dp-edge2:rgba(20,24,33,.16);
+  --dp-face:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0) 60%);--dp-gloss-q:linear-gradient(180deg,rgba(255,255,255,.8),rgba(255,255,255,0) 70%);
+  --dp-1:0 1px 2px rgba(20,24,33,.10),0 2px 6px rgba(20,24,33,.06);--dp-2:0 1px 3px rgba(20,24,33,.10),0 6px 18px rgba(20,24,33,.10);
+  --dp-3:0 4px 10px rgba(20,24,33,.12),0 16px 36px rgba(20,24,33,.16);--dp-4:0 10px 22px rgba(20,24,33,.14),0 30px 64px rgba(20,24,33,.22);
+  --dp-glow:0 0 0 1px rgba(19,24,35,.18),0 0 20px rgba(19,24,35,.18);--dp-acc:0 3px 10px rgba(160,110,10,.25);--dp-sel:rgba(237,179,69,.24);
+  --dp-scrim:rgba(20,24,33,.45);--dp-glass:rgba(255,255,255,.82);--dp-glass-solid:rgba(255,255,255,.96)}}
+/* a theme pack: its own shadow colour, rim and radii (theme.js tokens) */
+html[data-ui="v10"][data-theme-pack]{--dp-hi:var(--rim-c,rgba(255,255,255,.08));--dp-1:var(--e1);--dp-2:var(--e2);--dp-3:var(--e3);--dp-4:var(--e4);
+  --dp-acc:var(--glow-accent,none);--dp-sel:var(--accent-soft,rgba(255,255,255,.08));--dp-glass:var(--glass,rgba(13,17,27,.78));--dp-glass-solid:var(--glass-solid,rgba(13,17,27,.94));
+  --dp-glow:0 0 0 1px var(--accent-soft,transparent),0 0 24px var(--accent-soft,transparent);--dp-r-s:var(--r-s);--dp-r:var(--r-card,var(--r));--dp-r-l:var(--r-sheet,var(--r-l))}
+html[data-ui="v10"][data-theme-pack="classic"]{--dp-r:var(--r);--dp-r-l:var(--r-l)}
+/* cheap paths */
+html[data-ui="v10"].lite{--dp-1:0 1px 2px rgba(0,0,0,.32);--dp-2:0 1px 3px rgba(0,0,0,.38);--dp-3:0 3px 10px rgba(0,0,0,.42);--dp-4:0 6px 18px rgba(0,0,0,.5);
+  --dp-acc:0 1px 3px rgba(0,0,0,.35);--dp-glow:0 0 0 1px rgba(248,240,218,.3);--dp-blur:none;--dp-glass:var(--dp-glass-solid)}
+html[data-ui="v10"].lite[data-theme="light"]{--dp-1:0 1px 2px rgba(20,24,33,.1);--dp-2:0 1px 3px rgba(20,24,33,.12);--dp-3:0 3px 10px rgba(20,24,33,.14);--dp-4:0 6px 18px rgba(20,24,33,.18);--dp-acc:0 1px 3px rgba(20,24,33,.15)}
+html[data-ui="v10"].reduce-motion{--dp-lift:0px;--dp-press:1;--dp-t:0ms}
+@media (prefers-reduced-motion:reduce){html[data-ui="v10"]{--dp-lift:0px;--dp-press:1;--dp-t:0ms}}
+html[data-ui="v10"].fit-contrast{--dp-edge:var(--line-strong);--dp-edge2:var(--line-strong)}
+@media (prefers-reduced-transparency:reduce){html[data-ui="v10"]{--dp-blur:none;--dp-glass:var(--dp-glass-solid)}}
+/* Kav radii: one scale (controls 10, surfaces 12, overlays 16) instead of 4 / 8 / 10 / 14 mixed */
+html[data-ui="v10"]:root:not([data-theme-pack]):not([data-shell="tv"]){--r:12px;--r-l:16px;--r-s:10px}
+
+/* ---------------------------------------------------------------- the page: a soft light from the top (not on TV / lite: 8-bit panels band) */
+html[data-ui="v10"]:not([data-theme-pack]):not(.lite):not([data-shell="tv"]) body{background-image:radial-gradient(120% 70% at 25% -20%,rgba(120,140,200,.07),rgba(120,140,200,0) 60%);background-repeat:no-repeat}
+html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"]:not(.lite):not([data-shell="tv"]) body{background-image:radial-gradient(120% 70% at 25% -20%,rgba(255,255,255,.9),rgba(255,255,255,0) 60%)}
+
+/* ---------------------------------------------------------------- raised planes: panels, the resume deck, settings lists, tiles, link rows */
+html[data-ui="v10"] .vresume,html[data-ui="v10"] .setlist,html[data-ui="v10"] .panel,html[data-ui="v10"] .banner,html[data-ui="v10"] .hero.vtitle,
+html[data-ui="v10"] .tp-picker,html[data-ui="v10"] .w-box{background-image:var(--dp-face);border-color:transparent;box-shadow:var(--dp-in),var(--dp-2)}
+html[data-ui="v10"] .vresume,html[data-ui="v10"] .setlist,html[data-ui="v10"] .panel,html[data-ui="v10"] .banner{border-radius:var(--dp-r)}
+html[data-ui="v10"] .setlist{background-color:var(--s1)}
+html[data-ui="v10"] .setrow,html[data-ui="v10"] .hr-row{border-bottom-color:var(--dp-edge)}
+html[data-ui="v10"] .vmini,html[data-ui="v10"] .src_row,html[data-ui="v10"] .tile,html[data-ui="v10"] .tp-card,html[data-ui="v10"] .fit-opt{background-image:var(--dp-face);box-shadow:var(--dp-in),var(--dp-1)}
+html[data-ui="v10"] .vmini,html[data-ui="v10"] .src_row{border-radius:var(--dp-r-s)}
+html[data-ui="v10"] .tile,html[data-ui="v10"] .fit-opt{border-color:transparent;border-radius:var(--dp-r)}
+html[data-ui="v10"] .fit-opt[aria-checked="true"]{background-color:var(--dp-sel);box-shadow:inset 0 0 0 2px var(--accent),var(--dp-1)}
+html[data-ui="v10"] .tile .ic{background-image:var(--dp-gloss-q);box-shadow:var(--dp-in),var(--dp-1);border-radius:var(--dp-r-s)}
+/* pointer: a plane rises under the mouse; touch: it sinks a little under the finger */
+@media (hover:hover) and (pointer:fine){
+  html[data-ui="v10"][data-input="pointer"] .vmini:hover,html[data-ui="v10"][data-input="pointer"] .tile:hover,html[data-ui="v10"][data-input="pointer"] .src_row:hover,
+  html[data-ui="v10"][data-input="pointer"] .tp-card:hover,html[data-ui="v10"][data-input="pointer"] .fit-opt:hover{box-shadow:var(--dp-in),var(--dp-3);-webkit-transform:translateY(var(--dp-lift));transform:translateY(var(--dp-lift))}
+}
+html[data-ui="v10"] .vmini,html[data-ui="v10"] .tile,html[data-ui="v10"] .src_row,html[data-ui="v10"] .fit-opt,html[data-ui="v10"] .chip,html[data-ui="v10"] .btn{
+  transition:background-color var(--bn-dur-fast) var(--bn-ease-out),color var(--bn-dur-fast) var(--bn-ease-out),box-shadow var(--dp-t) var(--bn-ease-out),transform var(--dp-t) var(--bn-ease-out)}
+html[data-ui="v10"][data-input="touch"] .vmini:active,html[data-ui="v10"][data-input="touch"] .tile:active,html[data-ui="v10"][data-input="touch"] .src_row:active,
+html[data-ui="v10"][data-input="touch"] .fit-opt:active{-webkit-transform:scale(var(--dp-press));transform:scale(var(--dp-press));box-shadow:var(--dp-in)}
+/* keyboard / remote focus on a plane: the paper plate (unchanged) now also rises */
+html[data-ui="v10"][data-shell="tv"] .vmini:focus,html[data-ui="v10"][data-shell="tv"] .tile:focus,html[data-ui="v10"][data-shell="tv"] .src_row:focus,
+html[data-ui="v10"][data-shell="tv"] .fit-opt:focus,html[data-ui="v10"][data-shell="tv"] .tp-card:focus{box-shadow:var(--dp-3),var(--dp-glow)}
+html[data-ui="v10"]:not([data-shell="tv"]) .vmini:focus-visible,html[data-ui="v10"]:not([data-shell="tv"]) .tile:focus-visible,html[data-ui="v10"]:not([data-shell="tv"]) .src_row:focus-visible,
+html[data-ui="v10"]:not([data-shell="tv"]) .fit-opt:focus-visible{box-shadow:var(--dp-3),var(--dp-glow)}
+
+/* ---------------------------------------------------------------- posters: a drop shadow, a rim, a gloss that lights on hover / focus */
+html[data-ui="v10"] .card .img{box-shadow:var(--dp-2),inset 0 0 0 1px var(--dp-edge)}
+html[data-ui="v10"].lite .card .img{box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html[data-ui="v10"] .card .img::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;border-radius:inherit;pointer-events:none;opacity:0;
+  background:linear-gradient(155deg,rgba(255,255,255,.22),rgba(255,255,255,.04) 34%,rgba(255,255,255,0) 50%);transition:opacity var(--dp-t) var(--bn-ease-out)}
+html[data-ui="v10"].lite .card .img::before,html[data-ui="v10"] .card .img.noimg::before,html[data-ui="v10"] .card.skel .img::before{display:none}
+@media (hover:hover) and (pointer:fine){
+  html[data-ui="v10"][data-input="pointer"] .card:hover .img{box-shadow:var(--dp-3),inset 0 0 0 1px var(--dp-edge2)}
+  html[data-ui="v10"][data-input="pointer"] .card:hover .img::before{opacity:1}
+}
+/* a gentle 3D lean of the poster under the mouse: capable computers only (not lite, not reduced motion) */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  html[data-ui="v10"][data-input="pointer"]:not(.lite):not(.reduce-motion) .row>.card:hover .img,
+  html[data-ui="v10"][data-input="pointer"]:not(.lite):not(.reduce-motion) .grid>.card:hover .img{-webkit-transform:perspective(900px) translateY(-5px) rotateX(5deg) scale(1.04);transform:perspective(900px) translateY(-5px) rotateX(5deg) scale(1.04)}
+}
+html[data-ui="v10"]:not([data-shell="tv"]) .card:focus-visible .img{box-shadow:var(--dp-3),var(--dp-glow)}
+html[data-ui="v10"]:not([data-shell="tv"]) .card:focus-visible .img::before{opacity:1}
+html[data-ui="v10"][data-input="touch"] .card:active .img{-webkit-transform:scale(var(--dp-press));transform:scale(var(--dp-press))}
+/* TV: the focused poster is the one lifted object on the screen - the paper ring (outline) + a glow around the card and a
+   deep shadow under its picture; nothing else in the row carries a blurred shadow */
+html[data-ui="v10"][data-shell="tv"] .card{border-radius:var(--dp-r)}
+html[data-ui="v10"][data-shell="tv"] .card:focus{box-shadow:var(--dp-glow)}
+html[data-ui="v10"][data-shell="tv"] .card:focus .img{box-shadow:0 .75rem 2rem rgba(0,0,0,.62),inset 0 0 0 1px var(--dp-edge2)}
+html[data-ui="v10"][data-shell="tv"] .card:focus .img::before{opacity:1;display:block}
+html[data-ui="v10"][data-shell="tv"].lite .card:focus .img::before{opacity:.7}
+/* the rating badge reads as a raised chip */
+html[data-ui="v10"] .card .img .rate{box-shadow:0 1px 3px rgba(0,0,0,.45)}
+
+/* ---------------------------------------------------------------- buttons: a glossy primary, raised secondary, pressed state */
+html[data-ui="v10"] .btn:not(.ghost):not(.quiet){background-image:var(--dp-gloss);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(0,0,0,.14),var(--dp-acc);text-shadow:0 1px 0 rgba(255,255,255,.18)}
+html[data-ui="v10"] .btn.ghost,html[data-ui="v10"] .vtitle .btn.ghost,html[data-ui="v10"] .hero .btn.ghost{background-image:var(--dp-gloss-q);box-shadow:var(--dp-in),var(--dp-1)}
+html[data-ui="v10"] .btn,html[data-ui="v10"] .backbtn{border-radius:var(--dp-r-s)}
+html[data-ui="v10"] .actions .moreacts,html[data-ui="v10"] .btn.iconbtn{border-radius:50%}
+@media (hover:hover) and (pointer:fine){html[data-ui="v10"][data-input="pointer"] .btn:not([disabled]):hover{-webkit-transform:translateY(-1px);transform:translateY(-1px)}}
+html[data-ui="v10"] .btn:not([disabled]):active{-webkit-transform:translateY(1px) scale(.98);transform:translateY(1px) scale(.98)}
+html[data-ui="v10"] .btn:not(.ghost):not(.quiet):active{box-shadow:inset 0 2px 4px rgba(0,0,0,.25)}
+html[data-ui="v10"].reduce-motion .btn:active{-webkit-transform:none;transform:none}
+/* focus: the paper plate (Kav) / the pack's ring, plus lift and glow */
+html[data-ui="v10"][data-shell="tv"] .btn:focus,html[data-ui="v10"][data-shell="tv"] .chip:focus,html[data-ui="v10"][data-shell="tv"] .backbtn:focus{box-shadow:var(--dp-3),var(--dp-glow);text-shadow:none}
+html[data-ui="v10"]:not([data-shell="tv"]) .btn:focus-visible,html[data-ui="v10"]:not([data-shell="tv"]) .chip:focus-visible{box-shadow:var(--dp-2),var(--dp-glow);text-shadow:none}
+
+/* ---------------------------------------------------------------- chips and segmented switches: raised, and a clear selected state */
+html[data-ui="v10"] .chip{border-radius:var(--dp-r-s);background-image:var(--dp-gloss-q);box-shadow:var(--dp-in)}
+html[data-ui="v10"]:not([data-theme-pack]) .chip.on,html[data-ui="v10"]:not([data-theme-pack]) .chip[aria-pressed="true"]{--plate:var(--dp-sel);--ink:var(--accent-text);
+  box-shadow:inset 0 0 0 1px rgba(237,179,69,.55),inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
+html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"] .chip.on,html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"] .chip[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--accent-text),inset 0 calc(var(--bn-kav) * -1) 0 var(--accent)}
+html[data-ui="v10"][data-theme-pack] .chip.on,html[data-ui="v10"][data-theme-pack] .chip[aria-pressed="true"]{background-image:var(--dp-gloss);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),var(--dp-acc)}
+html[data-ui="v10"] .seg{background-image:none;border-color:transparent;box-shadow:inset 0 1px 3px rgba(0,0,0,.35),inset 0 0 0 1px var(--dp-edge);border-radius:var(--dp-r-s)}
+html[data-ui="v10"] .seg button[aria-pressed="true"]{background-image:var(--dp-gloss);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),var(--dp-1)}
+
+/* ---------------------------------------------------------------- section heads: the amber rule + a fading divider under the head */
+html[data-ui="v10"] .rowh,html[data-ui="v10"] .setgroup>h2{padding-bottom:.4em;background-repeat:no-repeat;background-size:100% 1px;background-position:0 100%}
+html[data-ui="v10"][dir="rtl"] .rowh,html[data-ui="v10"][dir="rtl"] .setgroup>h2{background-image:linear-gradient(to left,var(--dp-edge2),rgba(127,127,127,0) 85%)}
+html[data-ui="v10"][dir="ltr"] .rowh,html[data-ui="v10"][dir="ltr"] .setgroup>h2{background-image:linear-gradient(to right,var(--dp-edge2),rgba(127,127,127,0) 85%)}
+html[data-ui="v10"] .setgroup>h2::before{content:"";display:inline-block;width:4px;height:.85em;margin-inline-end:10px;border-radius:2px;background:var(--accent);vertical-align:-.08em}
+html[data-ui="v10"] .setgroup>h2{display:block}
+html[data-ui="v10"] .rowh .rowt::before,html[data-ui="v10"] .setgroup>h2::before{box-shadow:0 0 8px rgba(237,179,69,.45)}
+html[data-ui="v10"].lite .rowh .rowt::before,html[data-ui="v10"].lite .setgroup>h2::before{box-shadow:none}
+html[data-ui="v10"] .pagehead h1{letter-spacing:-.01em}
+
+/* ---------------------------------------------------------------- navigation: the menu is a surface of its own */
+html[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .rail{background-color:var(--s1);background-image:var(--dp-face)}
+html[data-ui="v10"][dir="rtl"]:not([data-shell="tv"]):not([data-shell="phone"]) .rail{box-shadow:-1px 0 0 var(--dp-edge),-10px 0 28px rgba(0,0,0,.22)}
+html[data-ui="v10"][dir="ltr"]:not([data-shell="tv"]):not([data-shell="phone"]) .rail{box-shadow:1px 0 0 var(--dp-edge),10px 0 28px rgba(0,0,0,.22)}
+html[data-ui="v10"].lite[dir="rtl"]:not([data-shell="tv"]) .rail{box-shadow:-1px 0 0 var(--dp-edge2)}
+html[data-ui="v10"].lite[dir="ltr"]:not([data-shell="tv"]) .rail{box-shadow:1px 0 0 var(--dp-edge2)}
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i{border-radius:var(--dp-r-s)}
+html[data-ui="v10"]:not([data-theme-pack]) .rail-i[aria-current="page"]{--plate:var(--dp-sel);--ink:var(--accent-text)}
+html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"] .rail-i[aria-current="page"]{--ink:var(--text)}
+html[data-ui="v10"][data-shell="tv"].rail-open .rail{box-shadow:var(--dp-3),inset -1px 0 0 var(--dp-edge)}
+/* the top bar: a hairline and a soft shadow that separate it from the scrolling page */
+html[data-ui="v10"]:not([data-theme-pack]) .top,html[data-ui="v10"][data-theme-pack] .top{border-bottom-color:var(--dp-edge);box-shadow:0 8px 18px -10px rgba(0,0,0,.55)}
+html[data-ui="v10"].lite .top{box-shadow:none}
+html[data-ui="v10"] .search input{border-radius:var(--dp-r-s);box-shadow:inset 0 1px 3px rgba(0,0,0,.3)}
+/* the phone tab bar: lifted off the page; the current tab holds its icon in a soft pill */
+html[data-ui="v10"][data-shell="phone"] .tabs{box-shadow:0 -1px 0 var(--dp-edge),0 -10px 26px rgba(0,0,0,.32)}
+html[data-ui="v10"].lite[data-shell="phone"] .tabs{box-shadow:0 -1px 0 var(--dp-edge2)}
+html[data-ui="v10"][data-shell="phone"] .tab .ico{padding:3px 12px;box-sizing:content-box;border-radius:999px;transition:background-color var(--dp-t)}
+html[data-ui="v10"][data-shell="phone"] .tab[aria-current="page"] .ico{background-color:var(--dp-sel)}
+html[data-ui="v10"]:not([data-theme-pack])[data-shell="phone"] .tab[aria-current="page"]{box-shadow:none}
+
+/* ---------------------------------------------------------------- the title page: one raised card, a poster with weight */
+html[data-ui="v10"] .hero.vtitle{padding:calc(var(--bn-gap) * 1.25);border-radius:var(--dp-r-l);background-color:var(--s1)}
+html[data-ui="v10"][data-shell="phone"] .hero.vtitle{padding:12px;margin-left:0;margin-right:0}
+html[data-ui="v10"]:not(.lite)[dir="rtl"] .hero.vtitle{background-image:radial-gradient(70% 120% at 100% 0,rgba(237,179,69,.09),rgba(237,179,69,0) 60%),var(--dp-face)}
+html[data-ui="v10"]:not(.lite)[dir="ltr"] .hero.vtitle{background-image:radial-gradient(70% 120% at 0 0,rgba(237,179,69,.09),rgba(237,179,69,0) 60%),var(--dp-face)}
+html[data-ui="v10"] .vtitle .hero-poster{border-radius:var(--dp-r);box-shadow:var(--dp-3),0 0 0 1px var(--dp-edge2)}
+html[data-ui="v10"].lite .vtitle .hero-poster{box-shadow:var(--dp-2),0 0 0 1px var(--dp-edge2)}
+html[data-ui="v10"] .vtitle .hero-t{letter-spacing:-.015em}
+html[data-ui="v10"] .vtitle .w-box{margin-top:var(--bn-gap);padding:.75em 1em;border-radius:var(--dp-r);background-color:var(--s2)}
+html[data-ui="v10"] .plotfull{max-width:60em;margin-top:var(--bn-gap);line-height:1.65;color:var(--text2)}
+
+/* ---------------------------------------------------------------- overlays: sheets and dialogs float over a dimmed page */
+html[data-ui="v10"] .modal{background:var(--dp-scrim)}
+html[data-ui="v10"] .pop:not(.at){background:var(--dp-scrim)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  html[data-ui="v10"]:not(.lite) .modal:not(.full),html[data-ui="v10"]:not(.lite) .pop:not(.at){-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+}
+html[data-ui="v10"] .sheet:not(.sz-player){border-radius:var(--dp-r-l);background-image:var(--dp-face);box-shadow:var(--dp-in),var(--dp-4)}
+html[data-ui="v10"][data-shell="phone"] .sheet:not(.sz-player){border-radius:var(--dp-r-l) var(--dp-r-l) 0 0}
+html[data-ui="v10"] .dialog,html[data-ui="v10"] .popmenu,html[data-ui="v10"] .sug{border-color:transparent;border-radius:var(--dp-r);background-image:var(--dp-face);box-shadow:var(--dp-in),var(--dp-3)}
+html[data-ui="v10"] .close{box-shadow:var(--dp-in),var(--dp-1)}
+/* toasts: raised, with a side rule that says what kind they are */
+html[data-ui="v10"] .toast{border-color:transparent;border-radius:var(--dp-r-s);background-image:var(--dp-face);box-shadow:var(--dp-in),var(--dp-3),inset calc(var(--bn-kav) * -1) 0 0 var(--accent)}
+html[data-ui="v10"][dir="ltr"] .toast{box-shadow:var(--dp-in),var(--dp-3),inset var(--bn-kav) 0 0 var(--accent)}
+html[data-ui="v10"][dir="rtl"] .toast.k-error{box-shadow:var(--dp-in),var(--dp-3),inset calc(var(--bn-kav) * -1) 0 0 var(--danger)}
+html[data-ui="v10"][dir="ltr"] .toast.k-error{box-shadow:var(--dp-in),var(--dp-3),inset var(--bn-kav) 0 0 var(--danger)}
+html[data-ui="v10"][dir="rtl"] .toast.k-ok{box-shadow:var(--dp-in),var(--dp-3),inset calc(var(--bn-kav) * -1) 0 0 var(--ok)}
+html[data-ui="v10"][dir="ltr"] .toast.k-ok{box-shadow:var(--dp-in),var(--dp-3),inset var(--bn-kav) 0 0 var(--ok)}
+/* our on-screen keyboard: a raised deck, keys with a face */
+html[data-ui="v10"] .osk{box-shadow:0 -1px 0 var(--dp-edge2),0 -14px 36px rgba(0,0,0,.45)}
+html[data-ui="v10"] .osk_k,html[data-ui="v10"] .osk_b{background-image:var(--dp-gloss-q);box-shadow:var(--dp-in),0 1px 0 rgba(0,0,0,.35)}
+
+/* ---------------------------------------------------------------- the player: controls on glass (solid on lite / old engines) */
+html[data-ui="v10"] .pl-root .pl-top{background:linear-gradient(to bottom,rgba(8,11,18,.88),rgba(8,11,18,.55) 70%,rgba(8,11,18,0))}
+html[data-ui="v10"] .pl-root .pl-bottom{background:linear-gradient(to top,rgba(8,11,18,.9),rgba(8,11,18,.72) 72%,rgba(8,11,18,0))}
+html[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root:not(.pl-embed-basic) .pl-bottom{left:16px;right:16px;bottom:14px;padding-top:12px;border-radius:var(--dp-r-l);background:var(--dp-glass-solid);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),inset 0 0 0 1px rgba(255,255,255,.07),0 10px 30px rgba(0,0,0,.45)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  html[data-ui="v10"]:not(.lite):not([data-shell="tv"]):not([data-shell="phone"]) .pl-root:not(.pl-embed-basic) .pl-bottom{background:rgba(13,17,27,.62);-webkit-backdrop-filter:var(--dp-blur);backdrop-filter:var(--dp-blur)}
+}
+html[data-ui="v10"].fit-safe:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root:not(.pl-embed-basic) .pl-bottom{left:calc(16px + var(--fit-l));right:calc(16px + var(--fit-r));bottom:calc(14px + var(--fit-b))}
+html[data-ui="v10"] .pl-root .pl-zc .pl-btn{background-color:rgba(255,255,255,.1);background-image:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,0) 60%);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.08),0 2px 8px rgba(0,0,0,.35)}
+html[data-ui="v10"] .pl-root .pl-zc .pl-play{background-color:var(--accent);color:var(--on-accent);background-image:var(--dp-gloss);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(237,179,69,.35)}
+html[data-ui="v10"].lite .pl-root .pl-zc .pl-btn{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+html[data-ui="v10"] .pl-root .pl-zc .pl-btn:focus,html[data-ui="v10"] .pl-root .pl-zc .pl-play:focus{background-color:var(--p-focus);background-image:none;color:var(--p-on);box-shadow:0 0 0 1px rgba(248,240,218,.3),0 0 22px rgba(248,240,218,.35)}
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-zc .pl-btn:focus:not(:focus-visible){background-color:rgba(255,255,255,.1);color:var(--p-text)}
+html[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-zc .pl-play:focus:not(:focus-visible){background-color:var(--accent);color:var(--on-accent)}
+html[data-ui="v10"] .pl-root .pl-pos{background:var(--accent);box-shadow:0 0 8px rgba(237,179,69,.5)}
+html[data-ui="v10"] .pl-root .pl-knob{box-shadow:0 1px 4px rgba(0,0,0,.5)}
+html[data-ui="v10"] .pl-root .pl-panel,html[data-ui="v10"] .pl-root .pl-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 12px 40px rgba(0,0,0,.55)}
+
+/* ---------------------------------------------------------------- the car: every control >= 44 px on the real screen
+   (the car layout is zoomed by --fit-scale: a 1280x480 strip at 0.8 made 48 px controls 38 px; owner 23/12) */
+html[data-ui="v10"]:root[data-screen~="car"][data-screen]:not([data-shell="tv"]){--ctl:56px;--ctl-s:48px;--dp-tt:56px;--top-h:64px}
+@supports (width:max(1px,2px)){
+  html[data-ui="v10"]:root[data-screen~="car"][data-screen]:not([data-shell="tv"]){--ctl:max(48px,calc(46px / var(--fit-scale,1)));--ctl-s:max(44px,calc(45px / var(--fit-scale,1)));
+    --dp-tt:max(44px,calc(45px / var(--fit-scale,1)));--top-h:calc(max(44px,calc(45px / var(--fit-scale,1))) + 10px)}
+}
+html[data-ui="v10"][data-screen~="car"] .rail-i,html[data-ui="v10"][data-screen~="car"] .btn,html[data-ui="v10"][data-screen~="car"] .chip,html[data-ui="v10"][data-screen~="car"] .seg button,
+html[data-ui="v10"][data-screen~="car"] .ais-mbtn,html[data-ui="v10"][data-screen~="car"] .search input,html[data-ui="v10"][data-screen~="car"] .rowh .more,html[data-ui="v10"][data-screen~="car"] .backbtn,
+html[data-ui="v10"][data-screen~="car"] .vmini,html[data-ui="v10"][data-screen~="car"] .src_row,html[data-ui="v10"][data-screen~="car"] .lk_c,html[data-ui="v10"][data-screen~="car"] .src_ib,
+html[data-ui="v10"][data-screen~="car"] #view select,html[data-ui="v10"][data-screen~="car"] .sheet select,html[data-ui="v10"][data-screen~="car"] #view summary,html[data-ui="v10"][data-screen~="car"] .sheet summary,
+html[data-ui="v10"][data-screen~="car"] .osk_b,html[data-ui="v10"][data-screen~="car"] .osk_k,html[data-ui="v10"][data-screen~="car"] .popmenu button,html[data-ui="v10"][data-screen~="car"] .popmenu a{min-height:var(--dp-tt)}
+html[data-ui="v10"][data-screen~="car"] .iconbtn,html[data-ui="v10"][data-screen~="car"] .me,html[data-ui="v10"][data-screen~="car"] .close,html[data-ui="v10"][data-screen~="car"] .cat-fav,
+html[data-ui="v10"][data-screen~="car"] .tnh-q,html[data-ui="v10"][data-screen~="car"] .rowh .rownav button,html[data-ui="v10"][data-screen~="car"] .lk_mo,html[data-ui="v10"][data-screen~="car"] .ais-voice,
+html[data-ui="v10"][data-screen~="car"] #view .btn.ghost,html[data-ui="v10"][data-screen~="car"] .pl-root .pl-btn,html[data-ui="v10"][data-screen~="car"] .actions .moreacts{min-width:var(--dp-tt);min-height:var(--dp-tt)}
+html[data-ui="v10"][data-screen~="car"] .me{-webkit-box-align:center;align-items:center;-webkit-box-pack:center;justify-content:center}
+html[data-ui="v10"][data-screen~="car"] .rowh .more,html[data-ui="v10"][data-screen~="car"] .lk_c,html[data-ui="v10"][data-screen~="car"] .src_ib{display:-webkit-inline-box;display:inline-flex;align-items:center}
+html[data-ui="v10"][data-screen~="car"] .pl-root .pl-seek::after{top:-18px;bottom:-12px}
+/* the title card holds the plot (app.js): beside the title block on a TV / wide window (a column with a divider), under it when narrow */
+html[data-ui="v10"] .hero.vtitle{-ms-flex-wrap:wrap;flex-wrap:wrap}
+html[data-ui="v10"] .hero.vtitle>.plotfull{-webkit-box-flex:1;flex:1 1 100%;max-width:none;margin:var(--bn-gap) 0 0;font-size:var(--bn-fs-body)}
+html[data-ui="v10"][data-shell="tv"] .hero.vtitle{flex-wrap:nowrap}
+html[data-ui="v10"][data-shell="tv"] .hero.vtitle>.hero-in{width:auto;flex:0 1 auto;max-width:66%}
+html[data-ui="v10"][data-shell="tv"] .hero.vtitle>.plotfull{flex:1 1 0;min-width:12em;margin:0;margin-inline-start:calc(var(--bn-gap) * 1.25);padding-inline-start:calc(var(--bn-gap) * 1.25);border-inline-start:1px solid var(--dp-edge2);align-self:stretch}
+@media (min-width:1000px){
+  html[data-ui="v10"][data-shell="desktop"] .hero.vtitle,html[data-ui="v10"][data-shell="tablet"] .hero.vtitle{flex-wrap:nowrap}
+  html[data-ui="v10"][data-shell="desktop"] .hero.vtitle>.hero-in,html[data-ui="v10"][data-shell="tablet"] .hero.vtitle>.hero-in{width:auto;flex:0 1 auto;max-width:66%}
+  html[data-ui="v10"][data-shell="desktop"] .hero.vtitle>.plotfull,html[data-ui="v10"][data-shell="tablet"] .hero.vtitle>.plotfull{flex:1 1 0;min-width:14em;margin:0;margin-inline-start:calc(var(--bn-gap) * 1.5);
+    padding-inline-start:calc(var(--bn-gap) * 1.5);border-inline-start:1px solid var(--dp-edge2);align-self:stretch}
+}
+/* TV: the focused poster becomes a lifted tile - a plate under its caption, a light halo around the paper ring */
+html[data-ui="v10"][data-shell="tv"]{--dp-glow:0 0 0 .375rem rgba(248,240,218,.16),0 0 2.25rem rgba(248,240,218,.28)}
+html[data-ui="v10"][data-shell="tv"][data-theme-pack]{--dp-glow:0 0 0 .375rem var(--accent-soft,transparent),0 0 2.25rem var(--accent-soft,transparent)}
+html[data-ui="v10"][data-shell="tv"] .card:focus{background-color:var(--s2)}
+/* the car: text controls keep a 44 px width too (a one-letter chip, "All", a short button); the Android app's floating
+   Files button (shell.js, inline size) as well */
+html[data-ui="v10"][data-screen~="car"] .btn,html[data-ui="v10"][data-screen~="car"] .chip,html[data-ui="v10"][data-screen~="car"] .rowh .more,
+html[data-ui="v10"][data-screen~="car"] #tn-android-files{min-width:var(--dp-tt)}
+html[data-ui="v10"][data-screen~="car"] #tn-android-files{min-height:var(--dp-tt)}
+html[data-ui="v10"][data-screen~="car"] .btn,html[data-ui="v10"][data-screen~="car"] .chip{-webkit-box-pack:center;justify-content:center}
+html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"] .top{box-shadow:0 6px 14px -10px rgba(20,24,33,.35)}
+html[data-ui="v10"]:not([data-theme-pack])[data-theme="light"][data-shell="phone"] .tabs{box-shadow:0 -1px 0 var(--dp-edge),0 -8px 20px rgba(20,24,33,.08)}
+/* (the focused TV card: its plate fills the gap up to the paper ring, the halo starts outside the ring) */
+html[data-ui="v10"][data-shell="tv"] .card:focus{box-shadow:0 0 0 var(--focus-off) var(--s2),0 0 0 calc(var(--focus-off) + var(--focus-w) + .375rem) rgba(248,240,218,.14),0 .5rem 2.25rem rgba(248,240,218,.22)}
+html[data-ui="v10"][data-shell="tv"][data-theme-pack] .card:focus{box-shadow:0 0 0 var(--focus-off) var(--s2),0 0 0 calc(var(--focus-off) + var(--focus-w) + .375rem) var(--accent-soft,transparent),0 .5rem 2.25rem var(--accent-soft,transparent)}
+/* TV: a 1 px edge disappears on a washed-out 720p panel seen from the sofa: edges a little stronger there */
+html[data-ui="v10"][data-shell="tv"]:not([data-theme-pack]){--dp-hi:rgba(255,255,255,.11);--dp-edge:rgba(255,255,255,.10);--dp-edge2:rgba(255,255,255,.18)}
+/* TV rows: room above and under the posters, so the grown, ringed and haloed focused card is not cut by the row's edge
+   (the extra padding is given back by the margins: the page does not move) */
+html[data-ui="v10"][data-shell="tv"] #view .row{padding-top:1.75rem;padding-bottom:1.75rem;margin-top:-.75rem;margin-bottom:-.5rem}
+html[data-ui="v10"][data-shell="tv"] #view .v10home .row{margin-bottom:calc(var(--v-peek) - .5rem)}

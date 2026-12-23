@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.program.novawizard" name="BN Stream Wizard" version="11.14.9" provider-name="BN Stream">
+<addon id="plugin.program.novawizard" name="BN Stream Wizard" version="11.14.10" provider-name="BN Stream">
   <!-- 11.14.0: provider-name BN Stream, the official product name (was NovaTV); the wizard and the build are BN Stream, TeleNova is the main add-on -->
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>

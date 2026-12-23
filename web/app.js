@@ -441,6 +441,9 @@ let heldAt = 0;
 document.addEventListener('keydown', (e) => { if (e.repeat && DIR[e.key]) heldAt = Date.now(); }, true);
 const calm = (fn) => { if (Date.now() - heldAt < 500) setTimeout(() => calm(fn), 300); else fn(); };
 function setInput(m) { if (inputMode !== m) { inputMode = m; HTML.setAttribute('data-input', m); } }
+// 23/12 (design pass): a touch-only screen (a phone, a tablet, the car) starts in touch mode, so the mouse-only extras
+// (row arrows, hover lifts) are not drawn before the first touch; a mouse, keys or a remote switch it as before
+try { if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) setInput('touch'); } catch (e) { /* no matchMedia: pointer */ }
 // remote "Back": Tizen 10009, webOS 461, Android TV browsers send BrowserBack / GoBack
 const isBackKey = (e) => e.key === 'BrowserBack' || e.key === 'GoBack' || e.keyCode === 10009 || e.keyCode === 461;
 // 11.1.2: a TV-box remote whose keys come without the standard names (only an Android key code, "Unidentified",
@@ -2625,7 +2628,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.9.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.10.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2716,7 +2719,9 @@ async function pageTitle(arg, ctx) {
   if (first) { first.classList.remove('ghost'); first.setAttribute('data-autofocus', ''); }
   tidyActs(acts, (b) => b === first || b.hasAttribute('data-trailer'));
   if (V10 && first) V10.titleMark(acts, first);      // V10 U4: the readiness mark of Play / Continue (only from a kept verdict)
-  if (d.overview) { const p = document.createElement('p'); p.className = 'plotfull'; p.dir = 'auto'; p.textContent = d.overview; view.append(p); }
+  // 23/12 (design pass): on the V10 title card the whole plot sits inside the card (beside the title block on a wide
+  // screen, under it on a narrow one: v10.css), instead of under an empty half of the card
+  if (d.overview) { const p = document.createElement('p'); p.className = 'plotfull'; p.dir = 'auto'; p.textContent = d.overview; (V10 ? h : view).append(p); }
   view.append(iaBox);
   if (type === 'tv' && (d.seasons || []).length) {
     const sc = row(N('title_seasons'), {more: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'seasons', id})});
