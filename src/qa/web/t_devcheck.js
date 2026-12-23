@@ -306,7 +306,8 @@ const by = (res, id) => res.find((r) => r.id === id);
     for (const x of tags) { const b = fs.readFileSync(path.join(WEB, x.f)); raw += b.length; gz += zlib.gzipSync(b).length; }
     console.log('start-up scripts: ' + tags.length + ' files, ' + Math.round(raw / 1024) + ' KB raw, ' + Math.round(gz / 1024) + ' KB gzip (devcheck.js + faultlog.js add 0: on demand, ' +
       Math.round((fs.statSync(path.join(WEB, 'devcheck.js')).size + fs.statSync(path.join(WEB, 'faultlog.js')).size) / 1024) + ' KB raw)');
-    ok(tags.length <= 26, 'the start-up script count stays within its budget (' + tags.length + ' of 26)');
+    // 11.15: + fit.js (the screen fit decides the shell / scale before the first layout, so it cannot load on demand)
+    ok(tags.length <= 27, 'the start-up script count stays within its budget (' + tags.length + ' of 27)');
   }
 
   // the page under a tiny fake DOM (the browser half of the file)

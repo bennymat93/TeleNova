@@ -34,7 +34,7 @@
   const PARENT = {radio: 'live', telegram: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', ha: 'menu', premium: 'menu', freesrc: 'menu', srccheck: 'mysources'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
   const VIA = {archscan: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', drives: 'services', aio: 'services', srccheck: 'mysources',
-               tglogin: 'settings', device: 'settings', remotelog: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
+               tglogin: 'settings', device: 'settings', fit: 'settings', remotelog: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
   const TIME = ['t30', 't90', 'teve', 'tkids', 'tsup'];
   // 11.7.0: set_ui_txt: "a short side menu" (it said six entries; NAV has nine)
   const T = {

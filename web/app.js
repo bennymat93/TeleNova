@@ -620,7 +620,17 @@ function paint(el, u) {
   el._pic = u;
   if (picIO) picIO.observe(el); else loadPic(el);
 }
-const posterSize = () => SC.posterSize(shellName, window.devicePixelRatio || 1, window.innerWidth || HTML.clientWidth);
+// 11.15: the device pixels a poster really gets (devicePixelRatio x the fit's zoom: a car at 0.8 needs less, a 4K
+// monitor scaled 1.33 more), capped by the device preset (a 2 GB box: w342) and by data saver
+const TMDB_W = ['w92', 'w154', 'w185', 'w342', 'w500', 'w780'];
+const posterSize = () => {
+  const f = fitRes, w = (window.innerWidth || HTML.clientWidth) * (f ? f.remScale || 1 : 1);
+  let s = SC.posterSize(shellName, f ? f.posterDpr : window.devicePixelRatio || 1, w);
+  const cap = (c) => { if (c && TMDB_W.indexOf(s) > TMDB_W.indexOf(c) && TMDB_W.indexOf(c) >= 0) s = c; };
+  if (f) cap(f.poster);
+  try { const ff = window.TNFit && TNFit.facts0(); if (ff && ff.saveData) cap(shellName === 'phone' ? 'w185' : 'w342'); } catch (e) { /* no facts */ }
+  return s;
+};
 const tmdbImg = (p, size) => (p ? IMG + (size === 'auto' ? posterSize() : size || 'w342') + p : '');
 
 // ---------------------------------------------------------------- sources
@@ -1881,12 +1891,13 @@ const zoomOf = (x) => { const n = Math.round(Number(String(x).replace('%', '').t
 // short, and the display-size buttons did nothing. There: no --uiz, and the display-size row is hidden (the browser's
 // own Ctrl + / Ctrl - still works).
 const zoomWorks = () => { try { return !window.CSS || !CSS.supports || CSS.supports('zoom', '2'); } catch (e) { return true; } };
+// 11.15: the zoom is the screen fit's scale (web/fit.js decide: the automatic scale of this screen x the viewer's own
+// size, cfg.zoom) - decided in applyCfg. The TV shell is never zoomed: its rem follows --fit-rem (style.css).
+let fitRes = null;
 function applyZoom() {
   if (!zoomWorks()) { HTML.style.removeProperty('zoom'); HTML.style.removeProperty('--uiz'); return; }
-  let z = zoomOf(cfg.zoom || 100) / 100;
-  // V10 U2 (defect D5): the desktop shell is sized in px, so a window wider than 1920 (a 4K monitor) is drawn as a
-  // 1920-wide page scaled up - the same layout, larger - instead of a narrow column with small text
-  if (V10 && shellName === 'desktop') { const w = window.innerWidth || 0; if (w > 1920) z *= w / 1920; }
+  let z = fitRes ? fitRes.zoom : zoomOf(cfg.zoom || 100) / 100;
+  if (!fitRes && V10 && shellName === 'desktop') { const w = window.innerWidth || 0; if (w > 1920) z *= w / 1920; }
   HTML.style.zoom = Math.abs(z - 1) < 0.001 ? '' : String(Math.round(z * 1000) / 1000);
   HTML.style.setProperty('--uiz', String(Math.round(z * 1000) / 1000));      // the zoom scales vh too: v10.css divides by it
 }
@@ -1902,13 +1913,20 @@ function zoomControl() {
   inp.type = 'text'; inp.inputMode = 'numeric'; inp.className = 'input zoominp'; inp.setAttribute('aria-label', N('set_zoom_pct')); inp.maxLength = 4; inp.dir = 'ltr';
   const show = () => {
     const ae = document.activeElement;      // 11.12.0: − / + disabled at 50 % / 200 % under the focus: keep the focus in the control (TV)
-    const z = zoomOf(cfg.zoom || 100); inp.value = z + '%'; minus.disabled = z <= ZOOM_MIN; plus.disabled = z >= ZOOM_MAX;
+    const z = fitRes ? fitRes.user : zoomOf(cfg.zoom || 100), lim = fitRes ? fitRes.lim : {lo: ZOOM_MIN, hi: ZOOM_MAX};
+    inp.value = z + '%'; minus.disabled = z <= lim.lo; plus.disabled = z >= lim.hi;
     if (ae === minus && minus.disabled) focusEl(plus, true); else if (ae === plus && plus.disabled) focusEl(minus, true);
     if (V10) { const had = document.activeElement === reset; reset.hidden = z === 100; if (had && reset.hidden) focusEl(inp, true); }
   };
-  const set = (z) => { cfg.zoom = zoomOf(z); put('cfg', cfg); applyZoom(); show(); emit('settings', 'zoom'); };
-  minus.onclick = () => set(zoomOf(cfg.zoom || 100) - ZOOM_STEP);
-  plus.onclick = () => set(zoomOf(cfg.zoom || 100) + ZOOM_STEP);
+  // 11.15: within the sizes where this screen's layout still fits (TNFit.limits); applyCfg re-decides shell and zoom
+  const cur = () => (fitRes ? fitRes.user : zoomOf(cfg.zoom || 100));
+  const set = (z) => {
+    let v = zoomOf(z);
+    if (fitRes) v = Math.max(fitRes.lim.lo, Math.min(fitRes.lim.hi, v));
+    cfg.zoom = v; put('cfg', cfg); const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); show(); emit('settings', 'zoom');
+  };
+  minus.onclick = () => set(cur() - ZOOM_STEP);
+  plus.onclick = () => set(cur() + ZOOM_STEP);
   reset.onclick = () => set(100);
   inp.onchange = () => set(inp.value);
   inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); set(inp.value); } };
@@ -1916,7 +1934,7 @@ function zoomControl() {
   box.append(minus, inp, plus, reset);
   show();
   // 23/12: no CSS zoom in this browser (above): the row that holds the control is not shown
-  if (!zoomWorks()) { box.hidden = true; setTimeout(() => { const r = box.closest('.setrow,.zoomrow'); if (r) r.hidden = true; }, 0); }
+  if (!zoomWorks() && shellName !== 'tv') { box.hidden = true; setTimeout(() => { const r = box.closest('.setrow,.zoomrow'); if (r) r.hidden = true; }, 0); }
   return box;
 }
 function pageMenu() {
@@ -2559,7 +2577,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.7.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.8.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2935,6 +2953,74 @@ window.addEventListener('storage', (e) => {     // another tab of this browser c
   if (e.key && /^bn_(data_|users$|user$)/.test(e.key)) refreshView();
 });
 
+// ---------------------------------------------------------------- 11.15: device type and fit to screen
+// The device type is a preset of web/fit.js (one table row per device: shell, scale rules, input, keyboard, lite look,
+// posters, player hints). Settings shows the current one; a press opens the list. "Fit to screen" (#/fit, fitcal.js)
+// calibrates the edges and the size by hand.
+I18N.add({
+  he: {fit_dev_auto: 'אוטומטי', fit_dev_auto_is: 'זוהה: %s', fit_dev_auto_none: 'לפי גודל החלון', fit_dev_title: 'סוג המכשיר',
+       fit_dev_txt: 'כל בחירה מפעילה את ההתאמות של המכשיר: פריסה, גודל, שלט או מגע, מקלדת, איכות תמונות. "אוטומטי" מזהה בעצמו.',
+       fit_cal: 'התאמה למסך', fit_cal_txt: 'כיול ידני של שולי המסך והגודל של כל הממשק, למסך הזה בלבד', fit_cal_btn: 'התאמה למסך…',
+       fit_offer: 'הממשק מותאם למסך הזה אוטומטית. רוצים לכוונן את השוליים והגודל?', fit_kind_phone: 'טלפון', fit_kind_tablet: 'טאבלט', fit_kind_desktop: 'מחשב', fit_kind_tv: 'טלוויזיה', fit_kind_car: 'רכב'},
+  en: {fit_dev_auto: 'Automatic', fit_dev_auto_is: 'Detected: %s', fit_dev_auto_none: 'By the window size', fit_dev_title: 'Device type',
+       fit_dev_txt: 'Each choice turns on what suits the device: layout, size, remote or touch, keyboard, picture quality. "Automatic" detects it by itself.',
+       fit_cal: 'Fit to screen', fit_cal_txt: 'Set the screen edges and the size of the whole interface by hand, for this screen only', fit_cal_btn: 'Fit to screen…',
+       fit_offer: 'The interface fits this screen automatically. Fine-tune the edges and the size?', fit_kind_phone: 'Phone', fit_kind_tablet: 'Tablet', fit_kind_desktop: 'Computer', fit_kind_tv: 'TV', fit_kind_car: 'Car'},
+  ru: {fit_dev_auto: 'Автоматически', fit_dev_auto_is: 'Определено: %s', fit_dev_auto_none: 'По размеру окна', fit_dev_title: 'Тип устройства',
+       fit_dev_txt: 'Каждый вариант включает то, что подходит устройству: раскладку, размер, пульт или касание, клавиатуру, качество картинок. «Автоматически» определяет сам.',
+       fit_cal: 'Подгонка под экран', fit_cal_txt: 'Ручная настройка краёв экрана и размера всего интерфейса, только для этого экрана', fit_cal_btn: 'Подогнать под экран…',
+       fit_offer: 'Интерфейс подогнан под этот экран автоматически. Настроить края и размер?', fit_kind_phone: 'Телефон', fit_kind_tablet: 'Планшет', fit_kind_desktop: 'Компьютер', fit_kind_tv: 'ТВ', fit_kind_car: 'Машина'},
+});
+// the name of a preset, and for Automatic what it found ("Automatic · Detected: MeCool KM6 Deluxe")
+function fitName(id) {
+  const F = window.TNFit;
+  if (!F) return N('fit_dev_auto');
+  const p = F.presetOf(id, navigator.userAgent);
+  if (p.id !== 'auto') return F.label(p, cfg.lang);
+  const f = fitRes, d = f && f.detected ? F.BY_ID[f.detected] : null;
+  return N('fit_dev_auto') + ' · ' + (d ? N('fit_dev_auto_is', F.label(d, cfg.lang)) : N('fit_dev_auto_none') + (f ? ' (' + N('fit_kind_' + f.kind) + ')' : ''));
+}
+function openDevicePicker(after) {
+  const F = window.TNFit;
+  if (!F) return;
+  const cur = F.presetOf(cfg.device || 'auto', navigator.userAgent).id;
+  const box = document.createElement('div');
+  box.className = 'fit-sheet';
+  const h = document.createElement('h2');
+  h.textContent = N('fit_dev_title');
+  const p = document.createElement('p');
+  p.className = 'fit-hint'; p.textContent = N('fit_dev_txt');
+  const list = document.createElement('div');
+  list.className = 'fit-list'; list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', N('fit_dev_title'));
+  for (const row of F.PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'fit-opt'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(row.id === cur));
+    b.setAttribute('data-key', 'fit:' + row.id);
+    if (row.id === cur) b.setAttribute('data-autofocus', '');
+    const name = row.id === 'auto' ? N('fit_dev_auto') : F.label(row, cfg.lang);
+    const sub = row.id === 'auto' ? fitName('auto').split(' · ')[1] || '' : N('fit_kind_' + row.kind);
+    b.innerHTML = F.iconSvg(row.icon) + `<span><b>${esc(name)}</b><small>${esc(sub)}</small></span>`;
+    b.onclick = () => {
+      closeModal();
+      if (row.id !== cur) { cfg.device = row.id; put('cfg', cfg); const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); emit('settings', 'device'); saved(); }
+      if (after) after();
+    };
+    list.append(b);
+  }
+  box.append(h, p, list);
+  modal(box, {label: N('fit_dev_title')});
+}
+function devicePickButton(onDone) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'fit-pick';
+  const F = window.TNFit, id = F ? F.presetOf(cfg.device || 'auto', navigator.userAgent).id : 'auto';
+  const ic = F ? (id === 'auto' && fitRes && fitRes.detected ? F.BY_ID[fitRes.detected].icon : F.BY_ID[id].icon) : 'auto';
+  b.innerHTML = (F ? F.iconSvg(ic) : '') + `<span>${esc(fitName(id))}</span>`;
+  b.setAttribute('aria-haspopup', 'dialog');
+  b.setAttribute('aria-label', N('fit_dev_title') + ': ' + fitName(id));
+  b.onclick = () => openDevicePicker(onDone);
+  return b;
+}
 // ---------------------------------------------------------------- settings
 // Groups of rows: a label (+ one line of help) at the start, the control at the end. Changes are saved at once and
 // answered with a toast. Tabs: #/settings/<general | playback | accounts | data | app>.
@@ -3154,8 +3240,9 @@ function pageSettings(arg) {
     }
     l.append(setRow(N('set_zoom'), N('set_zoom_txt'), zoomControl()));
     l.append(setRow(N('set_lite'), N('set_lite_txt'), seg([['auto', N('set_dev_auto')], ['on', N('set_lite_on')], ['off', N('set_lite_off')]], litePref(), (v) => { setLite(v); saved(); }, N('set_lite'))));
-    l.append(setRow(N('m_device'), N('set_device_txt'), seg([['auto', N('set_dev_auto')], ['tv', N('set_dev_tv')], ['phone', N('set_dev_phone')], ['desktop', N('set_dev_desktop')]],
-      ['tv', 'phone', 'desktop'].includes(cfg.device) ? cfg.device : 'auto', (v) => setCfg('device', v), N('m_device'))));
+    // 11.15: the device type as a list of devices (was a 4-button switch) and the manual fit to screen
+    l.append(setRow(N('fit_dev_title'), N('fit_dev_txt'), devicePickButton(() => route(true))));
+    { const a = document.createElement('a'); a.className = 'btn ghost'; a.href = '#/fit'; a.textContent = N('fit_cal_btn'); l.append(setRow(N('fit_cal'), N('fit_cal_txt'), a)); }
     if (shellName === 'desktop') {       // 6.5.1: osk.js keeps its bar off a computer with a mouse and a keyboard unless asked for here
       const sw = document.createElement('input');
       sw.type = 'checkbox'; sw.className = 'switch'; sw.setAttribute('role', 'switch'); sw.checked = !!get('osk_show', false); sw.setAttribute('aria-label', N('set_osk'));
@@ -3457,7 +3544,8 @@ const MODULES = {
   freevid: {pages: [], kinds: ['source', 'search']},                            // 11.5.0: PeerTube + Wikimedia Commons (free, no key)
   remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)
   logsync: {pages: [], kinds: []},                                             // 23/12: the two logs saved as a file / copied to Drive and Telegram (window.TNLogSync; 12 s after start)
-  marks: {pages: ['continue'], kinds: []},                                     // 11.6.0: Continue watching (#/continue, window.TNMarks; loaded 1.5 s after start)
+  marks: {pages: ['continue'], kinds: []},
+  fitcal: {pages: ['fit'], kinds: []},                                         // 11.15: Fit to screen (#/fit, the manual calibration; web/fitcal.js)                                     // 11.6.0: Continue watching (#/continue, window.TNMarks; loaded 1.5 s after start)
 };
 const MODULE_OF = {};
 for (const [m, d] of Object.entries(MODULES)) for (const p of d.pages) MODULE_OF[p] = m;
@@ -3859,6 +3947,8 @@ const TN = Object.freeze({
   trailer: openTrailer,                         // 11.2: (youtubeKey, title) -> our player, ad-free first (trailer.js)
   icon, row, hero, state, toast, confirm: confirmBox, menu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
   shell: () => shellName, input: () => inputMode, focus: (el) => focusEl(el), setTitle,
+  // 11.15: the screen fit of this device (web/fit.js decide) and a fresh decision after a calibration change (fitcal.js)
+  fit: () => fitRes, refit: () => { const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); return fitRes; }, fitName,
   // router
   go,
   route: () => route(true),
@@ -3883,21 +3973,41 @@ function applyCfg() {
   if (cfg.theme === 'auto') HTML.removeAttribute('data-theme');
   else HTML.setAttribute('data-theme', cfg.theme);
   I18N.setLang(cfg.lang);
-  applyZoom();
   HTML.lang = cfg.lang;
   HTML.dir = cfg.lang === 'he' ? 'rtl' : 'ltr';
   // device profile (plan row 49): 'auto' goes back to what the browser says; never synced (Kodi 4.2.3 rule)
-  const dev = ['tv', 'phone', 'desktop'].includes(cfg.device) ? cfg.device : 'auto';
+  // 11.15: cfg.device is a preset of web/fit.js ('auto', 'iphone', 'km6', 'carbox' ...; the old 'tv' / 'phone' /
+  // 'desktop' still work); the fit decides the shell, the scale, the safe area and the device's defaults at once
+  const dev = cfg.device && cfg.device !== 'auto' ? String(cfg.device) : 'auto';
   let natDev = null; try { natDev = window.TeleNovaNative && window.TeleNovaNative.device || null; } catch (e) { natDev = null; }
   // 22/12: the Android app on an old WebView: its script arrives after this first layout; the app's Java bridge already
   // knows the device (a TV box drew the tablet layout before)
   if (!natDev) try { const j = window.TNAndroidJ && TNAndroidJ.device && TNAndroidJ.device(); if (j) natDev = JSON.parse(j); } catch (e) { natDev = null; }
-  shellName = SC.pickShell(dev, IS_TV, window.innerWidth || HTML.clientWidth, natDev);
+  const legacyDev = ['tv', 'phone', 'desktop'].includes(dev) ? dev : 'auto';
+  const legacyShell = SC.pickShell(legacyDev, IS_TV, window.innerWidth || HTML.clientWidth, natDev);
+  const F = window.TNFit;
+  let facts = null;
+  fitRes = null;
+  if (F) {
+    try {
+      facts = F.facts({isTv: IS_TV, nat: natDev});
+      fitRes = F.decide(facts, dev, {zoom: zoomWorks() || legacyShell === 'tv' ? zoomOf(cfg.zoom || 100) : 100, cal: F.readCal(), v10: !!V10, legacyShell});
+      if (!zoomWorks() && fitRes.shell !== 'tv') { fitRes.zoom = 1; fitRes.scale = 1; }
+    } catch (e) { fitRes = null; }
+  }
+  shellName = fitRes ? fitRes.shell : legacyShell;
   HTML.setAttribute('data-shell', shellName);
-  if (V10) applyZoom();                            // (the 4K desktop scale needs the shell that was just chosen)
-  for (const c of ['phone', 'desktop']) HTML.classList.toggle(c, dev === c);
+  if (fitRes) { try { F.apply(fitRes, facts); } catch (e) { /* the old layout stays */ } }
+  applyZoom();                                     // (the scale needs the shell that was just chosen)
+  // (html.phone / html.desktop: a device type chosen by hand, as before 11.15 - player.js reads html.phone)
+  const chosenKind = fitRes && fitRes.choice !== 'auto' ? fitRes.kind : '';
+  for (const c of ['phone', 'desktop']) HTML.classList.toggle(c, legacyDev === c || chosenKind === c);
   HTML.classList.toggle('tv', shellName === 'tv');
-  HTML.classList.toggle('lite', SC.wantLite(litePref(), shellName, navigator.deviceMemory, location.search));
+  // the lite look: this device's own choice, else the preset's (a 2 GB box, a car unit), else data saver, else auto
+  let lp = litePref();
+  if (lp === 'auto' && fitRes && fitRes.lite !== 'auto') lp = fitRes.lite;
+  if (lp === 'auto' && facts && facts.saveData) lp = 'on';
+  HTML.classList.toggle('lite', SC.wantLite(lp, shellName, navigator.deviceMemory, location.search));
   let light = cfg.theme === 'light';
   try { if (cfg.theme === 'auto') light = matchMedia('(prefers-color-scheme: light)').matches; } catch (e) {}
   // 6.5: index.html has one theme-color per colour scheme; a chosen theme overrides both
@@ -4480,7 +4590,7 @@ document.addEventListener('keydown', (e) => {
 // a set whose first input is a D-pad key and that never showed a pointer is probably a television the user agent did
 // not give away: TV mode is offered once (never forced)
 document.addEventListener('keydown', (e) => {
-  if (!DIR[e.key] || padOn || computerUA() || sawPointer || isTvShell() || get('tv_offer', 0) || ['tv', 'phone', 'desktop'].includes(cfg.device) || window.innerWidth < 900) return;
+  if (!DIR[e.key] || padOn || computerUA() || sawPointer || isTvShell() || get('tv_offer', 0) || (cfg.device && cfg.device !== 'auto') || window.innerWidth < 900) return;
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
   put('tv_offer', 1);
@@ -4534,6 +4644,25 @@ window.addEventListener('resize', () => {
 // layout follows at once, as on a resize (before this the page kept the tablet layout until the app restarted)
 window.addEventListener('tn-device', () => { const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); });
 try { const mq = matchMedia('(prefers-color-scheme: light)'); const f = () => applyCfg(); if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f); } catch (e) {}
+// 11.15: the screen fit follows every change of the screen facts it uses: the pixel ratio (a window moved to another
+// monitor, the browser's own zoom), the orientation / a fold (when no resize comes), contrast, motion, HDR, the pointer
+{
+  const refit = () => { const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); };
+  const watch = (q, fn) => { try { const mq = matchMedia(q); const f = () => fn(mq); if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f); } catch (e) { /* not supported */ } };
+  // (each pixel ratio has its own query: after a change the next one is watched)
+  let lastDpr = window.devicePixelRatio || 1;
+  try { const mq = matchMedia('(resolution: ' + lastDpr + 'dppx)'); const f = () => { if ((window.devicePixelRatio || 1) !== lastDpr) { lastDpr = window.devicePixelRatio || 1; refit(); try { if (mq.removeEventListener) mq.removeEventListener('change', f); else if (mq.removeListener) mq.removeListener(f); } catch (e) {} setTimeout(() => { try { const m2 = matchMedia('(resolution: ' + lastDpr + 'dppx)'); if (m2.addEventListener) m2.addEventListener('change', f); else if (m2.addListener) m2.addListener(f); } catch (e) {} }, 0); } }; if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f); } catch (e) {}
+  for (const q of ['(orientation: portrait)', '(prefers-contrast: more)', '(prefers-reduced-motion: reduce)', '(dynamic-range: high)', '(pointer: coarse)', '(any-pointer: fine)', '(horizontal-viewport-segments: 2)']) watch(q, refit);
+  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', () => setTimeout(refit, 120)); } catch (e) {}
+  // a TV or a car screen on its first start: offer the manual fit once (never forced; Settings > General keeps it)
+  setTimeout(() => {
+    try {
+      if (!fitRes || !(fitRes.kind === 'tv' || fitRes.kind === 'car') || get('fit_offer', 0) || window.TNFit && TNFit.readCal()) return;
+      put('fit_offer', 1);
+      toast(N('fit_offer'), {ms: 15000, action: {label: N('fit_cal'), onClick: () => go('#/fit')}});
+    } catch (e) { /* no offer */ }
+  }, 6000);
+}
 function netState(first) {
   const off = navigator.onLine === false;
   $('#netbar').hidden = !off;

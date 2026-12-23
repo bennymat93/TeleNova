@@ -312,7 +312,7 @@
     // boot record are local (safe HOOKS X1); YouTube verdicts are a cache
     /^mysrc_tokens$/, /^errlog$/, /^boot$/, /^src_ytchk$/];
   const DEVICE_RX = [/^device$/, /^zoom$/, /^lite$/, /^pl_perf$/, /^net_bw/, /^player_vol$/, /^osk_/, /^readahead$/, /^cache_mb$/,
-    /^max_mbit$/, /^device_profile$/, /^ui_sounds$/, /^open_on_start$/, /^sub_server$/];
+    /^max_mbit$/, /^device_profile$/, /^ui_sounds$/, /^open_on_start$/, /^sub_server$/, /^fit_(cal|offer)$/];   // 11.15: + this screen's fit
   const SAME_SHELL_RX = [/^home_rows(_v)?$/, /^clip_hist$/];
   const bare = (key) => String(key).replace(/^(bn_|tn_)/, '');
   function classify(key) {

@@ -293,6 +293,10 @@
   // page. Decided from the shell and the touch capability, never from data-input (that one flips as the mouse moves).
   function wanted() {
     try {
+      // 11.15: the device type's own answer (web/fit.js preset: a TV box 'on', a computer 'off' unless asked for)
+      const fit = root.TNFit && root.TNFit.current ? root.TNFit.current() : null;
+      if (fit && fit.osk === 'on') return true;
+      if (fit && fit.osk === 'off' && fit.choice !== 'auto') return ls.get('bn_osk_show', false) === true;
       const sh = TN.shell ? TN.shell() : '';
       const nav = root.navigator || {};
       // 23/12: a computer's browser window narrower than 1024 px (snapped to half of the screen, or zoomed to 150-200 %)

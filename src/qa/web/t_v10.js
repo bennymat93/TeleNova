@@ -142,7 +142,9 @@ for (const f of ['v10.css', 'v10.js', 'fonts/Rubik-Regular.woff2', 'fonts/Rubik-
 ok(require(path.join(WEB, 'theme.js')).list().length === 8, 'the 8 theme packs are still there');
 ok(/html:root\[data-ui="v10"\]:not\(\[data-theme-pack\]\)\{--bg:var\(--bn-bg\)/.test(rd('tokens.css')), 'tokens.css: the Kav alias applies only without a pack');
 // defects D5 / D6 of phase 0
-ok(/if \(V10 && shellName === 'desktop'\) \{ const w = window\.innerWidth \|\| 0; if \(w > 1920\) z \*= w \/ 1920; \}/.test(app), 'D5: a desktop wider than 1920 is scaled');
+// 11.15: the rule moved to web/fit.js autoScale (v10 && w > 1920 -> w / 1920); applyZoom keeps it where fit.js is missing
+ok(/if \(!fitRes && V10 && shellName === 'desktop'\) \{ const w = window\.innerWidth \|\| 0; if \(w > 1920\) z \*= w \/ 1920; \}/.test(app) &&
+   /if \(o && o\.v10 && w > 1920\) \{ s = w \/ 1920;/.test(rd('fit.js')), 'D5: a desktop wider than 1920 is scaled');
 ok(/reset\.hidden = z === 100/.test(app), 'D6: no second "100%" in the zoom control');
 
 // ================================================================ U3: title page, ladder, search, press feedback, dialogs

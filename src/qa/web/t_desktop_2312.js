@@ -43,7 +43,7 @@ const APP = read('web/app.js');
   const run = (supports, w) => {
     const props = {};
     const HTML = {style: {zoom: '', setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; if (k === 'zoom') HTML.style.zoom = ''; }}};
-    const ctx = {HTML, cfg: {zoom: 150}, V10: {}, shellName: 'desktop', zoomOf: (x) => Number(x) || 100,
+    const ctx = {HTML, cfg: {zoom: 150}, V10: {}, shellName: 'desktop', fitRes: null, zoomOf: (x) => Number(x) || 100,
       window: {innerWidth: w}, CSS: {supports: (p) => p === 'zoom' && supports}};
     ctx.window.CSS = ctx.CSS;
     vm.runInNewContext(src + '; applyZoom();', ctx);
@@ -53,7 +53,7 @@ const APP = read('web/app.js');
   ok(chrome.zoom === '2' && chrome.uiz === '2', 'with CSS zoom: 150 % x 2560/1920 = 2 (got ' + JSON.stringify(chrome) + ')');
   const ff115 = run(false, 2560);
   ok(!ff115.zoom && ff115.uiz === undefined, 'no CSS zoom (Firefox ESR 115): no zoom and no --uiz (got ' + JSON.stringify(ff115) + ')');
-  ok(/if \(!zoomWorks\(\)\) \{ box\.hidden = true;/.test(APP), 'the display-size control hides itself (and its row) where zoom does nothing');
+  ok(/if \(!zoomWorks\(\)( && shellName !== 'tv')?\) \{ box\.hidden = true;/.test(APP), 'the display-size control hides itself (and its row) where zoom does nothing (11.15: not on a TV, sized by rem)');
 }
 
 // 3. Printing the help page: one full-width column (the hidden tree's 30 % column took the topic)

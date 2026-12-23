@@ -94,7 +94,7 @@
   const TABS = [['', 'home'], ['hub', 'search'], ['live', 'live'], ['mine', 'mine'], ['ha', 'smarthome'], ['menu', 'more']];
   // where "back" leads from a page, and which bar item it lights up
   const PARENT = {catalog: 'movies', search: 'hub', searchhist: 'hub', title: 'movies', youtube: 'menu', topics: 'menu', users: 'menu',
-                  services: 'menu', backup: 'menu', gdrive: 'backup', status: 'info', help: 'info', device: 'settings', settings: 'menu', bn: 'info',
+                  services: 'menu', backup: 'menu', gdrive: 'backup', fit: 'settings', status: 'info', help: 'info', device: 'settings', settings: 'menu', bn: 'info',
                   about: 'info', library: 'srcedit', srcedit: 'menu', info: 'menu', aio: 'services', tglogin: 'settings',
                   browse: 'movies', stats: 'settings', ha: 'menu', premium: 'menu', freesrc: 'menu'};
   function parentOf(key, arg) {

@@ -161,6 +161,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const document = makeDom();
     const cfg = {zoom: 190};
     const ctx = {document, cfg, V10: null, N: (k) => k, put() {}, applyZoom() {}, emit() {}, zoomWorks: () => true,      // (23/12: a browser with CSS zoom)
+      fitRes: null, applyCfg() {}, shellName: 'desktop',      // (11.15: the size goes through applyCfg: web/fit.js decides shell + zoom)
       ZOOM_MIN: 50, ZOOM_MAX: 200, ZOOM_STEP: 10,
       zoomOf: (x) => { const v = Math.round(Number(String(x).replace('%', '').trim())); return v >= 50 && v <= 200 ? v : (v > 200 ? 200 : v > 0 ? 50 : 100); },
       focusEl: (el) => { el.focus(); return document.activeElement === el; }};
