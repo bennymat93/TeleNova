@@ -37,7 +37,9 @@ final class RemoteKeys {
 
     /** A key from a real input device (not injected / virtual / the soft keyboard). */
     static boolean hardware(int deviceId, int flags) {
-        return deviceId > 0 && (flags & KeyEvent.FLAG_SOFT_KEYBOARD) == 0;
+        // 23/12: device 0 is Android's "built-in keyboard", on cheap TV boxes the IR receiver of the remote: a real key too
+        // (only -1, the virtual keyboard, is injected: adb, the phone remote, the system keyboard)
+        return deviceId >= 0 && (flags & KeyEvent.FLAG_SOFT_KEYBOARD) == 0;
     }
 
     /**
@@ -103,6 +105,19 @@ final class RemoteKeys {
         if (k < KeyEvent.KEYCODE_DPAD_UP || k > KeyEvent.KEYCODE_DPAD_RIGHT || e.getDeviceId() == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) return e;
         return new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), k, e.getRepeatCount(), e.getMetaState(),
                 android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, e.getScanCode(), e.getFlags(), android.view.InputDevice.SOURCE_DPAD);
+    }
+
+    /** 23/12: the code a key gets on the activity's last route (the official player's page, a full-screen view): a
+     *  system-navigation arrow is an arrow and a remote's Select is OK there too, as in our page; numpad Enter stays (the
+     *  service's page knows it as Enter). */
+    static int forView(int k) { return k == KeyEvent.KEYCODE_NUMPAD_ENTER ? k : normalize(k); }
+
+    /** 23/12: a key on the activity's last route: forView, then unpad. The official player's WebView and the full-screen
+     *  view are no TnWebView: a service page that listens for game pads took a game-pad remote's arrows there as well. */
+    static KeyEvent plain(KeyEvent e) {
+        int k = e.getKeyCode(), n = forView(k);
+        return unpad(n == k ? e : new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), n, e.getRepeatCount(), e.getMetaState(),
+                e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource()));
     }
 
     // ------------------------------------------------------------------ 11.4.4: the persistent journal (RemoteJournal)

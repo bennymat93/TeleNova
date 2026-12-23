@@ -440,6 +440,7 @@ public class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);
         if (has) ui.post(this::refocusKeys);
+        else hatRelease();                                 // 23/12: a held hat does not repeat on behind a dialog / another app
     }
 
     /** 11.6.0: the view that should hear the remote has the focus (the page, the full-screen view, the official player). */
@@ -1161,7 +1162,7 @@ public class MainActivity extends Activity {
             return true;
         }
         // voice search on a remote / car: the page's own search by voice (TeleNovaNative.voice) - a key the page does not use
-        if ((k == KeyEvent.KEYCODE_SEARCH || k == KeyEvent.KEYCODE_VOICE_ASSIST) && web != null && customView == null) {
+        if ((k == KeyEvent.KEYCODE_SEARCH || k == KeyEvent.KEYCODE_VOICE_ASSIST) && web != null && customView == null && !(official != null && official.isOpen())) {   // 23/12: not under the official player (a search hidden under it)
             if (e.getAction() == KeyEvent.ACTION_UP) web.evaluateJavascript("try{window.dispatchEvent(new CustomEvent('tn-voice-key'))}catch(e){}", null);
             return true;
         }
@@ -1206,7 +1207,9 @@ public class MainActivity extends Activity {
             if (k == KeyEvent.KEYCODE_BUTTON_SELECT || k == KeyEvent.KEYCODE_NUMPAD_ENTER)
                 return web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_DPAD_CENTER, e.getRepeatCount(), e.getMetaState()));
         }
-        return super.dispatchKeyEvent(e);
+        // 23/12: the official player's page and the full-screen view get the arrows with no device behind them (a service
+        // page that listens for game pads took the Google TV remote's arrows there), a remote's Select / system arrows as OK / arrows
+        return super.dispatchKeyEvent(RemoteKeys.plain(e));
     }
 
     private static boolean isMediaKey(int k) {
@@ -1243,24 +1246,52 @@ public class MainActivity extends Activity {
 
     /** V10: a car's rotary knob (and similar encoders): one step = one D-pad move in the page (clockwise = down). */
     private int hatDown;   // the D-pad key a hat axis holds down now (0 = centre)
+    // 23/12: a held hat repeats like a held D-pad key (as Android's own hat-to-key conversion does, which this one replaces):
+    // a game pad's D-pad moved one row of a list however long it was held
+    private long hatAt;    // when the hat key went down
+    private int hatRep;    // its repeats so far
+    private final Runnable hatRepeat = new Runnable() {
+        @Override public void run() {
+            if (hatDown == 0 || web == null) return;
+            if (customView != null || (official != null && official.isOpen())) { hatRelease(); return; }
+            web.dispatchKeyEvent(new KeyEvent(hatAt, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, hatDown, ++hatRep));
+            ui.postDelayed(this, android.view.ViewConfiguration.getKeyRepeatDelay());
+        }
+    };
+
+    /** 23/12: a held hat lets go when its keys stop reaching the page (the window lost them, a full screen, the official
+     *  player): the page hears the key go up, the repeats stop. */
+    private void hatRelease() {
+        ui.removeCallbacks(hatRepeat);
+        if (hatDown != 0 && web != null) web.dispatchKeyEvent(new KeyEvent(hatAt, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, hatDown, 0));
+        hatDown = 0; hatRep = 0;
+    }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent ev) {
         if (!ev.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) RemoteKeys.motion(ev, customView == null ? playerNow() : "fullscreen");
         // 11.4.3: a remote / game pad that sends its D-pad as a hat axis (joystick / game-pad source): D-pad keys for the page
-        if (web != null && customView == null && ev.getActionMasked() == MotionEvent.ACTION_MOVE
+        // 23/12: not while the official player is open: the hat moved the focus to our page under it (the service's page
+        // heard nothing, ours moved unseen); there the event goes on and Android turns it into D-pad keys for that page
+        boolean offOpen = official != null && official.isOpen();
+        if (web != null && customView == null && !offOpen && ev.getActionMasked() == MotionEvent.ACTION_MOVE
                 && (ev.isFromSource(InputDevice.SOURCE_JOYSTICK) || ev.isFromSource(InputDevice.SOURCE_GAMEPAD) || ev.isFromSource(InputDevice.SOURCE_DPAD))) {
             int key = RemoteKeys.hatKey(ev.getAxisValue(MotionEvent.AXIS_HAT_X), ev.getAxisValue(MotionEvent.AXIS_HAT_Y));
             if (key != hatDown) {
                 long t = SystemClock.uptimeMillis();
                 if (!web.hasFocus()) web.requestFocus();
-                if (hatDown != 0) web.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, hatDown, 0));
-                if (key != 0) web.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, key, 0));
+                ui.removeCallbacks(hatRepeat);
+                if (hatDown != 0) web.dispatchKeyEvent(new KeyEvent(hatAt, t, KeyEvent.ACTION_UP, hatDown, 0));
+                if (key != 0) {
+                    web.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, key, 0));
+                    hatAt = t; hatRep = 0;
+                    ui.postDelayed(hatRepeat, android.view.ViewConfiguration.getKeyRepeatTimeout());
+                }
                 hatDown = key;
                 return true;
             }
             if (key != 0) return true;                     // held hat: never left unhandled (the system would synthesize a second D-pad press)
         }
-        if (web != null && customView == null && ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) && ev.getAction() == MotionEvent.ACTION_SCROLL) {
+        if (web != null && customView == null && !offOpen && ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) && ev.getAction() == MotionEvent.ACTION_SCROLL) {
             float v = ev.getAxisValue(MotionEvent.AXIS_SCROLL);
             if (v != 0) {
                 int key = v < 0 ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP;

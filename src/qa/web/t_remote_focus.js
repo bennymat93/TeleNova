@@ -19,7 +19,7 @@ ok(/official\.isOpen\(\) && !officialFs\) return/.test(rf), 'refocus leaves the 
 ok(/customView != null\) \{ if \(!customView\.hasFocus\(\)\) \{ customView\.setFocusable\(true\); customView\.requestFocus\(\); \} return; \}/.test(rf), 'refocus: the full-screen view in full screen');
 ok(/if \(!web\.hasFocus\(\)\) web\.requestFocus\(\);/.test(rf), 'refocus: the page otherwise');
 const ak = body(act, 'private boolean activityKey(KeyEvent e)');
-const fsAt = ak.indexOf('navKey(k) && customView != null && !officialFs && !customView.hasFocus()'), sup = ak.lastIndexOf('return super.dispatchKeyEvent(e);');
+const fsAt = ak.indexOf('navKey(k) && customView != null && !officialFs && !customView.hasFocus()'), sup = ak.lastIndexOf('return super.dispatchKeyEvent(RemoteKeys.plain(e));');
 ok(fsAt > 0 && sup > fsAt && /customView\.requestFocus\(\);/.test(ak.slice(fsAt, fsAt + 200)), 'a D-pad key in full screen moves the focus into the full-screen view before it is dispatched');
 const sc = body(act, 'public void onShowCustomView(View view, CustomViewCallback cb)');
 const add = sc.indexOf('rootView.addView(view'), req = sc.indexOf('view.requestFocus()');
@@ -42,6 +42,23 @@ ok((app.match(/addEventListener\('gamepad/g) || []).length === 1 && !/getGamepad
 const rk = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'android/app/src/main/java/io/github/bennymat93/telenova/RemoteKeys.java'), 'utf8');
 ok(/static KeyEvent unpad\(KeyEvent e\)[\s\S]{0,400}VIRTUAL_KEYBOARD, e\.getScanCode\(\), e\.getFlags\(\), android\.view\.InputDevice\.SOURCE_DPAD\)/.test(rk), 'RemoteKeys.unpad: an arrow goes on with no device behind it');
 ok(/public boolean dispatchKeyEvent\(KeyEvent e\) \{ return super\.dispatchKeyEvent\(RemoteKeys\.unpad\(e\)\); \}/.test(act) && /super\.dispatchKeyEvent\(RemoteKeys\.unpad\(n == k \? e :/.test(act), 'every arrow into the WebView goes through unpad');
+
+// ---- 23/12: the routes that are no TnWebView (the official player's page, a full-screen view) unpad too
+ok(/static KeyEvent plain\(KeyEvent e\)[\s\S]{0,300}return unpad\(/.test(rk), 'RemoteKeys.plain ends in unpad');
+ok(/\n        return super\.dispatchKeyEvent\(RemoteKeys\.plain\(e\)\);\n    \}\s*$/.test(ak), "activityKey's last route: plain (arrows with no device, Select = OK)");
+ok(!/return super\.dispatchKeyEvent\(e\);/.test(ak), 'no raw key on any route of activityKey');
+// ---- 23/12: a hat (game pad D-pad, joystick-mode remote): not into our page under the official player; held = repeats
+const gm = body(act, 'public boolean dispatchGenericMotionEvent(MotionEvent ev)');
+ok(/boolean offOpen = official != null && official\.isOpen\(\);/.test(gm) && (gm.match(/customView == null && !offOpen/g) || []).length === 2, 'hat / rotary keys never go to the page under the official player');
+ok(/ui\.postDelayed\(hatRepeat, android\.view\.ViewConfiguration\.getKeyRepeatTimeout\(\)\)/.test(gm) && /ui\.removeCallbacks\(hatRepeat\)/.test(gm), 'a held hat repeats, a moved one stops the repeats');
+const hr = body(act, 'private final Runnable hatRepeat');
+ok(/customView != null \|\| \(official != null && official\.isOpen\(\)\)\) \{ hatRelease\(\); return; \}/.test(hr) && /\+\+hatRep/.test(hr) && /getKeyRepeatDelay\(\)/.test(hr), 'hat repeat: stops for a full screen / the official player');
+ok(/else hatRelease\(\);/.test(wf), 'a held hat lets go when the window loses the keys');
+// ---- 23/12: the download PIN dialog: Enter of a keyboard / remote (key down + key up) submits once
+const up = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/io/github/bennymat93/telenova/Updater.java'), 'utf8');
+const wp = body(up, 'private static void withPin(');
+ok(/final boolean\[\] sent = \{false\};/.test(wp) && /if \(sent\[0\]\) return;/.test(wp) && wp.indexOf('sent[0] = true;') > wp.indexOf('if (!DlPin.valid(pin))'), 'PIN: one download per PIN, a too short one can be typed again');
+ok(/setOnEditorActionListener\(\(v, id, ev\) -> \{ if \(ev == null \|\| ev\.getAction\(\) == android\.view\.KeyEvent\.ACTION_DOWN\) done\.run\(\);/.test(wp), 'PIN: the key-up half of Enter does not submit');
 
 console.log(fails ? `t_remote_focus: ${fails}/${n} FAILED` : `t_remote_focus OK (${n})`);
 process.exit(fails ? 1 : 0);

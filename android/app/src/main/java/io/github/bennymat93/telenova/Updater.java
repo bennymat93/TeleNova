@@ -122,15 +122,20 @@ final class Updater {
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.ok, null)          // set below: a too-short PIN keeps the dialog open
                 .create();
+        // 23/12: once only. A keyboard's / remote's Enter reaches the listener below twice (key down and key up): the same
+        // PIN started two downloads, two progress windows, two requests to the Worker
+        final boolean[] sent = {false};
         final Runnable done = () -> {
+            if (sent[0]) return;
             String pin = DlPin.clean(in.getText());
             if (!DlPin.valid(pin)) { Toast.makeText(a, R.string.upd_pin_short, Toast.LENGTH_SHORT).show(); return; }
+            sent[0] = true;
             try { sp.edit().putString(DlPin.PREF, pin).apply(); } catch (Exception e) { /* asked again next time */ }
             close(dlg);
             cb.ready(pin);
         };
         // OK / Enter on the remote, or "done" on the on-screen keyboard
-        in.setOnEditorActionListener((v, id, ev) -> { done.run(); return true; });
+        in.setOnEditorActionListener((v, id, ev) -> { if (ev == null || ev.getAction() == android.view.KeyEvent.ACTION_DOWN) done.run(); return true; });
         dlg.setOnShowListener(d -> {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> done.run());
             in.requestFocus();
