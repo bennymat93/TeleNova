@@ -2,7 +2,8 @@
 // 11.4.4 remote log (docs/REMOTE_LOG.md): every key the page receives (physical remote, phone remote app, keyboard),
 // what happened with it (focus moved / action taken), plus the Android app's native journal (RemoteJournal.java, every
 // key / motion event with its route) merged by time, with automatic warnings that name the likely cause.
-// Settings > Device check row > "Remote log" (#/remotelog): view, Clear, Send (PC server /remotelog, share sheet, copy).
+// Settings > Device check row > "Remote log" (#/remotelog): view, Clear, Send (PC server /remotelog, share sheet, file,
+// copy), Save as a file. 23/12: logsync.js (TNLogSync) saves the file and keeps the owner's copy (Settings > Log sync).
 // Privacy: never a typed character - a printable key in a text box is kept as "char" with no code / keyCode.
 //
 //   self.TNRemoteLog = {
@@ -53,7 +54,9 @@
     const t = env.now();
     if (lastWarn[code] && t - lastWarn[code] < WARN_GAP) return null;
     lastWarn[code] = t;
-    return record(Object.assign({type: 'warn', code, msg, cause}, extra || {}));
+    const w = record(Object.assign({type: 'warn', code, msg, cause}, extra || {}));
+    try { if (G.TNLogSync && G.TNLogSync.note) G.TNLogSync.note('remote'); } catch (e) { /* never a fault */ }   // 23/12: the owner's copy follows
+    return w;
   }
 
   // a short, text-free description of an element: tag#id.class (no value, no text)
@@ -183,10 +186,12 @@
     return lines.join('\n') + '\n';
   }
 
-  function native() {
+  // o.noSnap: no session snapshot first (the automatic copy of logsync.js: one snapshot every 10 minutes would fill
+  // the app's journal with its own entries)
+  function native(o) {
     const S = G.TNShell;
     if (!S || !S.remoteLog) return Promise.resolve([]);
-    try { if (S.remoteLogSnap) S.remoteLogSnap('page'); } catch (e) { /* old app */ }
+    try { if (S.remoteLogSnap && !(o && o.noSnap)) S.remoteLogSnap('page'); } catch (e) { /* old app */ }
     return Promise.resolve(S.remoteLog()).then((v) => (Array.isArray(v) ? v : typeof v === 'string' ? JSON.parse(v || '[]') : [])).catch(() => []);
   }
 
@@ -197,8 +202,8 @@
     try { scr = G.screen.width + 'x' + G.screen.height + ' dpr ' + G.devicePixelRatio + ' html.' + String(G.document.documentElement.className || '').split(/\s+/).filter((c) => /^(dpad|tv|osk_on|touch|pointer)/.test(c)).join('.'); } catch (e) { /* none */ }
     return 'BN Stream remote log | web ' + ver + ' | shell ' + shellName() + ' | remoteNav ' + navOn() + ' | ' + scr + '\nUA: ' + ua;
   }
-  async function full() {
-    const all = merge(list(), await native());
+  async function full(o) {
+    const all = merge(list(), await native(o));
     return text(all, header());
   }
 
@@ -221,7 +226,9 @@
     return '';
   }
   async function share(body) {
-    const S = G.TNShell, name = 'remote_log_' + iso(env.now()).replace(/[: ]/g, '-').slice(0, 19) + '.txt';
+    const S = G.TNShell, L = G.TNLogSync;
+    let name = 'remote_log_' + iso(env.now()).replace(/[: ]/g, '-').slice(0, 19) + '.txt';
+    try { if (L && L.fileName) name = L.fileName('remote'); } catch (e) { /* the old name */ }   // 23/12: telenova_remote_<device>_<date_time>.txt
     if (S && S.remoteLogShare) { const ok = await S.remoteLogShare(name, body); if (ok) return 'share'; }
     const N = G.navigator;
     try {
@@ -238,13 +245,21 @@
     try { await G.navigator.clipboard.writeText(body); return true; } catch (e) { return false; }
   }
   function say(msg, kind) { try { G.TN.toast(msg, {kind: kind || 'ok'}); } catch (e) { /* no UI */ } }
-  // Send: PC server first, else the share sheet, else copy. Sync answer 1 (the native Diagnostics screen reads it).
+  // 23/12: Save as a file (logsync.js: the same way on every device; it says where the file went)
+  async function toFile(body) {
+    let L = G.TNLogSync;
+    if (!L && G.TN && typeof G.TN.load === 'function') { try { await G.TN.load('logsync'); } catch (e) { /* not there */ } L = G.TNLogSync; }
+    if (!L || typeof L.save !== 'function') return '';
+    try { return await L.save('remote', body); } catch (e) { return ''; }
+  }
+  // Send: PC server first, else the share sheet, else a file, else copy. Sync answer 1 (the native Diagnostics screen reads it).
   function send(why, how) {
     (async () => {
       record({type: 'note', msg: 'send ' + (why || '') + ' ' + (how || 'auto')});
       const body = await full();
       if (!how || how === 'pc') { const f = await toPc(body); if (f) return say(tt('rl_sent_pc', f)); if (how === 'pc') return say(tt('rl_no_pc'), 'err'); }
-      if (!how || how === 'share') { if (await share(body)) return; }
+      if (!how || how === 'share') { const s = await share(body); if (s) return; }
+      if (!how || how === 'file') { if (await toFile(body)) return; }
       if (await copy(body)) say(tt('rl_copied'));
     })().catch(() => {});
     return 1;
@@ -272,14 +287,14 @@
     const TN = G.TN;
     if (!TN || !TN.registerPage) return;
     TN.i18n.add({
-      he: {rl_title: 'יומן שלט', rl_hint: 'כל לחיצה של שלט פיזי או אפליקציית שלט שהאפליקציה קיבלה, ומה קרה איתה. נשמר רק במכשיר הזה (300 אחרונות בדף, 500 באפליקציה). אין כאן טקסט שהוקלד. "שליחה" שולחת לשרת המחשב אם הוגדר, אחרת לשיתוף.',
-        rl_send: 'שליחה', rl_pc: 'לשרת המחשב', rl_share: 'שיתוף', rl_copy: 'העתקה', rl_clear: 'ניקוי', rl_refresh: 'רענון', rl_warn: 'אזהרות', rl_none: 'אין עדיין אירועים. לחצו כמה מקשים בשלט וחזרו לכאן.',
+      he: {rl_title: 'יומן שלט', rl_hint: 'כל לחיצה של שלט פיזי או אפליקציית שלט שהאפליקציה קיבלה, ומה קרה איתה. נשמר במכשיר הזה (300 אחרונות בדף, 500 באפליקציה); עותק עובר רק ל-Google Drive או לטלגרם שלכם כשסנכרון היומנים פועל (הגדרות > האפליקציה). אין כאן טקסט שהוקלד. "שליחה" שולחת לשרת המחשב אם הוגדר, אחרת לשיתוף.',
+        rl_send: 'שליחה', rl_save: 'שמירה כקובץ', rl_pc: 'לשרת המחשב', rl_share: 'שיתוף', rl_copy: 'העתקה', rl_clear: 'ניקוי', rl_refresh: 'רענון', rl_warn: 'אזהרות', rl_none: 'אין עדיין אירועים. לחצו כמה מקשים בשלט וחזרו לכאן.',
         rl_sent_pc: 'נשלח למחשב: %s', rl_no_pc: 'שרת המחשב לא ענה', rl_copied: 'היומן הועתק', rl_cleared: 'היומן נוקה', rl_count: '%s אירועים'},
-      en: {rl_title: 'Remote log', rl_hint: 'Every press of a physical remote or a remote app the app received, and what happened with it. Kept on this device only (last 300 in the page, 500 in the app). No typed text is kept. "Send" goes to the PC server when set, else to sharing.',
-        rl_send: 'Send', rl_pc: 'To the PC server', rl_share: 'Share', rl_copy: 'Copy', rl_clear: 'Clear', rl_refresh: 'Refresh', rl_warn: 'Warnings', rl_none: 'No events yet. Press a few keys on the remote and come back.',
+      en: {rl_title: 'Remote log', rl_hint: 'Every press of a physical remote or a remote app the app received, and what happened with it. Kept on this device (last 300 in the page, 500 in the app); a copy goes only to your own Google Drive or Telegram when Log sync is on (Settings > The app). No typed text is kept. "Send" goes to the PC server when set, else to sharing.',
+        rl_send: 'Send', rl_save: 'Save as a file', rl_pc: 'To the PC server', rl_share: 'Share', rl_copy: 'Copy', rl_clear: 'Clear', rl_refresh: 'Refresh', rl_warn: 'Warnings', rl_none: 'No events yet. Press a few keys on the remote and come back.',
         rl_sent_pc: 'Sent to the PC: %s', rl_no_pc: 'The PC server did not answer', rl_copied: 'The log was copied', rl_cleared: 'The log was cleared', rl_count: '%s events'},
-      ru: {rl_title: 'Журнал пульта', rl_hint: 'Каждое нажатие физического пульта или приложения-пульта, полученное приложением, и что с ним произошло. Хранится только на этом устройстве (300 последних на странице, 500 в приложении). Набранный текст не сохраняется. «Отправить» - на сервер ПК, если задан, иначе через «Поделиться».',
-        rl_send: 'Отправить', rl_pc: 'На сервер ПК', rl_share: 'Поделиться', rl_copy: 'Копировать', rl_clear: 'Очистить', rl_refresh: 'Обновить', rl_warn: 'Предупреждения', rl_none: 'Событий пока нет. Нажмите несколько кнопок пульта и вернитесь сюда.',
+      ru: {rl_title: 'Журнал пульта', rl_hint: 'Каждое нажатие физического пульта или приложения-пульта, полученное приложением, и что с ним произошло. Хранится на этом устройстве (300 последних на странице, 500 в приложении); копия попадает только в ваш Google Drive или Telegram, когда включена синхронизация журналов (Настройки > Приложение). Набранный текст не сохраняется. «Отправить» - на сервер ПК, если задан, иначе через «Поделиться».',
+        rl_send: 'Отправить', rl_save: 'Сохранить в файл', rl_pc: 'На сервер ПК', rl_share: 'Поделиться', rl_copy: 'Копировать', rl_clear: 'Очистить', rl_refresh: 'Обновить', rl_warn: 'Предупреждения', rl_none: 'Событий пока нет. Нажмите несколько кнопок пульта и вернитесь сюда.',
         rl_sent_pc: 'Отправлено на ПК: %s', rl_no_pc: 'Сервер ПК не ответил', rl_copied: 'Журнал скопирован', rl_cleared: 'Журнал очищен', rl_count: 'Событий: %s'}
     });
     const t = (k, a) => TN.t(k, a);
@@ -318,11 +333,13 @@
       acts.append(TN.button('btn', t('rl_send'), () => send('page')),
         TN.button('btn ghost', t('rl_pc'), () => send('page', 'pc')),
         TN.button('btn ghost', t('rl_share'), () => send('page', 'share')),
+        TN.button('btn ghost', t('rl_save'), () => send('page', 'file')),
         TN.button('btn ghost', t('rl_copy'), async () => { if (await copy(await full())) say(t('rl_copied')); }),
         TN.button('btn ghost', t('rl_refresh'), () => draw()),
         TN.button('btn ghost', t('rl_clear'), () => { clear(); say(t('rl_cleared')); draw(); }));
       view.append(acts, body);
       draw();
+      try { if (G.TNLogSync && G.TNLogSync.opened) G.TNLogSync.opened('remote'); } catch (e) { /* no copy now */ }
     });
   }
 

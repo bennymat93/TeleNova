@@ -2559,7 +2559,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.6.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.7.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3249,7 +3249,10 @@ function pageSettings(arg) {
       dcA.className = 'btn'; dcA.href = '#/devcheck'; dcA.textContent = dcT[0];
       flA.className = 'btn ghost'; flA.href = '#/faults'; flA.textContent = dcT[2];
       rlA.className = 'btn ghost'; rlA.href = '#/remotelog'; rlA.textContent = dcT[3];        // 11.4.4: remote log (web/remotelog.js)
-      l.append(setRow(dcT[0], dcT[1], [dcA, flA, rlA], true));
+      const dcRow = setRow(dcT[0], dcT[1], [dcA, flA, rlA], true);
+      l.append(dcRow);
+      // 23/12 (owner): Log sync - this device's fault log and remote log copied to his Google Drive / Telegram (logsync.js)
+      if (!SAFE) loadModule('logsync').then(() => { const L = self.TNLogSync; if (L && L.settingsRow && dcRow.isConnected) dcRow.after(L.settingsRow({setRow, seg})); }).catch(() => {});
     }
     // V9.4: credits and licences (TMDB notice and logo, open-data licences) - stats.js draws them
     const ch = document.createElement('h2');
@@ -3453,6 +3456,7 @@ const MODULES = {
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
   freevid: {pages: [], kinds: ['source', 'search']},                            // 11.5.0: PeerTube + Wikimedia Commons (free, no key)
   remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)
+  logsync: {pages: [], kinds: []},                                             // 23/12: the two logs saved as a file / copied to Drive and Telegram (window.TNLogSync; 12 s after start)
   marks: {pages: ['continue'], kinds: []},                                     // 11.6.0: Continue watching (#/continue, window.TNMarks; loaded 1.5 s after start)
 };
 const MODULE_OF = {};
@@ -4709,6 +4713,9 @@ setTimeout(() => { if (self.TNSafe && TNSafe.booted) TNSafe.booted(); }, 8000);
 // 9.4.9: the local fault log (faultlog.js) starts once the app is up and idle - after booted(), so it can never count
 // towards safe mode; it takes what safe.js captured so far and listens from here on. Nothing is sent anywhere.
 setTimeout(() => { loadModule('faultlog').catch(() => {}); }, 9000);
+// 23/12 (owner): the logs' copy to his Google Drive / Telegram (logsync.js; it waits 3 more minutes before its first
+// look, never during a video start, never with Data Saver). Not in safe mode: it is a background task.
+if (!SAFE) setTimeout(() => { loadModule('logsync').catch(() => {}); }, 12000);
 // 11.4.4: the remote log (remotelog.js) records keys from early on - a module, so the start-up script budget holds
 setTimeout(() => { loadModule('remotelog').catch(() => {}); }, 1200);
 // 11.6.0: the marks (Continue watching) answer the player at its start (the place to start at): loaded early, not on the first visit of #/continue

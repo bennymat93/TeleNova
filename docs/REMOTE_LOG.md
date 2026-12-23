@@ -52,7 +52,15 @@ Each warning is written at most once per 5 minutes per code.
   Send (falls back to the Android share sheet with the native journal), Refresh, Clear (clears both).
 - **Send** order: (a) POST to the PC subtitle server if `subs_server_url` is set (on the website also 127.0.0.1:8765)
   -> file `C:\Users\<user>\kodi-build\server\remotelogs\remote_<date>_<time>_<device>.txt` (newest 60 kept);
-  (b) Android share sheet (`TNShell.remoteLogShare`) or `navigator.share` with a .txt file; (c) copy to the clipboard.
+  (b) Android share sheet (`TNShell.remoteLogShare`) or `navigator.share` with a .txt file; (c) 23/12: a saved file
+  (web/logsync.js); (d) copy to the clipboard.
+- 23/12 **Save as a file** (this page and the fault log page): `telenova_remote_<device>_<yyyy-mm-dd_HHMM>.txt` /
+  `telenova_faults_...` - Android app: its folder > Downloads (the app says where, "Files" opens it); iPhone / iPad:
+  Files > BN Stream (with a share button); Mac app: the save panel; browsers: Downloads.
+- 23/12 **Log sync** (Settings > The app, per device): Google Drive `BN Stream/logs/remote_<device>.txt` and
+  `faults_<device>.txt`, written over in place (on by default while the device is signed in to Drive), and Telegram
+  Saved Messages once a day when changed (off by default, `TG_DEFAULT` in web/logsync.js). The automatic copy calls
+  `TNRemoteLog.full({noSnap: true})`: no session snapshot is added to the app's journal for it.
 - Ask the owner: "Settings > Remote log > Send" right after reproducing the problem (press the failing keys 5-10
   times first). Over the PC server the file lands in `remotelogs/` with no further step.
 - Developer bridge: `TNShell.remoteLog()` (JSON array of the native journal), `remoteLogClear()`, `remoteLogSnap(why)`,

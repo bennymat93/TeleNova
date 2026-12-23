@@ -10,8 +10,9 @@
 // each with: first time, last time, route, short message, repeat count (the same fault is ONE entry), app version.
 // Privacy: every message goes through redact() - an address keeps origin + path only (no query, no fragment, no user
 // info), key=value secrets and anything that looks like a key / token / id are replaced by ***. The key is outside the
-// bn_* / tn_* names, so sync, Transfer and backup never see it. NOTHING here is ever sent anywhere: this file has no
-// fetch / XHR / beacon / WebSocket (src/qa/web/t_faultlog.js checks that).
+// bn_* / tn_* names, so sync, Transfer and backup never see it. This file sends nothing itself: it has no fetch / XHR /
+// beacon / WebSocket (src/qa/web/t_faultlog.js checks that). 23/12: "Save as a file" and the owner's own copy of the
+// log (Settings > Log sync: his Google Drive / Telegram Saved Messages) are logsync.js's (TNLogSync), which takes text().
 // Failure-proof: every entry point is wrapped; an exception in here never reaches the app.
 // Node: module.exports = the pure core (src/qa/web/t_faultlog.js).
 (function (root) {
@@ -137,6 +138,7 @@
         s.list.push(e);
         if (s.list.length > max) s.list = s.list.slice(-max);
         touch();
+        if (o.onAdd) { try { o.onAdd(e); } catch (x) { /* never */ } }
         return e;
       } catch (e) { return null; }
     }
@@ -257,7 +259,7 @@
   const iso = (t) => { try { return new Date(t).toISOString().replace('T', ' ').slice(0, 19) + 'Z'; } catch (e) { return ''; } };
   function text(list, meta) {
     meta = meta || {};
-    const lines = ['TeleNova fault log (kept on this device only)', 'app ' + word(meta.version, 16) + ' | ' + iso(meta.now || Date.now()) + ' | entries ' + (list || []).length];
+    const lines = ['TeleNova fault log (from this device)', 'app ' + word(meta.version, 16) + ' | ' + iso(meta.now || Date.now()) + ' | entries ' + (list || []).length];
     for (const e of (list || []).slice().sort((a, b) => (b.u || b.t) - (a.u || a.t))) {
       lines.push([iso(e.u || e.t), word(e.k, 12), 'x' + (Number(e.n) || 1), 'v' + (word(e.v, 16) || '?'), e.r ? '#/' + word(e.r, 20) : '-',
         (word(e.f, 40) || '-') + (Number(e.l) ? ':' + Number(e.l) : ''), redact(e.m, maxOf(e.k))].join(' | '));
@@ -284,7 +286,9 @@
         try { if (kv) kv.setRaw(FL_KEY, s); else ls.setItem(FL_KEY, s); } catch (e) { try { ls.removeItem(FL_KEY); } catch (e2) { /* blocked */ } }
       },
       version: (TN && TN.version) || root.WEB_VERSION || '',
-      route: () => { try { return String((root.location && root.location.hash) || '').replace(/^#\/?/, '').split(/[\/?]/)[0]; } catch (e) { return ''; } }
+      route: () => { try { return String((root.location && root.location.hash) || '').replace(/^#\/?/, '').split(/[\/?]/)[0]; } catch (e) { return ''; } },
+      // 23/12: a new fault -> logsync.js copies the log a little later (when the owner's copy is on)
+      onAdd: () => { try { if (root.TNLogSync && root.TNLogSync.note) root.TNLogSync.note('faults'); } catch (e) { /* never a fault */ } }
     });
     const sync = () => { try { return attachOnce(); } catch (e) { return null; } };
     let attached = false;
@@ -308,17 +312,17 @@
 
     if (!TN || !TN.registerPage) return;
     TN.i18n.add({
-      he: {fl_title: 'יומן תקלות', fl_hint: 'תקלות שהאפליקציה זיהתה במכשיר הזה, ופעולות התיקון העצמי שלה. היומן נשמר רק כאן ולא נשלח לשום מקום. כתובות נשמרות בלי פרמטרים, ומפתחות או מזהים מוסתרים.',
+      he: {fl_title: 'יומן תקלות', fl_hint: 'תקלות שהאפליקציה זיהתה במכשיר הזה, ופעולות התיקון העצמי שלה. היומן נשמר במכשיר; עותק שלו עובר רק ל-Google Drive או לטלגרם שלכם, כשסנכרון היומנים פועל (הגדרות > האפליקציה). כתובות נשמרות בלי פרמטרים, ומפתחות או מזהים מוסתרים.',
         fl_empty: 'אין תקלות רשומות', fl_empty_txt: 'כשתקרה תקלה היא תופיע כאן, עם השעה, המסך והגרסה.', fl_copy: 'העתקת היומן', fl_export: 'שמירה כקובץ', fl_clear: 'ניקוי היומן',
         fl_clear_q: 'לנקות את יומן התקלות?', fl_clear_txt: 'כל הרשומות יימחקו מהמכשיר הזה.', fl_cleared: 'היומן נוקה', fl_sum: '%s תקלות שונות · %s אירועים בסך הכול', fl_times: '%s פעמים',
         fl_first: 'לראשונה: %s', fl_screen: 'מסך: %s', fl_ver: 'גרסה %s', fl_devcheck: 'בדיקת מכשיר', fl_saved: 'הקובץ נשמר',
         fl_k_error: 'שגיאה', fl_k_rejection: 'פעולה שנכשלה', fl_k_module: 'טעינת רכיב', fl_k_route: 'טעינת מסך', fl_k_guard: 'פעולה מוגנת', fl_k_report: 'דיווח', fl_k_player: 'נגן', fl_k_repair: 'תיקון עצמי'},
-      en: {fl_title: 'Fault log', fl_hint: 'Faults the app noticed on this device, and its own repair actions. The log is kept here only and is never sent anywhere. Addresses are kept without parameters; keys and ids are hidden.',
+      en: {fl_title: 'Fault log', fl_hint: 'Faults the app noticed on this device, and its own repair actions. The log is kept on this device; a copy goes only to your own Google Drive or Telegram, when Log sync is on (Settings > The app). Addresses are kept without parameters; keys and ids are hidden.',
         fl_empty: 'No faults recorded', fl_empty_txt: 'When a fault happens it shows here, with the time, the screen and the version.', fl_copy: 'Copy the log', fl_export: 'Save as a file', fl_clear: 'Clear the log',
         fl_clear_q: 'Clear the fault log?', fl_clear_txt: 'Every entry is removed from this device.', fl_cleared: 'The log was cleared', fl_sum: '%s different faults · %s events in all', fl_times: '%s times',
         fl_first: 'First seen: %s', fl_screen: 'Screen: %s', fl_ver: 'Version %s', fl_devcheck: 'Device check', fl_saved: 'The file was saved',
         fl_k_error: 'Error', fl_k_rejection: 'Failed action', fl_k_module: 'Component load', fl_k_route: 'Screen load', fl_k_guard: 'Guarded action', fl_k_report: 'Report', fl_k_player: 'Player', fl_k_repair: 'Self-repair'},
-      ru: {fl_title: 'Журнал сбоев', fl_hint: 'Сбои, которые приложение заметило на этом устройстве, и его действия по самовосстановлению. Журнал хранится только здесь и никуда не отправляется. Адреса сохраняются без параметров, ключи и идентификаторы скрыты.',
+      ru: {fl_title: 'Журнал сбоев', fl_hint: 'Сбои, которые приложение заметило на этом устройстве, и его действия по самовосстановлению. Журнал хранится на этом устройстве; копия попадает только в ваш Google Drive или Telegram, когда включена синхронизация журналов (Настройки > Приложение). Адреса сохраняются без параметров, ключи и идентификаторы скрыты.',
         fl_empty: 'Сбоев не записано', fl_empty_txt: 'Когда произойдёт сбой, он появится здесь - со временем, экраном и версией.', fl_copy: 'Скопировать журнал', fl_export: 'Сохранить в файл', fl_clear: 'Очистить журнал',
         fl_clear_q: 'Очистить журнал сбоев?', fl_clear_txt: 'Все записи будут удалены с этого устройства.', fl_cleared: 'Журнал очищен', fl_sum: 'Разных сбоев: %s · всего событий: %s', fl_times: '%s раз',
         fl_first: 'Впервые: %s', fl_screen: 'Экран: %s', fl_ver: 'Версия %s', fl_devcheck: 'Проверка устройства', fl_saved: 'Файл сохранён',
@@ -335,11 +339,18 @@
         '.fl_meta{margin:0;color:var(--muted);font-size:.85em}.fl_n{font-weight:700}.fl_fix{background:var(--panel2);color:var(--muted)}';
       document.head.append(s);
     }
+    // 23/12: logsync.js saves it the same way on every device (the Android app's folder, the iPhone / Mac apps' Files /
+    // save panel, a browser's downloads, else the share sheet or a copy) under telenova_faults_<device>_<date_time>.txt.
+    // Without it (an old cached copy): a plain download, as before.
     function saveFile(body) {
+      const L = root.TNLogSync;
+      if (L && typeof L.save === 'function') return L.save('faults', body);
       const a = el('a'), url = URL.createObjectURL(new Blob([body], {type: 'text/plain;charset=utf-8'}));
       a.href = url; a.download = 'telenova_faults_' + new Date().toISOString().slice(0, 10) + '.txt';
       document.body.append(a); a.click(); a.remove();
-      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* gone */ } }, 4000);
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* gone */ } }, 30000);
+      TN.toast(t('fl_saved'), {kind: 'ok'});
+      return Promise.resolve('download');
     }
     function pageFaults() {
       TN.page('faults', t('fl_title'));
@@ -371,7 +382,9 @@
           body.append(ul);
         };
         const copyB = TN.button('btn', t('fl_copy'), () => { try { TN.copy(api.text()); } catch (e) { /* nothing to copy */ } });
-        const expB = TN.button('btn ghost', t('fl_export'), () => { try { saveFile(api.text()); TN.toast(t('fl_saved'), {kind: 'ok'}); } catch (e) { try { TN.copy(api.text()); } catch (e2) { /* nothing */ } } });
+        const expB = TN.button('btn ghost', t('fl_export'), () => {
+          try { Promise.resolve(saveFile(api.text())).catch(() => { try { TN.copy(api.text()); } catch (e2) { /* nothing */ } }); } catch (e) { try { TN.copy(api.text()); } catch (e2) { /* nothing */ } }
+        });
         const clrB = TN.button('btn ghost', t('fl_clear'), async () => {
           const yes = await TN.confirm({title: t('fl_clear_q'), text: t('fl_clear_txt'), ok: t('fl_clear'), danger: true});
           if (!yes) return;
@@ -381,6 +394,7 @@
         acts.append(copyB, expB, clrB, dc);
         view.append(acts, body);
         draw();
+        try { if (root.TNLogSync && root.TNLogSync.opened) root.TNLogSync.opened('faults'); } catch (e) { /* no copy now */ }
       } catch (e) {
         view.append(el('p', 'hint', t('core_load_fail')));
       }

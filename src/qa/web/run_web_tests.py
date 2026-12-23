@@ -297,6 +297,9 @@ def main():
         # 23/12: the owner's car log (Real-Debrid start on mobile data): the AI's sound reads leave the line to a starting
         # picture, the no-sound check counts real playing time (not a resume point), the auto-sync waits for the lead
         run('t_rdstart_2312.js (Node)', [node, os.path.join(HERE, 't_rdstart_2312.js')], quiet=True)
+        # 23/12 (owner): the fault log and the remote log saved as a file on every device, and copied to his Google Drive
+        # (one file per device per log, written over in place) / Telegram Saved Messages (once a day, off by default)
+        run('t_logsync.js (Node)', [node, os.path.join(HERE, 't_logsync.js')], quiet=True)
         static_checks()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

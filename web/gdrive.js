@@ -8,7 +8,7 @@
 //   console) and is sent only in the Authorization header.
 // What it does: account name and space, backup to "BN Stream/Backups" (kept: the newest N), restore, sync of the active
 //   user's favourites / history with "BN Stream/Sync" (the files Kodi's Drive sync keeps), browsing the BN Stream folder,
-//   uploading a video, and PLAYING a Drive video in the site player: a <video> cannot send the Authorization header, so
+//   uploading a video, the diagnostic logs of each device (23/12, logsync.js -> putLog: BN Stream/logs), and PLAYING a Drive video in the site player: a <video> cannot send the Authorization header, so
 //   the bytes are read with Range requests and handed to the page's stream proxy (tgplay.openSource, the service
 //   worker's Range proxy); without a service worker a file up to 300 MB is read whole, a larger one opens in Drive.
 // Note (Google's rule, the same for Kodi): with the drive.file scope an app sees only the files it created. The site and
@@ -667,8 +667,41 @@
       return {ok: false, why: 'error'};
     }
   }
+  // 23/12 SHARED INTERFACE (logsync.js): one diagnostic log of this device -> BN Stream/logs/<name>, written over IN
+  // PLACE: the file id this device kept first (PATCH), else the file of that name in the folder (a device whose
+  // storage was cleared), else a new file. A file the viewer deleted or moved to the bin is made again.
+  // -> {ok: true, id, how: 'update'|'found'|'new'} | {ok: false, why: 'signed_out'|'offline'|'error'}; never throws.
+  function putLog(name, text, id) {
+    return inLine(() => putLogNow(name, text, id)).catch(() => ({ok: false, why: 'error'}));
+  }
+  async function putLogNow(name, text, id) {
+    name = String(name || '');
+    if (!/^[^\/\\]{1,120}\.txt$/.test(name)) return {ok: false, why: 'error'};
+    if (!ready() && !getRt()) return {ok: false, why: 'signed_out'};
+    if (root.navigator && root.navigator.onLine === false) return {ok: false, why: 'offline'};
+    const body = () => new Blob([String(text == null ? '' : text)], {type: 'text/plain'});
+    const over = async (fid) => (await call(UP + '/' + encodeURIComponent(fid) + '?uploadType=media&fields=id,trashed', {method: 'PATCH', headers: {'Content-Type': 'text/plain; charset=utf-8'}, body: body()})).json();
+    try {
+      if (id && idOk(id) && id !== 'root') {
+        try {
+          const j = await over(id);
+          if (j && j.id === id && !j.trashed) return {ok: true, id, how: 'update'};
+        } catch (e) { if (!(e && e.code === 'drive' && / 40[34]$/.test(e.message))) throw e; }   // (gone, or not this app's any more: found / made again)
+      }
+      const dir = await folder('logs');
+      const found = (await list(dir, false, name))[0];
+      if (found && idOk(found.id)) { await over(found.id); return {ok: true, id: found.id, how: 'found'}; }
+      const j = await upload(dir, name, body());
+      return j && idOk(j.id) ? {ok: true, id: j.id, how: 'new'} : {ok: false, why: 'error'};
+    } catch (e) {
+      if (e && e.code === 'expired') return {ok: false, why: 'signed_out'};
+      if ((root.navigator && root.navigator.onLine === false) || e instanceof TypeError) return {ok: false, why: 'offline'};
+      return {ok: false, why: 'error'};
+    }
+  }
   core.userFolder = userFolder;
   core.archiveMarks = archiveMarks;
+  core.putLog = putLog;
 
   // ---- play (K08): Range requests with the header -> the page's stream proxy -> the site player
   let lastStream = null;

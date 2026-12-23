@@ -229,7 +229,7 @@ function ringOn(ls, o) {
   ring.add({k: 'repair', m: 'storage repair: removed 1 corrupt cache values', f: 'safe.js'});
   const txt = F.text(ring.list(), {version: '9.4.8', now: Date.UTC(2026, 11, 7, 10, 0, 0)});
   const lines = txt.split('\n');
-  eq(lines[0], 'TeleNova fault log (kept on this device only)', 'export: the title line');
+  eq(lines[0], 'TeleNova fault log (from this device)', 'export: the title line');
   eq(lines[1], 'app 9.4.8 | 2026-12-07 10:00:00Z | entries 2', 'export: version, time, count');
   ok(/\| repair \| x1 \| v9\.4\.8 \| #\/home \| safe\.js \| storage repair/.test(lines[2]), 'export: newest first, one line per fault');
   ok(/\| error \| x1 \| v9\.4\.8 \| #\/title \| player\.js:9 \| failed https:\/\/h\.example\/a\/b user=\*\*\*$/.test(lines[3]), 'export: file:line and the redacted message');
