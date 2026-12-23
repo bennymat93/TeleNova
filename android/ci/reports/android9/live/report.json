@@ -4,16 +4,347 @@
   "abi": "x86",
   "model": "AOSP on IA Emulator",
   "characteristics": "emulator",
-  "webview": "69.0.3497.100"
+  "webview": "69.0.3497.100",
+  "leanback": false
  },
  "checks": [
   {
-   "name": "smoke run",
-   "ok": false,
-   "info": "Command '['adb', 'shell', 'am', 'start', '-W', '-n', 'io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity']' timed out after 180 seconds"
+   "name": "app starts (debug build)",
+   "ok": true,
+   "info": {
+    "pid": "3707",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2736\nTotalTime: 2736\nWaitTime: 3017\nComplete",
+    "log": ""
+   }
+  },
+  {
+   "name": "page loads in the app",
+   "ok": true,
+   "info": {
+    "ready": true,
+    "web": "11.14.9",
+    "android": true,
+    "native": true,
+    "shell": true,
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.14.3-debug BNStream/11.14.3-debug",
+    "dataShell": "phone",
+    "dev": "",
+    "bigint": true,
+    "ws": true,
+    "w": 412,
+    "h": 660
+   }
+  },
+  {
+   "name": "Telegram: diagnose() - browser, clock, network, DCs",
+   "ok": true,
+   "info": {
+    "reason": null,
+    "reachable": [
+     1,
+     2,
+     3,
+     5,
+     4
+    ],
+    "dcs": [
+     [
+      1,
+      true,
+      675,
+      ""
+     ],
+     [
+      2,
+      true,
+      1061,
+      ""
+     ],
+     [
+      3,
+      true,
+      1132,
+      ""
+     ],
+     [
+      4,
+      true,
+      1689,
+      ""
+     ],
+     [
+      5,
+      true,
+      1178,
+      ""
+     ]
+    ],
+    "checks": [
+     [
+      "browser",
+      true,
+      ""
+     ],
+     [
+      "clock",
+      true,
+      "0"
+     ],
+     [
+      "net",
+      true,
+      ""
+     ],
+     [
+      "tg",
+      true,
+      "1,2,3,5,4"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Telegram: MTProto connect + auth key + server answer",
+   "ok": true,
+   "info": {
+    "lib": true,
+    "connected": true,
+    "connectMs": 4779,
+    "authKey": true,
+    "dc": 4,
+    "answer": "ok:US",
+    "ms": 4937
+   }
+  },
+  {
+   "name": "service worker active",
+   "ok": true,
+   "info": {
+    "sw": true,
+    "scope": "https://bennymat93.github.io/TeleNova/web/",
+    "controlled": true
+   }
+  },
+  {
+   "name": "built-in helper (Real-Debrid clock through HelperRelay)",
+   "ok": true,
+   "info": {
+    "status": 200,
+    "body": "2026-12-23 16:10:36",
+    "helper": "https://helper.telenova.invalid"
+   }
+  },
+  {
+   "name": "player plays a public HLS stream",
+   "ok": true,
+   "info": {
+    "time": 3.6,
+    "native": false
+   }
+  },
+  {
+   "name": "every page draws, no new errors",
+   "ok": true,
+   "info": {
+    "pages": [
+     [
+      "home",
+      "home",
+      64
+     ],
+     [
+      "search",
+      "hub",
+      283
+     ],
+     [
+      "movies",
+      "movies",
+      1392
+     ],
+     [
+      "tv",
+      "tv",
+      1141
+     ],
+     [
+      "live",
+      "live",
+      3039
+     ],
+     [
+      "radio",
+      "radio",
+      7928
+     ],
+     [
+      "youtube",
+      "youtube",
+      2031
+     ],
+     [
+      "telegram",
+      "telegram",
+      210
+     ],
+     [
+      "library",
+      "library",
+      1907
+     ],
+     [
+      "catalog",
+      "catalog",
+      1392
+     ],
+     [
+      "browse",
+      "browse",
+      2025
+     ],
+     [
+      "topics",
+      "topics",
+      133
+     ],
+     [
+      "watch",
+      "watch",
+      768
+     ],
+     [
+      "hub",
+      "hub",
+      283
+     ],
+     [
+      "find",
+      "find",
+      100
+     ],
+     [
+      "mysources",
+      "mysources",
+      345
+     ],
+     [
+      "srcedit",
+      "srcedit",
+      291
+     ],
+     [
+      "srccheck",
+      "srccheck",
+      188
+     ],
+     [
+      "drives",
+      "drives",
+      347
+     ],
+     [
+      "gdrive",
+      "gdrive",
+      174
+     ],
+     [
+      "services",
+      "services",
+      870
+     ],
+     [
+      "aio",
+      "aio",
+      262
+     ],
+     [
+      "backup",
+      "backup",
+      1841
+     ],
+     [
+      "device",
+      "device",
+      164
+     ],
+     [
+      "devcheck",
+      "devcheck",
+      2064
+     ],
+     [
+      "status",
+      "status",
+      1165
+     ],
+     [
+      "stats",
+      "stats",
+      2762
+     ],
+     [
+      "info",
+      "info",
+      47
+     ],
+     [
+      "help",
+      "help",
+      1259
+     ],
+     [
+      "sleep",
+      "sleep",
+      517
+     ],
+     [
+      "archscan",
+      "archscan",
+      205
+     ],
+     [
+      "faults",
+      "faults",
+      413
+     ],
+     [
+      "tglogin",
+      "tglogin",
+      510
+     ],
+     [
+      "ha",
+      "ha",
+      269
+     ]
+    ],
+    "empty": [],
+    "errs": [],
+    "faults": []
+   }
+  },
+  {
+   "name": "Telegram: sign-in page draws",
+   "ok": true,
+   "info": {
+    "hash": "#/tglogin",
+    "len": 610,
+    "telegram": true,
+    "state": "off"
+   }
+  },
+  {
+   "name": "no crash in logcat",
+   "ok": true,
+   "info": "e::handleMessage(android::Message const&)+34)\n12-23 15:09:45.341  1800  1800 F DEBUG   :     #14 pc 0001364e  /system/lib/libutils.so (android::Looper::pollInner(int)+414)\n12-23 15:09:45.341  1800  1800 F DEBUG   :     #15 pc 0001340b  /system/lib/libutils.so (android::Looper::pollOnce(int, int*, int*, void**)+43)\n12-23 15:09:45.341  1800  1800 F DEBUG   :     #16 pc 0008662d  /system/lib/libsurfaceflinger.so (android::impl::MessageQueue::waitMessage()+109)\n12-23 15:09:45.341  1800  1800 F DEBUG   :     #17 pc 00098c6d  /system/lib/libsurfaceflinger.so (android::SurfaceFlinger::run()+45)\n12-23 15:09:45.341  1800  1800 F DEBUG   :     #18 pc 00002884  /system/bin/surfaceflinger (main+1172)\n12-23 15:09:45.341  1800  1800 F DEBUG   :     #19 pc 000c0f54  /system/lib/libc.so (__libc_init+100)\n"
+  },
+  {
+   "name": "release APK installs and starts",
+   "ok": true,
+   "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
- "ok": false,
+ "ok": true,
  "net": {
   "online": true,
   "how": "validated",
