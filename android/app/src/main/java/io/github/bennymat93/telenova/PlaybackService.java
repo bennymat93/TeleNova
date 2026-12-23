@@ -8,9 +8,6 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
-import android.media.MediaMetadata;
-import android.media.session.MediaSession;
-import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
 
@@ -19,16 +16,15 @@ import java.lang.ref.WeakReference;
 /**
  * Background audio: while the app's own player plays AUDIO ONLY (radio, music, a podcast) and the screen is off or
  * another app is in front, this foreground service keeps the process alive and shows the lock-screen / notification
- * controls. A MediaSession gives the Bluetooth, headset and steering-wheel keys something to talk to. Video never
- * plays in the background (MainActivity.onStop pauses it). The service holds no player of its own: every command goes
- * back to NativePlayer in the activity.
+ * controls. The media session is the app's one session (MediaKeys, 23/12: in front too, so that the Bluetooth, headset
+ * and steering-wheel keys reach every player); the notification shows it. Video never plays in the background
+ * (MainActivity.onStop pauses it). The service holds no player of its own: every command goes back to the activity.
  */
 public class PlaybackService extends Service {
     private static final String CH = "playback", ACT_PLAY = "tn.PLAY", ACT_PAUSE = "tn.PAUSE", ACT_STOP = "tn.STOP";
     private static final int NID = 71;
     private static WeakReference<MainActivity> host = new WeakReference<>(null);
     private static PlaybackService live;
-    private MediaSession session;
 
     static void attach(MainActivity a) { host = new WeakReference<>(a); }
 
@@ -70,14 +66,7 @@ public class PlaybackService extends Service {
             ch.setShowBadge(false);
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);
         }
-        session = new MediaSession(this, "BN Stream");
-        session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { cmd("play"); }
-            @Override public void onPause() { cmd("pause"); }
-            @Override public void onStop() { MainActivity a = host.get(); if (a != null) a.stopBackgroundAudio(); shutdown(); }
-            @Override public boolean onMediaButtonEvent(Intent mediaButtonIntent) { return super.onMediaButtonEvent(mediaButtonIntent); }
-        });
-        session.setActive(true);
+        // 23/12: no session of its own any more: two sessions of one app split the keys between them (MediaKeys)
     }
 
     private void cmd(String name) {
@@ -120,12 +109,7 @@ public class PlaybackService extends Service {
         boolean on = a != null && a.backgroundPlaying();
         String title = a == null ? "" : a.backgroundTitle();
         if (title == null || title.isEmpty()) title = getString(R.string.app_name);
-        try {
-            session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).build());
-            session.setPlaybackState(new PlaybackState.Builder()
-                    .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP)
-                    .setState(on ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build());
-        } catch (Exception e) { /* session closed */ }
+        MediaKeys keys = a == null ? null : a.mediaKeys();     // 23/12: the app's session (its title and state are set there)
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         b.setSmallIcon(R.drawable.ic_stat_bn).setColor(0xffecb245).setContentTitle(title).setContentText(getString(R.string.app_name))
@@ -134,7 +118,9 @@ public class PlaybackService extends Service {
         if (on) b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_pause, getString(R.string.pb_pause), act(ACT_PAUSE, 1)).build());
         else b.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_play, getString(R.string.pb_play), act(ACT_PLAY, 2)).build());
         b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.pb_stop), act(ACT_STOP, 3)).build());
-        b.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1));
+        Notification.MediaStyle st = new Notification.MediaStyle().setShowActionsInCompactView(0, 1);
+        if (keys != null) st.setMediaSession(keys.token());
+        b.setStyle(st);
         return b.build();
     }
 
@@ -148,7 +134,6 @@ public class PlaybackService extends Service {
     @Override public void onDestroy() {
         if (live == this) live = null;
         starting = false; stopWanted = false;
-        if (session != null) { try { session.setActive(false); session.release(); } catch (Exception e) { /* released */ } session = null; }
         super.onDestroy();
     }
 

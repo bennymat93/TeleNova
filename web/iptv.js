@@ -535,6 +535,7 @@
     const box = $('iptv_box'), st = $('iptv_st'), acts = $('acts'), more = $('iptv_more');
     let v = $('iptv_v'), hls = null, alt = null, kinds = new Set(), timer = null, at = -1, tried = 0, refused = false, alive = true, hlsAsked = false;
     let tick = null, obs = null;                           // (set below; a sheet may be closed before it finished opening)
+    let msOff = null;                                      // 11.15: clears the media session of this channel
     let ai = null;                                          // V7.0: AI subtitles on live (TN.liveAi, app.js), one per video
     // 6.7.5: start timing (perf.js): every stage of a live start, from the press to the picture
     const PF = self.TNPerf || null;
@@ -544,7 +545,7 @@
     const pend = (how) => { if (PF && perfOpen) { perfOpen = false; const cur = PF.current(); if (cur && cur.id === perfId) PF.end(how); } };
     pmark('open');
     const dropAlt = () => { const a = alt; alt = null; if (a) { try { a.stop(); } catch (e) { /* gone */ } } };     // the MPEG-TS / DASH engine
-    const me = {stop() { pend('closed'); alive = false; if (ai) { try { ai.stop(); } catch (e) {} ai = null; } clearTimeout(timer); clearInterval(tick); dropAlt(); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
+    const me = {stop() { pend('closed'); alive = false; if (msOff) { msOff(); msOff = null; } if (ai) { try { ai.stop(); } catch (e) {} ai = null; } clearTimeout(timer); clearInterval(tick); dropAlt(); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
       try { if (obs) obs.disconnect(); } catch (e) {} document.removeEventListener('keydown', keys, true);
       try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (e) {} }};
     playing = me;
@@ -591,6 +592,8 @@
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || e.ctrlKey || e.altKey || e.metaKey) return;
       if (me.go && (e.key === 'PageUp' || e.key === 'ChannelUp' || e.keyCode === 427)) { e.preventDefault(); me.go(-1); return; }      // 427 / 428: Samsung
       if (me.go && (e.key === 'PageDown' || e.key === 'ChannelDown' || e.keyCode === 428)) { e.preventDefault(); me.go(1); return; }
+      // 11.15 INPUT: a car's steering-wheel / a headset's next and previous = the next / previous channel
+      if (me.go && (e.key === 'MediaTrackNext' || e.key === 'MediaTrackPrevious')) { e.preventDefault(); me.go(e.key === 'MediaTrackNext' ? 1 : -1); return; }
       // V10 INPUT: the film player's keys, by their place on the keyboard
       if (!v || !v.isConnected || e.repeat) return;
       if (e.code === 'KeyM') { e.preventDefault(); v.muted = !v.muted; }
@@ -605,9 +608,34 @@
           else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
         } catch (er) { /* refused */ }
       }
+      else if (e.key === 'MediaPlay' || e.key === 'MediaPause') { e.preventDefault(); if (e.key === 'MediaPause') v.pause(); else { const p = v.play(); if (p && p.catch) p.catch(() => {}); } }
       else if (e.code === 'KeyK' || e.key === 'MediaPlayPause' || (e.code === 'Space' && !(e.target && e.target.closest && e.target.closest('button,a,summary')))) { e.preventDefault(); if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); }
     }
     document.addEventListener('keydown', keys, true);
+    // 11.15 INPUT: the system's media controls (a car's screen and steering wheel through Android Auto / CarPlay, a lock
+    // screen, a headset, a keyboard's media keys in Chrome / Edge): the channel's name, play / pause, and next / previous =
+    // the next / previous channel; cleared when the sheet closes
+    try {
+      const ms = navigator.mediaSession;
+      if (ms) {
+        const set = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) { /* this browser has no such action */ } };
+        if (self.MediaMetadata) ms.metadata = new self.MediaMetadata({title: name, artist: c.group || '', album: 'BN Stream', artwork: /^https:/.test(c.logo || '') ? [{src: c.logo}] : []});
+        set('play', () => { const p = v && v.play(); if (p && p.catch) p.catch(() => {}); });
+        set('pause', () => { if (v) v.pause(); });
+        set('nexttrack', me.go ? () => me.go(1) : null);
+        set('previoustrack', me.go ? () => me.go(-1) : null);
+        const st = () => { try { if ('playbackState' in ms) ms.playbackState = v && !v.paused ? 'playing' : 'paused'; } catch (e) { /* none */ } };
+        const vid = v;
+        if (vid) { vid.addEventListener('play', st); vid.addEventListener('pause', st); }
+        msOff = () => {
+          if (vid) { vid.removeEventListener('play', st); vid.removeEventListener('pause', st); }
+          // a newer channel already took the session over (zapping): leave its handlers
+          if (playing && playing !== me) return;
+          try { ms.metadata = null; if ('playbackState' in ms) ms.playbackState = 'none'; } catch (e) { /* none */ }
+          for (const a of ['play', 'pause', 'nexttrack', 'previoustrack']) set(a, null);
+        };
+      }
+    } catch (e) { /* no media session */ }
 
     // 6.7.5: everything plays inside the app. The other places a channel is shown at (the broadcaster's site, its
     // YouTube page) are information lines with "copy the address", never a way out; the stream address can be copied.

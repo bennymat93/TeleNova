@@ -148,6 +148,25 @@
     v.pause(); await sleep(3400);
     ok(!root.classList.contains('pl-idle'), 'A: they stay while paused');
     ok(!navigator.mediaSession || (navigator.mediaSession.metadata && navigator.mediaSession.metadata.title === 'Test film'), 'A: Media Session carries the title');
+    // 11.15 INPUT: the system's controls (a car screen, a lock screen) see the state; a touch double tap on a side seeks
+    // and each further tap there within 0.7 s seeks on
+    ok(!navigator.mediaSession || !('playbackState' in navigator.mediaSession) || navigator.mediaSession.playbackState === 'paused', 'A: Media Session says paused');
+    {
+      const tp = root.querySelector('.pl-tap'), rr = root.getBoundingClientRect(), tx = rr.left + rr.width * 0.9, ty = rr.top + rr.height / 2;
+      const tapAt = () => { tp.dispatchEvent(new PointerEvent('pointerdown', {pointerType: 'touch', bubbles: true, clientX: tx, clientY: ty})); tp.dispatchEvent(new PointerEvent('pointerup', {pointerType: 'touch', bubbles: true, clientX: tx, clientY: ty})); tp.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: tx, clientY: ty})); };
+      const t0 = v.currentTime;
+      v.currentTime = 40; await sleep(200);
+      tapAt(); await sleep(90); tapAt(); await sleep(400);           // (a seek is applied 260 ms after the last one)
+      const t2 = v.currentTime;
+      tapAt(); await sleep(400);
+      const t3 = v.currentTime;
+      ok(t2 > 45 && t3 > t2 + 5, 'A: a double tap on the right seeks, a third tap seeks on: ' + [t2, t3].map((x) => x.toFixed(1)).join(' / '));
+      await sleep(800);
+      tapAt(); await sleep(450);
+      ok(Math.abs(v.currentTime - t3) < 1, 'A: a single tap later is no seek');
+      await sleep(400);
+      v.currentTime = t0; await sleep(200);                           // (the checks below expect the earlier position)
+    }
     // Tab stays inside
     for (let i = 0; i < 30; i++) { key('Tab'); const a = document.activeElement; if (a && a !== document.body && !root.contains(a)) { ok(false, 'A: Tab left the player'); break; } }
     root.querySelector('.pl-other').click();

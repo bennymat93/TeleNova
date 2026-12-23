@@ -250,6 +250,25 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { sender.endRefreshing() }
     }
 
+    // 23/12: an iPad's (or an iPhone's) hardware keyboard: the Mac app's menu shortcuts, listed when ⌘ is held. Only ⌘
+    // combinations: every plain key (arrows, Esc, Tab, Space, Enter) stays the page's, as before.
+    override var keyCommands: [UIKeyCommand]? {
+        func cmd(_ input: String, _ mods: UIKeyModifierFlags, _ action: Selector, _ title: String) -> UIKeyCommand {
+            UIKeyCommand(title: title, image: nil, action: action, input: input, modifierFlags: mods, propertyList: nil)
+        }
+        return [cmd("[", .command, #selector(keyBack), "Back"), cmd("]", .command, #selector(keyForward), "Forward"),
+                cmd("f", .command, #selector(keySearch), "Search"), cmd("r", .command, #selector(keyReload), "Reload"),
+                cmd("h", [.command, .shift], #selector(keyHome), "Home")]
+    }
+    @objc private func keyBack() { webView.evaluateJavaScript("history.back()", completionHandler: nil) }
+    @objc private func keyForward() { webView.evaluateJavaScript("history.forward()", completionHandler: nil) }
+    @objc private func keyHome() { webView.evaluateJavaScript("location.hash = '#/'", completionHandler: nil) }
+    @objc private func keySearch() {                     // the same as the Mac app's Search (MacWebController.openSearch)
+        webView.evaluateJavaScript("(function(){var i=document.querySelector('.top input[type=search], .top input, #q');if(i){i.focus();i.select&&i.select();}else{location.hash='#/hub';}})()",
+                                   completionHandler: nil)
+    }
+    @objc private func keyReload() { if mode == .local || webView.url == nil { if !forceOffline { loadSite() } } else { webView.reload() } }
+
     private func goLocal() {
         guard LocalServer.shared.hasFiles else { showLoadError(); return }
         LocalServer.shared.start { [weak self] port in
@@ -713,6 +732,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard let self = self else { done(["error": "busy"]); return }
             let p = NativePlayerController(id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
+            p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: AirPods / car / lock screen next, previous, stop
             p.onBack = { [weak self] in
                 self?.setPlaying(false)
                 // the page's own Back: its player closes (popstate) and detaches this one (cmd close: already gone)
@@ -748,6 +768,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 if let pu = pu { go(pu, []) } else { go(u, plan.options) }
             }
         } else { go(u, plan.options) }
+    }
+
+    /// 23/12: a media key of the system's controls for the page (as the Android app hands it its steering-wheel keys): the
+    /// page's player (web/player.js) goes to the next episode / channel or closes, the app's player with it.
+    private func pageMediaKey(_ name: String) {
+        guard ["MediaTrackNext", "MediaTrackPrevious", "MediaStop"].contains(name) else { return }
+        webView.evaluateJavaScript("(function(){try{(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'" + name + "',bubbles:true,cancelable:true}))}catch(e){}})()",
+                                   completionHandler: nil)
     }
 
     private func npEmit(_ d: [String: Any]) {

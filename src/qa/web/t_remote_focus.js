@@ -60,5 +60,34 @@ const wp = body(up, 'private static void withPin(');
 ok(/final boolean\[\] sent = \{false\};/.test(wp) && /if \(sent\[0\]\) return;/.test(wp) && wp.indexOf('sent[0] = true;') > wp.indexOf('if (!DlPin.valid(pin))'), 'PIN: one download per PIN, a too short one can be typed again');
 ok(/setOnEditorActionListener\(\(v, id, ev\) -> \{ if \(ev == null \|\| ev\.getAction\(\) == android\.view\.KeyEvent\.ACTION_DOWN\) done\.run\(\);/.test(wp), 'PIN: the key-up half of Enter does not submit');
 
+
+// ---- 23/12: every control method (media session, car knob, headset, game pad stick / buttons)
+const J = (f) => fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/io/github/bennymat93/telenova', f), 'utf8');
+const mk = J('MediaKeys.java'), me = J('MediaEcho.java'), ps = J('PlaybackService.java');
+ok(/new MediaSession\(c\.getApplicationContext\(\), "BN Stream"\)/.test(mk) && !/new MediaSession\(/.test(ps), 'one media session for the app (MediaKeys), none of its own in PlaybackService');
+ok(/st\.setMediaSession\(keys\.token\(\)\)/.test(ps), "the background notification shows the app's session");
+ok(/onMediaButtonEvent[\s\S]{0,400}if \(!echo\.echo\(e\.getKeyCode\(\), e\.getAction\(\), e\.getDownTime\(\), e\.getEventTime\(\), SystemClock\.uptimeMillis\(\)\)\) host\.sessionKey\(e\);\s*return true;/.test(mk), 'a session key that the WebView handed back (the page did not use it) is dropped, never looped');
+for (const cb of ['onPlay', 'onPause', 'onStop', 'onSkipToNext', 'onSkipToPrevious', 'onFastForward', 'onRewind']) ok(new RegExp('public void ' + cb + '\\(\\) \\{ press\\(KeyEvent\\.KEYCODE_MEDIA_').test(mk), 'transport control ' + cb + ' is the remote key');
+ok(/ACTION_SKIP_TO_NEXT \| PlaybackState\.ACTION_SKIP_TO_PREVIOUS/.test(mk) && /ACTION_FAST_FORWARD \| PlaybackState\.ACTION_REWIND/.test(mk), 'the session offers next / previous / >> / <<');
+ok(/if \(Build\.VERSION\.SDK_INT < 26\) setFlags\(\);/.test(mk) && /FLAG_HANDLES_MEDIA_BUTTONS \| MediaSession\.FLAG_HANDLES_TRANSPORT_CONTROLS/.test(mk), 'Android 7: the session flags');
+ok(/code\[i\] == keyCode && action\[i\] == act && down\[i\] == downTime && time\[i\] == eventTime\) \{ at\[i\] = 0; return true; \}/.test(me), 'MediaEcho: same key, action and times, once');
+ok(/mediaKeys = new MediaKeys\(this, this::sessionKey\);/.test(act) && /mediaKeys\.release\(\); mediaKeys = null;/.test(body(act, 'protected void onDestroy()')), 'the activity owns the session and releases it');
+const ss = body(act, 'private void syncSession()');
+ok(/if \(playing \|\| pageAudio \|\| nat \|\| off\) mediaUsed = true;/.test(ss) && /mediaKeys\.update\(mediaUsed && \(started \|\| PlaybackService\.running\(\)\)/.test(ss), 'session: active once something played, behind the screen only with sound');
+for (const at of ['case "play":', 'case "audio":', 'case "official":']) { const i = act.indexOf(at); ok(i > 0 && act.slice(i, i + 900).indexOf('syncSession();') > 0, 'the session follows ' + at); }
+ok(/syncSession\(\);/.test(body(act, 'private void nativeState(boolean open, boolean on)')) && /syncSession\(\);/.test(body(act, 'public void officialClosed()')), 'the session follows the native / official players');
+ok(/started = true;[^\n]*\n\s+syncSession\(\);/.test(body(act, 'protected void onStart()')) && /started = false;[^\n]*\n\s+syncSession\(\);/.test(body(act, 'protected void onStop()')), 'in front / behind the screen');
+const sk = body(act, 'void sessionKey(KeyEvent e)');
+ok(/if \(started \|\| \(nativeBg\(\) && PlaybackService\.running\(\)\)\) \{ dispatchKeyEvent\(e\); return; \}/.test(sk), "in front a session key takes the remote's route");
+ok(/if \(!down \|\| !PlaybackService\.running\(\)\) return;/.test(sk) && sk.indexOf('PlaybackService.running()) return;') < sk.indexOf('backgroundCmd('), 'behind the screen nothing starts hidden');
+ok(/RemoteKeys\.key\(e, "session"/.test(sk), 'the remote log shows a session key');
+const ak2 = body(act, 'private boolean activityKey(KeyEvent e)');
+ok(/int mk = RemoteKeys\.media\(k\);/.test(ak2) && ak2.indexOf('RemoteKeys.media(k)') < ak2.indexOf('if (k == KeyEvent.KEYCODE_BACK'), 'transport aliases / the headset button first');
+ok(/if \(isMediaKey\(k\) && mediaKeys != null\) mediaKeys\.sent\(e\);/.test(ak2), 'every media key into a WebView is remembered (echo guard)');
+ok(/if \(RemoteKeys\.sysNav\(k\) && web != null/.test(ak2) && /k == KeyEvent\.KEYCODE_BACK \|\| k == RemoteKeys\.NAV_OUT/.test(ak2), "a car knob's navigate keys: arrows / OK / Back");
+ok(/String pad = RemoteKeys\.padMedia\(k\);\s*if \(pad != null && web != null && !\(official != null && official\.isOpen\(\)\) && !\(nplay != null && nplay\.active\(\)\)\)/.test(ak2) && ak2.indexOf('RemoteKeys.padMedia(k)') > ak2.indexOf('KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1'), "game pad X / Y / L / R for the page's player, after the app player's branches");
+ok(/boolean stick = ev\.isFromSource\(InputDevice\.SOURCE_JOYSTICK\);\s*if \(key == 0 && stick\) key = RemoteKeys\.stickKey\(ev\.getAxisValue\(MotionEvent\.AXIS_X\), ev\.getAxisValue\(MotionEvent\.AXIS_Y\), hatDown\);/.test(gm) && /if \(key != 0 \|\| stick\) return true;/.test(gm), 'the left stick moves the focus (dead zone, repeats), never scrolls');
+ok(/case NAV_PREV: return KeyEvent\.KEYCODE_DPAD_UP;/.test(rk) && /case KeyEvent\.KEYCODE_HEADSETHOOK: return KeyEvent\.KEYCODE_MEDIA_PLAY_PAUSE;/.test(rk) && /static int stickKey\(float x, float y, int held\)/.test(rk), 'RemoteKeys: knob, headset, stick');
+
 console.log(fails ? `t_remote_focus: ${fails}/${n} FAILED` : `t_remote_focus OK (${n})`);
 process.exit(fails ? 1 : 0);

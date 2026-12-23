@@ -39,6 +39,14 @@
   }
   // the words of the microphone button (he / en / ru)
   const WORD = {he: 'חיפוש בקול', en: 'Search by voice', ru: 'Голосовой поиск'};
+  // 11.15 INPUT: what went wrong with the browser's own recogniser (he / en / ru)
+  const SAY = {
+    he: {deny: 'אין גישה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן.', quiet: 'לא נשמע דיבור. נסו שוב.', net: 'חיפוש בקול צריך חיבור לרשת.', fail: 'החיפוש בקול לא זמין כרגע.', on: 'מקשיב...'},
+    en: {deny: 'No access to the microphone. You can allow it in the browser settings.', quiet: 'No speech heard. Try again.', net: 'Voice search needs a network connection.', fail: 'Voice search is not available right now.', on: 'Listening...'},
+    ru: {deny: 'Нет доступа к микрофону. Его можно разрешить в настройках браузера.', quiet: 'Речь не услышана. Попробуйте ещё раз.', net: 'Для голосового поиска нужна сеть.', fail: 'Голосовой поиск сейчас недоступен.', on: 'Слушаю...'},
+  };
+  const lang2 = () => { const d = G.document; return String((d && d.documentElement && d.documentElement.lang) || 'he').slice(0, 2); };
+  const say = (k) => (SAY[lang2()] || SAY.en)[k];
   const profile = () => { try { const n = G.TeleNovaNative; return n && OK(n.device) ? n.device : null; } catch (e) { return null; } };
   function apply(p) {
     const d = G.document, root = d && d.documentElement;
@@ -48,12 +56,55 @@
     for (const k of Object.keys(x.vars)) root.style.setProperty(k, x.vars[k]);
     for (const k of Object.keys(x.classes)) root.classList.toggle(k, !!x.classes[k]);
   }
-  let busy = false;
+  // 11.15 INPUT: where the app has no recogniser of its own, a browser's (Chrome, Edge, Safari on iPhone / iPad / Mac:
+  // SpeechRecognition or webkitSpeechRecognition) serves the same button. Never inside the apps' own web views (an iOS
+  // app that touches speech without its permission text is closed by the system; the Android app has its own).
+  const nativeVoice = () => { const n = G.TeleNovaNative; return !!n && typeof n.voice === 'function'; };
+  const webSR = () => {
+    const ua = (G.navigator && G.navigator.userAgent) || '';
+    if (/TeleNovaApp\/|BNStream\//.test(ua)) return null;
+    return G.SpeechRecognition || G.webkitSpeechRecognition || null;
+  };
+  const canVoice = () => nativeVoice() || !!webSR();
+  // the error of a recogniser -> which words to show ('' = none: the viewer stopped it)
+  function voiceErr(code) {
+    const c = String(code || '');
+    if (c === 'aborted') return '';
+    if (c === 'not-allowed' || c === 'service-not-allowed' || c === 'audio-capture') return 'deny';
+    if (c === 'no-speech') return 'quiet';
+    if (c === 'network') return 'net';
+    return 'fail';
+  }
+  let busy = false, rec = null;
+  const mark = (on) => { const b = G.document && G.document.getElementById('qvoice'); if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } };
+  const tell = (k) => { try { if (k && G.TN && typeof G.TN.toast === 'function') G.TN.toast(say(k), k === 'on' ? {} : {kind: 'error'}); } catch (e) { /* no toast */ } };
+  function webListen() {
+    const SR = webSR();
+    if (!SR) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let done = false, text = '';
+      const end = (t, err) => { if (done) return; done = true; rec = null; busy = false; mark(false); if (err) tell(voiceErr(err)); resolve(t || null); };
+      try {
+        const r = new SR();
+        r.lang = ({he: 'he-IL', en: 'en-US', ru: 'ru-RU'})[lang2()] || 'he-IL';
+        r.interimResults = false; r.maxAlternatives = 1; r.continuous = false;
+        r.onresult = (e) => { const x = e.results && e.results[0] && e.results[0][0] ? String(e.results[0][0].transcript || '').trim() : ''; if (x) text = x; };
+        r.onerror = (e) => end(null, (e && e.error) || 'fail');
+        r.onend = () => end(text, text ? '' : 'no-speech');
+        rec = r; busy = true; mark(true);
+        r.start();
+        try { if (G.TN && typeof G.TN.announce === 'function') G.TN.announce(say('on')); } catch (e) { /* no live region */ }
+      } catch (e) { end(null, 'fail'); }
+    });
+  }
   async function listen() {
+    // a second press while listening stops it (what was heard so far is searched)
+    if (busy && rec) { try { rec.stop(); } catch (e) { /* ended */ } return null; }
+    if (busy) return null;
+    if (!nativeVoice()) return webListen();
     const n = G.TeleNovaNative;
-    if (busy || !n || typeof n.voice !== 'function') return null;
-    busy = true;
-    try { const t = await n.voice(); return t ? String(t).trim() : null; } catch (e) { return null; } finally { busy = false; }
+    busy = true; mark(true);
+    try { const t = await n.voice(); return t ? String(t).trim() : null; } catch (e) { return null; } finally { busy = false; mark(false); }
   }
   async function voiceSearch() {
     const text = await listen();
@@ -66,21 +117,21 @@
   // 11.12.0: the words follow the page language. boot() runs before app.js sets <html lang> (index.html says "he"), so
   // the button was named in Hebrew for every viewer, and a language change in Settings never renamed it
   function micLabel(b) {
-    const d = G.document, lang = String((d && d.documentElement && d.documentElement.lang) || 'he').slice(0, 2);
-    b.title = WORD[lang] || WORD.en; b.setAttribute('aria-label', b.title);
+    b.title = WORD[lang2()] || WORD.en; b.setAttribute('aria-label', b.title);
   }
   function micButton() {
     const d = G.document, f = d && d.getElementById('search');
-    if (!f || d.getElementById('qvoice') || !G.TeleNovaNative || typeof G.TeleNovaNative.voice !== 'function') return;
+    if (!f || d.getElementById('qvoice') || !canVoice()) return;
     const b = d.createElement('button');
     b.id = 'qvoice'; b.type = 'button'; b.className = 'iconbtn';
+    b.setAttribute('aria-pressed', 'false');
     micLabel(b);
     b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>';
     b.addEventListener('click', () => { voiceSearch(); });
     const close = d.getElementById('sclose');
     f.insertBefore(b, close || null);
   }
-  const api = {describe, apply, voiceSearch, profile, micLabel};
+  const api = {describe, apply, voiceSearch, profile, micLabel, voiceErr, canVoice, voiceWords: say};
   G.TNDevice = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (!G.document || !G.addEventListener) return;

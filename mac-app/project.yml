@@ -33,6 +33,7 @@ targets:
       - path: ../ios-app/Sources/LocalServer.swift
       - path: ../ios-app/Sources/RemoteProto.swift      # 11.5 phone remote host, one file for both apps
       - path: ../ios-app/Sources/RemoteHost.swift
+      - path: ../ios-app/Sources/NowPlaying.swift       # 23/12: the system's media controls for the app's player
       - path: Resources/bridge.js
         buildPhase: resources
       - path: build/Assets.xcassets

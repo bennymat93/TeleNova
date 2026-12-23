@@ -262,6 +262,10 @@ def main():
         # real browser: nothing overflows (SKIPPED where no headless Chromium / playwright-core is found)
         run('t_fit.js (Node)', [node, os.path.join(HERE, 't_fit.js')], quiet=True)
         run('t_fit_browser.js (Node + Chromium)', [node, os.path.join(HERE, 't_fit_browser.js')], quiet=True)
+        # 11.15: every control method (Menu key, game pad, long press, air mouse, a car knob after a touch, voice): the
+        # wiring, then the same in a real browser (SKIPPED where no headless Chromium / playwright-core is found)
+        run('t_input_1115.js (Node)', [node, os.path.join(HERE, 't_input_1115.js')], quiet=True)
+        run('t_input_browser.js (Node + Chromium)', [node, os.path.join(HERE, 't_input_browser.js')], quiet=True)
         # 11.13.0: tests that existed and passed but that nothing ran (web twins and their Kodi sides, pure Kodi modules)
         for name in ('t_ai_hold', 't_ai_warm', 't_asia_play', 't_audio_lang', 't_freetr_subpos', 't_gdrive_late', 't_playladder',
                      't_remote_keys', 't_searchiq', 't_subs_tracks', 't_trailer', 't_web_fixes', 't_ytstream', 't_transfer_kodi'):

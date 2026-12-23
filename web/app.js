@@ -433,6 +433,9 @@ const computerUA = () => {
 // key press starts with the focus on its first item. Typing in a field is not "keyboard navigation".
 const DIR = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down'};
 let inputMode = 'pointer', sawPointer = false;
+// 11.15 INPUT: the focus rules of a remote hold for any key navigation on a set that is not a computer: a car screen
+// touched and then driven by its knob (or a tablet's keyboard) lost the focus to the page after every redraw
+const keyNav = () => remoteNav() || (inputMode === 'key' && !computerUA());
 // V10 U5: an arrow is held down: modules fetched ahead of time wait (compiling the player stopped the picture for 200 ms)
 let heldAt = 0;
 document.addEventListener('keydown', (e) => { if (e.repeat && DIR[e.key]) heldAt = Date.now(); }, true);
@@ -465,10 +468,32 @@ let remapped = false;                                  // 11.7.0: a key renamed 
   window.addEventListener('keyup', fix('keyup'), true);
 }
 let appBack = false;                                   // TNBack() runs (the app's Back on a phone is not "keyboard navigation")
+// 11.15 INPUT: the item last under a pointer (a mouse, an air mouse, a pen) or last touched: where the arrows start again
+let lastHover = null;
 document.addEventListener('keydown', (e) => {
+  const was = inputMode;
   if (DIR[e.key] || e.key === 'Tab' || (isBackKey(e) && !appBack)) setInput('key');
   if (DIR[e.key] && e.isTrusted && !sawPointer && !computerUA()) keyRemote = true;
+  // 11.15 INPUT: the arrows come back after a pointer (an air mouse on a TV box, a touch on a car screen and then its
+  // knob, a mouse on a tablet): when the focus is off the screen (the pointer scrolled the page) or nowhere, the first
+  // arrow lands on the item under the pointer (else the first item on the screen); it jumped back to the old place
+  if (DIR[e.key] && sawPointer && (was === 'pointer' || was === 'touch') && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && resumeAt()) e.preventDefault();
 }, true);
+function resumeAt() {
+  if (popOpen || sheetOpen || extraLayers.length || document.querySelector(OVER)) return false;
+  const a = document.activeElement, vw = window.innerWidth, vh = window.innerHeight;
+  const onScreen = (el) => { if (!shown(el) || el.tabIndex < 0 || el.classList.contains('skip')) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw; };
+  const none = !a || a === document.body || a === HTML || a === view;
+  if (!none && (onScreen(a) || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return false;
+  const h = lastHover && lastHover.isConnected && lastHover !== a && onScreen(lastHover) ? lastHover : null;
+  const t = h || (none ? null : Array.from(view.querySelectorAll(FOCUSABLE)).find(onScreen));
+  return !!t && focusEl(t, true);
+}
+{
+  const hover = (e) => { const t = e.target && e.target.closest ? e.target.closest(FOCUSABLE) : null; if (t && (view.contains(t) || t.closest('#rail,#tabs'))) lastHover = t; };
+  document.addEventListener('pointerover', (e) => { if (e.pointerType !== 'touch') hover(e); }, {capture: true, passive: true});
+  document.addEventListener('pointerdown', hover, {capture: true, passive: true});
+}
 let touchT = 0, moved = 0, movedAt = 0;
 document.addEventListener('pointerdown', (e) => { sawPointer = true; keyRemote = false; if (e.pointerType === 'touch') touchT = Date.now(); setInput(e.pointerType === 'touch' ? 'touch' : 'pointer'); }, true);
 document.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') touchT = Date.now(); }, true);
@@ -1321,18 +1346,40 @@ function pickOption(sel) {
 }
 function attachMenu(el, items) {
   el._menu = items;
+  // 11.15 INPUT: iPhone / iPad show their own link preview on a long press (and never send contextmenu): ours only
+  try { el.style.webkitTouchCallout = 'none'; } catch (e) { /* old engine */ }
   el.addEventListener('contextmenu', (e) => {
     e.preventDefault();
+    if (popOpen && keyMenu.el === el && Date.now() - keyMenu.at < 800) return;      // the Menu key opened it a moment ago
     const list = [].concat(typeof items === 'function' ? items() : items || []);
     if (inputMode === 'pointer' && el.href) list.unshift({label: N('core_new_tab'), icon: 'next', onClick: () => window.open(el.href, '_blank', 'noopener')});
     menu(el, list, {x: e.clientX, y: e.clientY});
   });
-  let timer = null, fired = false;
+  // a long press of one finger that stays put (a finger always moves a pixel or two: only a real move of 10 px, a
+  // scroll of the row, or a second finger - a pinch - cancels it)
+  let timer = null, fired = false, x0 = 0, y0 = 0;
   const cancel = () => clearTimeout(timer);
-  el.addEventListener('touchstart', () => { fired = false; cancel(); timer = setTimeout(() => { if (!popOpen) { fired = true; menu(el, items); } }, 600); }, {passive: true});
-  el.addEventListener('touchmove', cancel, {passive: true});
+  el.addEventListener('touchstart', (e) => {
+    fired = false; cancel();
+    const t = e.touches && e.touches[0];
+    if (!t || e.touches.length > 1) return;
+    x0 = t.clientX; y0 = t.clientY;
+    timer = setTimeout(() => { if (!popOpen) { fired = true; menu(el, items); } }, 600);
+  }, {passive: true});
+  el.addEventListener('touchmove', (e) => { const t = e.touches && e.touches[0]; if (!t || e.touches.length > 1 || Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) cancel(); }, {passive: true});
   el.addEventListener('touchcancel', cancel);
   el.addEventListener('touchend', (e) => { cancel(); if (fired && e.cancelable) e.preventDefault(); });
+}
+// 11.15 INPUT: the Menu key (a keyboard's, a TV remote's, a game pad's Start) opens the focused item's menu, as a long
+// press and a right click do. Desktop browsers send contextmenu for it as well: that one is not opened twice.
+const keyMenu = {el: null, at: 0};
+function menuKey(from) {
+  let el = from;
+  while (el && el !== document.body && !el._menu) el = el.parentElement;
+  if (!el || !el._menu || !shown(el)) return false;
+  keyMenu.el = el; keyMenu.at = Date.now();
+  menu(el, el._menu);
+  return popOpen;
 }
 // confirm({title, text, ok, cancel, danger}) -> Promise<boolean>. Replaces every "press again to confirm".
 function confirmBox(o) {
@@ -1799,7 +1846,8 @@ function stopRadio() {
   radioBar.classList.remove('wait');
   HTML.classList.remove('has-radio');
   markRadio();
-  if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; } catch (e) {} }
+  // 11.15 INPUT: the handlers go too: a car's / lock screen's Play after a stop started a station that was no longer there
+  if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; for (const a of ['play', 'pause', 'stop']) { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) { /* none */ } } } catch (e) {} }
 }
 
 // ---------------------------------------------------------------- screens: menu and Home
@@ -2577,7 +2625,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.8.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.9.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -4349,10 +4397,10 @@ let lastContent = null;
 // back from another screen) the same item by its key, its place in the page, or the first item takes it; while a page
 // still loads its Back link stands in.
 var guardT = 0;                                        // (var: a toast may ask before this line has run)
-function guardSoon() { if (remoteNav() && !guardT) guardT = setTimeout(() => { guardT = 0; guard(); }, 250); }
+function guardSoon() { if (keyNav() && !guardT) guardT = setTimeout(() => { guardT = 0; guard(); }, 250); }
 function guard() {
   const a = document.activeElement;
-  if (!remoteNav() || document.hidden || extraLayers.length || document.querySelector(OVER)) return;
+  if (!keyNav() || document.hidden || extraLayers.length || document.querySelector(OVER)) return;
   if (a && a !== document.body && a !== HTML && !a.classList.contains('skip') && a !== view) return;
   const root = popOpen ? popEl : sheetOpen ? sheetEl : view;
   const s = lastSpot && lastSpot.root === root && (root !== view || lastSpot.seq === routeSeq) ? lastSpot : null;
@@ -4375,7 +4423,7 @@ document.addEventListener('visibilitychange', guardSoon);
 document.addEventListener('focusin', (e) => {
   const el = e.target;
   if (!el || !el.closest) return;
-  if (remoteNav()) {                     // 22/12: any remote use (a box seen as a tablet too), as guard() is: the place survives a redraw
+  if (keyNav()) {                       // 22/12: any remote use (a box seen as a tablet too), as guard() is: the place survives a redraw
     const r = popEl.contains(el) ? popEl : sheetEl.contains(el) ? sheetEl : view.contains(el) ? view : null;
     if (el.classList.contains('skip')) guardSoon();
     else if (r && el !== view && el !== guardEl) lastSpot = {el, root: r, seq: routeSeq, key: el.getAttribute('data-key') || '', idx: Array.prototype.indexOf.call(r.querySelectorAll(FOCUSABLE), el)};
@@ -4556,6 +4604,8 @@ document.addEventListener('keydown', (e) => {
     if (move(dir)) e.preventDefault();
     return;
   }
+  // 11.15 INPUT: the Menu key on an item that has a menu (a card: long press / right click do the same)
+  if (e.key === 'ContextMenu' && !editable && !popOpen && el && el !== document.body && menuKey(el)) { e.preventDefault(); return; }
   // Back: the remote's Back keys everywhere; Escape and Backspace count as Back on TV only (Backspace never inside a
   // field). Order: the menu / confirmation, the sheet, the search layer, then (TV) the rail, then one page back.
   const tvBack = isBackKey(e) || (isTvShell() && (e.key === 'Escape' || (e.key === 'Backspace' && !editable && tag !== 'SELECT')));
@@ -4599,14 +4649,29 @@ document.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- V10 INPUT: a game pad in a computer's browser
 // (a browser sends no keys for it; the apps and TV browsers do). D-pad / left stick = arrows, A = OK, B = Back.
+// 11.15: the other buttons of a pad with the standard layout (Xbox / PlayStation / Switch Pro in Chrome, Edge, Firefox,
+// Safari - by place, so A = Cross and B = Circle): X / Y (Square / Triangle) = play / pause, LB / RB and LT / RT (L1 / R1,
+// L2 / R2) = 10 s back / on - the same as the Android app gives a pad (RemoteKeys.padMedia) - and Start (Options / +) =
+// the focused item's menu. The stick moves along its stronger axis only (a diagonal did two steps at once) and only
+// past 0.6 (a worn stick drifts). A held direction or LB / RB / LT / RT repeats (after 450 ms, then every 110 ms); a
+// held A / B / X / Y / Start counts once.
 {
   const KEYS = {12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight', 0: 'Enter', 1: 'GoBack'}, down = {};
+  const STD = {2: 'MediaPlayPause', 3: 'MediaPlayPause', 4: 'MediaRewind', 5: 'MediaFastForward', 6: 'MediaRewind', 7: 'MediaFastForward', 9: 'ContextMenu'};
+  const REPEAT = {12: 1, 13: 1, 14: 1, 15: 1, 4: 1, 5: 1, 6: 1, 7: 1};
   let on = false;
   const send = (key, repeat) => {
     const a = document.activeElement || document.body;
     const free = a.dispatchEvent(new KeyboardEvent('keydown', {key, code: key, repeat, bubbles: true, cancelable: true}));
     if (key !== 'Enter' || !free || a === document.body || !a.click) return;
     if (window.BN_OSK && BN_OSK.isText(a)) BN_OSK.openFor(a); else a.click();
+  };
+  // which buttons of this pad are down now: {button number: true}
+  const pressed = (p) => {
+    const out = {}, x = p.axes[0] || 0, y = p.axes[1] || 0, map = p.mapping === 'standard' ? Object.assign({}, KEYS, STD) : KEYS;
+    for (const b of Object.keys(map)) if (p.buttons[b] && p.buttons[b].pressed) out[b] = true;
+    if (Math.max(Math.abs(x), Math.abs(y)) > 0.6) out[Math.abs(x) > Math.abs(y) ? (x < 0 ? 14 : 15) : (y < 0 ? 12 : 13)] = true;
+    return {out, map};
   };
   const tick = () => {
     if (!on) return;
@@ -4615,12 +4680,12 @@ document.addEventListener('keydown', (e) => {
     for (const p of Array.from(navigator.getGamepads ? navigator.getGamepads() : [])) {
       if (!p || !p.connected) continue;
       any = true;
-      const x = p.axes[0] || 0, y = p.axes[1] || 0;
-      for (const b of Object.keys(KEYS)) {
-        const hit = !!(p.buttons[b] && p.buttons[b].pressed) || (b === '12' && y < -0.6) || (b === '13' && y > 0.6) || (b === '14' && x < -0.6) || (b === '15' && x > 0.6);
+      const {out, map} = pressed(p);
+      for (const b of Object.keys(map)) {
         const k = p.index + ':' + b;
-        if (!hit) { delete down[k]; continue; }
-        if (!down[k]) { down[k] = now + 450; padOn = true; send(KEYS[b], false); } else if (now > down[k] && Number(b) > 1) { down[k] = now + 110; send(KEYS[b], true); }
+        if (!out[b]) { delete down[k]; continue; }
+        if (document.hidden) { down[k] = Infinity; continue; }              // a pad held while the tab was away: nothing on return
+        if (!down[k]) { down[k] = now + 450; padOn = true; send(map[b], false); } else if (now > down[k] && REPEAT[b]) { down[k] = now + 110; send(map[b], true); }
       }
     }
     if (!any) { on = false; padOn = false; return; }
@@ -4630,7 +4695,8 @@ document.addEventListener('keydown', (e) => {
   // from then on the D-pad arrows of every input device that Android counts as a game pad (a streamer's remote: the
   // Google TV one, and many Bluetooth remotes) went to the page's game pad state instead of the page as keys: on such a
   // box only OK and Back worked (seen on a Google TV streamer). The app hands a real game pad's keys to the page itself.
-  if (!window.TeleNovaAndroid && !/BNStream\//.test(navigator.userAgent || '')) window.addEventListener('gamepadconnected', () => { if (!on && !window.BNNative && !isTvShell()) { on = true; tick(); } });
+  // 23/12: and in the iPhone / iPad / Mac apps too (WebKit sends no keys for a controller there; was off by !BNNative)
+  if (!window.TeleNovaAndroid && !/BNStream\//.test(navigator.userAgent || '')) window.addEventListener('gamepadconnected', () => { if (!on && !isTvShell()) { on = true; tick(); } });
   document.addEventListener('pointerdown', () => { padOn = false; }, true);
 }
 

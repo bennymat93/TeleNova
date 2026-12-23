@@ -11,6 +11,7 @@ final class NativePlayerView: NSView {
     let id: Int
     var emit: (([String: Any]) -> Void)?
     var onBack: (() -> Void)?
+    var onPageKey: ((String) -> Void)?       // 23/12: next / previous / stop of the system's media controls, for the page
 
     private let player = VLCMediaPlayer()
     private let media: VLCMedia
@@ -41,6 +42,7 @@ final class NativePlayerView: NSView {
     private var seekTarget: Double?
     private var trackSig = ""
     private var tracking: NSTrackingArea?
+    private var nowPlaying: NowPlaying?      // 23/12: the Mac's media keys, Touch Bar, Control Center, AirPods
 
     init(frame: NSRect, id: Int, url: URL, at: Double, live: Bool, paused: Bool, title: String, options: [String]) {
         self.id = id
@@ -61,6 +63,14 @@ final class NativePlayerView: NSView {
         player.media = media
         player.play()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+        // 23/12: the system's media controls drive this player (before: F8 / AirPods / the Touch Bar reached nothing)
+        nowPlaying = NowPlaying(live: live, NowPlaying.Actions(
+            play: { [weak self] in self?.poke(); self?.play() },
+            pause: { [weak self] in self?.poke(); self?.pause() },
+            toggle: { [weak self] in self?.toggle() },
+            skip: { [weak self] d in self?.skipBy(d) },
+            seek: { [weak self] t in self?.poke(); self?.seek(to: t) },
+            pageKey: { [weak self] k in self?.onPageKey?(k) }))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -254,6 +264,7 @@ final class NativePlayerView: NSView {
             send("time", ["pos": seekTarget ?? pos, "buffered": pos, "playing": player.isPlaying || st == "buffering" && !wantPaused])
         }
         drawControls(pos)
+        nowPlaying?.update(title: titleField.stringValue, position: seekTarget ?? pos, duration: duration, playing: player.isPlaying, live: live)
         if Date() > hideAt && player.isPlaying && bar.alphaValue > 0 {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.25; bar.animator().alphaValue = 0 }
             NSCursor.setHiddenUntilMouseMoves(true)
@@ -364,6 +375,11 @@ final class NativePlayerView: NSView {
 
     @objc private func toggle() { poke(); if player.isPlaying { pause() } else { play() } }
     @objc private func rew() { poke(); seek(to: max(0, (seekTarget ?? position) - 10)) }
+    private func skipBy(_ d: Double) {                   // 23/12: the system's ±10 s
+        poke()
+        let t = (seekTarget ?? position) + d, len = duration
+        seek(to: max(0, len > 0 ? min(len - 1, t) : t))
+    }
     @objc private func fwd() {
         poke()
         let d = duration
@@ -420,6 +436,8 @@ final class NativePlayerView: NSView {
         closed = true
         timer?.invalidate()
         timer = nil
+        nowPlaying?.stop()                                  // 23/12: the system's controls go back to WebKit / nobody
+        nowPlaying = nil
         player.stop()
         player.drawable = nil
         NSCursor.setHiddenUntilMouseMoves(false)

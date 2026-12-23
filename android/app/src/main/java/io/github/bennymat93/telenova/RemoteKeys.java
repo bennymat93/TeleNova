@@ -16,6 +16,10 @@ final class RemoteKeys {
 
     // API 25+ codes, as numbers so older compile targets / stubs do not matter
     static final int SYS_NAV_UP = 280, SYS_NAV_DOWN = 281, SYS_NAV_LEFT = 282, SYS_NAV_RIGHT = 283;
+    // 23/12: API 23 codes, as numbers too: a car unit's knob / a remote's "navigate" keys, and the transport keys some
+    // remotes and steering wheels send instead of fast forward / rewind
+    static final int NAV_PREV = 260, NAV_NEXT = 261, NAV_IN = 262, NAV_OUT = 263;
+    static final int SKIP_FWD = 272, SKIP_BACK = 273, STEP_FWD = 274, STEP_BACK = 275;
 
     /** A remote's D-pad-like key under the plain D-pad code the page knows; any other key unchanged. */
     static int normalize(int k) {
@@ -24,8 +28,38 @@ final class RemoteKeys {
             case SYS_NAV_DOWN: return KeyEvent.KEYCODE_DPAD_DOWN;
             case SYS_NAV_LEFT: return KeyEvent.KEYCODE_DPAD_LEFT;
             case SYS_NAV_RIGHT: return KeyEvent.KEYCODE_DPAD_RIGHT;
+            // 23/12: a knob's "previous / next" turns like the rotary encoder (V10: clockwise = down), its press is OK
+            case NAV_PREV: return KeyEvent.KEYCODE_DPAD_UP;
+            case NAV_NEXT: return KeyEvent.KEYCODE_DPAD_DOWN;
+            case NAV_IN: return KeyEvent.KEYCODE_DPAD_CENTER;
             case KeyEvent.KEYCODE_BUTTON_SELECT: case KeyEvent.KEYCODE_NUMPAD_ENTER: return KeyEvent.KEYCODE_DPAD_CENTER;
             default: return k;
+        }
+    }
+
+    /** 23/12: a key that is a D-pad key for the page under another code (system navigation, a knob's navigate keys). */
+    static boolean sysNav(int k) { return (k >= SYS_NAV_UP && k <= SYS_NAV_RIGHT) || (k >= NAV_PREV && k <= NAV_IN); }
+
+    /** 23/12: the media key another transport key means, for every player: a remote's / steering wheel's skip or step
+     *  forward / back = fast forward / rewind, a wired headset's single button = play / pause (the WebView never hands
+     *  that button to the page: it went to another app's music while our player played). Any other key unchanged. */
+    static int media(int k) {
+        switch (k) {
+            case SKIP_FWD: case STEP_FWD: return KeyEvent.KEYCODE_MEDIA_FAST_FORWARD;
+            case SKIP_BACK: case STEP_BACK: return KeyEvent.KEYCODE_MEDIA_REWIND;
+            case KeyEvent.KEYCODE_HEADSETHOOK: return KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            default: return k;
+        }
+    }
+
+    /** 23/12: the page's name (KeyboardEvent.key) of a game pad's player button: X / Y = play / pause, L1 / L2 = back,
+     *  R1 / R2 = forward - what they do in the app's own player (V10), now for the page's player too. null = not one. */
+    static String padMedia(int k) {
+        switch (k) {
+            case KeyEvent.KEYCODE_BUTTON_X: case KeyEvent.KEYCODE_BUTTON_Y: return "MediaPlayPause";
+            case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_BUTTON_L2: return "MediaRewind";
+            case KeyEvent.KEYCODE_BUTTON_R1: case KeyEvent.KEYCODE_BUTTON_R2: return "MediaFastForward";
+            default: return null;
         }
     }
 
@@ -60,6 +94,27 @@ final class RemoteKeys {
         if (y <= -0.5f) return KeyEvent.KEYCODE_DPAD_UP;
         if (y >= 0.5f) return KeyEvent.KEYCODE_DPAD_DOWN;
         return 0;
+    }
+
+    /**
+     * 23/12: a game pad's left stick (AXIS_X / AXIS_Y) as a D-pad key, 0 for centre. It presses beyond 0.6 and lets go
+     * under 0.35 (a dead zone and a gap: a stick that rests a little off centre, or wobbles at the edge, never presses or
+     * repeats by itself); the stronger axis wins, and the key held now stays until its own axis lets go or the other
+     * axis takes over. Before this the stick scrolled the page (the WebView's own joystick scrolling) and never moved
+     * the focus. held = the key held now (0 = none).
+     */
+    static int stickKey(float x, float y, int held) {
+        float ax = Math.abs(x), ay = Math.abs(y);
+        if (held != 0) {
+            boolean horiz = held == KeyEvent.KEYCODE_DPAD_LEFT || held == KeyEvent.KEYCODE_DPAD_RIGHT;
+            float own = horiz ? x : y, other = horiz ? ay : ax;
+            boolean neg = held == KeyEvent.KEYCODE_DPAD_LEFT || held == KeyEvent.KEYCODE_DPAD_UP;
+            boolean still = neg ? own < -0.35f : own > 0.35f;
+            if (still && !(other >= 0.6f && other > Math.abs(own))) return held;
+        }
+        if (ax < 0.6f && ay < 0.6f) return 0;
+        if (ax >= ay) return x < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+        return y < 0 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN;
     }
 
     // ------------------------------------------------------------------ diagnostics ring

@@ -224,15 +224,25 @@
       } catch (e) { voice.textContent = '🎙'; }
       input.parentNode.insertBefore(voice, input.nextSibling);
     }
+    // 11.15 INPUT: a second press stops the listening (it started a second recogniser, which failed with "no microphone");
+    // the button shows that it listens; only a refused microphone says "no microphone" (silence / no network have their words)
+    let rec = null;
+    const hearing = (on) => { voice.classList.toggle('on', on); voice.setAttribute('aria-pressed', on ? 'true' : 'false'); };
     function listen() {
+      if (rec) { try { rec.stop(); } catch (e) { /* ended */ } return; }
       try {
         const r = new SR();
         r.lang = ({he: 'he-IL', en: 'en-US', ru: 'ru-RU'})[(T && T.lang && T.lang()) || 'he'] || 'he-IL';
         r.interimResults = false;
         r.onresult = (e) => { const s = e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : ''; if (s) { input.value = s; input.dispatchEvent(new G.Event('input')); } };
-        r.onerror = () => toast(t('ais_mic_no'), {kind: 'error'});
+        r.onerror = (e) => {
+          const D = G.TNDevice, k = D && D.voiceErr ? D.voiceErr(e && e.error) : 'deny';
+          if (k === 'deny') toast(t('ais_mic_no'), {kind: 'error'}); else if (k && D && D.voiceWords) toast(D.voiceWords(k), {kind: 'error'});
+        };
+        r.onend = () => { if (rec === r) { rec = null; hearing(false); } };
+        rec = r; hearing(true);
         r.start();
-      } catch (e) { toast(t('ais_mic_no'), {kind: 'error'}); }
+      } catch (e) { rec = null; hearing(false); toast(t('ais_mic_no'), {kind: 'error'}); }
     }
     function open() {
       menu.hidden = false; mbtn.setAttribute('aria-expanded', 'true');

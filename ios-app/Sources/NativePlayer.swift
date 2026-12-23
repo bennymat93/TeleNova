@@ -13,6 +13,7 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     let id: Int
     var emit: (([String: Any]) -> Void)?
     var onBack: (() -> Void)?
+    var onPageKey: ((String) -> Void)?       // 23/12: next / previous / stop of the system's media controls, for the page
 
     private let player = VLCMediaPlayer()
     private let media: VLCMedia
@@ -47,6 +48,7 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     private var dragging = false
     private var trackSig = ""
     private var extraSubs: [URL] = []
+    private var nowPlaying: NowPlaying?      // 23/12: lock screen, Control Center, AirPods, a car, CarPlay's Now Playing
 
     init(id: Int, url: URL, at: Double, live: Bool, paused: Bool, title: String, options: [String]) {
         self.id = id
@@ -128,7 +130,34 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
         player.media = media
         player.play()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+        // 23/12: the system's media controls drive this player (before: they reached nothing while it played)
+        nowPlaying = NowPlaying(live: live, NowPlaying.Actions(
+            play: { [weak self] in self?.poke(); self?.play() },
+            pause: { [weak self] in self?.poke(); self?.pause() },
+            toggle: { [weak self] in self?.toggle() },
+            skip: { [weak self] d in self?.skipBy(d) },
+            seek: { [weak self] t in self?.poke(); self?.seek(to: t) },
+            pageKey: { [weak self] k in self?.onPageKey?(k) }))
     }
+
+    // 23/12: a hardware keyboard (iPad, iPhone) - the page's player keys, which this view covers: Space = play / pause,
+    // left / right = 10 s, up / down = the controls, Esc = Back. Before, only the page under this view had keys.
+    override var canBecomeFirstResponder: Bool { true }
+    override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); becomeFirstResponder() }
+    override var keyCommands: [UIKeyCommand]? {
+        func key(_ input: String, _ action: Selector, _ title: String) -> UIKeyCommand {
+            let c = UIKeyCommand(title: title, image: nil, action: action, input: input, modifierFlags: [], propertyList: nil)
+            c.wantsPriorityOverSystemBehavior = true       // iOS 15: the arrows / Space are ours, not the focus system's
+            return c
+        }
+        return [key(" ", #selector(toggle), "Play / Pause"),
+                key(UIKeyCommand.inputLeftArrow, #selector(rew), "Back 10 s"),
+                key(UIKeyCommand.inputRightArrow, #selector(fwd), "Forward 10 s"),
+                key(UIKeyCommand.inputUpArrow, #selector(showControls), "Controls"),
+                key(UIKeyCommand.inputDownArrow, #selector(showControls), "Controls"),
+                key(UIKeyCommand.inputEscape, #selector(back), "Back")]
+    }
+    @objc private func showControls() { poke() }
 
     private func icon(_ b: UIButton, _ name: String, _ size: CGFloat = 22) {
         b.setImage(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .semibold)), for: .normal)
@@ -266,6 +295,7 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
             send("time", ["pos": seekTarget ?? pos, "buffered": pos, "playing": player.isPlaying || st == "buffering" && !wantPaused])
         }
         drawControls(pos)
+        nowPlaying?.update(title: titleText, position: seekTarget ?? pos, duration: duration, playing: player.isPlaying, live: live)
         if Date() > hideAt && player.isPlaying && !dragging && controls.alpha > 0 {
             UIView.animate(withDuration: 0.25) { self.controls.alpha = 0 }
         }
@@ -389,6 +419,11 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     }
 
     @objc private func rew() { poke(); seek(to: max(0, (seekTarget ?? position) - 10)) }
+    private func skipBy(_ d: Double) {                   // 23/12: the system's ±10 s (a headset / car may ask for another step)
+        poke()
+        let t = (seekTarget ?? position) + d, len = duration
+        seek(to: max(0, len > 0 ? min(len - 1, t) : t))
+    }
     @objc private func fwd() {
         poke()
         let d = duration
@@ -455,6 +490,8 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
         closed = true
         timer?.invalidate()
         timer = nil
+        nowPlaying?.stop()                                  // 23/12: the system's controls go back to WebKit / nobody
+        nowPlaying = nil
         player.stop()
         player.drawable = nil
         if presentingViewController != nil { dismiss(animated: true) { then?() } } else { then?() }

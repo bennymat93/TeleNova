@@ -437,6 +437,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
             if let old = self.nplayer { self.nplayer = nil; old.finish(nil) }
             let p = NativePlayerView(frame: self.view.bounds, id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
+            p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: media keys / AirPods next, previous, stop
             p.onBack = { [weak self] in
                 guard let self = self else { return }
                 self.nplayer = nil
@@ -466,6 +467,14 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
                 if let pu = pu { go(pu, []) } else { go(u, plan.options) }
             }
         } else { go(u, plan.options) }
+    }
+
+    /// 23/12: a media key of the system's controls for the page (as the Android app hands it its steering-wheel keys): the
+    /// page's player (web/player.js) goes to the next episode / channel or closes, the app's player with it.
+    private func pageMediaKey(_ name: String) {
+        guard ["MediaTrackNext", "MediaTrackPrevious", "MediaStop"].contains(name) else { return }
+        webView.evaluateJavaScript("(function(){try{(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'" + name + "',bubbles:true,cancelable:true}))}catch(e){}})()",
+                                   completionHandler: nil)
     }
 
     private func npEmit(_ d: [String: Any]) {

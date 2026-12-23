@@ -454,7 +454,7 @@
       pl_look: 'מראה', pl_subs_settings: 'הגדרות כתוביות, מפתחות וחשבונות', pl_subs_loading: 'טוען את הכתוביות...', pl_subs_failed: 'הטעינה נכשלה: %s',
       pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s שניות', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
       pl_ended: 'הסתיים', pl_replay: 'צפה שוב', pl_close: 'סגור', pl_menu_back: 'חזרה לתפריט', pl_earlier: 'מוקדם יותר', pl_later: 'מאוחר יותר',
-      pl_keys: 'מקשים: רווח נגן / השהה · ← → 10 שניות · ↑ ↓ עוצמה · F מסך מלא · M השתק · C כתוביות · N הבא · Esc חזרה'},
+      pl_keys: 'מקשים: רווח / K נגן / השהה · ← → או J L ‏10 שניות · ↑ ↓ עוצמה · 0–9 קפיצה (0–90%) · F מסך מלא · M השתק · C כתוביות · S תפריט כתוביות · A פס קול · G H תזמון כתוביות · < > מהירות · N הבא · P תמונה בתוך תמונה · T תרגום AI · Esc חזרה'},
     en: {pl_play: 'Play', pl_pause: 'Pause', pl_rew: '10 seconds back', pl_fwd: '10 seconds forward', pl_next: 'Next episode', pl_mute: 'Mute', pl_unmute: 'Sound on',
       pl_l_mute: 'Sound', pl_l_subs: 'Subtitles', pl_l_audio: 'Audio', pl_l_settings: 'Settings', pl_l_links: 'Links', pl_l_next: 'Next', pl_l_full: 'Full screen', pl_l_unfull: 'Exit',
       pl_volume: 'Volume', pl_subs: 'Subtitles', pl_audio: 'Audio', pl_settings: 'Playback settings', pl_pip: 'Picture in picture', pl_full: 'Full screen',
@@ -482,7 +482,7 @@
       pl_look: 'Appearance', pl_subs_settings: 'Subtitle settings, keys and accounts', pl_subs_loading: 'Loading the subtitles...', pl_subs_failed: 'Could not load: %s',
       pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
       pl_ended: 'Finished', pl_replay: 'Watch again', pl_close: 'Close', pl_menu_back: 'Back to the menu', pl_earlier: 'Earlier', pl_later: 'Later',
-      pl_keys: 'Keys: Space play / pause · ← → 10 s · ↑ ↓ volume · F full screen · M mute · C subtitles · N next · Esc back'},
+      pl_keys: 'Keys: Space / K play / pause · ← → or J L 10 s · ↑ ↓ volume · 0–9 jump (0–90 %) · F full screen · M mute · C subtitles · S subtitle menu · A sound track · G H subtitle timing · < > speed · N next · P picture in picture · T AI translation · Esc back'},
     ru: {pl_play: 'Воспроизвести', pl_pause: 'Пауза', pl_rew: 'На 10 секунд назад', pl_fwd: 'На 10 секунд вперёд', pl_next: 'Следующая серия', pl_mute: 'Выключить звук', pl_unmute: 'Включить звук',
       pl_l_mute: 'Звук', pl_l_subs: 'Субтитры', pl_l_audio: 'Дорожка', pl_l_settings: 'Настройки', pl_l_links: 'Ссылки', pl_l_next: 'Далее', pl_l_full: 'Экран', pl_l_unfull: 'Выйти',
       pl_volume: 'Громкость', pl_subs: 'Субтитры', pl_audio: 'Звук', pl_settings: 'Настройки воспроизведения', pl_pip: 'Картинка в картинке', pl_full: 'Во весь экран',
@@ -510,7 +510,7 @@
       pl_look: 'Вид', pl_subs_settings: 'Настройки субтитров, ключи и аккаунты', pl_subs_loading: 'Загружаем субтитры...', pl_subs_failed: 'Не удалось загрузить: %s',
       pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s с', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
-      pl_keys: 'Клавиши: Пробел пуск / пауза · ← → 10 с · ↑ ↓ громкость · F полный экран · M звук · C субтитры · N далее · Esc назад'},
+      pl_keys: 'Клавиши: Пробел / K пуск / пауза · ← → или J L 10 с · ↑ ↓ громкость · 0–9 переход (0–90 %) · F полный экран · M звук · C субтитры · S меню субтитров · A звуковая дорожка · G H сдвиг субтитров · < > скорость · N далее · P картинка в картинке · T перевод ИИ · Esc назад'},
   });
   // V7.0: the AI button, the AI panel, the language window and the pre-roll card
   TN.i18n.add({
@@ -1061,6 +1061,7 @@
     // 6.5.1: press and hold (touch / pen) = 2x while held; the earlier speed comes back on release. Not on a live
     // stream, not while paused, not with a panel or the "next" card open. The click that ends a hold is swallowed.
     let lastTap = 0, tapT = 0, lastType = 'mouse', holdT = 0, held = null, swallow = false;
+    const streak = {side: 0, at: 0};
     const holdEnd = () => { clearTimeout(holdT); if (held != null) { try { v.playbackRate = held; } catch (er) { /* refused */ } held = null; } };
     if (G.PointerEvent) {
       tap.addEventListener('pointerdown', (e) => {
@@ -1088,9 +1089,14 @@
       if (!panel.hidden) { closePanel(); return; }
       if (lastType === 'mouse') { toggle(); return; }
       const now = Date.now(), r = root.getBoundingClientRect(), f = (e.clientX - r.left) / Math.max(1, r.width);
+      const side = f < 0.35 ? -1 : f > 0.65 ? 1 : 0;
+      // 11.15 INPUT: after a double tap on a side, each further tap on the same side within 0.7 s goes 10 s more (as in
+      // the phone players people know); before, the third tap only showed / hid the controls
+      if (side && streak.side === side && now - streak.at < 700) { clearTimeout(tapT); lastTap = 0; streak.at = now; nudge(side); return; }
+      streak.side = 0;
       if (now - lastTap < 320) {
         clearTimeout(tapT); lastTap = 0;
-        if (f < 0.35) nudge(-1); else if (f > 0.65) nudge(1); else toggle();
+        if (side) { nudge(side); streak.side = side; streak.at = now; } else toggle();
         return;
       }
       lastTap = now;
@@ -2878,12 +2884,12 @@
       if (!noted) { noted = true; noteHistory(); }
       markEv(s, 'playing');                           // 11.6.0: the lock of Continue watching was for this playback
     });
-    on(v, 'play', () => { drawPlay(); if (alive()) markEv(s, 'play'); });      // 11.6.0: play cancels the 15-minute pause stop
-    on(v, 'pause', () => { if (!alive()) return; drawPlay(); poke(); wake(false); if (total() && !s.live && s.started) saveResume(s.key, v.currentTime, total()); markEv(s, 'pause'); });
+    on(v, 'play', () => { drawPlay(); if (alive()) { markEv(s, 'play'); msState('playing'); } });      // 11.6.0: play cancels the 15-minute pause stop
+    on(v, 'pause', () => { if (!alive()) return; drawPlay(); poke(); wake(false); msState('paused'); mediaPos(); if (total() && !s.live && s.started) saveResume(s.key, v.currentTime, total()); markEv(s, 'pause'); });
     on(v, 'waiting', () => { if (alive() && !s.failed) spin.hidden = false; });
     on(v, 'seeking', () => { if (alive() && !s.failed) spin.hidden = false; });
     // (an embedded player never fires 'canplay': a seek while paused would leave the spinner on)
-    on(v, 'seeked', () => { if (alive() && (s.embed || (!v.paused && v.readyState >= 3))) spin.hidden = true; });
+    on(v, 'seeked', () => { if (alive() && (s.embed || (!v.paused && v.readyState >= 3))) spin.hidden = true; if (alive()) mediaPos(); });
     on(v, 'canplay', () => { if (alive()) spin.hidden = true; });
     on(v, 'playing', () => { s.netWait = false; s.netTries = 0; if (alive()) netPlay('playing'); });   // 6.1.5; 11.6.0: three retries per drop, not per film
     on(v, 'waiting', () => { if (alive()) netPlay('waiting'); });
@@ -2983,6 +2989,9 @@
         set('previoustrack', s.live ? null : () => seekTo(0, true));
       } catch (e) { /* no media session */ }
     }
+    // 11.15 INPUT: the state the system shows (a car's screen, a lock screen, a headset): with an engine that draws the
+    // picture itself (the app's player, the built-in engine, an embedded player) the browser cannot tell by itself
+    function msState(st) { try { const ms = navigator.mediaSession; if (ms && 'playbackState' in ms) ms.playbackState = st; } catch (e) { /* none */ } }
     function mediaPos() {
       const ms = navigator.mediaSession;
       try { if (ms && ms.setPositionState && total() && !s.live) ms.setPositionState({duration: total(), playbackRate: v.playbackRate || 1, position: Math.min(total(), Math.max(0, v.currentTime))}); } catch (e) { /* bad state */ }
@@ -2990,6 +2999,7 @@
     s.cleanup.push(() => {
       const ms = navigator.mediaSession;
       if (!ms) return;
+      msState('none');
       try { ms.metadata = null; ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'nexttrack', 'previoustrack'].forEach((a) => { try { ms.setActionHandler(a, null); } catch (e) { /* none */ } }); } catch (e) { /* none */ }
     });
     let lock = null;

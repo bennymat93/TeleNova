@@ -1611,3 +1611,7 @@ html[data-screen~="car"] .rail-i span{font-size:12px}
 .fit-sheet{padding:var(--sp-5)}.fit-sheet h2{padding-inline-end:52px}
 .fit-hint{margin:.4em 0 0;color:var(--text2);white-space:normal;overflow-wrap:break-word}
 html[data-shell="phone"] .fit-sheet{padding:var(--sp-4)}html[data-shell="phone"] .fit-list{grid-template-columns:1fr}
+/* 11.15 INPUT: a microphone that listens shows it (the main search's and the AI search's) */
+#qvoice.on,.ais-voice.on{color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset;border-radius:50%}
+@media (prefers-reduced-motion:no-preference){#qvoice.on,.ais-voice.on{animation:tnMicPulse 1.2s ease-in-out infinite}}
+@keyframes tnMicPulse{50%{box-shadow:0 0 0 5px var(--accent) inset}}

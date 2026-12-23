@@ -144,6 +144,29 @@ const codeOf = (src) => src.split('\n').map((l) => (/^\s*(\/\/|\/?\*)/.test(l) ?
     }
   }
 
+  // ---- 8. 23/12: the apps' input methods: the system's media controls (lock screen, Control Center, AirPods, a car,
+  //         CarPlay's Now Playing, a Mac's media keys) drive the app's own player; an iPad keyboard has the player's keys
+  //         and the Mac's ⌘ shortcuts; every plain key stays the page's
+  {
+    const np = read('ios-app/Sources/NowPlaying.swift'), ipl = read('ios-app/Sources/NativePlayer.swift'), mpl = read('mac-app/Sources/NativePlayer.swift');
+    const iwv = read('ios-app/Sources/WebViewController.swift'), mwv = read('mac-app/Sources/MacWebController.swift'), my = read('mac-app/project.yml');
+    for (const c of ['playCommand', 'pauseCommand', 'togglePlayPauseCommand', 'stopCommand', 'nextTrackCommand', 'previousTrackCommand', 'skipForwardCommand', 'skipBackwardCommand', 'changePlaybackPositionCommand']) ok(new RegExp('on\\(c\\.' + c + '\\)').test(np), 'NowPlaying: ' + c);
+    ok(/t\.command\.removeTarget\(t\.target\)/.test(np) && /t\.command\.isEnabled = t\.was/.test(np) && /nowPlayingInfo = nil/.test(np), 'NowPlaying.stop takes every handler and the info off');
+    ok(/#if os\(macOS\)\s*MPNowPlayingInfoCenter\.default\(\)\.playbackState/.test(np) && (np.match(/playbackState/g) || []).length === (np.match(/#if os\(macOS\)\s*MPNowPlayingInfoCenter\.default\(\)\.playbackState/g) || []).length, 'playbackState only on macOS (iOS has none)');
+    ok(/if !live \{[\s\S]{0,300}skipForwardCommand/.test(np), 'a live channel: no ±10 s, no scrubbing');
+    ok(/path: \.\.\/ios-app\/Sources\/NowPlaying\.swift/.test(my), 'the Mac app compiles NowPlaying.swift');
+    for (const [name, src] of [['iOS', ipl], ['Mac', mpl]]) {
+      ok(/nowPlaying = NowPlaying\(live: live, NowPlaying\.Actions\(/.test(src), name + ' player registers the system media controls');
+      ok(/nowPlaying\?\.update\(title:/.test(src.slice(src.indexOf('private func tick()'))), name + ' player keeps Now Playing current');
+      const fin = src.slice(src.indexOf('func finish('), src.indexOf('func finish(') + 400);
+      ok(/nowPlaying\?\.stop\(\)/.test(fin), name + ' player gives the controls back when it closes');
+    }
+    for (const [name, src] of [['iOS', iwv], ['Mac', mwv]]) ok(/p\.onPageKey = \{ \[weak self\] k in self\?\.pageMediaKey\(k\) \}/.test(src) && /guard \["MediaTrackNext", "MediaTrackPrevious", "MediaStop"\]\.contains\(name\)/.test(src), name + ': next / previous / stop of the system go to the page');
+    ok(/override var keyCommands[\s\S]{0,1200}inputEscape, #selector\(back\)/.test(ipl) && /wantsPriorityOverSystemBehavior = true/.test(ipl) && /override var canBecomeFirstResponder: Bool \{ true \}/.test(ipl), 'iOS player: Space / arrows / Esc of a keyboard');
+    const at = iwv.indexOf('override var keyCommands'), kc = at < 0 ? '' : iwv.slice(at, at + 900);
+    ok(kc.length > 100 && /modifierFlags: mods/.test(kc) && !/modifierFlags: \[\]/.test(kc) && !/input(Escape|LeftArrow|RightArrow|UpArrow|DownArrow|Tab)/.test(kc), "iOS page: only ⌘ shortcuts, every plain key stays the page's");
+  }
+
   console.log(fails ? `t_apple_compat: ${fails} of ${n} FAILED` : `t_apple_compat OK (${n} checks)`);
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e && e.stack || e); process.exit(1); });

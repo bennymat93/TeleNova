@@ -103,6 +103,9 @@ public class MainActivity extends Activity {
     private boolean sslFailed;                // the site's certificate was refused in this run
     private boolean liveFailed;               // the site could not be loaded in this run -> built-in copy
     private boolean webPaused;                // 22/12: WebView.onPause() while the app is behind another one
+    private MediaKeys mediaKeys;              // 23/12: the app's one media session (headset, car, steering wheel, media panels)
+    private boolean started;                  // 23/12: between onStart and onStop (the session's keys take the remote's way)
+    private boolean mediaUsed;                // 23/12: something played in this run: the session answers (also while paused)
     private String shellJs = "";
     private boolean docStartScript;
     private boolean pageReady;
@@ -243,6 +246,7 @@ public class MainActivity extends Activity {
             @Override public void officialFullscreenExit() { if (officialFs) chrome.onHideCustomView(); }
             @Override public void officialClosed() {
                 if (!playing) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                syncSession();
                 if (web != null) { web.requestFocus(); web.evaluateJavascript("try{window.TN&&TN.officialClosed&&TN.officialClosed()}catch(e){}", null); }
             }
             @Override public void officialList() {
@@ -250,6 +254,7 @@ public class MainActivity extends Activity {
             }
         });
         nplay = new NativePlayer(this, rootView, web, 0xff0b0d12, this::nativeState);
+        mediaKeys = new MediaKeys(this, this::sessionKey);
         PlaybackService.attach(this);
         rootView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (nplay != null) nplay.relayout(); });
         rootView.addView(official.box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -302,6 +307,39 @@ public class MainActivity extends Activity {
     void stopBackgroundAudio() {
         if (nplay != null) nplay.close();
         if (web != null) web.evaluateJavascript("try{window.__tnAudio&&__tnAudio('pause')}catch(e){}", null);
+    }
+
+    // ------------------------------------------------------------------ 23/12: the media session (MediaKeys)
+    MediaKeys mediaKeys() { return mediaKeys; }
+
+    /** 23/12: the app's media session follows what plays: active once something played in this run (a paused film still
+     *  answers the steering wheel's or the headset's play), off behind the screen unless sound goes on there. */
+    private void syncSession() {
+        if (mediaKeys == null) return;
+        boolean nat = nplay != null && nplay.active(), off = official != null && official.isOpen();
+        if (playing || pageAudio || nat || off) mediaUsed = true;
+        boolean on = nat ? nplay.wantsPlay() : playing || pageAudio || off;
+        mediaKeys.update(mediaUsed && (started || PlaybackService.running()), on, nat ? nplay.title : pageAudio ? pageAudioTitle : "", getString(R.string.app_name));
+    }
+
+    /** 23/12: a key of the media session (a Bluetooth headset / car, the steering wheel of a car box, a system / launcher /
+     *  Google TV media panel), down and up. In front: the remote's route (dispatchKeyEvent), so the page's player, the app's
+     *  own player, a full screen and the official player answer it as they answer the remote. Behind the screen: the sound
+     *  that goes on there (the app's own player as in front, the page's radio by its play / pause); nothing starts hidden. */
+    void sessionKey(KeyEvent e) {
+        if (isFinishing() || isDestroyed()) return;
+        int k = RemoteKeys.media(e.getKeyCode());
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0;
+        if (!started && k == KeyEvent.KEYCODE_MEDIA_STOP) {
+            if (down) { stopBackgroundAudio(); PlaybackService.stop(this); syncSession(); }
+            return;
+        }
+        RemoteKeys.key(e, "session", started ? "remote" : "background", null, playerNow());   // the remote log shows where it came from
+        if (started || (nativeBg() && PlaybackService.running())) { dispatchKeyEvent(e); return; }
+        if (!down || !PlaybackService.running()) return;
+        if (k == KeyEvent.KEYCODE_MEDIA_PLAY) backgroundCmd("play");
+        else if (k == KeyEvent.KEYCODE_MEDIA_PAUSE) backgroundCmd("pause");
+        else if (k == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) backgroundCmd(backgroundPlaying() ? "pause" : "play");
     }
 
     /** Android 13+: the notification right, asked once, the first time something plays that goes on behind the screen. */
@@ -375,6 +413,7 @@ public class MainActivity extends Activity {
         PlaybackService.attach(this);
         pageReady = false; playing = false; nativeOpen = false; nativePlaying = false; pageAudio = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        syncSession();
         setupWeb();
         startHash = lastHash;
         web.loadUrl(BASE + startHash);
@@ -548,6 +587,7 @@ public class MainActivity extends Activity {
         if (open != was && customView == null && profile.immersivePlayback()) immersive(open);
         if (open != was) syncUnder();
         updatePip();
+        syncSession();
         PlaybackService.refresh();
         // the first time RADIO / MUSIC plays (no picture): ask once for the notification right (Android 13+), for the
         // lock-screen controls. Never over a film: the system dialog covered the first seconds of every first video.
@@ -612,10 +652,14 @@ public class MainActivity extends Activity {
         // while its radio / music plays on
         boolean audioOn = pageAudio || (nplay != null && nplay.active() && nplay.audioOnly() && nplay.wantsPlay());
         if (web != null && !audioOn && !webPaused) { web.onPause(); webPaused = true; }
+        started = false;                                     // 23/12: the session keys go to the sound behind the screen, if any
+        syncSession();
     }
 
     @Override protected void onStart() {
         super.onStart();
+        started = true;                                      // 23/12: the session keys take the remote's way again
+        syncSession();
         PlaybackService.stop(this);                          // back in front: the notification is not needed
         if (official != null) official.onStart();
         if (webPaused && web != null) { web.onResume(); webPaused = false; }
@@ -630,6 +674,7 @@ public class MainActivity extends Activity {
         // did nothing (Exit / Back twice while the radio played)
         if (!isChangingConfigurations()) PlaybackService.stop(this);
         if (hr != null) hr.stop();
+        if (mediaKeys != null) { mediaKeys.release(); mediaKeys = null; }   // 23/12
         if (remote != null) remote.stop();
         if (foldTracker != null) { try { foldTracker.removeWindowLayoutInfoListener(foldListener); } catch (Throwable t) { /* gone */ } foldTracker = null; }
         ui.removeCallbacks(deviceRefresh);
@@ -1151,8 +1196,8 @@ public class MainActivity extends Activity {
 
     /** 11.4.4: the branch of activityKey a key takes (remote log). */
     private String keyRoute(int k) {
-        if (k >= RemoteKeys.SYS_NAV_UP && k <= RemoteKeys.SYS_NAV_RIGHT) return "sysnav->page";
-        if (k == KeyEvent.KEYCODE_BACK) return "back";
+        if (RemoteKeys.sysNav(k)) return "sysnav->page";
+        if (k == KeyEvent.KEYCODE_BACK || k == RemoteKeys.NAV_OUT) return "back";
         if (k == KeyEvent.KEYCODE_MENU || k == KeyEvent.KEYCODE_BUTTON_START) return "menu";
         if (isMediaKey(k) && nplay != null && nplay.active()) return "nativePlayer";
         return "activity";
@@ -1192,12 +1237,20 @@ public class MainActivity extends Activity {
 
     private boolean activityKey(KeyEvent e) {
         int k = e.getKeyCode();
-        // 11.4.3: system-navigation arrows (some remotes) are the D-pad arrows for the page
-        if (k >= RemoteKeys.SYS_NAV_UP && k <= RemoteKeys.SYS_NAV_RIGHT && web != null && customView == null && !(official != null && official.isOpen())) {
+        // 23/12: skip / step >> << = fast forward / rewind, a wired headset's button = play / pause, for every player
+        int mk = RemoteKeys.media(k);
+        if (mk != k) {
+            e = new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), mk, e.getRepeatCount(), e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource());
+            k = mk;
+        }
+        // 23/12: a media key that goes on into a WebView and is not used there comes back through the media session: known
+        if (isMediaKey(k) && mediaKeys != null) mediaKeys.sent(e);
+        // 11.4.3: system-navigation arrows (some remotes) are the D-pad arrows for the page; 23/12: a car knob's navigate keys too
+        if (RemoteKeys.sysNav(k) && web != null && customView == null && !(official != null && official.isOpen())) {
             if (!web.hasFocus()) web.requestFocus();
             return web.dispatchKeyEvent(new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), RemoteKeys.normalize(k), e.getRepeatCount(), e.getMetaState()));
         }
-        if (k == KeyEvent.KEYCODE_BACK) {
+        if (k == KeyEvent.KEYCODE_BACK || k == RemoteKeys.NAV_OUT) {   // 23/12: a car knob's "out" is Back
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
                 if (e.getRepeatCount() == 0) backLong = false;
                 else if (e.isLongPress() && !backLong) { backLong = true; showMenu(); }
@@ -1233,6 +1286,13 @@ public class MainActivity extends Activity {
         if ((k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1 || k == KeyEvent.KEYCODE_BUTTON_L2 || k == KeyEvent.KEYCODE_BUTTON_R2)
                 && nplay != null && nplay.active()) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) nplay.seekBy(k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_L2 ? -10 : 10);
+            return true;
+        }
+        // 23/12: the same player buttons for the page's player (also in its full screen): X / Y = play / pause, L / R = back /
+        // forward, as the page's media keys (held L / R: every 3rd repeat). Not under the official player (its page has its own).
+        String pad = RemoteKeys.padMedia(k);
+        if (pad != null && web != null && !(official != null && official.isOpen()) && !(nplay != null && nplay.active())) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && (e.getRepeatCount() == 0 || (!"MediaPlayPause".equals(pad) && e.getRepeatCount() % 3 == 0))) pageMediaKey(pad);
             return true;
         }
         // V10: a game pad: B = Back, A = OK (the page knows Enter / D-pad centre)
@@ -1323,6 +1383,10 @@ public class MainActivity extends Activity {
         if (web != null && customView == null && !offOpen && ev.getActionMasked() == MotionEvent.ACTION_MOVE
                 && (ev.isFromSource(InputDevice.SOURCE_JOYSTICK) || ev.isFromSource(InputDevice.SOURCE_GAMEPAD) || ev.isFromSource(InputDevice.SOURCE_DPAD))) {
             int key = RemoteKeys.hatKey(ev.getAxisValue(MotionEvent.AXIS_HAT_X), ev.getAxisValue(MotionEvent.AXIS_HAT_Y));
+            // 23/12: a game pad's left stick moves the focus like its D-pad (dead zone, hysteresis, held = repeats); before,
+            // the WebView scrolled the page with it and the focus stayed where it was
+            boolean stick = ev.isFromSource(InputDevice.SOURCE_JOYSTICK);
+            if (key == 0 && stick) key = RemoteKeys.stickKey(ev.getAxisValue(MotionEvent.AXIS_X), ev.getAxisValue(MotionEvent.AXIS_Y), hatDown);
             if (key != hatDown) {
                 long t = SystemClock.uptimeMillis();
                 if (!web.hasFocus()) web.requestFocus();
@@ -1336,7 +1400,8 @@ public class MainActivity extends Activity {
                 hatDown = key;
                 return true;
             }
-            if (key != 0) return true;                     // held hat: never left unhandled (the system would synthesize a second D-pad press)
+            if (key != 0 || stick) return true;            // held hat: never left unhandled (the system would synthesize a second D-pad press);
+                                                           // 23/12: a stick inside its dead zone does not scroll the page either
         }
         if (web != null && customView == null && !offOpen && ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) && ev.getAction() == MotionEvent.ACTION_SCROLL) {
             float v = ev.getAxisValue(MotionEvent.AXIS_SCROLL);
@@ -1663,6 +1728,7 @@ public class MainActivity extends Activity {
                 case "official":                              // 6.7: {op:'official', url, title, service}
                     official.open(o.optString("url"), o.optString("title"), o.optString("service"));
                     if (official.isOpen()) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    syncSession();                            // 23/12: the car's / headset's keys reach the service's player
                     return;
                 case "officialClose": official.close(); return;
                 case "officialShow": official.show(); return;
@@ -1735,10 +1801,12 @@ public class MainActivity extends Activity {
                     // the screen then went dark in the middle of the service's film)
                     else if (!(official != null && official.isOpen())) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     updatePip();
+                    syncSession();                            // 23/12: the page's player has the media session
                     return;
                 case "audio":                                   // shell.js: the page's radio / music started or stopped
                     pageAudio = o.optBoolean("on");
                     if (pageAudio) { pageAudioTitle = o.optString("title", ""); askNotifications(); }
+                    syncSession();
                     PlaybackService.refresh();
                     return;
                 case "pip": enterPip(); value(reply, k, pipWanted() ? "true" : "false"); return;      // TeleNovaNative.pip()
