@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4725",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1808\nWaitTime: 1815\nComplete",
+    "pid": "7052",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1578\nWaitTime: 1581\nComplete",
     "log": ""
    }
   },
@@ -22,11 +22,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.14.2",
+    "web": "11.14.11",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.14.2-debug BNStream/11.14.2-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.14.3-debug BNStream/11.14.3-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -39,89 +39,95 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.14.2",
-    "got": "11.14.2"
+    "want": "11.14.11",
+    "got": "11.14.11"
    }
   },
   {
    "name": "Telegram: diagnose() - browser, clock, network, DCs",
-   "ok": true,
+   "ok": false,
+   "skipped": true,
    "info": {
-    "reason": null,
-    "reachable": [
-     1,
-     3,
-     4,
-     5,
-     2
-    ],
-    "dcs": [
-     [
-      1,
-      true,
-      597,
-      ""
+    "result": {
+     "reason": {
+      "why": "offline"
+     },
+     "reachable": [],
+     "dcs": [
+      [
+       1,
+       false,
+       30,
+       "error"
+      ],
+      [
+       2,
+       false,
+       30,
+       "error"
+      ],
+      [
+       3,
+       false,
+       32,
+       "error"
+      ],
+      [
+       4,
+       false,
+       29,
+       "error"
+      ],
+      [
+       5,
+       false,
+       29,
+       "error"
+      ]
      ],
-     [
-      2,
-      true,
-      1425,
-      ""
-     ],
-     [
-      3,
-      true,
-      825,
-      ""
-     ],
-     [
-      4,
-      true,
-      895,
-      ""
-     ],
-     [
-      5,
-      true,
-      1003,
-      ""
+     "checks": [
+      [
+       "browser",
+       true,
+       ""
+      ],
+      [
+       "clock",
+       true,
+       ""
+      ],
+      [
+       "net",
+       false,
+       ""
+      ],
+      [
+       "tg",
+       false,
+       ""
+      ]
      ]
-    ],
-    "checks": [
-     [
-      "browser",
-      true,
-      ""
-     ],
-     [
-      "clock",
-      true,
-      "0"
-     ],
-     [
-      "net",
-      true,
-      ""
-     ],
-     [
-      "tg",
-      true,
-      "1,3,4,5,2"
-     ]
-    ]
+    },
+    "device_net": {
+     "online": false,
+     "how": "not validated, no tcp / ping",
+     "revived": true
+    }
    }
   },
   {
    "name": "Telegram: MTProto connect + auth key + server answer",
-   "ok": true,
+   "ok": false,
+   "skipped": true,
    "info": {
-    "lib": true,
-    "connected": true,
-    "connectMs": 2636,
-    "authKey": true,
-    "dc": 4,
-    "answer": "ok:US",
-    "ms": 2816
+    "result": {
+     "__err": "offline"
+    },
+    "device_net": {
+     "online": false,
+     "how": "not validated, no tcp / ping",
+     "revived": true
+    }
    }
   },
   {
@@ -135,19 +141,35 @@
   },
   {
    "name": "built-in helper (Real-Debrid clock through HelperRelay)",
-   "ok": true,
+   "ok": false,
+   "skipped": true,
    "info": {
-    "status": 200,
-    "body": "2026-12-22 21:45:30",
-    "helper": "https://helper.telenova.invalid"
+    "result": {
+     "status": 502,
+     "body": "{\"error\":\"upstream\"}",
+     "helper": "https://helper.telenova.invalid"
+    },
+    "device_net": {
+     "online": false,
+     "how": "not validated, no tcp / ping",
+     "revived": true
+    }
    }
   },
   {
    "name": "player plays a public HLS stream",
-   "ok": true,
+   "ok": false,
+   "skipped": true,
    "info": {
-    "time": 3.4,
-    "native": false
+    "result": {
+     "time": 0,
+     "native": false
+    },
+    "device_net": {
+     "online": false,
+     "how": "not validated, no tcp / ping",
+     "revived": true
+    }
    }
   },
   {
@@ -168,27 +190,27 @@
      [
       "movies",
       "movies",
-      883
+      268
      ],
      [
       "tv",
       "tv",
-      1140
+      268
      ],
      [
       "live",
       "live",
-      3107
+      3022
      ],
      [
       "radio",
       "radio",
-      7835
+      489
      ],
      [
       "youtube",
       "youtube",
-      1737
+      159
      ],
      [
       "telegram",
@@ -203,12 +225,12 @@
      [
       "catalog",
       "catalog",
-      1352
+      268
      ],
      [
       "browse",
       "browse",
-      7371
+      172
      ],
      [
       "topics",
@@ -228,7 +250,7 @@
      [
       "find",
       "find",
-      101
+      73
      ],
      [
       "mysources",
@@ -253,7 +275,7 @@
      [
       "gdrive",
       "gdrive",
-      194
+      174
      ],
      [
       "services",
@@ -278,17 +300,17 @@
      [
       "devcheck",
       "devcheck",
-      1877
+      1926
      ],
      [
       "status",
       "status",
-      1169
+      1133
      ],
      [
       "stats",
       "stats",
-      2723
+      2210
      ],
      [
       "info",
@@ -313,12 +335,12 @@
      [
       "faults",
       "faults",
-      339
+      414
      ],
      [
       "tglogin",
       "tglogin",
-      441
+      283
      ],
      [
       "ha",
@@ -336,7 +358,7 @@
    "ok": true,
    "info": {
     "hash": "#/tglogin",
-    "len": 540,
+    "len": 405,
     "telegram": true,
     "state": "off"
    }
@@ -349,10 +371,15 @@
  ],
  "ok": true,
  "net": {
-  "online": true,
-  "how": "validated",
-  "revived": false
+  "online": false,
+  "how": "not validated, no tcp / ping",
+  "revived": true
  },
  "mode": "bundled",
- "skipped": []
+ "skipped": [
+  "Telegram: diagnose() - browser, clock, network, DCs",
+  "Telegram: MTProto connect + auth key + server answer",
+  "built-in helper (Real-Debrid clock through HelperRelay)",
+  "player plays a public HLS stream"
+ ]
 }
