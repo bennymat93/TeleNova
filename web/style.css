@@ -601,6 +601,7 @@ html[data-shell="phone"] .radiobar .favlabel{display:none}
 /* no flex gap (Chromium < 84, Safari < 14.1): margins. `inset` arrived with the same engines, so it is the test. */
 @supports not (inset:0){
   .chips>*+*,.actions>*+*,.links>*+*{margin-inline-start:var(--sp-2)}
+  .settings-2col>.chips>*+*{margin-inline-start:0;margin-top:var(--sp-2)}
   .actions>*,.links>*{margin-bottom:var(--sp-2)}
   .osk>*+*,.osk_kbd>*+*,.osk_hist>*+*{margin-top:5px}
   .osk_row>*+*,.osk_bar>*+*{margin-inline-start:5px}
@@ -906,7 +907,6 @@ html[data-shell="tv"]{--r-ctl:.75rem;--r-card:1rem}
 .list.compact>*{min-height:var(--ctl);padding:6px 12px;border-radius:var(--r-ctl);display:flex;align-items:center;gap:var(--sp-2)}
 html[data-shell="tv"] .tile:focus,html[data-shell="tv"] .btn:focus,html[data-shell="tv"] .chip:focus{box-shadow:var(--glow);z-index:2}
 html.lite[data-shell="tv"] .tile:focus,html.lite[data-shell="tv"] .btn:focus,html.lite[data-shell="tv"] .chip:focus{box-shadow:0 0 0 var(--focus-w) var(--focus)}
-@media (min-width:1024px){.settings-2col{display:grid;grid-template-columns:220px 1fr;gap:var(--sp-5)}.settings-2col>.tabs{flex-direction:column;position:sticky;top:var(--top-h)}}
 
 /* 6.7.1 UI part 2: compact home chips, live now-playing, settings side tabs, compact lists, watch chips */
 .menu.mainmenu.compact{display:flex;flex-wrap:wrap;gap:var(--sp-2);grid-template-columns:none;margin:var(--sp-3) 0}
@@ -922,10 +922,27 @@ html[data-shell="tv"] .menu.mainmenu.compact>.tile{min-height:var(--ctl);padding
 html[data-shell="tv"] .menu.mainmenu.compact>.tile .ic .ico{width:1.5rem;height:1.5rem}
 .card .np{color:var(--text2)}
 .card .prog.lprog{position:static;height:3px;margin-top:4px;background:var(--s3);border-radius:2px}
-.settings-2col>.chips{margin-left:0;margin-right:0;padding-left:0;padding-right:0}
-@media (min-width:1024px){.settings-2col{align-items:start}.settings-2col>.chips{flex-direction:column;align-items:stretch;flex-wrap:nowrap;overflow:visible;position:sticky;top:calc(var(--top-h) + var(--sp-3));margin:var(--sp-3) 0}
-  .settings-2col>.chips>.chip{justify-content:flex-start;width:100%}.settings-2col>.setgroup{min-width:0}.settings-2col>.setgroup>h2:first-child{margin-top:var(--sp-3)}
-  html:not(.lite) .settings-2col>.chips,html[dir="rtl"]:not(.lite) .settings-2col>.chips{-webkit-mask-image:none;mask-image:none}}
+/* 24/12 (owner, from his car screen): Settings is one layout on every device - the sections as a column of pills at the
+   start side (right in Hebrew, left in English) and the open section beside it. The column stays in view while the
+   section scrolls (sticky; a column taller than the window scrolls by itself). Width by shell: TV 22rem, phone
+   84-150 px (two-line labels), else 150-220 px; under 360 px each pill carries its icon over a small label. */
+.settings-2col{display:grid;grid-template-columns:var(--setcol) minmax(0,1fr);grid-gap:var(--setgap);gap:var(--setgap);align-items:start;--setcol:clamp(150px,24vw,220px);--setgap:var(--sp-5);--setpad:4px}
+html[data-shell="phone"] .settings-2col{--setcol:clamp(84px,28vw,150px);--setgap:var(--sp-3)}
+html[data-shell="tv"] .settings-2col{--setcol:22rem;--setgap:2.5rem;--setpad:.75rem}
+.settings-2col>.chips{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:var(--sp-2);position:-webkit-sticky;position:sticky;top:calc(var(--top-h) + var(--sp-3));
+  margin:var(--sp-3) calc(-1 * var(--setpad));padding:var(--setpad);max-height:calc(100vh - var(--top-h) - var(--tabs-h) - var(--sp-5));max-height:calc(100dvh - var(--top-h) - var(--tabs-h) - var(--sp-5));overflow-x:hidden;overflow-y:auto;
+  scroll-snap-type:none;touch-action:pan-y;overscroll-behavior:contain;-webkit-mask-image:none;mask-image:none}
+html:not(.lite) .settings-2col>.chips,html[dir="rtl"]:not(.lite) .settings-2col>.chips{-webkit-mask-image:none;mask-image:none}
+.settings-2col>.chips>.chip{justify-content:center;width:100%;flex:none;text-align:center;scroll-snap-align:none}
+.settings-2col>.chips>.chip .setic{display:none}
+.settings-2col>.setgroup{min-width:0}
+.settings-2col>.setgroup>h2:first-child{margin-top:var(--sp-3)}
+html[data-shell="phone"] .settings-2col>.chips>.chip{white-space:normal;line-height:1.2;min-height:44px;padding:6px 8px;font-size:var(--fs-1)}
+html[data-shell="phone"] .settings-2col .setgroup .seg{flex-wrap:wrap;max-width:100%}
+@media (max-width:359px){
+  html[data-shell="phone"] .settings-2col{--setcol:76px;--setgap:var(--sp-2)}
+  html[data-shell="phone"] .settings-2col>.chips>.chip{flex-direction:column;gap:2px;padding:6px 4px;font-size:11px;line-height:1.15;overflow-wrap:anywhere}
+  html[data-shell="phone"] .settings-2col>.chips>.chip .setic{display:block;width:18px;height:18px;margin:0;color:inherit}}
 .list.compact>.tile{flex-direction:row;justify-content:flex-start;text-align:start;min-height:var(--ctl);padding:6px 12px;border-radius:var(--r-ctl);box-shadow:none;background:var(--s1);border:1px solid var(--line)}
 .list.compact>.tile .ic{width:calc(var(--ctl) - 14px);height:calc(var(--ctl) - 14px);margin:0;font-size:16px;grid-row:auto}
 .list.compact>.tile .ic .ico{width:18px;height:18px}
@@ -1034,7 +1051,6 @@ html[data-shell="tv"] .seg button:focus{position:relative;z-index:1}
 html[data-shell="tv"] .setgroup{max-width:none}
 html[data-shell="tv"] .setrow{min-height:5rem;padding:.75rem 1.5rem}
 html[data-shell="tv"] .setrow .lab{flex:1 1 28rem}
-@media (min-width:1024px){html[data-shell="tv"] .settings-2col{grid-template-columns:22rem minmax(0,1fr);grid-gap:2.5rem;gap:2.5rem}}
 /* 6.7.6: results by source - a compact group heading (name + count) and one clear "show N more" button per source.
    The button: accent text on a raised surface, the control height of the shell, a full row on a phone. */
 .grp_h{display:flex;align-items:baseline;gap:8px;margin:var(--gap) 0 8px}
@@ -1271,7 +1287,7 @@ html[data-shell="tv"] .modal .sheet,html.lite .modal .sheet{animation:v8Fade 150
 .btn:active,.chip:active,.card:active{transform:scale(.97);transition:transform var(--m-micro) var(--ease)}
 
 /* --- per-device layouts: width AND pointer/hover */
-@media (min-width:600px) and (max-width:1023px) and (pointer:coarse){.settings-2col,.title-2col{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:var(--sp-5)}}
+@media (min-width:600px) and (max-width:1023px) and (pointer:coarse){.title-2col{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:var(--sp-5)}}
 @media (min-width:1440px){#view{max-width:min(100%,2400px);margin-inline:auto}}
 @media (min-width:2560px){html:not([data-shell="tv"]){font-size:125%}:root{--card-w:clamp(200px,10vw,300px)}}
 @media (max-width:360px),(max-height:480px) and (orientation:landscape){:root{--gutter:12px;--card-w:96px}.hero .plot{-webkit-line-clamp:2}}
@@ -1402,8 +1418,6 @@ html[data-shell="tablet"] .rail,html[data-shell="desktop"] .rail{padding-inline-
 html[data-shell="tablet"] body,html[data-shell="desktop"] body{padding-inline-end:var(--safe-z,0px)}
 html[data-shell="tablet"] .modal:not(.full),html[data-shell="desktop"] .modal:not(.full){padding-left:calc(16px + env(safe-area-inset-left,0px));padding-right:calc(16px + env(safe-area-inset-right,0px))}
 @supports (padding:env(safe-area-inset-top)){html[dir="rtl"][data-shell="phone"] .top{padding-top:env(safe-area-inset-top)}}
-/* settings on a tablet / a phone on its side: the section tabs stay one line above (the grid centred them 2,600 px down) */
-@media (min-width:600px) and (max-width:1023px) and (pointer:coarse){.settings-2col{display:block}}
 .panel.settings{grid-template-columns:minmax(0,1fr)}
 [data-fit="scroll"]{scroll-snap-type:none}
 .setrow,.hr-row,.lb_row{-webkit-tap-highlight-color:transparent}

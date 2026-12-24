@@ -240,6 +240,12 @@ def main():
         run('t_perf_1112.js (Node)', [node, os.path.join(HERE, 't_perf_1112.js')], quiet=True)
         # 24.12: the service worker asks the site's version once per start (cache first while it is this version)
         run('t_perf_2412.js (Node)', [node, os.path.join(HERE, 't_perf_2412.js')], quiet=True)
+        # 24/12 (owner: "Cloudflare Worker"): AI subtitles through the helper Worker instead of the PC - the client's
+        # routes and order (worker/test.mjs holds the Worker's own routes), and the shared translation library layer
+        run('t_worker_ai_2412.js (Node)', [node, os.path.join(HERE, 't_worker_ai_2412.js')], quiet=True)
+        run('t_tlib_2412.js (Node)', [node, os.path.join(HERE, 't_tlib_2412.js')], quiet=True)
+        # 24/12: the free-text search page grouped (titles first as rich cards, single files last and closed)
+        run('t_search_groups_2412.js (Node + Chromium)', [node, os.path.join(HERE, 't_search_groups_2412.js')], quiet=True)
         run('t_settings_1112.js (Node)', [node, os.path.join(HERE, 't_settings_1112.js')], quiet=True)
         run('t_home_ai_1112.js (Node)', [node, os.path.join(HERE, 't_home_ai_1112.js')], quiet=True)
         run('security, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_security_1112.py')], quiet=True)
@@ -325,6 +331,10 @@ def main():
         # the remote's path deck > chips > Favorites, phone / computer / car centred and inside the screen (browser part
         # SKIPPED where no headless Chromium / playwright-core is found)
         run('t_timechips_2312.js (Node + Chromium)', [node, os.path.join(HERE, 't_timechips_2312.js')], quiet=True)
+        # 24/12 (owner, a photo of his car screen): Settings is one layout everywhere - the sections as a sticky side column
+        # beside the open one (car, TV, phone portrait / landscape / 320 px, tablet, computer), the remote's path in the
+        # column, nothing wider than the screen (browser part SKIPPED where no headless Chromium / playwright-core is found)
+        run('t_settings_side_2412.js (Node + Chromium)', [node, os.path.join(HERE, 't_settings_side_2412.js')], quiet=True)
         static_checks()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

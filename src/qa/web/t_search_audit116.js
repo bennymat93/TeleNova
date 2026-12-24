@@ -109,7 +109,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
   ok(/clearTimeout\(soft\); clearTimeout\(hardT\);/.test(H), 'the hard deadline timer is cleared');
   ok(/if \(failed \|\| late\) nFailed\+\+;/.test(H), 'a source past its hard deadline counts as not answering');
   ok(/epOk\(it, j\.name\)/.test(H) && /const EXACT = \{tgsearch: 1, rd: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1\}/.test(H), 'episode searches keep only that episode');
-  ok(/more\.showAll = \(\) =>/.test(H) && /junkRows\.forEach\(\(it\) => items\.push\(it\)\)/.test(H), 'shown hidden rows join the group');
+  ok(/more\.showAll = \(\) =>/.test(H) && /C\.hidden\.splice\(0\)\.forEach\(\(it\) => C\.items\.push\(it\)\)/.test(H) && /const add = filesHid\.splice\(0\);/.test(H), 'shown hidden rows join the group (24/12: a compact group, the single files)');
   ok(/if \(!r\.ok\) throw new Error\('Dailymotion HTTP '/.test(H), 'Dailymotion failure is said');
   const S2 = src('sources.js');
   ok(/if \(q\.title && TN\.provider && onP\('mysrc'\)\) start\('mysrc'/.test(S2), 'My sources off: not asked');

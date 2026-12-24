@@ -1,4 +1,5 @@
-// 11.15 DRAFT - NOT DEPLOYED, NOT WIRED into index.js (research 24/12/2026: /mnt/project-files/research/tlib-2412.md).
+// 11.15: WIRED into index.js through worker/ai.js (token check with a lock per network, CORS), NOT deployed until the
+// owner runs the steps in docs/WORKER_AI_SETUP.md (research 24/12/2026: /mnt/project-files/research/tlib-2412.md).
 // The shared translation library of all the owner's devices (web app, iPhone / Android apps, Kodi, the PC server):
 // lines already translated (key = the normalised English line), their Hebrew variants with gender tags, per-series
 // sheets (names, genders, terms) and whole-title Hebrew files. Storage: Cloudflare D1 (SQLite) bound as TLIB_DB.
@@ -7,8 +8,7 @@
 // Access: EVERY call needs the header x-tlib-token equal to the secret TLIB_TOKEN (set by the owner with
 // `wrangler secret put TLIB_TOKEN`; typed by him into each device's settings, never in the repo). Without the secret the
 // routes answer 404 (the library is off). The contents are subtitle lines: private, never public.
-// Wiring (owner's decision, not done): in index.js handle(), BEFORE the origin check (Kodi / the PC server send no
-// Origin): `if (p === '/tlib' || p.startsWith('/tlib/')) return tlibRoute(request, env, p);` plus in wrangler.toml
+// Wiring: index.js -> ai.js aiRoute() (before the origin check: Kodi / the PC server send no Origin); wrangler.toml
 //   [[d1_databases]]  binding = "TLIB_DB"  database_name = "tlib"  database_id = "<from wrangler d1 create tlib>"
 //
 // Routes (JSON in, JSON out):
@@ -16,8 +16,8 @@
 //   POST /tlib/push     {pair, entries: [<= 200 {k, s, v}]} -> {n}        variants merged (counts add, titles join)
 //   GET  /tlib/sheet?s=tv:<id>                           -> {sheet}
 //   POST /tlib/sheet?s=tv:<id>  {names, terms}           -> {ok}         counts add
-//   GET  /tlib/title?ti=<hash>&pair=en>he                -> {lv, cues} | 404     whole-title file (the shared aicache)
-//   PUT  /tlib/title?ti=<hash>&pair=en>he  {lv, cues}    -> {ok}         a better or equal level replaces
+//   GET  /tlib/title?ti=<hash>&pair=en>he                -> {lv, cues, ranges, dur} | 404   whole-title file (the shared aicache)
+//   PUT  /tlib/title?ti=<hash>&pair=en>he  {lv, cues: [{s, e, t, src?}], ranges?, dur?} -> {ok}   a better or equal level replaces
 //   GET  /tlib/stats                                     -> {keys, variants, sheets, titles}
 'use strict';
 
@@ -165,15 +165,20 @@ export async function tlibRoute(request, env, path) {
     const ti = url.searchParams.get('ti') || '', pair = url.searchParams.get('pair') || 'en>he';
     if (!/^[0-9a-z]{1,16}$/.test(ti) || !okPair(pair)) return J({error: 'bad'}, 400);
     const row = await db.prepare('SELECT lv, j FROM tl_title WHERE ti = ? AND pair = ?').bind(ti, pair).first();
-    if (m === 'GET') return row ? J({lv: row.lv, cues: JSON.parse(row.j)}) : J({error: 'none'}, 404);
+    // 11.15: stored as {c: cues, r: ranges, d: duration} (a plain cue list before)
+    if (m === 'GET') { if (!row) return J({error: 'none'}, 404); const v = JSON.parse(row.j); return J(Array.isArray(v) ? {lv: row.lv, cues: v} : {lv: row.lv, cues: v.c || [], ranges: v.r || [], dur: v.d || 0}); }
     if (m !== 'PUT') return J({error: 'method'}, 405);
     const b = await body(request);
     if (!b || !Array.isArray(b.cues) || !b.cues.length) return J({error: 'bad'}, 400);
     const lv = Math.max(0, Math.min(3, Number(b.lv) || 1));
     if (row && row.lv > lv) return J({ok: false, why: 'better'});
     const cues = b.cues.filter((c) => c && isFinite(c.s) && isFinite(c.e) && c.e > c.s && typeof c.t === 'string' && c.t.length <= TLIB.MAX_T)
-      .map((c) => ({s: Math.round(c.s * 1000) / 1000, e: Math.round(c.e * 1000) / 1000, t: c.t})).slice(0, 20000);
-    const j = JSON.stringify(cues);
+      .map((c) => Object.assign({s: Math.round(c.s * 1000) / 1000, e: Math.round(c.e * 1000) / 1000, t: c.t},
+        // 11.15: the source line too (optional): the app checks a shared file against ITS video by the words (aicache match)
+        typeof c.src === 'string' && c.src && c.src.length <= TLIB.MAX_T ? {src: c.src} : {})).slice(0, 20000);
+    const ranges = (Array.isArray(b.ranges) ? b.ranges : []).filter((x) => Array.isArray(x) && isFinite(x[0]) && isFinite(x[1]) && x[1] > x[0])
+      .map((x) => [Math.round(x[0] * 10) / 10, Math.round(x[1] * 10) / 10]).slice(0, 200);
+    const j = JSON.stringify({c: cues, r: ranges, d: Math.max(0, Math.min(86400, Number(b.dur) || 0))});
     if (j.length > TLIB.MAX_TITLE) return J({error: 'big'}, 413);
     await db.prepare('INSERT OR REPLACE INTO tl_title (ti, pair, lv, j, u) VALUES (?, ?, ?, ?, ?)').bind(ti, pair, lv, j, Math.floor(Date.now() / 1000)).run();
     return J({ok: true});

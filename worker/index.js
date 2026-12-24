@@ -6,6 +6,7 @@
 // - Only the configured origins may call it: https://bennymat93.github.io plus any in ALLOW_ORIGINS (added, not replacing).
 // - Secret headers go only to the hosts they belong to (SECRET_HOSTS); the cookie relay only to www.ktuvit.me.
 'use strict';
+import {aiRoute, AI_PATHS} from './ai.js';
 
 const DEFAULT_ORIGINS = ['https://bennymat93.github.io'];
 
@@ -137,6 +138,10 @@ export async function handle(request, env) {
   {
     const p = new URL(request.url).pathname;
     if (p === '/dl' || p.startsWith('/dl/')) return dlRoute(request, env, p);
+    // 11.15: AI subtitles in the Worker (/status, /asr, /tr) and the shared translation library (/tlib/*): worker/ai.js.
+    // Before the origin check because Kodi and the PC send no Origin; the secret TLIB_TOKEN is the gate (a browser's
+    // Origin must still be an allowed one). Without the secret: 404 {"error":"off"}.
+    if (AI_PATHS(p)) return aiRoute(request, env, p, {okOrigins: origins(env), preflight, netKey});
   }
   const okOrigins = origins(env);
   const origin = request.headers.get('origin') || '';

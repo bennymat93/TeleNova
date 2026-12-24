@@ -34,7 +34,7 @@
 //   harvest(heCues, otherCues, {src, dst, ti}) -> Promise<{pairs, quality, offset, scale}>   (bilingual alignment)
 //   harvestFrom({cues, lang, list, titleId, dur})   a checked subtitle on screen + an English one in the list (idle)
 //   stats() -> {entries, bytes, plan, session: {...}, total: {...}}  /  plan() / clear() -> Promise / review()
-//   mountUi(el, {lang}) -> the settings row (switch, numbers, clear)
+//   mountUi(el, {lang, worker}) -> the settings row (switch, numbers, clear); 11.15: + the helper Worker's row (worker: false = without)
 //   core: the pure helpers (prep, flagsOf, align, sim, ...)
 (function (G) {
   if (G.TNTMem) { if (typeof module !== 'undefined' && module.exports) module.exports = G.TNTMem; return; }
@@ -909,6 +909,15 @@
       };
       box.append(h, p, sw(tx.on, enabled, setEnabled), sw(tx.review, () => cfgGet('tm_review') === '1', (v) => cfgSet('tm_review', v ? '1' : '')), st, btn);
       el.append(box);
+      // 11.15: the helper Worker's row (cloud hearing / translation / the shared library: its library code) right under
+      // the memory, from subengine.js (loaded here when the page has not loaded the AI engine yet)
+      if (o.worker !== false) {
+        const wk = D.createElement('div'); wk.className = 'wk-box';
+        el.append(wk);
+        const T = G.TN, mount = () => { const W = G.TNSubEngine && G.TNSubEngine.worker; if (W && typeof W.mountUi === 'function') W.mountUi(wk, {lang: o.lang}); };
+        if (G.TNSubEngine) mount();
+        else if (T && typeof T.loadScript === 'function') { try { Promise.resolve(T.loadScript('subengine.js')).then(mount, () => null); } catch (e) { /* no row */ } }
+      }
       paint();
       ready().then(paint).catch(() => {});
       return box;

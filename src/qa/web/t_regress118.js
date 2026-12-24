@@ -68,7 +68,8 @@ const SE = src('subengine.js'), SUBS = src('subs.js'), SRT = src('srt.js'), AI =
   const it = (title, raw) => ({title, raw});
   const groups = [{name: 'tgsearch', items: [it('Fauda', 'Fauda.S01E01.720p'), it('Fauda 2', 'Fauda.S01E02.HebSub')]}, {name: 'metaindex', items: [it('Fauda Catalogue')]}];
   eq(H.bestOf(groups, 'fauda', 12, S.heEmbedded).map((x) => x.title), ['Fauda Catalogue', 'Fauda 2', 'Fauda'], 'best matches: catalogue, then Hebrew subtitles inside, then the rest');
-  ok(/pinFirst\(r0, \(it\) => cat\.has\(it\), heSub\)/.test(HUB), 'the AI order keeps the catalogue on top');
+  // 24/12: no mixed "best matches" row any more; in the single-files group a file with Hebrew subtitles inside leads its title's files
+  ok(/he: !!\(heSub && heSub\(it\)\)/.test(HUB) && /\(b\.he \? 1 : 0\) - \(a\.he \? 1 : 0\)/.test(HUB), 'single files: Hebrew subtitles inside first');
   eq(S.heFirst([{label: 'A.1080p'}, {label: 'B.HebSub'}]).map((r) => r.label), ['B.HebSub', 'A.1080p'], 'a title\'s link list: Hebrew subtitles inside first');
   ok(/d\[0\] = heFirst\(d\[0\]\);/.test(SJ), 'sources.js arrange uses heFirst');
 }

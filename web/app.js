@@ -2628,7 +2628,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.14.13.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.14.14.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -3234,16 +3234,70 @@ const setLabel = (k) => (k === 'sources' && !I18N.has('set_sources') ? ({he: 'מ
   : k === 'stats' ? ({he: 'נתוני המערכת', en: 'System stats', ru: 'Статистика'})[cfg.lang] || 'System stats'
   : k === 'sleep' ? ({he: 'מעקב ערנות', en: 'Sleep watch', ru: 'Контроль сна'})[cfg.lang] || 'Sleep watch'
   : k === 'remote' ? ({he: 'שלט מהטלפון', en: 'Phone remote', ru: 'Пульт с телефона'})[cfg.lang] || 'Phone remote' : N('set_' + k));
+// 24/12 (owner, from his car screen): Settings is the same on every device - the sections as a side column (style.css
+// .settings-2col) beside the open one. Each pill carries its icon (shown on the narrowest phones only). With a remote /
+// the keys: Up / Down stay inside the column (its ends do not jump into the section), resting on a section opens it,
+// the arrow towards the section enters it where it was last left, and Back inside the section returns to the column.
+const SET_ICONS = {general: 'settings', playback: 'play', accounts: 'user', data: 'library', sources: 'globe', stats: 'status', sleep: 'eye', remote: 'device', app: 'info'};
+let setPeekT = 0;
+function setColumn(col, group) {
+  const pills = Array.from(col.querySelectorAll('.chip'));
+  pills.forEach((b, i) => b.insertAdjacentHTML('afterbegin', icon(SET_ICONS[SET_TABS[i]] || 'settings', 'setic')));
+  let lastIn = null, stepAt = 0;
+  // the page opens on the open section's pill (not the first one) when a remote / the keys drive it
+  if (keyNav()) { const on = col.querySelector('.chip[aria-pressed="true"]'); if (on) on.setAttribute('data-autofocus', ''); }
+  const onScreen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; };
+  const usable = (el) => !!el && el.isConnected && group.contains(el) && el.tabIndex >= 0 && shown(el);
+  const enter = () => {
+    if (usable(lastIn) && onScreen(lastIn)) return lastIn;
+    const all = Array.from(group.querySelectorAll(FOCUSABLE)).filter(usable);
+    return all.find(onScreen) || all[0] || null;
+  };
+  col.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const i = pills.indexOf(document.activeElement);
+    if (i < 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const j = i + (e.key === 'ArrowDown' ? 1 : -1);
+      stepAt = Date.now();
+      if (j >= 0 && j < pills.length) focusEl(pills[j]);
+    } else if (e.key === (cfg.lang === 'he' ? 'ArrowLeft' : 'ArrowRight')) {
+      const t = enter();
+      if (t && focusEl(t)) e.preventDefault();
+    }
+  });
+  col.addEventListener('focusin', (e) => {
+    clearTimeout(setPeekT);
+    const b = e.target;
+    // (only a step of Up / Down along the column: a focus put back after a redraw opens nothing)
+    if (!keyNav() || Date.now() - stepAt > 400 || pills.indexOf(b) < 0 || b.getAttribute('aria-pressed') === 'true') return;
+    setPeekT = setTimeout(() => { if (b.isConnected && document.activeElement === b) b.click(); }, 450);
+  });
+  group.addEventListener('focusin', (e) => { lastIn = e.target; });
+  group.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || !keyNav()) return;
+    const el = e.target, tag = el.tagName;
+    const editable = tag === 'TEXTAREA' || el.isContentEditable || (tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color)$/.test(el.type));
+    if (!(isBackKey(e) || (isTvShell() && (e.key === 'Escape' || (e.key === 'Backspace' && !editable && tag !== 'SELECT'))))) return;
+    if (closeLayer()) { e.preventDefault(); return; }
+    if (sheetOpen) return;
+    const on = col.querySelector('.chip[aria-pressed="true"]');
+    if (on && focusEl(on)) e.preventDefault();
+  });
+}
 function pageSettings(arg) {
   const tab = SET_TABS.includes(arg) ? arg : 'general';
   page('settings');
   const two = document.createElement('div');
   two.className = 'settings-2col';
   view.append(two);
-  two.append(tabChips(SET_TABS.map((k) => [k, setLabel(k)]), tab, '#/settings/'));   // 7.0.3 M
+  const col = tabChips(SET_TABS.map((k) => [k, setLabel(k)]), tab, '#/settings/');   // 7.0.3 M
+  two.append(col);
   const group = document.createElement('div');
   group.className = 'setgroup';
   two.append(group);
+  setColumn(col, group);       // 24/12: the side column on every device (keys, icons)
   const list = (title) => { const h = document.createElement('h2'); h.textContent = title; const l = document.createElement('div'); l.className = 'setlist'; group.append(h, l); return l; };
   const note = (text) => { const p = document.createElement('p'); p.className = 'hint'; p.textContent = text; group.append(p); };
   // 7.0.3 M: My sources - the one place to add / check / remove a source (single-tool rule)

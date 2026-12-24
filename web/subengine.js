@@ -66,6 +66,13 @@
   Object.assign(TX.ru, {resume: 'Продолжаю сохранённый перевод с %t', verify: 'Проверяю, что сохранённый перевод подходит к видео…', cache_bad: 'Сохранённый перевод не подходит к этому видео - перевожу заново',
     cache_shift: 'Сохранённый перевод подогнан к этому видео (%o с)', autoreset: 'Перевод завис - перезапускаю автоматически (%n/2)',
     stalled: 'Перевод завис и после перезапуска. Можно повторить, смотреть сейчас или без ИИ.', text_src: 'Перевожу по найденным субтитрам (быстрее и точнее, чем по звуку)'});
+  // 11.15: the helper Worker (hearing in the cloud instead of the PC) and the text-first check
+  Object.assign(TX.he, {wk_fb: 'השמיעה בענן לא ענתה - עובר ל-Gemini', wk_cap: 'המכסה היומית החינמית של השמיעה בענן נגמרה - מתחדשת בחצות UTC (כתוביות טקסט ממשיכות).',
+    wk_token: 'קוד הספרייה נדחה על ידי ה-Worker - בדקו אותו בהגדרות (חשבונות ושירותים).', text_bad: 'הכתובית שנמצאה לא תואמת לקול הסרטון - מתרגם מהקול'});
+  Object.assign(TX.en, {wk_fb: 'Cloud hearing did not answer - using Gemini', wk_cap: 'The free daily cloud hearing quota is used up - it renews at 00:00 UTC (text subtitles go on).',
+    wk_token: 'The Worker refused the library code - check it in Settings (Accounts & services).', text_bad: 'The subtitle found does not match this video\'s sound - translating from the sound'});
+  Object.assign(TX.ru, {wk_fb: 'Облачное распознавание не ответило - перехожу на Gemini', wk_cap: 'Бесплатная дневная квота облачного распознавания исчерпана - обновится в 00:00 UTC (текстовые субтитры работают).',
+    wk_token: 'Worker отклонил код библиотеки - проверьте его в настройках («Аккаунты и сервисы»).', text_bad: 'Найденные субтитры не совпадают со звуком видео - перевожу по звуку'});
   // B2: the text tools of srt.js (Asian scripts): a long Chinese / Japanese / Korean cue is cut at its marks before it is
   // translated, a right-to-left line that starts with a Latin letter or a number gets U+200F, the script of a text names its language
   const SRT = () => G.TNSrt || (typeof require === 'function' ? (() => { try { return require('./srt.js'); } catch (e) { return null; } })() : null);
@@ -130,6 +137,232 @@
     return list.filter((c) => c.s >= -1 && c.s <= len + 2);
   }
 
+  // ---------------------------------------------------------------- 11.15: the helper Worker as the AI engine
+  // (owner's choice 24/12 "Cloudflare Worker"; worker/ai.js; docs/WORKER_AI_SETUP.md). The Worker hears with Workers AI
+  // Whisper large-v3-turbo (the same model the PC ran) and can translate with Workers AI (Gemma 4 26B); the shared
+  // library (/tlib) keeps lines, series sheets and whole-title files for every device. One secret: the library token
+  // (TLIB_TOKEN), typed ONCE on a device (or moved with Settings > Transfer & Sync, which carries this device's bn_*
+  // stores sealed); kept in this device's store 'wk_token' (bn_wk_token: never in the synced settings document, never in
+  // an address). Off (null everywhere) until a token is typed AND /status answers. Order of use (research 24/12):
+  //   hearing      Worker Whisper -> Gemini (the viewer's key) -> the PC server (player.js viaServer, when typed)
+  //   translation  the viewer's Claude / Gemini key (better Hebrew) -> Worker /tr -> the free gtx fallback
+  // makeWorker(o): o = {fetch, base() -> url, token() -> text, setToken(t), now() ms} (tests); defaults read the page.
+  const WK_BUILTIN = 'https://telenova-helper.hmi-analyzer.workers.dev';
+  const WKTX = {
+    he: {title: 'תרגום AI בענן (ה-Worker שלך)', hint: 'קוד הספרייה (TLIB_TOKEN) שהגדרת ב-Cloudflare. מזינים פעם אחת; למכשיר אחר מעבירים בהגדרות ← העברה וסנכרון. בלי קוד – המפתחות שלך / המחשב כמו קודם.',
+      ph: 'קוד הספרייה', save: 'שמירה', check: 'בדיקה', clear: 'מחיקת הקוד', none: 'לא מוגדר', off: 'ה-Worker לא מוכן (לא הותקן או בלי TLIB_TOKEN)', token: 'הקוד שגוי',
+      locked: 'יותר מדי ניסיונות שגויים מהרשת הזו – נסו שוב בעוד 10 דקות', net: 'אין תשובה מה-Worker', ok: 'פועל · שמיעה %a · תרגום %t · ספרייה %l · נשארו היום %n מתוך %c נוירונים', yes: 'כן', no: 'לא',
+      cap: 'המכסה היומית החינמית של השמיעה בענן נגמרה (מתחדשת ב-%h)', saved: 'נשמר'},
+    en: {title: 'Cloud AI translation (your Worker)', hint: 'The library code (TLIB_TOKEN) you set in Cloudflare. Type it once; move it to another device with Settings > Transfer & Sync. Without it: your keys / the PC as before.',
+      ph: 'Library code', save: 'Save', check: 'Check', clear: 'Remove the code', none: 'Not set', off: 'The Worker is not ready (not deployed, or no TLIB_TOKEN)', token: 'Wrong code',
+      locked: 'Too many wrong tries from this network - try again in 10 minutes', net: 'No answer from the Worker', ok: 'On · hearing %a · translation %t · library %l · %n of %c neurons left today', yes: 'yes', no: 'no',
+      cap: 'The free daily cloud hearing quota is used up (renews at %h)', saved: 'Saved'},
+    ru: {title: 'Облачный ИИ-перевод (ваш Worker)', hint: 'Код библиотеки (TLIB_TOKEN), заданный в Cloudflare. Вводится один раз; на другое устройство - Настройки > Перенос и синхронизация. Без кода - ваши ключи / ПК, как раньше.',
+      ph: 'Код библиотеки', save: 'Сохранить', check: 'Проверить', clear: 'Удалить код', none: 'Не задан', off: 'Worker не готов (не развёрнут или нет TLIB_TOKEN)', token: 'Неверный код',
+      locked: 'Слишком много неверных попыток из этой сети - повторите через 10 минут', net: 'Worker не отвечает', ok: 'Работает · слух %a · перевод %t · библиотека %l · осталось %n из %c нейронов на сегодня', yes: 'да', no: 'нет',
+      cap: 'Бесплатная дневная квота облачного распознавания исчерпана (обновится в %h)', saved: 'Сохранено'},
+  };
+  const fnv = (s) => { let h = 0x811c9dc5; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
+  function b64of(u8) {
+    let s = '';
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return G.btoa ? G.btoa(s) : Buffer.from(s, 'binary').toString('base64');
+  }
+  // a chunk too big for one /asr call, cut where the format allows it without decoding: ADTS AAC at frame boundaries,
+  // a 16-bit WAV at sample boundaries. -> [{bytes, off (s), dur (s)}] | null (cannot be cut: Gemini takes that chunk)
+  function splitAudio(audio, maxRaw) {
+    const d = audio.bytes;
+    if (!d || d.length <= maxRaw) return [{bytes: d, off: 0, dur: audio.dur}];
+    const mime = String(audio.mime || '');
+    if (/aac/.test(mime)) {
+      const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+      const out = [];
+      let p = 0, start = 0, t = 0, t0 = 0;
+      while (p + 7 <= d.length) {
+        if (d[p] !== 0xff || (d[p + 1] & 0xf6) !== 0xf0) return null;
+        const len = ((d[p + 3] & 3) << 11) | (d[p + 4] << 3) | (d[p + 5] >> 5), rate = RATES[(d[p + 2] >> 2) & 15] || 48000;
+        if (len < 7) return null;
+        if (p + len - start > maxRaw && p > start) { out.push({bytes: d.subarray(start, p), off: t0, dur: t - t0}); start = p; t0 = t; }
+        p += len; t += 1024 / rate;
+      }
+      out.push({bytes: d.subarray(start, Math.min(p, d.length)), off: t0, dur: t - t0});
+      return out;
+    }
+    if (/wav/.test(mime) && d.length > 44 && d[0] === 0x52 && d[8] === 0x57) {
+      const dv = new DataView(d.buffer, d.byteOffset, d.byteLength), ch = dv.getUint16(22, true), rate = dv.getUint32(24, true), bps = dv.getUint16(34, true);
+      if (bps !== 16 || !rate || !ch) return null;
+      const frame = 2 * ch, per = Math.floor((maxRaw - 44) / frame) * frame, out = [];
+      for (let a = 44; a < d.length; a += per) {
+        const body = d.subarray(a, Math.min(d.length, a + per)), w = new Uint8Array(44 + body.length);
+        w.set(d.subarray(0, 44)); w.set(body, 44);
+        const wv = new DataView(w.buffer);
+        wv.setUint32(4, 36 + body.length, true); wv.setUint32(40, body.length, true);
+        out.push({bytes: w, off: (a - 44) / frame / rate, dur: body.length / frame / rate});
+      }
+      return out;
+    }
+    return null;
+  }
+  function makeWorker(o) {
+    o = o || {};
+    const now = o.now || (() => Date.now());
+    const F = (u, init) => (o.fetch || G.fetch)(u, init);
+    const T = () => G.TN || null;
+    const base = () => {
+      if (o.base) return String(o.base() || '').replace(/\/+$/, '');
+      let h = '';
+      try { const t = T(); h = t && t.settings && t.settings.helper ? String(t.settings.helper() || '') : ''; } catch (e) { h = ''; }
+      return (/^https:\/\//.test(h) && !/\.invalid(\/|$)/.test(h) ? h : WK_BUILTIN).replace(/\/+$/, '');
+    };
+    const token = () => {
+      if (o.token) return String(o.token() || '');
+      try { const t = T(); if (!t) return ''; const v = t.get ? t.get('wk_token', '') : ''; if (v) return String(v); return String((t.settings && t.settings.get && t.settings.get('tlib_token', '')) || ''); } catch (e) { return ''; }
+    };
+    const setToken = (v) => { if (o.setToken) return o.setToken(v); try { const t = T(); if (t && t.put) t.put('wk_token', String(v || '').trim()); } catch (e) { /* storage */ } };
+    let st = null, stAt = 0, stP = null;
+    const configured = () => token().length >= 16;
+    function forget() { st = null; stAt = 0; stP = null; }
+    // GET /status -> {ok, asr, tr, lib, left, cap, reset, maxBytes, maxSec, err}; 10 min when it answered, 1 min when not
+    async function status(force) {
+      if (!configured()) return {ok: false, err: 'none'};
+      if (!force && st && now() - stAt < (st.ok ? 600000 : 60000)) return st;
+      if (stP) return stP;
+      stP = (async () => {
+        let res;
+        try {
+          const r = await F(base() + '/status', {headers: {'x-tlib-token': token()}, cache: 'no-store', credentials: 'omit'});
+          const j = await r.json().catch(() => ({}));
+          res = r.ok && j && j.ok ? Object.assign({ok: true}, j) : {ok: false, err: r.status === 401 ? 'token' : r.status === 429 ? (j.error === 'locked' ? 'locked' : 'busy') : r.status === 404 ? 'off' : 'net'};
+        } catch (e) { res = {ok: false, err: 'net'}; }
+        st = res; stAt = now(); stP = null;
+        return res;
+      })();
+      return stP;
+    }
+    // the cached answer within ms (a slow Worker never holds a start longer)
+    async function ready(ms) {
+      if (!configured()) return null;
+      let t = null;
+      const s = await Promise.race([status(false), new Promise((ok) => { t = setTimeout(() => ok(null), ms || 4000); })]).finally(() => clearTimeout(t));
+      return s && s.ok ? s : null;
+    }
+    const readySync = () => (st && st.ok && now() - stAt < 1800000 ? st : null);
+    const err = (code, extra) => Object.assign(new Error('worker: ' + code), {code, provider: 'worker'}, extra || {});
+    async function call(path, init, signal, ms) {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms || 60000);
+      const off = () => ctl.abort();
+      if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', off, {once: true}); }
+      let r;
+      try { r = await F(base() + path, Object.assign({credentials: 'omit', cache: 'no-store', signal: ctl.signal}, init)); }
+      catch (e) {
+        if (signal && signal.aborted) throw Object.assign(new Error('aborted'), {name: 'AbortError', code: 'aborted'});
+        throw err(ctl.signal.aborted ? 'timeout' : 'server');
+      } finally { clearTimeout(tm); if (signal) signal.removeEventListener('abort', off); }
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return j;
+      if (r.status === 401) { if (st) st = {ok: false, err: 'token'}; stAt = now(); throw err('wktoken'); }
+      if (r.status === 429) throw err(j.error === 'cap' ? 'wkcap' : 'rate', {wait: (Number(r.headers.get('retry-after')) || Number(j.reset) || 60) * 1000});
+      if (r.status === 413) throw err('wkbig');
+      if (r.status === 404 || r.status === 503) { forget(); throw err('wkoff'); }
+      throw err('server');
+    }
+    // audio {mime, bytes, start, dur} -> {cues: [{s, e, text, ...}], lang, provider: 'worker', model} (times inside the chunk)
+    async function asr(audio, a) {
+      a = a || {};
+      const s = readySync() || await ready(4000);
+      if (!s || !s.asr) throw err('wkoff');
+      if (!audio || !audio.bytes || !audio.bytes.length) throw err('wkbig');
+      const maxRaw = Math.floor(((s.maxBytes || 12582912) - 64) * 3 / 4);
+      const parts = splitAudio(audio, Math.min(maxRaw, 9 * 1024 * 1024));
+      if (!parts) throw err('wkbig');
+      const prompt = [a.title ? String(a.title).slice(0, 120) + '.' : ''].concat((a.prev || []).slice(-2).map((x) => String(x).slice(0, 160))).filter(Boolean).join(' ').slice(0, 600);
+      const out = [];
+      let lang = '';
+      for (const p of parts) {
+        const q = '/asr?dur=' + Math.max(1, Math.round((p.dur || audio.dur || 0) * 10) / 10) + '&mime=' + encodeURIComponent(audio.mime || '') +
+          (/^[a-z]{2}$/.test(String(a.lang || '')) ? '&lang=' + a.lang : '') + (a.fast ? '&fast=1' : '');
+        const j = await call(q, {method: 'POST', headers: {'x-tlib-token': token(), 'content-type': 'text/plain', 'x-tn-prompt': encodeURIComponent(prompt)}, body: b64of(p.bytes)}, a.signal, a.timeout || 90000);
+        lang = lang || String(j.lang || '');
+        for (const c of j.cues || []) out.push({s: c.s + p.off, e: c.e + p.off, text: String(c.text || ''), spk: '', sg: '?', to: '', tg: '?', c: isFinite(c.c) ? c.c : 0.8, t: null});
+        if (st && j.cap) { st.left = Math.max(0, Math.round(j.cap - j.used)); }
+      }
+      return {cues: out, lang, provider: 'worker', model: 'whisper-large-v3-turbo', worker: true};
+    }
+    // lines -> {lines: [text | null], provider: 'worker', model} in batches of 60
+    async function tr(lines, dst, a) {
+      a = a || {};
+      const s = readySync() || await ready(4000);
+      if (!s || !s.tr) throw err('wkoff');
+      const out = [];
+      let model = '';
+      for (let i = 0; i < lines.length; i += 60) {
+        const part = lines.slice(i, i + 60), pick = (x) => (Array.isArray(x) ? x.slice(i, i + 60).map((y) => String(y || '')) : undefined);
+        const body = {dst, src: /^[a-z]{2}$/.test(String(a.src || '')) ? a.src : '', lines: part.map((x) => String(x == null ? '' : x)), tags: pick(a.tags), hints: pick(a.hints),
+          context: String(a.context || '').slice(0, 6000), series: a.series || ''};
+        const j = await call('/tr', {method: 'POST', headers: {'x-tlib-token': token(), 'content-type': 'application/json'}, body: JSON.stringify(body)}, a.signal, a.timeout || 60000);
+        model = j.model || model;
+        for (let k = 0; k < part.length; k++) out.push(j.lines && j.lines[k] != null ? String(j.lines[k]) : null);
+      }
+      return {lines: out, provider: 'worker', model: String(model).replace(/^@cf\/[\w.-]+\//, '')};
+    }
+    // the shared whole-title file (the cross-device aicache): title + target language, the title id hashed
+    const tiOf = (titleId) => fnv(String(titleId));
+    async function titleGet(titleId, dst, signal) {
+      const s = readySync();
+      if (!s || !s.lib || !titleId) return null;
+      try {
+        const j = await call('/tlib/title?ti=' + tiOf(titleId) + '&pair=en%3E' + dst, {headers: {'x-tlib-token': token()}}, signal, 5000);
+        return j && Array.isArray(j.cues) && j.cues.length ? j : null;
+      } catch (e) { return null; }
+    }
+    async function titlePut(titleId, dst, file) {
+      const s = readySync();
+      if (!s || !s.lib || !titleId || !file || !Array.isArray(file.cues) || !file.cues.length) return false;
+      try { const j = await call('/tlib/title?ti=' + tiOf(titleId) + '&pair=en%3E' + dst, {method: 'PUT', headers: {'x-tlib-token': token(), 'content-type': 'application/json'}, body: JSON.stringify(file)}, null, 15000); return !!(j && j.ok); }
+      catch (e) { return false; }
+    }
+    // this run's lines -> the shared library (worker/tlib.js /tlib/push: merged there, never replacing a human line)
+    async function push(pair, entries) {
+      const s = readySync();
+      if (!s || !s.lib || !Array.isArray(entries) || !entries.length) return false;
+      try { await call('/tlib/push', {method: 'POST', headers: {'x-tlib-token': token(), 'content-type': 'application/json'}, body: JSON.stringify({pair, entries: entries.slice(0, 200)})}, null, 15000); return true; }
+      catch (e) { return false; }
+    }
+    // the settings row (mounted by tmem.js mountUi in Accounts & services, and usable anywhere)
+    function mountUi(el, u) {
+      u = u || {};
+      const D = G.document;
+      if (!el || !D) return null;
+      const L = String(u.lang || (T() && T().lang && T().lang()) || 'he').slice(0, 2), x = WKTX[L] || WKTX.en;
+      const box = D.createElement('div'); box.className = 'wk-ui';
+      const h = D.createElement('h4'); h.textContent = x.title;
+      const p = D.createElement('p'); p.className = 'hint'; p.textContent = x.hint;
+      const inp = D.createElement('input'); inp.type = 'password'; inp.autocomplete = 'off'; inp.placeholder = configured() ? '••••••••' : x.ph; inp.className = 'wk-token'; inp.dir = 'ltr';
+      const save = D.createElement('button'); save.type = 'button'; save.className = 'btn'; save.textContent = x.save;
+      const chk = D.createElement('button'); chk.type = 'button'; chk.className = 'btn ghost'; chk.textContent = x.check;
+      const del = D.createElement('button'); del.type = 'button'; del.className = 'btn ghost'; del.textContent = x.clear;
+      const line = D.createElement('p'); line.className = 'hint wk-stat'; line.dir = 'auto';
+      const hh = (sec) => { try { return new Date(now() + sec * 1000).toLocaleTimeString(L, {hour: '2-digit', minute: '2-digit'}); } catch (e) { return ''; } };
+      const paint = async (force) => {
+        if (!configured()) { line.textContent = x.none; return; }
+        const s = await status(force);
+        line.textContent = s.ok ? x.ok.replace('%a', s.asr ? x.yes : x.no).replace('%t', s.tr ? x.yes : x.no).replace('%l', s.lib ? x.yes : x.no).replace('%n', String(s.left)).replace('%c', String(s.cap)) +
+          (s.left <= 0 ? ' · ' + x.cap.replace('%h', hh(s.reset || 0)) : '') : (x[s.err] || x.net);
+      };
+      save.onclick = () => { const v = String(inp.value || '').trim(); if (v.length < 16) { line.textContent = x.token; return; } setToken(v); inp.value = ''; inp.placeholder = '••••••••'; forget(); paint(true); };
+      chk.onclick = () => paint(true);
+      del.onclick = () => { setToken(''); forget(); inp.placeholder = x.ph; paint(true); };
+      box.append(h, p, inp, save, chk, del, line);
+      el.append(box);
+      paint(false);
+      return box;
+    }
+    return {configured, status, ready, readySync, asr, tr, titleGet, titlePut, push, setToken, forget, mountUi, base, tiOf, TX: WKTX,
+      libOn: () => { const s = readySync(); return !!(s && s.lib); },
+      cfg: () => (configured() ? {base: base(), token: token()} : null)};
+  }
+  const WK = makeWorker();
+
   function create(deps) {
     deps = deps || {};
     const D = {
@@ -142,6 +375,8 @@
       tm: () => { const T = deps.tm || G.TNTMem; return T && typeof T.prepare === 'function' ? T : null; },
       // 11.15 draft: the shared library layer (tlib.js) - null unless it is loaded AND switched on (tlib_on = '1', default off)
       tl: () => { const T = deps.tl || G.TNTLib; try { return T && typeof T.annotate === 'function' && T.enabled() ? T : null; } catch (e) { return null; } },
+      // 11.15: the helper Worker (hearing, translation, the shared library); deps.wk = false switches it off (tests)
+      wk: () => (deps.wk === false ? null : deps.wk || WK),
       now: deps.now || (() => Date.now()),
       every: deps.every || ((fn, ms) => { const t = setInterval(fn, ms); return () => clearInterval(t); }),
       Cue: () => deps.VTTCue || G.VTTCue || G.TextTrackCue,
@@ -252,6 +487,8 @@
       // 11.6.0: a newer start() or stop() during the awaits above: this run must not open a writer (it clears and reuses
       // the shared AI track of the newer run) nor go on
       if (r.stopped) return snapshot();
+      // 11.15: the helper Worker (hearing / translation / shared library), when its code was typed and /status answers
+      { const W = D.wk(); if (W && W.configured && W.configured()) { await wkOpen(r); if (r.stopped) return snapshot(); } }
       r.kind = ctx.kind || (ctx.textCues ? 'file' : 'file');
       r.live = r.kind === 'live';
       if (Array.isArray(ctx.textCues)) ctx.textCues = prepCues(ctx.textCues);
@@ -264,9 +501,11 @@
       r.duration = Number(ctx.duration) || (ctx.video && isFinite(ctx.video.duration) ? ctx.video.duration : 0) || 0;
       r.context = G.TNAICTX && G.TNAICTX.Context ? new G.TNAICTX.Context(ctx.meta || {title: ctx.title}, ctx.titleId ? String(ctx.titleId) : '') : null;
       // 11.15 draft (tlib.js, OFF unless tlib_on = '1'): the series sheet (names, genders) into this episode's context
-      { const TL = D.tl(); if (TL && r.context && ctx.titleId) { try { TL.applySheet(r.context, String(ctx.titleId)); } catch (e) { /* never in the way */ } } }
+      // 11.15: with the Worker library, the sheet all devices built for this series first (names, genders)
+      { const TL = D.tl(); if (TL && r.context && ctx.titleId) { try { if (r.wkLib && typeof TL.pullSheet === 'function') await within(TL.pullSheet(String(ctx.titleId)), 2500); TL.applySheet(r.context, String(ctx.titleId)); } catch (e) { /* never in the way */ } } }
+      if (r.stopped) return snapshot();
       const keys = A && A.keys ? A.keys() : {any: false};
-      if (!keys.any) {
+      if (!keys.any && !r.wkEar && !r.wkTr) {
         if (!r.text) return fail(r, 'nokey');
       }
       // 11.6.0: the link this run reads (the cache entry says which link its lines came from)
@@ -285,7 +524,9 @@
       else if (!r.live && ctx.titleId) {
         try {
           const C = D.cache();
-          const got = C ? await C.getTitle(ctx.titleId, lang.dst) : null;
+          let got = C ? await C.getTitle(ctx.titleId, lang.dst) : null;
+          // 11.15: nothing on this device -> the shared file another device made (always checked against this video)
+          if (C && (!got || !got.cues.length) && r.wkLib && !r.stopped) got = (await wkTitle(r)) || got;
           // 11.6.0: not after a stop during getTitle (the old title's lines went into the newer run's track)
           if (got && got.cues.length && !r.stopped) {
             // 11.6.0 (owner 17/12): the entry is keyed by the title, so it may come from another link of the same
@@ -309,7 +550,14 @@
       // the source
       // 9.4.8: the add-on gave subtitles in another language (Stremio stream.subtitles): translate that text first -
       // seconds instead of hearing the sound; the sound stays the fallback when the text gives nothing
-      if (!r.text && ctx.preferText && typeof ctx.textFallback === 'function') { await textInstead(r); if (r.stopped) return snapshot(); }
+      // 11.15 (the owner's strict order; research 24/12 "text first, everywhere"): a text subtitle in another language (the
+      // file's own English track, an English subtitle the search found) is translated BEFORE any sound is heard - seconds,
+      // human timing, no mishearing. ctx.textFirst = false keeps the sound first. A text that did not come with the stream
+      // (add-on subtitles do) is checked against the sound in the background (vetText) and dropped when it does not fit.
+      if (!r.text && typeof ctx.textFallback === 'function' && ctx.textFirst !== false) {
+        if (await textInstead(r)) r.vetPend = !ctx.preferText;
+        if (r.stopped) return snapshot();
+      }
       if (!r.text) {
         // 9.4.5: an embed with no readable sound (Dailymotion...) tries the text path before it says 'embed'
         if (r.kind === 'embed' && !ctx.ytUrl && !(await textInstead(r))) { if (r.stopped) return snapshot(); return fail(r, 'embed'); }
@@ -340,6 +588,7 @@
       // 11.6.0: the cached lines of another link are checked against this video now (in the background; the scheduler
       // meanwhile works after them, so nothing is done twice)
       if (r.cachePend) verifyCache(r);
+      if (r.vetPend) vetText(r);                 // 11.15
       // network drop / change (W)
       if (G.addEventListener) {
         const off = () => { r.offline = true; log(r, 'net', 'wait', tx('offline')); };
@@ -372,9 +621,12 @@
     const pfKey = (ctx, dst) => String((ctx && ctx.src) || '').split('#')[0] + '|' + String(dst || '');
     function pfDrop() { const x = pf; pf = null; if (x) { try { x.ctl.abort(); } catch (e) { /* done */ } } }
     function pfAsr(x) {
-      const A = D.ai();
-      x.first = x.audio.then((audio) => (audio && (audio.bytes || audio.fileUri) && !x.ctl.signal.aborted
-        ? A.asr(audio, {combined: true, fast: true, lang: x.lang.dst, hint: String(x.ctx.srcHint || '').toLowerCase(), title: x.ctx.title, prev: [], signal: x.ctl.signal})
+      const A = D.ai(), W = D.wk(), ws = W && W.readySync && W.readySync();
+      // 11.15: the Worker hears the first chunk when it is set up (Whisper; the lines are translated in the unit)
+      const viaWk = (audio) => !!(ws && ws.asr && audio.bytes);
+      x.first = x.audio.then((audio) => (audio && (audio.bytes || audio.fileUri) && !x.ctl.signal.aborted && (viaWk(audio) || (A && typeof A.asr === 'function'))
+        ? (viaWk(audio) ? W.asr(audio, {fast: true, title: x.ctx.title, signal: x.ctl.signal})
+          : A.asr(audio, {combined: true, fast: true, lang: x.lang.dst, hint: String(x.ctx.srcHint || '').toLowerCase(), title: x.ctx.title, prev: [], signal: x.ctl.signal}))
           .then((asr) => ({audio, asr}), () => ({audio}))
         : (audio ? {audio} : null))).catch(() => null);
     }
@@ -382,9 +634,12 @@
       o = o || {};
       ctx = Object.assign({}, ctx || {});
       const lang = Object.assign({src: 'auto', dst: 'he'}, ctx.lang || {});
-      const A = D.ai(), AF = D.af(), keys = A && A.keys ? A.keys() : {};
+      const A = D.ai(), AF = D.af(), keys = A && A.keys ? A.keys() : {}, W = D.wk();
       const kind = ctx.kind || 'file';
-      if (!ctx.src || kind === 'live' || kind === 'embed' || !A || typeof A.asr !== 'function' || !AF || typeof AF.open !== 'function' || !keys.gemini) return null;
+      // 11.15: the Worker's answer of an earlier status (asked now for the next time when it is set up but not known yet)
+      const ws = W && W.readySync ? W.readySync() : null;
+      if (W && !ws && W.configured && W.configured()) { try { W.status(false).catch(() => null); } catch (e) { /* next time */ } }
+      if (!ctx.src || kind === 'live' || kind === 'embed' || !AF || typeof AF.open !== 'function' || !((A && typeof A.asr === 'function' && keys.gemini) || (ws && ws.asr))) return null;
       const key = pfKey(ctx, lang.dst), at = Math.max(0, Number(ctx.at) || 0);
       if (pf && pf.key === key && Math.abs(pf.a - at) < 1 && D.now() - pf.t < PF_TTL) { if (o.asr !== false && !pf.first) pfAsr(pf); return {key}; }
       pfDrop();
@@ -488,6 +743,8 @@
       saveStats();
       // 11.15 draft (tlib.js, OFF unless tlib_on = '1'): what this episode decided (names, genders) -> the series sheet
       { const TL = D.tl(); if (TL && r.context && r.ctx && r.ctx.titleId) { try { TL.learnSheet(r.context, String(r.ctx.titleId)); } catch (e) { /* never in the way */ } } }
+      // 11.15: what this run made goes to the shared library (lines, the whole-title file) - not for an automatic reset
+      if (!quietStop) { try { wkPush(r, true); wkPublish(r); } catch (e) { /* never in the way */ } }
       // 11.6.0: one video done for the translation memory's schedule (its optional AI check counts videos)
       if (!quietStop && r.allLines) { const T = D.tm(); if (T && typeof T.videoDone === 'function') { try { T.videoDone(); } catch (e) { /* the store */ } } }
       run = null;
@@ -565,14 +822,21 @@
       if (!r.ready && fullOn(r)) fullEst(r);
     }
     // what this video says in [a, b]: its text source, else the sound heard (transcription only, the fastest model)
-    async function hearAt(r, a, b) {
-      if (r.text) return (r.ctx.textCues || []).filter((c) => c.start >= a && c.start < b).map((c) => ({s: c.start, e: c.end, text: String(c.text || '')}));
+    // (not async: no extra await on the way - the cache check and the units keep their order)
+    function hearAt(r, a, b) {
+      if (r.text) return Promise.resolve((r.ctx.textCues || []).filter((c) => c.start >= a && c.start < b).map((c) => ({s: c.start, e: c.end, text: String(c.text || '')})));
+      return hearSound(r, r.reader, a, b);
+    }
+    // 11.15: the sound of [a, b] through any reader, heard by the Worker or Gemini (null: nothing can hear it)
+    async function hearSound(r, reader, a, b) {
       const A = D.ai();
-      if (!r.reader || typeof r.reader.read !== 'function' || !A || typeof A.asr !== 'function' || (r.noEar && !r.noEarUntil)) return null;
-      try { if (A.keys && !A.keys().gemini) return null; } catch (e) { return null; }
-      const audio = await r.reader.read(Math.max(0, a), b, r.ctl.signal);
-      if (r.stopped || !audio || (!audio.bytes && !audio.fileUri)) return null;
-      const asr = await A.asr(audio, {combined: false, fast: true, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: [], signal: r.ctl.signal, onAttempt: (x) => attempt(r, x)});
+      if (!reader || typeof reader.read !== 'function' || (r.noEar && !r.noEarUntil)) return null;
+      let gem = false;
+      try { gem = !!(A && typeof A.asr === 'function' && (!A.keys || A.keys().gemini)); } catch (e) { gem = false; }
+      if (!gem && !wkEarOn(r)) return null;
+      const audio = await reader.read(Math.max(0, a), b, r.ctl.signal);
+      if (r.stopped || !audio || (!audio.bytes && !audio.fileUri) || (!audio.bytes && !gem)) return null;
+      const asr = await hear(r, audio, {combined: false, fast: true, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: [], signal: r.ctl.signal, onAttempt: (x) => attempt(r, x)});
       if (asr && asr.lang && !r.srcLang) r.srcLang = asr.lang;
       const base = audio.start != null ? audio.start : a;
       return (audio.fileUri && audio.from != null ? clipTimes(asr.cues || [], audio.from, audio.to) : (asr.cues || [])).map((c) => ({s: c.s + base, e: c.e + base, text: String(c.text || '')}));
@@ -610,7 +874,9 @@
       if (r.stopped || r.cachePend !== got) return;
       r.cachePend = null;
       if (r.msg === tx('verify')) r.msg = '';
-      if (res.verdict === 'no') dropCache(r, got, 'match');
+      // 11.15: a shared file (another device, another link) is used only when the check PASSED; nothing to drop locally
+      if (got.shared && res.verdict !== 'ok') { r.units = r.units.filter((u) => u.st !== 'vfy'); log(r, 'cache', 'shared:' + res.verdict, ''); if (!r.ready && fullOn(r)) fullEst(r); }
+      else if (res.verdict === 'no') dropCache(r, got, 'match');
       else adoptCache(r, got, res.verdict === 'ok' ? res.off : 0, res.verdict);
       emitState(r, true);
     }
@@ -890,6 +1156,15 @@
       const drop = () => { const i = r.units.indexOf(u); if (i >= 0) r.units.splice(i, 1); };
       if (e.code === 'aborted' || (e.name === 'AbortError')) { drop(); return; }
       r.lastFail = e.code || e.why || 'error'; r.lastFailAt = D.now();     // 11.6.0: the automatic reset reads them
+      // 11.15: the Worker could not hear and no Gemini key can: its day quota (wait for the next UTC day, retried every
+      // 30 min at most), a refused code / a Worker without AI (final for this video)
+      if (e.code === 'wkcap' || e.code === 'wktoken' || e.code === 'wkoff') {
+        const msg = tx(e.code === 'wkcap' ? 'wk_cap' : e.code === 'wktoken' ? 'wk_token' : 'noear');
+        if (!r.noEar) { r.noEar = true; r.msg = msg; log(r, 'quota', e.code, msg); }
+        r.noEarUntil = e.code === 'wkcap' ? D.now() + Math.max(60000, Math.min(1800000, Number(e.wait) || 1800000)) : 0;
+        drop();
+        return;
+      }
       if (e.code === 'noear' || e.code === 'quota_all') {
         if (!r.noEar) { r.noEar = true; r.msg = tx(e.code === 'quota_all' ? 'earwait' : 'noear'); log(r, 'quota', e.code, r.msg); }
         r.noEarUntil = e.code === 'quota_all' ? D.now() + Math.max(15000, Math.min(120000, Number(e.wait) || 60000)) : 0;
@@ -1045,6 +1320,183 @@
       if (eta <= shown || shown < 1) { r.etaShow = eta; r.etaAt = D.now(); return eta; }
       return Math.ceil(shown);
     }
+    // ---------------------------------------------------------- 11.15: the helper Worker inside a run
+    const within = (p, ms) => { let t = null; return Promise.race([Promise.resolve(p).catch(() => null), new Promise((ok) => { t = setTimeout(() => ok(null), ms); })]).finally(() => clearTimeout(t)); };
+    const seriesOf = (ti) => { const m = /^(tv|movie):([^:]+)/.exec(String(ti || '')); return m ? m[1] + ':' + m[2] : ''; };
+    async function wkOpen(r) {
+      const W = D.wk();
+      r.wkEar = r.wkTr = r.wkLib = false;
+      if (!W || !W.configured || !W.configured()) return;
+      const s = await within(W.ready(4000), 4500);
+      if (!s || r.stopped) return;
+      r.wkEar = !!s.asr; r.wkTr = !!s.tr; r.wkLib = !!s.lib;
+      // the library layer (tlib.js) is not in the page's first load: it comes with the Worker library
+      if (r.wkLib && !deps.tl && !G.TNTLib && G.TN && typeof G.TN.loadScript === 'function') await within(G.TN.loadScript('tlib.js'), 3000);
+    }
+    const wkEarOn = (r) => !!(r.wkEar && !(r.wkEarUntil > D.now()) && D.wk());
+    // the ear: the Worker first, then Gemini (the viewer's key); a Worker failure falls to Gemini when there is a key
+    // (not async when the Worker is not used: exactly the old call)
+    function hear(r, audio, o) {
+      if (wkEarOn(r) && audio && audio.bytes) return hearWk(r, audio, o);
+      const A = D.ai();
+      if (!A || typeof A.asr !== 'function') return Promise.reject(Object.assign(new Error('noear'), {code: 'noear'}));
+      return A.asr(audio, o);
+    }
+    async function hearWk(r, audio, o) {
+      const A = D.ai(), W = D.wk();
+      {
+        const t0 = D.now();
+        try {
+          const res = await W.asr(audio, {lang: /^[a-z]{2}$/.test(String(r.srcLang || '')) ? r.srcLang : '', fast: !!o.fast, prev: o.prev, title: r.ctx.title, signal: o.signal});
+          attempt(r, {provider: 'worker', model: res.model, ok: true, ms: D.now() - t0});
+          r.wkFails = 0;
+          return res;
+        } catch (e) {
+          if ((o.signal && o.signal.aborted) || (e && e.name === 'AbortError')) throw e;
+          attempt(r, {provider: 'worker', model: 'whisper-large-v3-turbo', ok: false, code: e && e.code});
+          wkFail(r, e, 'ear');
+          let gem = false;
+          try { gem = !!(A && typeof A.asr === 'function' && A.keys && A.keys().gemini); } catch (x) { gem = false; }
+          if (!gem) throw e;
+          if (e.code !== 'wkbig') log(r, 'worker', 'fallback', tx('wk_fb'));
+        }
+      }
+      if (!A || typeof A.asr !== 'function') throw Object.assign(new Error('noear'), {code: 'noear'});
+      return A.asr(audio, o);
+    }
+    function wkFail(r, e, what) {
+      const code = e && e.code;
+      if (code === 'wktoken') { r.wkEar = r.wkTr = r.wkLib = false; log(r, 'worker', 'token', tx('wk_token')); return; }
+      if (code === 'wkoff') { if (what === 'ear') r.wkEar = false; else r.wkTr = false; return; }
+      const until = D.now() + (code === 'wkcap' ? Math.max(60000, Math.min(6 * 3600000, Number(e.wait) || 3600000)) : 120000);
+      if (code === 'wkcap') { if (what === 'ear') r.wkEarUntil = until; else r.wkTrUntil = until; log(r, 'quota', 'wkcap', tx('wk_cap')); return; }
+      if (code === 'wkbig') return;                                    // this chunk only
+      r.wkFails = (r.wkFails || 0) + 1;
+      if (r.wkFails >= 3) { if (what === 'ear') r.wkEarUntil = until; else r.wkTrUntil = until; }
+    }
+    // translation: the viewer's Claude / Gemini key first (A.translateRole: memory, hedging, levels); the Worker when
+    // there is no key, or when the keys gave only the free machine translation (quota / outage)
+    function translate(r, texts, role, o) {
+      const A = D.ai();
+      if (!(D.wk() && r.wkTr)) return A.translateRole(texts, r.lang.dst, role, o);      // no Worker: exactly the old call
+      return translateWk(r, texts, role, o);
+    }
+    async function translateWk(r, texts, role, o) {
+      const A = D.ai(), W = D.wk();
+      let k = {};
+      try { k = A && A.keys ? A.keys() : {}; } catch (e) { k = {}; }
+      const wkOk = () => !!(W && r.wkTr && !(r.wkTrUntil > D.now()));
+      const viaWk = async () => {
+        let ctxText = '';
+        try { ctxText = r.context && typeof r.context.block === 'function' ? String(r.context.block() || '') : ''; } catch (e) { ctxText = ''; }
+        const t0 = D.now();
+        const w = await W.tr(texts, r.lang.dst, {src: r.srcLang, tags: o.tags, hints: o.hints, context: ctxText, series: seriesOf(r.ctx.titleId), signal: o.signal});
+        attempt(r, {provider: 'worker', model: w.model || 'worker', ok: true, ms: D.now() - t0});
+        return w;
+      };
+      const aborted = (e) => (o.signal && o.signal.aborted) || (e && e.name === 'AbortError');
+      if (wkOk() && !(k.gemini || k.claude)) {
+        try {
+          const w = await viaWk();
+          const out = w.lines.slice(), miss = out.map((x, i) => (x == null && String(texts[i] || '').trim() ? i : -1)).filter((i) => i >= 0);
+          if (miss.length && A && typeof A.freeTranslate === 'function') {
+            try { const f = await A.freeTranslate(miss.map((i) => texts[i]), r.lang.dst, {src: r.srcLang, signal: o.signal}); miss.forEach((i, j) => { out[i] = f.lines[j]; }); } catch (e) { /* the source line */ }
+          }
+          const lines = out.map((x, i) => (x == null ? texts[i] : x));
+          if (r.context && typeof r.context.add === 'function') { try { r.context.add(texts, lines); } catch (e) { /* context */ } }
+          return {lines, level: 1, provider: 'worker', model: w.model, partialFree: miss.length};
+        } catch (e) { if (aborted(e)) throw e; attempt(r, {provider: 'worker', model: 'worker-tr', ok: false, code: e && e.code}); wkFail(r, e, 'tr'); }
+      }
+      const res = await A.translateRole(texts, r.lang.dst, role, o);
+      if (res && res.level === 0 && wkOk() && !(o.signal && o.signal.aborted)) {
+        try {
+          const w = await viaWk();
+          let n = 0;
+          const lines = res.lines.map((x, i) => (w.lines[i] != null ? (n++, w.lines[i]) : x));
+          if (n) return {lines, level: n === texts.length ? 1 : 0, provider: 'worker', model: w.model, partialFree: texts.length - n};
+        } catch (e) { if (aborted(e)) throw e; wkFail(r, e, 'tr'); }
+      }
+      return res;
+    }
+    // the shared whole-title file, in the cache entry's shape (always checked against this video before use)
+    async function wkTitle(r) {
+      const W = D.wk();
+      if (!W || !W.titleGet || !r.ctx.titleId || r.live) return null;
+      const j = await within(W.titleGet(String(r.ctx.titleId), r.lang.dst, r.ctl.signal), 3500);
+      if (!j || r.stopped) return null;
+      const lv = Math.max(1, Math.min(3, Number(j.lv) || 1));
+      const cues = (j.cues || []).filter((c) => c && isFinite(c.s) && c.e > c.s && c.t).map((c) => ({id: 'w' + Math.round(c.s * 10), s: c.s, e: c.e, src: String(c.src || ''), t: String(c.t), q: lv, tags: ''}));
+      if (cues.length < 10) return null;
+      const ranges = Array.isArray(j.ranges) && j.ranges.length ? j.ranges.filter((x) => Array.isArray(x) && x[1] > x[0]) : [[cues[0].s, cues[cues.length - 1].e]];
+      log(r, 'cache', 'shared', '');
+      return {cues, ranges, level: lv, meta: {fp: 'shared', dur: Number(j.dur) || 0}, shared: true};
+    }
+    function wkPush(r, all) {
+      const TL = D.tl(), W = D.wk(), K = TL && (TL.core || (G.TNTLib && G.TNTLib.core));
+      if (!r.wkLib || !K || !W || !W.push || !r.wkOut || !r.wkOut.length) return;
+      while (r.wkOut.length && (all || r.wkOut.length >= 200)) {
+        const take = r.wkOut.splice(0, 200), ti = r.ctx.titleId ? K.hash(String(r.ctx.titleId)) : '';
+        const tag = (g) => (/^[mfp]$/.test(String(g || '')) ? g : undefined);
+        const entries = take.map((l) => ({k: K.key(l.src), s: String(l.src).slice(0, 400), v: [{t: String(l.t).slice(0, 400), sg: tag(l.sg), ag: tag(l.tg), src: 'ai', lv: Math.max(1, Math.min(3, l.q || 1)), n: 1, ts: ti ? [ti] : []}]}))
+          .filter((e) => e.k);
+        if (entries.length) W.push((r.srcLang || 'en').slice(0, 2) + '>' + r.lang.dst, entries).catch(() => false);
+      }
+    }
+    function wkPublish(r) {
+      const W = D.wk();
+      if (!W || !W.titlePut || !r.wkLib || r.live || !r.ctx.titleId || !r.allLines) return;
+      const cues = Array.from(r.cues.values()).filter((c) => c.t && (c.q || 0) >= 1).sort((a, b) => a.s - b.s);
+      if (cues.length < 20) return;
+      const rs = r.units.filter((u) => u.st === 'done').map((u) => [u.a, u.b]).sort((a, b) => a[0] - b[0]), ranges = [];
+      for (const x of rs) { const l = ranges[ranges.length - 1]; if (l && x[0] <= l[1] + 0.5) l[1] = Math.max(l[1], x[1]); else ranges.push([x[0], x[1]]); }
+      const lv = Math.max(1, Math.min(3, Math.min.apply(null, cues.map((c) => c.q || 1))));
+      W.titlePut(String(r.ctx.titleId), r.lang.dst, {lv, dur: r.duration || 0, ranges: ranges.slice(0, 200),
+        cues: cues.map((c) => Object.assign({s: c.s, e: c.e, t: String(c.t).slice(0, 400)}, c.src ? {src: String(c.src).slice(0, 400)} : {}))}).catch(() => false);
+    }
+    // a text taken before the sound (text first) that did not come with the stream: one 45 s window of the sound is
+    // heard and compared with it (aicache match: by the words when it is the spoken language, else by the times).
+    // 'no' -> the text is dropped and the sound is the source; 'ok' with a shift -> the text is moved and redone.
+    async function vetText(r) {
+      r.vetPend = false;
+      const AF = D.af(), C = D.cache();
+      if (!AF || typeof AF.open !== 'function' || !C || typeof C.match !== 'function' || r.live || r.kind === 'embed' || r.ctx.ytUrl) return;
+      const A = D.ai();
+      let gem = false;
+      try { gem = !!(A && typeof A.asr === 'function' && A.keys && A.keys().gemini); } catch (e) { gem = false; }
+      if (!gem && !wkEarOn(r)) return;
+      let rd = null;
+      try { rd = await openSound(r, AF); } catch (e) { rd = null; }
+      if (r.stopped || !rd || rd.how === 'none' || !r.text) return;
+      const list = r.ctx.textCues || [];
+      let a = r.p0;
+      for (let k = 0; k < 14 && list.filter((c) => c.start >= a && c.start < a + 45).length < 3; k++) a += 45;
+      let heard = null;
+      try { heard = await hearSound(r, rd, a, a + 45); } catch (e) { heard = null; }
+      if (r.stopped || !r.text || !heard || heard.length < 2) return;
+      const T = SRT(), sameScript = !!(T && T.scriptOf && T.scriptOf(heard.map((h) => ({text: h.text}))) === scriptOfCues(list));
+      const res = C.match(list.filter((c) => c.start >= a - 75 && c.start <= a + 120).map((c) => ({s: c.start, e: c.end, src: sameScript ? c.text : ''})), heard, {max: 60});
+      log(r, 'source', 'text_vet:' + res.verdict, '');
+      const off = res.verdict === 'ok' && Math.abs(res.off) >= 0.4 ? res.off : 0;
+      if (res.verdict !== 'no' && !off) return;
+      // the lines made from the text go: from the track, the run and this title's cache
+      for (const id of Array.from(r.cues.keys())) if (/^x\d/.test(String(id))) { r.w.drop(id); r.cues.delete(id); }
+      for (const u of r.units) { try { if (u.ctl) u.ctl.abort(); } catch (e) { /* done */ } }
+      r.units = [];
+      if (r.ctx.titleId && typeof C.rewrite === 'function') { try { C.rewrite(r.ctx.titleId, r.lang.dst, (v) => ({cues: v.cues.filter((c) => !/^x\d/.test(String(c.id))), ranges: [], meta: v.meta})); } catch (e) { /* storage */ } }
+      if (off) {
+        r.ctx.textCues = list.map((c) => ({start: c.start + off, end: c.end + off, text: c.text})).filter((c) => c.end > 0);
+        r.textOff = off; r.msg = tx('cache_shift', {o: (off > 0 ? '+' : '') + off.toFixed(1)});
+      } else {
+        r.text = false; r.ctx.textCues = null; r.ctx.textFallback = null;
+        r.reader = rd;
+        if (rd.duration && !r.duration) r.duration = rd.duration;
+        r.gov = AF.governor ? AF.governor(r.ctx.video, r.ctx.nativeBuf, r.ctx.src) : null;
+        r.msg = tx('text_bad');
+      }
+      log(r, 'source', off ? 'text_shift' : 'text_bad', r.msg);
+      emitState(r, true);
+      tick(r);
+    }
     // ---------------------------------------------------------- one unit: hear -> library -> draft (hedged) -> write
     async function work(r, u, lead) {
       const A = D.ai();
@@ -1071,19 +1523,26 @@
           return;                                            // nothing in that stretch (silence / end)
         }
         const keys = A.keys();
+        // 11.15: the Worker hears (Whisper large-v3-turbo) when it is set up; its lines are translated in a second call
+        const wkNow = wkEarOn(r) && !!audio.bytes;
         // C5: Gemini-only keys -> hear + translate in one call. 9.4.8: also the fast tier (the hold, catching up,
         // preset Fast): one round trip instead of two; Claude refines these lines later in idle time, in place
-        const combined = !keys.claude || !r.ready || r.catchup || r.tier === 'fast' || r.ctx.quality === 'fast';
+        let combined = !wkNow && (!keys.claude || !r.ready || r.catchup || r.tier === 'fast' || r.ctx.quality === 'fast');
         // 11.4.x: the first chunk of a run (nothing produced yet, the hold waits) asks the fastest (Flash-Lite) model first
-        const asr = got && got.asr && combined && got.asr.cues ? got.asr
-          : await A.asr(audio, {combined, fast: !r.ready && !r.prod.length && Math.abs(u.a - r.p0) < 1, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
+        const warmUse = !!(got && got.asr && got.asr.cues && (got.asr.worker || combined || got.asr.cues.some((c) => c.t != null)));
+        const asr = warmUse ? got.asr
+          : await hear(r, audio, {combined, fast: !r.ready && !r.prod.length && Math.abs(u.a - r.p0) < 1, lang: r.lang.dst, hint: r.hint, title: r.ctx.title, prev: lastSrc(r, u.a), signal,
             after: r.ready ? -1 : hedgeAfter(r, 'gemini'), onAttempt: (x) => attempt(r, x)});
+        if (asr.worker) combined = false;
+        else if (warmUse) combined = asr.cues.some((c) => c.t != null);
+        else if (wkNow) combined = false;            // the Worker failed and Gemini heard only (asked with combined false)
         if (asr.lang && !r.srcLang) r.srcLang = asr.lang;
         let cs = (audio.fileUri && audio.from != null ? clipTimes(asr.cues, audio.from, audio.to) : asr.cues).map((c) => Object.assign({}, c, {s: c.s + audio.start, e: c.e + audio.start}))
           .filter((c) => { const m = (c.s + c.e) / 2; return m >= u.a && m < u.b; });
         // VAD snap (D1): where the sound can be decoded on this device
         // 7.0.3: every container the browser's decoder takes (was AAC only), the cue STARTS move to the speech onsets
-        if (AF && audio.bytes && vadMime(audio.mime) && AF.decodeMono && AF.speechSegs && AF.align && r.ctx.vad !== false) {
+        // 11.15: not for Whisper's own segment times (it ran its own VAD in the Worker)
+        if (AF && audio.bytes && !asr.worker && vadMime(audio.mime) && AF.decodeMono && AF.speechSegs && AF.align && r.ctx.vad !== false) {
           try {
             const d = await AF.decodeMono(audio.bytes);
             if (d) {
@@ -1098,7 +1557,7 @@
         if (cs.some((c) => widthOfCue(c) > 84)) cs = splitAsr(cs);
         lines = cs.map((c) => ({id: 'a' + Math.round(c.s * 10), s: c.s, e: c.e, src: c.text, t: combined ? c.t : null,
           tags: tagOf(c), sg: c.sg, tg: c.tg, c: c.c}));
-        producer = 'gemini';
+        producer = asr.worker ? 'worker' : 'gemini';
         r.model = asr.model; r.provider = asr.provider;
         // M "Context": the speakers and their voice genders feed the character sheet Claude reads
         if (r.context && r.context.setSheet) { try { r.context.setSheet(cs.filter((c) => c.spk).map((c) => ({spk: c.spk, g: c.sg}))); } catch (e) { /* none */ } }
@@ -1110,6 +1569,9 @@
       // (Arabic / Russian ...) of the same video aligned by time - tags only, the words stay the source's
       { const TL = D.tl(); if (TL) { try { TL.annotate(lines, String(r.ctx.titleId || ''), r.text ? r.ctx.textCues : null); } catch (e) { /* never in the way */ } } }
       // L: the library first - an exact match with identical context is used directly, a near match is a hint
+      // 11.15: the shared library's lines for these keys into the memory first (all devices' work; 1.5 s at most)
+      if (r.wkLib && r.lang.dst === 'he') { const TL = D.tl(); if (TL && typeof TL.pull === 'function') { try { await within(TL.pull(lines.map((l) => l.src), {toTmem: true, pair: (r.srcLang || 'en').slice(0, 2) + '>' + r.lang.dst}), 1500); } catch (e) { /* the memory alone */ } } }
+      if (r.stopped) return;
       const hints = new Array(lines.length).fill('');
       const TM = D.tm(), tmOn = !!(TM && TM.enabled());
       const L = TM ? null : D.lib();
@@ -1146,7 +1608,7 @@
         u.stage = 'tr'; u.stageAt = D.now();
         const urgent = !r.ready || r.live || lead < 45 || r.tier === 'fast' || r.ctx.quality === 'fast';   // the guardian's fast tier too   // preset Fast: the draft tier only
         const role = urgent ? 'draft' : 'quality';
-        const res = await A.translateRole(todo.map((i) => lines[i].src), r.lang.dst, role, {context: r.context, tags: todo.map((i) => lines[i].tags),
+        const res = await translate(r, todo.map((i) => lines[i].src), role, {context: r.context, tags: todo.map((i) => lines[i].tags),
           hints: todo.map((i) => hints[i]), signal, src: r.srcLang, producer, after: role === 'draft' ? 0 : hedgeAfter(r, 'claude'),
           onAttempt: (x) => attempt(r, x), onError: (e) => { if (e && (e.code === 'rate' || e.code === 'quota_day')) aimd429(r); }});
         todo.forEach((i, k) => { lines[i].t = res.lines[k]; lines[i].q = res.level; });
@@ -1202,6 +1664,11 @@
       emit('cue', {id: c.id, s: c.s, e: c.e, t: c.t, q: c.q});
     }
     function persist(r, lines) {
+      // 11.15: this run's lines for the shared library (sent in 200s, and at stop)
+      if (r.wkLib && r.lang.dst === 'he' && !r.live) {
+        r.wkOut = (r.wkOut || []).concat(lines.filter((l) => l && !l.fromLib && l.q > 0 && l.src && l.t)).slice(-2000);
+        wkPush(r, false);
+      }
       const C = D.cache();
       if (C && r.ctx.titleId && !r.live) { try { C.putCues(r.ctx.titleId, r.lang.dst, lines.map((l) => ({id: l.id, s: l.s, e: l.e, src: l.src, t: l.t, q: l.q, tags: l.tags}))); } catch (e) { /* storage */ } }
       // 11.6.0: the translation memory learns the AI's lines (with the speakers' genders); the 7.0 library keeps getting
@@ -1443,7 +1910,8 @@
         o = o || {};
         ctx = ctx || {};
         const A = D.ai(), keys = A && A.keys ? A.keys() : {};
-        if (!ctx.titleId || ctx.kind === 'live' || !keys.any) return Promise.resolve({ok: false, covered: 0});
+        const ws = D.wk() && D.wk().readySync ? D.wk().readySync() : null;      // 11.15: the Worker alone is enough
+        if (!ctx.titleId || ctx.kind === 'live' || !(keys.any || (ws && ws.asr))) return Promise.resolve({ok: false, covered: 0});
         const sub = create(deps), upTo = o.upTo || 60, maxMs = o.maxMs || 120000;
         const c2 = Object.assign({}, ctx, {video: null, track: {addCue() {}, removeCue() {}, cues: []}, show: false, clock: () => 0, playing: () => false, hold: {maxMs: 1}});
         return new Promise((res) => {
@@ -1477,6 +1945,9 @@
   // 7.0.3: the audio the device's decodeAudioData reads (ADTS AAC, MP4 / M4A, MP3, WebM / Ogg Opus, WAV)
   function vadMime(m) { return /^audio\/(aac|mp4|x-m4a|m4a|mpeg|mp3|webm|ogg|wav|x-wav|wave)(?![a-z0-9-])/i.test(String(m || '')); }
   const ENGINE = create();
+  ENGINE.worker = WK;                              // 11.15: the helper Worker client (settings row, Kodi notes in docs)
+  ENGINE._makeWorker = makeWorker;
+  ENGINE._splitAudio = splitAudio;
   ENGINE._vadMime = vadMime;
   ENGINE._readSlots = readSlots;
   G.TNSubEngine = ENGINE;

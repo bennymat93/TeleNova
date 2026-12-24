@@ -30,3 +30,20 @@ class_name = "XferHub"
 [[migrations]]
 tag = "xfer-v1"
 new_sqlite_classes = ["XferHub"]
+
+# 11.15 AI subtitles in the Worker (worker/ai.js: /status, /asr, /tr) - docs/WORKER_AI_SETUP.md. Workers AI is on the
+# free plan (10,000 neurons a day); no key: this binding is the account's own access. Without it /asr and /tr answer 503.
+[ai]
+binding = "AI"
+
+# 11.15 the shared translation library (worker/tlib.js: /tlib/*) and the AI day counter. To turn it on:
+#   npx wrangler@3 d1 create tlib        -> copy the printed database_id below, then REMOVE the "#" of the 4 lines
+# Left commented, the Worker deploys and runs without the library (the counter then lives in KV DROP).
+# [[d1_databases]]
+# binding = "TLIB_DB"
+# database_name = "tlib"
+# database_id = ""
+
+# Optional limits (defaults in worker/ai.js): AI_DAY_NEURONS = "9000" (of the free 10,000 a day; raise it only on
+# Workers Paid), AI_MAX_BYTES, AI_MAX_SEC, TR_MODEL = "@cf/google/gemma-4-26b-a4b-it". Put them under [vars] above.
+# Secret (typed by the owner, never here): npx wrangler@3 secret put TLIB_TOKEN   (20+ random letters / digits)

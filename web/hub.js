@@ -13,19 +13,19 @@
   // V10 U3: the new interface is on (theme.js sets <html data-ui="v10"> from the flag ui_v10); off = the 9.4.9 behaviour
   const v10 = () => document.documentElement.getAttribute('data-ui') === 'v10';
   TN.i18n.add({
-    he: {hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
+    he: {hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'קבצים בודדים', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_fail: 'המקורות לא ענו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_hidden_failed: 'הוסתרו %s קישורים שנמצאו שבורים', hub_hidden_junk: 'הוסתרו %s תוצאות שאינן התוכן המלא (טריילרים, קטעים, חדשות, ביקורות)', hub_show_hidden: 'הצג מוסתרות (%s)', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, archive.org).'},
-    en: {hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
+    en: {hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Single files', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_fail: 'The sources did not answer. Check the internet connection and try again.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another source.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_hidden_failed: '%s links hidden: found broken', hub_hidden_junk: '%s results hidden: not the full content (trailers, clips, news, reviews)', hub_show_hidden: 'Show hidden (%s)', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, archive.org).'},
-    ru: {hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
+    ru: {hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Отдельные файлы', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_fail: 'Источники не ответили. Проверьте подключение к интернету и попробуйте снова.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
       hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другой источник.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
@@ -155,6 +155,142 @@
     return '';
   }
 
+
+  // ------------------------------------------------------------ 24/12 (owner): grouped results - pure logic
+  // The search page used to draw one section per source in the sources' fixed order (Telegram, Real-Debrid first) and
+  // a "best matches" row that mixed every source's exact hits: loose files with no picture or data came first and the
+  // series itself (picture, rating, seasons) was buried at the bottom. Now every row gets a class: catalogue titles
+  // (films / series) on top as rich cards, then people, channels, radio and videos (compact), and every single file /
+  // single link at the end in one "Single files" group, closed by default. A file whose release name belongs to a
+  // title on the page is counted on that title's card and listed under its name inside the group.
+  const CLASS_SRC = {tmdb: 'title', metaindex: 'title', iptv: 'live', radio: 'radio', yt: 'video', topics: 'video', dailymotion: 'video'};
+  function classOf(name, it) {
+    const k = String((it && it.kind) || '').trim().split(/\s+/)[0].toLowerCase();
+    if (k === 'person') return 'person';
+    if (k === 'live' || k === 'channel') return 'live';
+    if (k === 'radio' || k === 'station') return 'radio';
+    if (CLASS_SRC[name]) return CLASS_SRC[name];
+    if (it && it.meta && (it.meta.type === 'movie' || it.meta.type === 'tv') && !FILE_SRC[name]) return 'title';
+    return 'file';
+  }
+  // "Dune 2021", "Dune (2021)": the year at the end -> {text, year}; a number that is the whole query or not a year stays
+  function queryYear(q) {
+    q = String(q || '').trim();
+    const m = q.match(/^(.*?)[\s,._([-]*\b(19[2-9]\d|20\d\d)\b[)\]]?$/);
+    if (!m || +m[2] > new Date().getFullYear() + 2 || !words(m[1]).length) return {text: q, year: null};
+    return {text: m[1].replace(/[\s,._:([-]+$/, '').trim(), year: +m[2]};
+  }
+  const ART = {the: 1, a: 1, an: 1};
+  const key0 = (s) => { const w = words(s); while (w.length > 1 && ART[w[0]]) w.shift(); return w.join(' '); };
+  function lev(a, b) {
+    a = Array.from(a).slice(0, 48); b = Array.from(b).slice(0, 48);
+    let prev = Array.from({length: b.length + 1}, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  const close = (a, b) => { const n = Math.max(Array.from(a).length, Array.from(b).length); return n >= 4 && 1 - lev(a, b) / n >= 0.75; };
+  // how well a title's names fit the query: 0 the whole name, 1 the name starts with it, 2 every word, 3 a close
+  // spelling (a typo), 4 some word, 5 none (a title the catalogue found by another name, kept at the end)
+  function tierOf(names, q) {
+    const qk = key0(q), qw = qk.split(' ').filter(Boolean);
+    if (!qw.length) return 5;
+    let best = 5;
+    for (const n of names || []) {
+      const nk = key0(n);
+      if (!nk) continue;
+      const nw = nk.split(' ');
+      const t = nk === qk ? 0 : nk.indexOf(qk) === 0 ? 1
+        : qw.every((x) => nw.some((w) => w === x || (x.length >= 3 && w.indexOf(x) === 0))) ? 2
+        : close(nk, qk) || qw.every((x) => nw.some((w) => w === x || close(w, x))) ? 3
+        : qw.some((x) => nw.includes(x)) ? 4 : 5;
+      if (t < best) best = t;
+    }
+    return best;
+  }
+  // a typo the catalogue does not forgive ("faudda"): the query again with every long word cut to its first three letters
+  const looseQuery = (q) => { const w = words(q); const o = w.map((x) => (Array.from(x).length >= 5 ? Array.from(x).slice(0, 3).join('') : x)).join(' '); return o !== w.join(' ') ? o : ''; };
+  // how well known a title is (TMDb votes / popularity; the open catalogue's rank; Cinemeta's rating)
+  function fame(m) {
+    if (m.votes != null || m.pop != null) return Math.log10(1 + (+m.votes || 0)) + Math.log10(1 + (+m.pop || 0)) / 2;
+    if (m.rank != null) return Math.max(0, 2.5 - Math.log10(1 + (+m.rank || 0)) / 2);
+    return (+m.rating || 0) / 4;
+  }
+  // one row per title: the same title from TMDb and the open catalogue (by TMDb / IMDb id, else name + year + kind)
+  function mergeTitles(rows) {
+    const out = [], idx = new Map();
+    for (const it of rows || []) {
+      const m = Object.assign({names: []}, it.meta || {});
+      if (!m.names.length && it.title) m.names = [it.title];
+      const keys = [m.tmdb ? 't:' + m.type + ':' + m.tmdb : '', m.imdb ? 'i:' + m.imdb : '', 'n:' + m.type + ':' + key0(m.names[0] || it.title) + ':' + (m.year || '')].filter(Boolean);
+      const had = keys.map((k) => idx.get(k)).find((x) => x != null);
+      if (had == null) {
+        const T = Object.assign({}, it, {meta: m, k: keys[0]});
+        idx.set(keys[0], out.length); keys.forEach((k) => idx.set(k, out.length)); out.push(T);
+        continue;
+      }
+      const T = out[had], a = T.meta;
+      keys.forEach((k) => { if (!idx.has(k)) idx.set(k, had); });
+      m.names.forEach((n) => { if (n && !a.names.some((x) => key0(x) === key0(n))) a.names.push(n); });
+      ['tmdb', 'imdb', 'year', 'rating', 'votes', 'pop', 'rank', 'overview', 'backdrop'].forEach((f) => { if ((a[f] == null || a[f] === '' || a[f] === 0) && m[f] != null && m[f] !== '') a[f] = m[f]; });
+      const he = (s) => /[\u0590-\u05ff]/.test(s || '');
+      if (!T.href && it.href) { T.href = it.href; T.open = it.open; }       // the title page (TMDb) wins over a sheet
+      if ((!T.img || T.img === 'icon.png') && it.img && it.img !== 'icon.png') T.img = it.img;
+      if (TN.lang && TN.lang() === 'he' && !he(T.title) && he(it.title)) T.title = it.title;  // the Hebrew name when one source has it
+    }
+    return out;
+  }
+  // o = {year, tv (a season was asked), full (the whole query, with its number)}; stable for equal rows
+  function rankTitles(list, q, o) {
+    o = o || {};
+    return (list || []).map((T, i) => {
+      const m = T.meta || {};
+      let t = tierOf(m.names && m.names.length ? m.names : [T.title], q);
+      if (o.full && o.full !== q && tierOf(m.names || [T.title], o.full) === 0) t = -1;   // "Wonder Woman 1984": the number is part of the name
+      const yd = o.year ? (m.year ? Math.min(2, Math.abs(+m.year - o.year)) : 2) : 0;
+      return [t, yd, o.tv && m.type !== 'tv' ? 1 : 0, -fame(m), -(+m.rating || 0), i, T];
+    }).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4] - b[4] || a[5] - b[5]).map((x) => { x[6].tier = x[0]; return x[6]; });
+  }
+  // a file's release name -> {name, year, season, episode, q (lines), pack}
+  function fileInfo(it, M) {
+    const raw = String((it && (it.raw || it.title)) || '');
+    let p = null;
+    try { p = M && typeof M.parse === 'function' ? M.parse(/\.[a-z0-9]{2,4}$/i.test(raw) ? raw : raw + '.mkv', '') : null; } catch (e) { p = null; }
+    if (!p || !p.title) return {name: raw.replace(/\s*\((?:19|20)\d\d\)\s*$/, '').replace(/\s+S\d{1,3}(?:E\d{1,4})?$/i, '').trim(), year: null, season: null, episode: null, q: 0, pack: false};
+    const s = p.season != null ? p.season : p.season_hint;
+    return {name: p.title, year: p.year ? +p.year : null, season: s == null ? null : +s, episode: p.episode == null ? null : +p.episode, q: +p.quality || 0, pack: !!p.season_pack};
+  }
+  // the title (its key) a file belongs to, or '' - the same name (any of the title's names), a series for an episode /
+  // season, a film's year within one
+  function matchFile(info, titles, M) {
+    if (!info || !info.name) return '';
+    const sim = (a, b) => (M && typeof M.titleSimilarity === 'function' ? M.titleSimilarity(a, b) : key0(a) === key0(b) ? 1 : 0);
+    const ser = info.season != null || info.episode != null || info.pack;
+    let best = '', bs = 0;
+    for (const T of (titles || []).slice(0, 30)) {
+      const m = T.meta || {};
+      if (ser && m.type !== 'tv') continue;
+      if (!ser && m.type === 'movie' && info.year && m.year && Math.abs(info.year - m.year) > 1) continue;
+      if (!ser && m.type === 'tv' && info.year && m.year && info.year < m.year - 1) continue;
+      let s = 0;
+      for (const n of m.names && m.names.length ? m.names : [T.title]) s = Math.max(s, sim(info.name, n));
+      if (s >= 0.95 && s > bs + 1e-9) { bs = s; best = T.k; }
+    }
+    return best;
+  }
+  // the order inside the single-files group: the files of each title (in the titles' order), Hebrew subtitles inside
+  // first, then by season / episode, then the better picture; the files of no title after them, in the sources' order
+  function sortFiles(files, titles) {
+    const at = new Map((titles || []).map((T, i) => [T.k, i]));
+    const pos = (f) => (f.tk && at.has(f.tk) ? at.get(f.tk) : 1e6);
+    return (files || []).slice().sort((a, b) => pos(a) - pos(b) || (b.he ? 1 : 0) - (a.he ? 1 : 0)
+      || (pos(a) < 1e6 ? ((a.info.season == null ? 999 : a.info.season) - (b.info.season == null ? 999 : b.info.season)) || ((a.info.episode == null ? 9999 : a.info.episode) - (b.info.episode == null ? 9999 : b.info.episode)) || (b.info.q - a.info.q) : 0)
+      || a.ji - b.ji || a.n - b.n);
+  }
+
   // ------------------------------------------------------------ providers
   const fmt = (s) => { s = +s || 0; const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return s ? (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0') : ''; };
   const DM_ID = /^[a-zA-Z0-9]{5,12}$/;
@@ -272,13 +408,27 @@
           }
           out = exact.concat(out.filter((x) => !seen.has(x.media_type + x.id)));
         }
+        // 24/12: what the grouped page needs to rank and draw a title card (kind, year, rating, names)
         return out.map((x) => ({title: x.title || x.name, sub: (x.release_date || x.first_air_date || '') + (x.media_type === 'tv' ? se : ''), img: x.poster || 'icon.png', kind: '',
+          meta: {type: x.media_type === 'tv' ? 'tv' : 'movie', imdb: String(x.id || ''), year: +String(x.release_date || x.first_air_date || '').slice(0, 4) || null, rating: +x.vote_average || 0, names: [x.title || x.name].filter(Boolean), overview: x.overview || ''},
           open: () => (x.media_type === 'tv' ? TN.go(C.link({m: 'tv', v: 'cseasons', id: x.id})) : C.openCine(x))}));
       }
-      const d = await TN.tmdb('/search/multi', {query: text, include_adult: 'false'});
-      return (d.results || []).filter((x) => x.media_type === 'movie' || x.media_type === 'tv').map((x) => ({
+      // 24/12: "Dune 2021" asks for "Dune" (the year ranks the answer); a typo TMDb does not forgive ("faudda") asks once
+      // more by the first letters, keeping only the names close to what was typed; people come back too (their own group)
+      const qy = queryYear(text), ask = qy.text || text;
+      const isTitle = (x) => x.media_type === 'movie' || x.media_type === 'tv';
+      let res = ((await TN.tmdb('/search/multi', {query: ask, include_adult: 'false'})) || {}).results || [];
+      const lq = !res.some(isTitle) ? looseQuery(ask) : '';
+      if (lq) { try { res = (((await TN.tmdb('/search/multi', {query: lq, include_adult: 'false'})) || {}).results || []).filter((x) => isTitle(x) && tierOf([x.title || x.name, x.original_title || x.original_name], ask) <= 3); } catch (e) { void e; } }
+      const people = res.filter((x) => x.media_type === 'person' && x.name && (x.profile_path || (x.known_for || []).length)).slice(0, 12).map((x) => {
+        const href = '#/find/' + new URLSearchParams({m: 'actor', q: x.name, pid: String(x.id)});
+        return {title: x.name, sub: (x.known_for || []).map((k) => k.title || k.name).filter(Boolean).slice(0, 2).join(', '), img: x.profile_path ? TN.tmdbImg(x.profile_path) : '', kind: 'person', href, open: () => TN.go(href)};
+      });
+      return res.filter(isTitle).map((x) => ({
         title: x.title || x.name, sub: (x.release_date || x.first_air_date || '').slice(0, 4) + (x.media_type === 'tv' ? se : ''),
-        img: x.poster_path ? TN.tmdbImg(x.poster_path) : 'icon.png', kind: '', href: '#/title/' + (x.media_type === 'tv' ? 'tv' : 'movie') + '/' + x.id, open: () => TN.openTitle(x.media_type, x.id)}));
+        img: x.poster_path ? TN.tmdbImg(x.poster_path) : 'icon.png', kind: '', href: '#/title/' + (x.media_type === 'tv' ? 'tv' : 'movie') + '/' + x.id, open: () => TN.openTitle(x.media_type, x.id),
+        meta: {type: x.media_type === 'tv' ? 'tv' : 'movie', tmdb: x.id, year: +String(x.release_date || x.first_air_date || '').slice(0, 4) || null, rating: +x.vote_average || 0, votes: +x.vote_count || 0, pop: +x.popularity || 0,
+          names: [x.title || x.name, x.original_title || x.original_name].filter(Boolean), overview: x.overview || '', backdrop: x.backdrop_path ? TN.tmdbImg(x.backdrop_path, 'w780') : ''}})).concat(people);
     },
   });
   TN.registerProvider('archive', {
@@ -401,6 +551,7 @@
     };
     paint();
     more.showAll = () => { open = true; paint(); };      // 11.6.0: rows that join later (shown hidden ones) keep their place through "show more / less"
+    more.repaint = paint;                                // 24/12: rows that arrive later join the list (a grouped section fed by several sources)
     slot.append(more);
     return more;
   }
@@ -422,14 +573,19 @@
     const view = TN.view();
     const want = parseQuery(q);
     if (want.season != null || want.episode != null) view.insertAdjacentHTML('beforeend', `<p class="hint" dir="auto">${TN.esc(TN.t('hub_ep', (want.show + ' ' + seLabel(want)).trim()))}</p>`);
-    const bestH = document.createElement('h2'), bestG = document.createElement('div');
-    bestG.className = 'grid';
-    bestH.hidden = bestG.hidden = true;
-    bestH.textContent = TN.t('hub_best');
+    // 24/12 (owner): the fixed places of the page, top to bottom - films and series (rich cards), people, channels,
+    // radio, videos, then "Single files" (closed), then the line of the sources searched. Each place is made now, so
+    // nothing moves when the sources answer in another order: a late file only changes the closed group's count.
     const status = document.createElement('p');
     status.className = 'hint';
     status.setAttribute('role', 'status');
-    view.append(status, bestH, bestG);
+    view.append(status);
+    groupCss();
+    const place = (cls) => { const d = document.createElement('section'); d.className = 'hub_sec ' + cls; d.hidden = true; view.append(d); return d; };
+    const secT = place('hub_sec_titles');
+    const secC = {person: place('hub_sec_people'), live: place('hub_sec_live'), radio: place('hub_sec_radio'), video: place('hub_sec_video')};
+    const secF = place('hub_sec_files');
+    const COMPACT_LABEL = {person: 'hub_people', live: 'hub_live', radio: 'hub_radio', video: 'hub_videos'};
 
     let list = (await TN.providers('search')).filter((p) => typeof p.search === 'function');
     let only = null;
@@ -462,8 +618,8 @@
         return shown.map((v) => ({title: v.title, sub: v.channel, img: v.img, kind: 'wide', open: () => Y.play(v, {list: shown}), embed: {kind: 'youtube', id: v.id}}));
       }});
     } catch (e) {}
-    // 6.7.6: every result list in one fixed order of sources (Telegram, Real-Debrid, YouTube, the others,
-    // Dailymotion last) and three results per source, the rest behind the source's own button (sources.js rules)
+    // 6.7.6: the sources in one fixed order (Telegram, Real-Debrid, YouTube, the others, Dailymotion last) - now the
+    // order of the chips and of the files of no title inside the single-files group
     let SRC = null;
     try { SRC = await TN.provider('sources'); } catch (e) { SRC = null; }
     // 11.6.0 (owner): a file / video row with Hebrew subtitles inside (its name or Telegram caption says so) comes first
@@ -488,10 +644,10 @@
     const order = srcOrder(SRC, jobs.map((j) => j.name));
     jobs.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
     const yt = list.find((p) => p.name === 'yt');
-    if (yt && yt.ready && !yt.ready()) view.insertAdjacentHTML('beforeend', `<p class="hint"><a href="#/youtube">${TN.esc(TN.t('hub_yt_need'))}</a></p>`);
+    if (yt && yt.ready && !yt.ready()) status.insertAdjacentHTML('afterend', `<p class="hint"><a href="#/youtube">${TN.esc(TN.t('hub_yt_need'))}</a></p>`);
 
     // 5.2.1: "sources searched" - one chip per source with what it gave: a number, "nothing", "not connected" (a
-    // link to the place that connects it) or "no answer". Every search asks every source; this line shows it.
+    // link to the place that connects it) or "no answer". 24/12: at the end of the page (the titles take the focus first)
     const srcBar = document.createElement('div');
     srcBar.className = 'hub_srcs';
     srcBar.setAttribute('aria-label', TN.t('hub_srcs'));
@@ -506,7 +662,10 @@
         '.hub_src.off,.hub_src.late{border-color:var(--accent-text,#ffc857)}.hub_src i{font-style:normal}';
       document.head.append(st);
     }
-    view.insertBefore(srcBar, bestH);
+    const srcHead = document.createElement('p');
+    srcHead.className = 'hint hub_srch';
+    srcHead.textContent = TN.t('hub_srcs');
+    view.append(srcHead, srcBar);
     const chips = jobs.map((j) => {
       const c = document.createElement('button');
       c.type = 'button';
@@ -517,11 +676,12 @@
       return c;
     });
     const LINK = {tgsearch: '#/tglogin', yt: '#/services', rd: '#/services'};
+    const secOf = [];                                  // the place each source's rows went to (its chip scrolls there)
     const mark = (i, state, n) => {
       const c = chips[i], name = jobs[i].name;
       c.className = 'hub_src ' + state;
       c.lastChild.textContent = state === 'ok' ? String(n) : TN.t(state === 'off' ? 'hub_src_off' : state === 'late' ? 'hub_src_late' : 'hub_src_none');
-      c.onclick = state === 'ok' ? () => { if (slots[i] && slots[i].scrollIntoView) slots[i].scrollIntoView({behavior: 'smooth', block: 'start'}); }
+      c.onclick = state === 'ok' ? () => { const s = secOf[i]; if (s && s.scrollIntoView) s.scrollIntoView({behavior: 'smooth', block: 'start'}); const f = s && s.querySelector('.hub_fh,.card,button'); if (f) { try { f.focus({preventScroll: true}); } catch (e) { void e; } } }
         : state === 'off' && LINK[name] ? () => TN.go(LINK[name]) : null;
       c.disabled = !c.onclick;
     };
@@ -535,13 +695,212 @@
       } catch (e) { return name === 'tgsearch'; }
       return false;
     };
-    // one place per provider, in registry order, so sections never jump around as answers arrive
-    const slots = jobs.map(() => { const d = document.createElement('div'); view.append(d); return d; });
-    // 6.5.1: one shared placeholder until the first source brought something (or all answered with nothing)
-    const sk = document.createElement('div');
-    view.append(sk);
-    if (TN.skeleton) TN.skeleton(6, 'poster', sk);
-    const dropSk = () => { if (sk.parentNode) sk.remove(); };
+
+    // ---- films and series: one rich card per title (poster, name, year, kind, rating, files found), ranked once the
+    // catalogues answered (or 1.2 s after the first one); a later catalogue re-ranks only while the focus is not in it
+    const qy = queryYear(want.show || q), full = (want.show || q).trim();
+    const titleJobs = jobs.filter((j) => CLASS_SRC[j.name] === 'title').length;
+    let titleLeft = titleJobs, tTimer = 0, tDrawn = false, tOpen = false, titles = [];
+    const tPool = [];
+    const tH = document.createElement('h2'), tG = document.createElement('div'), tMore = TN.button('morebtn hub_tmore', '', () => { tOpen = !tOpen; drawTitles(true); });
+    tG.className = 'grid hub_tgrid';
+    tMore.hidden = true;
+    tMore.setAttribute('data-k', 'more:titles');
+    const tSk = document.createElement('div');
+    if (titleJobs) { secT.hidden = false; secT.append(tSk); if (TN.skeleton) TN.skeleton(6, 'poster', tSk); }
+    const TOPN = 12;
+    const isPhoto = (u) => { try { return PHOTO.test(new URL(u, document.baseURI).host + '/'); } catch (e) { return false; } };
+    function titleCard(T) {
+      const m = T.meta || {}, u = T.img && T.img !== 'icon.png' ? T.img : '';
+      const sub = [m.year || '', TN.t(m.type === 'tv' ? 'hub_t_tv' : 'hub_t_movie')].filter(Boolean).join(' · ');
+      const rt = +m.rating > 0 ? (+m.rating).toFixed(1) : '';
+      // "Fauda season 2": a series opens at that season's episodes
+      const seasonHref = m.type === 'tv' && want.season != null && m.tmdb && TN.hasTmdbKey() ? '#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id: String(m.tmdb), s: String(want.season)}) : '';
+      const href = seasonHref || T.href || '';
+      const ph = !!u && isPhoto(u);
+      const el = TN.card(u, T.title, sub, seasonHref ? () => TN.go(seasonHref) : () => T.open(), '', '', {href, key: 'st:' + T.k, mono: !u, cover: ph, sharp: ph,
+        hero: m.overview || m.backdrop ? {title: T.title, meta: sub + (rt ? ' · ★ ' + rt : ''), text: m.overview || '', backdrop: m.backdrop || ''} : undefined});
+      const im = rt && el && el.querySelector ? el.querySelector('.img') : null;          // the rating on the poster (the line under it stays short)
+      if (im) { const r = document.createElement('span'); r.className = 'hub_rt'; r.textContent = '★ ' + rt; r.setAttribute('aria-label', '★ ' + rt); im.append(r); }
+      const other = (m.names || []).filter((n) => key0(n) !== key0(T.title));
+      if (el && el.setAttribute) { el.setAttribute('title', [T.title].concat(other.slice(0, 1)).join(' · ')); el.classList.add('hub_tcard'); }
+      return el;
+    }
+    function badges() {                                 // the "N files" mark on each title card, in place
+      const n = new Map();
+      files.forEach((f) => { if (f.tk) n.set(f.tk, (n.get(f.tk) || 0) + 1); });
+      tG.querySelectorAll('.hub_tcard').forEach((el) => {
+        const k = String(el.getAttribute('data-key') || '').slice(3), c = n.get(k) || 0;
+        let b = el.querySelector('.hub_nf');
+        if (!c) { if (b) b.remove(); return; }
+        if (!b) { b = document.createElement('span'); b.className = 'badge hub_nf'; el.insertBefore(b, el.firstChild); }
+        b.textContent = TN.t(c === 1 ? 'hub_nfile1' : 'hub_nfiles', c);
+      });
+    }
+    function drawTitles(force) {
+      clearTimeout(tTimer); tTimer = 0;
+      if (!ctx.current()) return;
+      const next = rankTitles(mergeTitles(tPool), qy.text, {year: qy.year, tv: want.season != null || want.episode != null, full});
+      const focusIn = tG.contains(document.activeElement);
+      if (tDrawn && focusIn && !force) {               // the focus is on a card: the new titles join at the end, nothing moves
+        const had = new Set(titles.map((T) => T.k));
+        const add = next.filter((T) => !had.has(T.k));
+        titles = titles.map((T) => next.find((x) => x.k === T.k) || T).concat(add);
+      } else titles = next;
+      tDrawn = true;
+      if (tSk.parentNode) tSk.remove();
+      if (!titles.length) { secT.hidden = !titleLeft; rematch(); return; }
+      secT.hidden = false;
+      if (!tH.parentNode) secT.append(tH, tG, tMore);
+      tH.innerHTML = `<span dir="auto">${TN.esc(TN.t('hub_titles'))}</span> <small>${titles.length}</small>`;
+      const shown = tOpen ? titles : titles.slice(0, TOPN);
+      const keep = focusIn ? document.activeElement.getAttribute('data-key') : '';
+      if (tDrawn && focusIn && !force) {
+        const have = new Set(Array.from(tG.children).map((el) => el.getAttribute('data-key')));
+        shown.forEach((T) => { if (!have.has('st:' + T.k)) tG.append(titleCard(T)); });
+      } else {
+        tG.textContent = '';
+        shown.forEach((T) => tG.append(titleCard(T)));
+        if (keep) { const el = Array.from(tG.children).find((x) => x.getAttribute('data-key') === keep); if (el) { try { el.focus({preventScroll: true}); } catch (e) { void e; } } }
+      }
+      const rest = titles.length - TOPN;
+      tMore.hidden = rest <= 0;
+      tMore.textContent = tOpen ? TN.t('hub_grp_less') : TN.t('hub_titles_more', Math.max(0, rest));
+      tMore.setAttribute('aria-expanded', tOpen ? 'true' : 'false');
+      rematch();
+    }
+    function titleDone() {
+      titleLeft--;
+      if (titleLeft <= 0 || tDrawn) drawTitles();
+      else if (tPool.length && !tTimer) tTimer = setTimeout(drawTitles, 1200);
+    }
+
+    // ---- people / channels / radio / videos: compact (two cards and "show N more"), fed by every source of the kind
+    const comp = {};
+    function addCompact(cls, rows, j, i) {
+      let C = comp[cls];
+      if (!C) {
+        const sec = secC[cls], h = document.createElement('h2'), g = document.createElement('div');
+        g.className = 'grid';
+        sec.hidden = false;
+        sec.append(h, g);
+        C = comp[cls] = {sec, h, g, items: [], hidden: [], more: null};
+        C.more = groupCards(SRC, {name: 'grp_' + cls, label: TN.t(COMPACT_LABEL[cls])}, C.items, g, sec);
+      }
+      rows.forEach((it) => C.items.push(it));
+      C.h.innerHTML = `<span dir="auto">${TN.esc(TN.t(COMPACT_LABEL[cls]))}</span> <small>${C.items.length}</small>`;
+      if (C.more && C.more.repaint) C.more.repaint();
+      if (!secOf[i]) secOf[i] = C.sec;
+    }
+    function hideCompact(cls, rows) {                  // 11.4.x: the junk filter can be wrong - one tap shows what it hid
+      const C = comp[cls];
+      if (!C || !rows.length) return;
+      rows.forEach((it) => C.hidden.push(it));
+      if (!C.hb) {
+        C.hb = document.createElement('button'); C.hb.type = 'button'; C.hb.className = 'chip hub_showhid';
+        C.hb.onclick = () => { C.hidden.splice(0).forEach((it) => C.items.push(it)); if (C.more) C.more.showAll(); C.h.innerHTML = `<span dir="auto">${TN.esc(TN.t(COMPACT_LABEL[cls]))}</span> <small>${C.items.length}</small>`; C.hb.remove(); };
+        C.sec.append(C.hb);
+      }
+      C.hb.textContent = TN.t('hub_show_hidden', C.hidden.length);
+    }
+
+    // ---- single files: always last, closed by default; its header counts every file / single link found
+    const files = [], filesHid = [];
+    let fOpen = false, fBroken = 0, fn = 0;
+    const fH = TN.button('morebtn hub_fh', '', () => { fOpen = !fOpen; paintFiles(true); });
+    fH.setAttribute('aria-expanded', 'false');
+    fH.setAttribute('data-key', 'more:files');
+    const fB = document.createElement('div');
+    fB.className = 'hub_fb';
+    fB.id = 'hub_fb_' + Date.now().toString(36);
+    fB.hidden = true;
+    fH.setAttribute('aria-controls', fB.id);
+    const fT = document.createElement('h2');
+    secF.append(fT, fH, fB);
+    function fileRow(f) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hub_frow';
+      b.setAttribute('data-key', 'f:' + f.src + ':' + (f.it.raw || f.it.title));
+      const parts = String(f.it.sub || '').split(/\s*·\s*/).filter(Boolean);
+      const chipsH = [f.label].concat(f.he ? [TN.t('hub_he_sub')] : [], parts).map((x, k) => `<span class="hub_fchip${k === 0 ? ' src' : ''}" dir="auto">${TN.esc(x)}</span>`).join('');
+      b.innerHTML = `<span class="hub_fi" aria-hidden="true">▶</span><span class="hub_ft"><b dir="auto">${TN.esc(f.it.title)}</b><span class="hub_fcs">${chipsH}</span></span>`;
+      if (f.it.raw) b.title = f.it.raw;
+      b.onclick = () => f.it.open();
+      f.el = b;
+      return b;
+    }
+    function paintFiles(toggled) {
+      if (!ctx.current()) return;
+      const n = files.length;
+      secF.hidden = !n && !filesHid.length;
+      if (secF.hidden) return;
+      fT.innerHTML = `<span dir="auto">${TN.esc(TN.t('hub_files'))}</span> <small>${n}</small>`;
+      fH.textContent = fOpen ? TN.t('hub_files_close') : TN.t('hub_files_open', n);
+      fH.setAttribute('aria-expanded', fOpen ? 'true' : 'false');
+      fB.hidden = !fOpen;
+      if (!fOpen) { if (toggled) fB.textContent = ''; return; }
+      if (!toggled && fB.firstChild) {                 // open: a late file joins at the end of the list (nothing moves)
+        const end = fB.querySelector('.hub_fend');
+        files.filter((f) => !f.el || !f.el.isConnected).forEach((f) => fB.insertBefore(fileRow(f), end));
+        tail();
+        return;
+      }
+      fB.textContent = '';
+      let last = null;
+      for (const f of sortFiles(files, titles)) {
+        const T = f.tk ? titles.find((x) => x.k === f.tk) : null, g = T ? T.k : '';
+        if (g !== last) {
+          const n2 = files.filter((x) => (x.tk || '') === g && (!g || titles.some((t2) => t2.k === g))).length;
+          const h3 = document.createElement('h3');
+          h3.className = 'hub_fg';
+          h3.setAttribute('dir', 'auto');
+          h3.textContent = T ? T.title + (T.meta && T.meta.year ? ' (' + T.meta.year + ')' : '') + ' · ' + TN.t(n2 === 1 ? 'hub_nfile1' : 'hub_nfiles', n2) : TN.t('hub_files_other');
+          fB.append(h3);
+          last = g;
+        }
+        fB.append(fileRow(f));
+      }
+      const end = document.createElement('div');
+      end.className = 'hub_fend';
+      fB.append(end);
+      tail();
+    }
+    function tail() {                                  // the notes at the end of the open group
+      const end = fB.querySelector('.hub_fend');
+      if (!end) return;
+      end.textContent = '';
+      if (fBroken) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = TN.t('hub_hidden_failed', fBroken); end.append(p); }
+      if (filesHid.length) {
+        const p = document.createElement('p'); p.className = 'hint'; p.textContent = TN.t('hub_hidden_junk', filesHid.length);
+        const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'chip hub_showhid'; sb.textContent = TN.t('hub_show_hidden', filesHid.length);
+        sb.onclick = () => {
+          const add = filesHid.splice(0);
+          add.forEach((f) => { f.tk = matchFile(f.info, titles, MT); files.push(f); });
+          badges(); paintFiles(false);
+          const first = add[0] && add[0].el;
+          if (first) { try { first.focus({preventScroll: true}); first.scrollIntoView({block: 'nearest'}); } catch (e) { void e; } }
+        };
+        end.append(p, sb);
+      }
+    }
+    // (a file from any source shows its clean name in the group: "Fauda.S03E02.480p.mp4" -> "Fauda S03E02", tags as chips)
+    const toFile = (it0, j, i) => { const it = classOf(j.name, it0) === 'file' && !it0.raw ? cleanItem(it0, MT, 'mysrc') : it0; return toFile0(it, j, i); };
+    const toFile0 = (it, j, i) => ({it, src: j.name, label: j.label, ji: i, n: fn++, he: !!(heSub && heSub(it)), info: fileInfo(it, MT), tk: ''});
+    function addFiles(rows, j, i) {
+      rows.forEach((it) => { const f = toFile(it, j, i); f.tk = matchFile(f.info, titles, MT); files.push(f); });
+      badges();
+      paintFiles(false);
+      if (!secOf[i]) secOf[i] = secF;
+    }
+    function rematch() {                               // the titles changed: which title each file belongs to
+      let moved = false;
+      files.concat(filesHid).forEach((f) => { const k = matchFile(f.info, titles, MT); if (k !== f.tk) { f.tk = k; moved = true; } });
+      badges();
+      if (moved && fOpen && !fB.contains(document.activeElement)) paintFiles(true);
+      else paintFiles(false);
+    }
+
     const groups = [];
     let left = jobs.length, total = 0;
     status.textContent = TN.t('hub_wait', left);
@@ -555,6 +914,7 @@
     let nFailed = 0;
     await Promise.all(jobs.map(async (j, i) => {
       let items = [], late = false, failed = false;
+      const isT = CLASS_SRC[j.name] === 'title';
       // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
       const soft = setTimeout(() => { if (ctx.current()) mark(i, 'late', 0); }, PER_TIMEOUT);
       let hardT = 0;                                           // 11.6.0: cleared below (a 50 s timer was left behind per source)
@@ -574,82 +934,72 @@
       status.textContent = left ? TN.t('hub_wait', left) : '';
       const hid = items && items.hidden && items.hidden.n ? items.hidden : null;   // 7.1: rows a provider hid (My sources: broken links)
       items = rank(cleanItems(items.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name)), MT, j.name), q);
-      let junkN = 0, junkRows = [];
-      if (SIQ && items.length) {
+      let junkRows = [];
+      if (SIQ && items.length && !isT) {                       // (titles are ranked by the page's own title rules)
         const vid = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/.test(j.name);
-        try { const r = SIQ.refine(items, qiq, {video: vid, dropOff: vid}); junkN = r.hidden ? r.hidden.n : 0; junkRows = r.hidden && r.hidden.rows ? r.hidden.rows : []; items = r; } catch (e) { void e; }
+        try { const r = SIQ.refine(items, qiq, {video: vid, dropOff: vid}); junkRows = r.hidden && r.hidden.rows ? r.hidden.rows : []; items = r; } catch (e) { void e; }
       }
       if (EXACT[j.name] && heSub) items = pinFirst(items, null, heSub);      // 11.6.0 (owner): Hebrew subtitles inside the file first
-      if (!items.length) {
-        slots[i].remove(); slots[i] = null;
+      if (hid) fBroken += hid.n;
+      if (!items.length && !junkRows.length) {
         mark(i, (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none', 0);
+        if (isT) titleDone();
+        if (hid) paintFiles(false);
         return;
       }
       mark(i, 'ok', items.length);
       total += items.length;
-      groups[i] = {items, name: j.name};             // 11.6.0: the name: the open catalogue's hits lead the best row
-      const h = document.createElement('h2');
-      h.innerHTML = TN.esc(j.label) + ` <small>${items.length}</small>`;
-      const g = document.createElement('div');
-      g.className = 'grid';
-      dropSk();
-      slots[i].append(h, g);
-      const mb = groupCards(SRC, j, items, g, slots[i]);
-      if (hid) { const hn = document.createElement('p'); hn.className = 'hint'; hn.textContent = TN.t('hub_hidden_failed', hid.n); slots[i].append(hn); }
-      if (junkN) {
-        const hn = document.createElement('p'); hn.className = 'hint'; hn.textContent = TN.t('hub_hidden_junk', junkN); slots[i].append(hn);
-        if (junkRows.length) {                                       // 11.4.x: the filter can be wrong - one tap shows what it hid
-          const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'chip'; sb.textContent = TN.t('hub_show_hidden', junkRows.length);
-          // 11.6.0: the shown rows join the group's list (they were added beside it: "show more / less" redrew the grid
-          // without them, and the count stayed the old one)
-          sb.onclick = () => {
-            junkRows.forEach((it) => items.push(it));
-            if (mb && mb.showAll) mb.showAll(); else junkRows.forEach((it) => g.append(hubCard(it, shapeOf(it.kind))));
-            h.innerHTML = TN.esc(j.label) + ` <small>${items.length}</small>`;
-            mark(i, 'ok', items.length);
-            sb.remove(); hn.remove();
-          };
-          slots[i].append(sb);
-        }
+      groups[i] = {items, name: j.name};             // 11.6.0: the name (24/12: the page's own record of what each source gave)
+      // 24/12: every row to its place by what it is
+      const by = {title: [], person: [], live: [], radio: [], video: [], file: []};
+      items.forEach((it) => by[classOf(j.name, it)].push(it));
+      ['person', 'live', 'radio', 'video'].forEach((c) => { if (by[c].length) addCompact(c, by[c], j, i); });
+      if (by.file.length) addFiles(by.file, j, i);
+      if (junkRows.length) {
+        const jf = junkRows.filter((it) => classOf(j.name, it) === 'file'), jo = junkRows.filter((it) => classOf(j.name, it) !== 'file');
+        jf.forEach((it) => filesHid.push(toFile(it, j, i)));
+        const jc = {};
+        jo.forEach((it) => { const c = classOf(j.name, it); (jc[c] = jc[c] || []).push(it); });
+        Object.keys(jc).forEach((c) => { if (comp[c]) hideCompact(c, jc[c]); });     // (a group of hidden rows only is not drawn)
+        if (jf.length) paintFiles(false);
       }
-      const best = bestOf(groups.filter(Boolean), q, 12, heSub);
-      if (best.length >= 2 && groups.filter(Boolean).length > 1) {
-        // 6.5.1: one shape for the whole "best matches" grid (posters next to 16:9 cards gave ragged rows): the cards'
-        // own shape when they agree, else wide for all (a poster is letterboxed in it); the ranking order is kept
-        // 9.4.7: mixed shapes -> the majority shape for all (rows stay aligned); the others are cropped to it (cover)
-        const shapes = best.map((it) => shapeOf(it.kind)), cnt = {};
-        shapes.forEach((x) => { cnt[x] = (cnt[x] || 0) + 1; });
-        const one = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x] || shapes.indexOf(x) - shapes.indexOf(y))[0];
-        bestG.textContent = '';
-        if (one) bestG.setAttribute('data-shape', one); else bestG.removeAttribute('data-shape');
-        best.forEach((it) => bestG.append(hubCard(it, one)));
-        bestH.hidden = bestG.hidden = false;
-      }
+      if (by.title.length) { by.title.forEach((it) => tPool.push(it)); if (!secOf[i]) secOf[i] = secT; }
+      if (isT) titleDone();
+      else if (by.title.length) drawTitles();
     }));
-    dropSk();
     offRoute();
-    // 11.2: the "best matches" row, checked by the AI (one cheap cached call; no key = the heuristic order stays)
-    if (SIQ && ctx.current() && !bestG.hidden) {
-      const best = bestOf(groups.filter(Boolean), q, 12, heSub);
-      // 11.6.0: the AI's order never moves the open catalogue's hits (then the Hebrew-subtitled ones) off the top
-      const cat = new Set(((groups.find((g) => g && g.name === TOP_SRC) || {}).items) || []);
-      SIQ.rerankAi(best, (await qiqAi) || qiq, {timeout: 6000}).then((r0) => {
-        const r = r0 && r0 !== best && r0.length ? pinFirst(r0, (it) => cat.has(it), heSub) : r0;
-        if (!ctx.current() || !r || r === best || !r.length) return;
-        const one = bestG.getAttribute('data-shape') || '';
-        bestG.textContent = '';
-        r.forEach((it) => bestG.append(hubCard(it, one)));
-      }).catch(() => {});
-    }
+    if (tSk.parentNode) tSk.remove();
+    if (ctx.current() && titleJobs && !tDrawn) drawTitles();
     if (ctx.current() && !total) {
       const allFailed = jobs.length > 0 && nFailed >= jobs.length;
       const holder = document.createElement('div');
-      view.append(holder);
+      view.insertBefore(holder, srcHead);
       let drawn = false;
       if (typeof TN.state === 'function') { try { TN.state(holder, {kind: 'empty', title: TN.t(allFailed ? 'hub_fail' : 'hub_none'), text: '', action: {label: TN.t('hub_retry'), onClick: () => TN.route()}}); drawn = true; } catch (e) { holder.textContent = ''; } }
       if (!drawn) { holder.innerHTML = `<p class="msg">${TN.esc(TN.t(allFailed ? 'hub_fail' : 'hub_none'))}</p>`; holder.append(TN.button('btn ghost', TN.t('hub_retry'), () => TN.route())); }
     }
   });
+  // the grouped page's styles (one <style>, theme colours; 44 px rows on touch, a TV size)
+  function groupCss() {
+    if (document.getElementById('hub_grp_css')) return;
+    const st = document.createElement('style');
+    st.id = 'hub_grp_css';
+    st.textContent = '.hub_sec[hidden]{display:none}.hub_sec_files{margin-top:18px}.hub_sec_files>h2{margin-bottom:4px}' +
+      '.hub_fh{width:100%;max-width:none;justify-content:space-between}.hub_srch{margin-top:22px}' +
+      '.hub_nf{background:var(--accent,#ffc857);color:var(--on-accent,#111)}.hub_tcard .img{position:relative}' +
+      '.hub_rt{position:absolute;bottom:6px;inset-inline-start:6px;z-index:1;padding:0 6px;border-radius:6px;background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;font-weight:700;line-height:1.6}' +
+      'html[data-shell="tv"] .hub_rt{font-size:.85rem;bottom:.5rem;inset-inline-start:.5rem}html[data-shell="tv"] .hub_tgrid{padding-top:.9rem}' +
+      '.hub_fb{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.hub_fb[hidden]{display:none}.hub_fg{font-size:var(--fs-2,15px);margin:12px 0 2px;opacity:.85}' +
+      '.hub_frow{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border-radius:var(--r-s,10px);border:1px solid var(--line,rgba(127,127,127,.3));' +
+      'background:var(--panel,rgba(127,127,127,.07));color:inherit;font:inherit;text-align:start;cursor:pointer}' +
+      '.hub_frow:hover{background:var(--panel-hi,rgba(127,127,127,.14))}.hub_frow:focus-visible,html[data-shell="tv"] .hub_frow:focus{outline:3px solid var(--focus,#ffc857);outline-offset:2px}' +
+      '.hub_fi{flex:none;opacity:.7}.hub_ft{display:flex;flex-direction:column;gap:4px;min-width:0}.hub_ft b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.hub_fcs{display:flex;flex-wrap:wrap;gap:6px}.hub_fchip{font-size:12px;line-height:1.6;padding:0 8px;border-radius:999px;border:1px solid var(--line,rgba(127,127,127,.35));opacity:.85}' +
+      '.hub_fchip.src{border-color:var(--accent-text,#ffc857)}' +
+      'html[data-shell="tv"] .hub_frow{min-height:3.5rem;padding:.5rem 1rem}html[data-shell="tv"] .hub_fchip{font-size:.8em}';
+    document.head.append(st);
+  }
 
-  self.TNHub = {mountAi, rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards, cleanItem, cleanItems, pinFirst, TOP_SRC};     // for the tests
+  self.TNHub = {mountAi, rank, score, parseQuery, seLabel, bestOf, parseDm, pickDm, frameAllowed, shapeOf, linkTarget, recentSearches, SHAPES, srcOrder, cutOf, groupCards, cleanItem, cleanItems, pinFirst, TOP_SRC,
+    classOf, queryYear, tierOf, looseQuery, fame, mergeTitles, rankTitles, fileInfo, matchFile, sortFiles, CLASS_SRC};     // for the tests
 })(self.TN);

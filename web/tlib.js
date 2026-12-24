@@ -1,6 +1,7 @@
 'use strict';
 // 11.15 draft (owner 24/12, research: /mnt/project-files/research/tlib-2412.md): the SHARED translation library layer.
-// OFF by default (setting tlib_on = '1' turns it on). It does not replace tmem.js (the on-device translation memory,
+// OFF unless switched on (tlib_on = '1') or, since 11.15, the helper Worker's library is set up (its code typed in the
+// app). It does not replace tmem.js (the on-device translation memory,
 // 11.6.0, on by default) - it feeds it and adds what the measurements said tmem cannot do alone:
 //   1. PACKS   a portable, mergeable form of translated lines (from tmem, from a human Hebrew + English subtitle pair,
 //              from the PC server, from the Worker library) with quality rules measured on 263k real subtitle lines:
@@ -13,13 +14,15 @@
 //              Italian, Portuguese weakly) aligned by time to the English source gives the speaker / listener gender
 //              and the listener's number that English leaves open (59 % of English lines depend on them). Only TAGS
 //              come from the pivot - the words are always translated from the English (no error compounding).
-//   4. SYNC    pull / push to the Worker's /tlib routes (worker/tlib.js, NOT deployed) - only when the owner set the
-//              address and his own write token; nothing leaves the device otherwise.
+//   4. SYNC    pull / push to the Worker's /tlib routes (worker/tlib.js via worker/ai.js; docs/WORKER_AI_SETUP.md) - only
+//              with the owner's library code (the Worker's, or tlib_url + tlib_token); nothing leaves the device otherwise.
 // The order of subtitles is not touched: built-in Hebrew -> Hebrew from sources -> only then any AI (player.js subsGate).
 // Never holds API keys; packs carry texts, language pairs, gender tags and HASHED title ids only.
 //
 // PUBLIC API (self.TNTLib; require()-able in node; create(opts) makes a separate instance - tests)
-//   enabled() / setEnabled(on)                      setting tlib_on ('1' = on; default off)
+//   enabled() / setEnabled(on)                      setting tlib_on ('1' on, '0' off; 11.15: unset = on when the helper Worker's
+//                                                    library is set up - its code typed and /status says lib)
+//   pullSheet(titleId) -> Promise<sheet | null>     11.15: the Worker's series sheet (all devices) for applySheet
 //   core: {key, flagsOf, hash, seriesOf, quality, mergeVariants, detect, pivotTags, estShift, cueAlign, heOk}
 //   ready() -> Promise                              the store is loaded (IndexedDB "tn_tlib"; memory where missing)
 //   lookup(lines, {pair, tags: [{sg, ag}]}) -> [{i, text, direct, why}]   direct = safe to show; else a hint
@@ -283,7 +286,18 @@
     let loaded = false, loading = null, db = null, flushT = 0;
     const cfgGet = (k) => { if (opts.cfg) return opts.cfg(k); try { return String((G.TN && G.TN.settings && G.TN.settings.get(k, '')) || ''); } catch (e) { return ''; } };
     const cfgSet = (k, v) => { if (opts.cfgSet) return opts.cfgSet(k, v); try { G.TN.settings.set(k, v); } catch (e) { /* none */ } };
-    const enabled = () => cfgGet('tlib_on') === '1';
+    // 11.15: '1' on, '0' off, unset = on exactly when the helper Worker's library is set up (subengine.js TNSubEngine.worker)
+    const wkLib = () => { if (opts.wk) return opts.wk(); try { const W = G.TNSubEngine && G.TNSubEngine.worker; return W && W.libOn() ? W.cfg() : null; } catch (e) { return null; } };
+    const enabled = () => { const v = cfgGet('tlib_on'); return v === '1' || (v !== '0' && !!wkLib()); };
+    // where the shared library is: the address / token typed for tlib (older settings) or the Worker's
+    const remote = (o) => {
+      o = o || {};
+      const w = wkLib() || {};
+      const base = String(o.base || cfgGet('tlib_url') || w.base || '').replace(/\/+$/, ''), token = String(o.token || cfgGet('tlib_token') || w.token || '');
+      return /^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(base) ? {base, token} : null;
+    };
+    const syncOn = () => { const v = cfgGet('tlib_sync'); return v === '1' || (v !== '0' && !!wkLib()); };
+    const remoteSheets = new Map();    // series -> the sheet all devices made (the Worker's), read at the start of an episode
     const setEnabled = (on) => cfgSet('tlib_on', on ? '1' : '');
 
     // ---- IndexedDB "tn_tlib" (stores e: entries, s: sheets); memory only where it is missing (node, blocked storage)
@@ -449,7 +463,18 @@
       return {v: 1, kind: 'tlib-pack', pair: p, made: new Date(now()).toISOString().slice(0, 10), entries, sheets: sh};
     }
     // ---- series sheets
-    function sheet(series) { return sheets.get(seriesOf(series) || series) || null; }
+    function sheet(series) { const k = seriesOf(series) || series; return remoteSheets.get(k) || sheets.get(k) || null; }
+    // 11.15: the Worker's sheet of this series (it holds every device's votes, this one's included) -> used as it is
+    async function pullSheet(titleId) {
+      const k = seriesOf(titleId), rm = remote(), F = opts.fetch || G.fetch;
+      if (!enabled() || !k || !rm || !rm.token || typeof F !== 'function') return null;
+      try {
+        const r = await F(rm.base + '/tlib/sheet?s=' + encodeURIComponent(k), {headers: {'x-tlib-token': rm.token}, cache: 'no-store', credentials: 'omit'});
+        const j = r.ok ? await r.json() : null;
+        if (j && j.sheet && j.sheet.names) { remoteSheets.set(k, j.sheet); return j.sheet; }
+      } catch (e) { /* the local sheet */ }
+      return null;
+    }
     function mergeSheet(series, sv) {
       const k = seriesOf(series) || series;
       if (!k || !sv || typeof sv !== 'object') return null;
@@ -484,6 +509,13 @@
       for (const v of Object.values(context.sheet || {})) {
         const w = String(v.name || '').split(' ')[0];
         if (/^[A-Z][a-z]{1,30}$/.test(w) && /^[mf]$/.test(v.g)) (add.names[w] = add.names[w] || {he: {}, g: {}}).g[v.g] = 1;
+      }
+      // 11.15: only what THIS episode added goes to the Worker (its counts add up there; the whole sheet would count twice)
+      const rm = syncOn() ? remote() : null, F = opts.fetch || G.fetch;
+      if (rm && rm.token && typeof F === 'function' && Object.keys(add.names).length) {
+        try { Promise.resolve(F(rm.base + '/tlib/sheet?s=' + encodeURIComponent(k), {method: 'POST', headers: {'content-type': 'application/json', 'x-tlib-token': rm.token}, body: JSON.stringify(add)})).catch(() => null); } catch (e) { /* next episode */ }
+        const rs = remoteSheets.get(k);
+        if (rs) remoteSheets.delete(k);                 // read again next time (it now holds this episode too)
       }
       return mergeSheet(k, add);
     }
@@ -566,9 +598,10 @@
     // ---- sync with the Worker library (worker/tlib.js): GET /tlib/q (lookup), POST /tlib/push, GET/POST /tlib/sheet
     async function sync(o) {
       o = o || {};
-      const base = String(o.base || cfgGet('tlib_url') || '').replace(/\/+$/, ''), token = o.token || cfgGet('tlib_token');
-      if (!enabled() || cfgGet('tlib_sync') !== '1' && !o.force) return {ok: false, reason: 'off'};
-      if (!/^https:\/\/[\w.-]+(\/[\w./-]*)?$/.test(base)) return {ok: false, reason: 'no_url'};
+      if (!enabled() || !syncOn() && !o.force) return {ok: false, reason: 'off'};
+      const rm = remote(o);
+      if (!rm) return {ok: false, reason: 'no_url'};
+      const base = rm.base, token = rm.token;
       const F = opts.fetch || G.fetch;
       if (typeof F !== 'function') return {ok: false, reason: 'no_fetch'};
       await ready();
@@ -588,12 +621,12 @@
     // the Worker's answer for a batch of lines (keys only leave the device, never the titles) -> merged into the store
     async function pull(lines, o) {
       o = o || {};
-      const base = String(o.base || cfgGet('tlib_url') || '').replace(/\/+$/, '');
-      const F = opts.fetch || G.fetch;
-      if (!enabled() || !/^https:\/\//.test(base) || typeof F !== 'function') return 0;
+      const rm = remote(o), F = opts.fetch || G.fetch;
+      if (!enabled() || !rm || typeof F !== 'function') return 0;
+      const base = rm.base;
       const p = o.pair || 'en>he', ks = Array.from(new Set((lines || []).map((l) => key(l)).filter(Boolean))).slice(0, 100);
       if (!ks.length) return 0;
-      const r = await F(base + '/tlib/q', {method: 'POST', headers: {'content-type': 'application/json', 'x-tlib-token': o.token || cfgGet('tlib_token') || ''}, body: JSON.stringify({pair: p, keys: ks})});
+      const r = await F(base + '/tlib/q', {method: 'POST', headers: {'content-type': 'application/json', 'x-tlib-token': rm.token}, body: JSON.stringify({pair: p, keys: ks})});
       if (!r.ok) return 0;
       const j = await r.json();
       const got = await importPack({v: 1, kind: 'tlib-pack', pair: p, entries: j.entries || []}, {toTmem: !!o.toTmem});
@@ -610,7 +643,7 @@
       if (db) await new Promise((ok) => { try { const tx = db.transaction(['e', 's'], 'readwrite'); tx.objectStore('e').clear(); tx.objectStore('s').clear(); tx.oncomplete = ok; tx.onerror = ok; } catch (e) { ok(); } });
       dirty.clear();
     }
-    return {enabled, setEnabled, ready, lookup, addPairs, importPack, exportPack, sheet, mergeSheet, learnSheet, applySheet, setPivot, pivotFrom, annotate,
+    return {enabled, setEnabled, ready, lookup, addPairs, importPack, exportPack, sheet, mergeSheet, learnSheet, applySheet, pullSheet, setPivot, pivotFrom, annotate,
       sync, pull, stats, clear, flush, _ents: ents};
   }
 

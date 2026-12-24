@@ -65,7 +65,8 @@ eq(H.cutOf(S, 'yt', items(2), true).open, false, 'two results: nothing to open')
   eq([g2.children.length, m2.hidden], [2, true], 'two results: no button');
 }
 const hub = fs.readFileSync(path.join(WEB, 'hub.js'), 'utf8');
-ok(/jobs\.sort\(/.test(hub) && /groupCards\(SRC, j, items/.test(hub), 'the search page sorts its sources and cuts each group');
+// 24/12: the sections are by what a row is (titles, people, channels, radio, videos, single files); each compact one is cut like a source group
+ok(/jobs\.sort\(/.test(hub) && /groupCards\(SRC, \{name: 'grp_' \+ cls/.test(hub), 'the search page sorts its sources and cuts each compact group');
 ok((hub.match(/hub_grp_more: '/g) || []).length === 3 && (hub.match(/hub_grp_less: '/g) || []).length === 3, 'texts in he/en/ru');
 // ---- H4 (9.4.9, 0ה): no source puts a raw release / file name on a card - every source's rows are cleaned
 {

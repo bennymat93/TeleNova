@@ -565,4 +565,126 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   answer = null;
   globalThis.fetch = saved;
 }
+
+// ------------------------------------------------------------------------------------------------ 11.15 AI routes (ai.js)
+{
+  const AIm = await import('./ai.js');
+  const TOK = 'tok-0123456789abcdefXYZ';
+  const kvm = new Map(), KV = {put: async (k, v) => { kvm.set(k, v); }, get: async (k) => (kvm.has(k) ? kvm.get(k) : null), delete: async (k) => { kvm.delete(k); }};
+  const runs = [];
+  let answer = null;
+  const AIB = {run: async (model, inp) => { runs.push({model, inp}); if (typeof answer === 'function') return answer(model, inp); return answer; }};
+  const base = {ALLOW_ORIGINS: O, DROP: KV, AI: AIB, TLIB_TOKEN: TOK};
+  const call = (p, o = {}) => handle(new Request('https://w.dev' + p, {method: o.m || 'GET', headers: Object.assign({}, o.origin === false ? {} : {origin: o.origin || O},
+    o.tok === null ? {} : {'x-tlib-token': o.tok || TOK}, o.ip ? {'cf-connecting-ip': o.ip} : {}, o.h || {}), body: o.b}), Object.assign({}, base, o.env || {}));
+  AIm.aiResetForTests();
+  ok((await call('/status', {env: {TLIB_TOKEN: ''}})).status === 404, 'ai: no TLIB_TOKEN secret -> 404 off');
+  ok((await call('/status', {env: {TLIB_TOKEN: 'short'}})).status === 404, 'ai: a secret under 16 characters counts as none');
+  const st = await call('/status');
+  const sj = await st.json();
+  ok(st.status === 200 && sj.asr && sj.tr && !sj.lib && sj.cap === 9000 && sj.left === 9000 && st.headers.get('access-control-allow-origin') === O, 'ai: /status with the token, CORS for the app');
+  ok((await call('/status', {origin: false})).status === 200, 'ai: no Origin (Kodi / the PC) is allowed with the token');
+  ok((await call('/status', {origin: 'https://evil.example'})).status === 403, 'ai: a foreign web page is refused even with the token');
+  const pf = await call('/asr', {m: 'OPTIONS', tok: null, h: {'access-control-request-method': 'POST', 'access-control-request-headers': 'x-tlib-token,x-tn-prompt,content-type'}});
+  ok(pf.status === 204 && /x-tlib-token/.test(pf.headers.get('access-control-allow-headers')) && /x-tn-prompt/.test(pf.headers.get('access-control-allow-headers')), 'ai: preflight names the token and prompt headers');
+  const nt = await call('/status', {tok: null});
+  ok(nt.status === 401 && (await nt.json()).error === 'token', 'ai: no token -> 401');
+  let lastBad = 0;
+  for (let i = 0; i < 10; i++) lastBad = (await call('/status', {tok: 'wrong-wrong-wrong-wrong', ip: '9.9.9.9'})).status;
+  ok(lastBad === 401, 'ai: wrong tokens are counted');
+  const locked = await call('/status', {ip: '9.9.9.9'});
+  ok(locked.status === 429 && (await locked.json()).error === 'locked' && locked.headers.get('retry-after') === '600', 'ai: 10 wrong tokens lock that network, the right token too');
+  ok((await call('/status', {ip: '8.8.8.8'})).status === 200, 'ai: another network is not locked');
+  kvm.clear();
+  // /asr: the base64 body goes to the model as it came (no decoding in the Worker); the prompt header; Whisper options
+  const B64A = 'AAAAGGZ0eXBNNEEg' + 'QUFBQ'.repeat(800) + 'AAA=';
+  answer = {transcription_info: {language: 'en', duration: 20}, text: 'x', segments: [
+    {start: 0.5, end: 2, text: ' Hello there. ', avg_logprob: -0.1, no_speech_prob: 0.01, compression_ratio: 1.2},
+    {start: 3, end: 4, text: 'Go!', avg_logprob: -0.2, no_speech_prob: 0.02, compression_ratio: 1.1},
+    {start: 4, end: 5, text: 'Go!', avg_logprob: -0.2, no_speech_prob: 0.02, compression_ratio: 1.1},
+    {start: 5, end: 6, text: 'Go!', avg_logprob: -0.2, no_speech_prob: 0.02, compression_ratio: 1.1},
+    {start: 7, end: 9, text: 'Thanks for watching!', avg_logprob: -0.9, no_speech_prob: 0.7, compression_ratio: 1},
+    {start: 10, end: 12, text: 'la la la la la la la la', avg_logprob: -0.3, no_speech_prob: 0.1, compression_ratio: 3.1},
+    {start: 13, end: 14, text: 'mm', avg_logprob: -1.5, no_speech_prob: 0.95, compression_ratio: 1}]};
+  const ar = await call('/asr?lang=en&dur=20&mime=audio%2Faac', {m: 'POST', b: B64A, h: {'x-tn-prompt': encodeURIComponent('Breaking Bad. Walter, Jesse.\nPrevious line')}});
+  const aj = await ar.json();
+  const r0 = runs[runs.length - 1];
+  ok(ar.status === 200 && r0.model === '@cf/openai/whisper-large-v3-turbo' && r0.inp.audio === B64A, 'asr: the base64 text reaches Whisper unchanged');
+  ok(r0.inp.language === 'en' && r0.inp.vad_filter === true && r0.inp.condition_on_previous_text === false && r0.inp.initial_prompt === 'Breaking Bad. Walter, Jesse. Previous line' && r0.inp.beam_size === 5,
+    'asr: language, VAD, no conditioning on previous text, the initial prompt (decoded, one line)');
+  ok(aj.cues.length === 3 && aj.cues[0].text === 'Hello there.' && aj.cues[0].s === 0.5 && aj.cues[1].text === 'Go!' && aj.cues[2].text === 'Go!' && aj.lang === 'en',
+    'asr: segments -> cues; a loop keeps two, a hallucinated "thanks for watching", a repetitive and a no-speech segment are dropped');
+  ok(aj.neurons === AIm.asrNeurons(20) && Math.abs(aj.neurons - 15.55) < 0.05 && Number(kvm.get('aiuse:' + AIm.dayOf())) === aj.neurons, 'asr: 20 s = 15.55 neurons (46.63 / min), counted in KV');
+  ok((await (await call('/status')).json()).used === Math.round(aj.neurons), 'asr: /status shows the day\'s use');
+  await call('/asr?fast=1&dur=20', {m: 'POST', b: B64A});
+  ok(runs[runs.length - 1].inp.beam_size === 1 && !('language' in runs[runs.length - 1].inp), 'asr: fast=1 -> beam 1; no language -> Whisper detects it');
+  const nRuns = runs.length;
+  ok((await call('/asr?dur=20', {m: 'POST', b: 'not base64 !!'})).status === 400 && runs.length === nRuns, 'asr: a body that is not base64 -> 400, the model is not called');
+  ok((await call('/asr?dur=20', {m: 'POST', b: B64A + 'QUFB'.repeat(20000), env: {AI_MAX_BYTES: '65536'}})).status === 413 && runs.length === nRuns, 'asr: over AI_MAX_BYTES -> 413');
+  const big = new ReadableStream({start(c) { for (let i = 0; i < 30; i++) c.enqueue(new TextEncoder().encode('A'.repeat(100000))); c.close(); }});
+  ok((await handle(new Request('https://w.dev/asr?dur=20', {method: 'POST', headers: {origin: O, 'x-tlib-token': TOK}, body: big, duplex: 'half'}), Object.assign({}, base, {AI_MAX_BYTES: '1000000'}))).status === 413,
+    'asr: a chunked body (no length) is read only up to the limit');
+  ok((await call('/asr?dur=400', {m: 'POST', b: B64A})).status === 413 && runs.length === nRuns, 'asr: longer than AI_MAX_SEC -> 413');
+  const capR = await call('/asr?dur=150', {m: 'POST', b: B64A, env: {AI_DAY_NEURONS: '100'}});
+  const capJ = await capR.json();
+  ok(capR.status === 429 && capJ.error === 'cap' && Number(capR.headers.get('retry-after')) > 0 && runs.length === nRuns, 'asr: the day cap is checked BEFORE the call (429 cap, retry-after = the UTC day\'s end)');
+  answer = () => { throw new Error('3036: you have used up your daily free allocation of 10,000 neurons'); };
+  ok((await call('/asr?dur=20', {m: 'POST', b: B64A})).status === 429, 'asr: Cloudflare\'s own allocation refusal -> 429 cap');
+  answer = () => { throw new Error('Internal server error'); };
+  const e502 = await call('/asr?dur=20', {m: 'POST', b: B64A});
+  ok(e502.status === 502 && (await e502.json()).error === 'ai', 'asr: another model failure -> 502 ai');
+  ok((await call('/asr?dur=20', {m: 'POST', b: B64A, env: {AI: undefined}})).status === 503, 'asr: no [ai] binding -> 503 noai');
+  ok((await call('/asr', {m: 'GET'})).status === 405, 'asr: GET -> 405');
+  // /tr
+  answer = (model, inp) => ({choices: [{message: {content: '1|שלום לך.\n2|Go away\n3|את בטוחה?'}}], usage: {prompt_tokens: 600, completion_tokens: 40}});
+  const trR = await call('/tr', {m: 'POST', b: JSON.stringify({dst: 'he', src: 'en', lines: ['Hello to you.', 'Go away.', 'Are you sure?'], tags: ['', '', 'A:m>B:f'], hints: ['', '', 'את בטוחה?'], context: 'Title: X'})});
+  const tj = await trR.json();
+  const tIn = runs[runs.length - 1].inp;
+  ok(trR.status === 200 && tj.lines[0] === 'שלום לך.' && tj.lines[1] === null && tj.lines[2] === 'את בטוחה?', 'tr: N|text parsed; an untranslated English echo is null (the app falls back for it)');
+  ok(runs[runs.length - 1].model === '@cf/google/gemma-4-26b-a4b-it' && /3\|\[A:m>B:f\] Are you sure\? \{TM: את בטוחה\?\}/.test(tIn.messages[1].content) && /CONTEXT - do not translate\nTitle: X/.test(tIn.messages[1].content),
+    'tr: Gemma 4 26B; gender tags, memory hints and the context reach the prompt');
+  ok(tj.neurons === AIm.trNeurons('@cf/google/gemma-4-26b-a4b-it', 600, 40), 'tr: neurons from the real token counts');
+  ok((await call('/tr', {m: 'POST', b: JSON.stringify({dst: 'he', lines: new Array(81).fill('x')})})).status === 413, 'tr: more than 80 lines -> 413');
+  ok((await call('/tr', {m: 'POST', b: '{oops'})).status === 400, 'tr: bad JSON -> 400');
+  ok((await call('/tr', {m: 'POST', b: JSON.stringify({dst: 'hebrew', lines: ['x']})})).status === 400, 'tr: a bad language -> 400');
+  ok((await call('/tr', {m: 'POST', b: JSON.stringify({dst: 'he', lines: ['x']}), env: {TR_MODEL: '@cf/openai/gpt-oss-120b'}})).ok && runs[runs.length - 1].model === '@cf/openai/gpt-oss-120b', 'tr: TR_MODEL overrides the model');
+  ok(AIm.trParse('<think>1|no</think>\n1) שלום\n2: היי ¶ שם', 2, 'he', ['Hi', 'Hey there']).join('|') === 'שלום|היי\nשם', 'tr: parse tolerates 1) / 2: and turns ¶ into a line break');
+  // the burst limit
+  AIm.aiResetForTests();
+  let lastB = 0;
+  answer = {segments: []};
+  for (let i = 0; i < 121; i++) lastB = (await call('/asr?dur=1', {m: 'POST', b: B64A})).status;
+  ok(lastB === 429, 'ai: more than 120 calls a minute in one isolate -> 429 busy');
+  AIm.aiResetForTests();
+  // the library and the counter on D1 (node:sqlite)
+  let sqlite = null;
+  try { sqlite = await import('node:sqlite'); } catch (e) { sqlite = null; }
+  if (!sqlite) console.log('skip: node:sqlite missing (node >= 22.5)');
+  else {
+    const TL = await import('./tlib.js');
+    TL.tlibResetForTests();
+    const raw = new sqlite.DatabaseSync(':memory:');
+    const stmt = (q, args) => ({q, args: args || [], bind(...a) { return stmt(q, a); },
+      async all() { return {results: raw.prepare(q).all(...this.args)}; }, async first() { return raw.prepare(q).get(...this.args) || null; },
+      async run() { raw.prepare(q).run(...this.args); return {success: true}; }});
+    const DB = {prepare: (q) => stmt(q), async batch(list) { const out = []; for (const s of list) out.push(await s.run()); return out; }};
+    const denv = {env: {TLIB_DB: DB}};
+    const lj = await (await call('/status', denv)).json();
+    ok(lj.lib === true && lj.used === 0, 'lib: /status says the library is on');
+    const sh = await call('/tlib/sheet?s=tv:1396', Object.assign({m: 'POST', b: JSON.stringify({names: {Walter: {he: {'וולטר': 2}, g: {m: 2}}, Skyler: {he: {'סקיילר': 1}, g: {f: 1}}}})}, denv));
+    ok(sh.status === 200 && sh.headers.get('access-control-allow-origin') === O, 'lib: /tlib/sheet through the token gate, with CORS');
+    ok((await call('/tlib/stats', Object.assign({tok: 'wrong-wrong-wrong-wrong'}, denv))).status === 401, 'lib: a wrong token stops at the gate (401)');
+    answer = () => ({choices: [{message: {content: '1|וולטר, תקשיב.'}}], usage: {prompt_tokens: 300, completion_tokens: 10}});
+    const t2 = await call('/tr', Object.assign({m: 'POST', b: JSON.stringify({dst: 'he', lines: ['Walter, listen.'], series: 'tv:1396'})}, denv));
+    const u2 = runs[runs.length - 1].inp.messages[1].content;
+    ok(t2.ok && (await t2.json()).sheet === true && /Series characters: Walter \(man\) = וולטר; Skyler \(woman\) = סקיילר/.test(u2), 'tr: the series sheet (names, genders) from D1 goes into the prompt');
+    answer = {transcription_info: {duration: 60}, segments: [{start: 1, end: 2, text: 'Hi', avg_logprob: -0.1}]};
+    await call('/asr?dur=60', Object.assign({m: 'POST', b: B64A}, denv));
+    const row = raw.prepare('SELECT n, asr, tr FROM tl_use WHERE day = ?').get(AIm.dayOf());
+    ok(row && Math.abs(row.n - (AIm.trNeurons('@cf/google/gemma-4-26b-a4b-it', 300, 10) + AIm.asrNeurons(60))) < 0.02 && row.asr === 60 && row.tr === 1, 'lib: the day counter adds up in D1 (asr seconds, tr calls)');
+    const pt = await call('/tlib/title?ti=abc123&pair=en>he', Object.assign({m: 'PUT', b: JSON.stringify({lv: 1, cues: [{s: 1, e: 2, t: 'שלום', src: 'Hello'}]})}, denv));
+    const gt = await (await call('/tlib/title?ti=abc123&pair=en>he', denv)).json();
+    ok(pt.ok && gt.cues[0].src === 'Hello' && gt.cues[0].t === 'שלום', 'lib: a shared title file keeps the source line (for the check against the video)');
+  }
+}
 console.log(fails ? 'WORKER TESTS FAILED ' + fails : 'WORKER TESTS OK'); process.exit(fails ? 1 : 0);

@@ -103,6 +103,17 @@ client, so it lives here and never in the site:
 - Without both secrets `GD_TV_ID` (the client id) and `GD_TV_SECRET` (its secret) both routes answer `503 {"error":"notset"}`,
   and the page says that the code sign-in is not set up yet.
 
+## AI subtitles and the shared translation library (`/status`, `/asr`, `/tr`, `/tlib/*`, 11.15)
+
+`worker/ai.js` hears with Workers AI (`@cf/openai/whisper-large-v3-turbo`, the model the PC server ran) and can translate
+(`@cf/google/gemma-4-26b-a4b-it`); `worker/tlib.js` keeps the library of all devices in D1 (lines, series sheets, whole
+Hebrew title files). Bindings `AI` and `TLIB_DB` (wrangler.toml), secret `TLIB_TOKEN` (the library code: every call
+sends it in `x-tlib-token`; 10 wrong codes per network lock it for 10 minutes; without the secret: 404 `off`). A day cap
+in neurons (`AI_DAY_NEURONS`, default 9,000 of the free 10,000) is checked before every call. The owner's steps, costs,
+the routes and the Kodi notes: **docs/WORKER_AI_SETUP.md**.
+
 ## Test
 `node test.mjs` (in this folder) runs the allowlist / CORS checks with a mocked upstream, and the `/dl` checks (right /
-wrong PIN, the lock, expired / forged tokens, the header PIN, missing secrets) with a mocked GitHub and KV.
+wrong PIN, the lock, expired / forged tokens, the header PIN, missing secrets) with a mocked GitHub and KV, and (11.15)
+the AI routes with a mocked AI binding and D1 on node:sqlite (the code, the lock, CORS, sizes, the day cap, Whisper /
+Gemma answers, the series sheet in the prompt, the counter).

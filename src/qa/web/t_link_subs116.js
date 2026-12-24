@@ -102,7 +102,8 @@ const S = require(path.join(WEB, 'sources.js'));
   eq(H.pinFirst([1, 2, 3, 4], (x) => x === 3, (x) => x === 4), [3, 4, 1, 2], 'pinFirst');
   const HS = src('hub.js');
   ok(/if \(EXACT\[j\.name\] && heSub\) items = pinFirst\(items, null, heSub\);/.test(HS), 'inside a file source: Hebrew subtitles first');
-  ok(/pinFirst\(r0, \(it\) => cat\.has\(it\), heSub\)/.test(HS), 'the AI order keeps the catalogue on top');
+  // 24/12: no mixed "best matches" row any more; in the single-files group a file with Hebrew subtitles inside leads its title's files
+  ok(/he: !!\(heSub && heSub\(it\)\)/.test(HS) && /\(b\.he \? 1 : 0\) - \(a\.he \? 1 : 0\)/.test(HS), 'single files: Hebrew subtitles inside first');
   ok(/groups\[i\] = \{items, name: j\.name\};/.test(HS), 'groups carry their source');
 }
 console.log('t_link_subs116 OK (' + n + ' checks)');

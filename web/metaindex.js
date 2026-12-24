@@ -696,8 +696,14 @@
       // parsed want.show, as the TMDb provider does): the SxxEyy word matched no title, so the series was never found
       const text = (o.want && o.want.show) || q;
       const rows = await IX.search(text, lang(), o.limit || 20).catch(() => []);
-      return rows.slice(0, o.limit || 20).map((r) => ({title: r.name, sub: [r.year || '', typeName(r.type), t('mi_label')].filter(Boolean).join(' · '), img: r.img || '', kind: '',
-        score: norm(r.name).join(' ') === norm(text).join(' ') ? 0.9 : 0.4, open: () => details(r), ids: r.ids}));
+      // 24/12: meta for the hub's grouped page (one card per title with TMDb's row, ranked by kind / year / rank); with a
+      // TMDb key and the title's TMDb id a press opens the title page itself (description, every season), not the sheet
+      return rows.slice(0, o.limit || 20).map((r) => {
+        const tv = r.type === 2 || r.type === 3, page = r.ids && r.ids.tmdb && TN.hasTmdbKey && TN.hasTmdbKey() ? '#/title/' + (tv ? 'tv' : 'movie') + '/' + r.ids.tmdb : '';
+        return {title: r.name, sub: [r.year || '', typeName(r.type), t('mi_label')].filter(Boolean).join(' · '), img: r.img || '', kind: '',
+          score: norm(r.name).join(' ') === norm(text).join(' ') ? 0.9 : 0.4, open: page ? () => TN.go(page) : () => details(r), ids: r.ids, href: page || undefined,
+          meta: {type: tv ? 'tv' : 'movie', year: r.year || null, tmdb: (r.ids && r.ids.tmdb) || 0, imdb: (r.ids && r.ids.imdb) || '', rank: r.r, names: [r.name].filter(Boolean)}};
+      });
     },
     manifest: IX.manifest, part: IX.part, cursor: IX.cursor, filter: IX.filter, count: IX.count, find: IX.search, aliases: IX.aliases, details, imgUrl, norm, base, genreLabel, countryLabel, langLabel, link: linkOf,
     active: act, parts: GC_PARTS.slice(), openParts: OPEN_PARTS.slice(), tmdbWalker, tmdbGenre, autoMore: (marker, step, alive, label) => autoMore(G, marker, step, alive, label), lang, typeName, cardOf,
