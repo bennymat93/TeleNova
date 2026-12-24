@@ -140,6 +140,8 @@
       // 11.6.0: the translation memory (tmem.js); when it is there it replaces the 7.0 library lookup (gender-safe reuse,
       // probes, the learned plan); switched off by the viewer -> no store at all
       tm: () => { const T = deps.tm || G.TNTMem; return T && typeof T.prepare === 'function' ? T : null; },
+      // 11.15 draft: the shared library layer (tlib.js) - null unless it is loaded AND switched on (tlib_on = '1', default off)
+      tl: () => { const T = deps.tl || G.TNTLib; try { return T && typeof T.annotate === 'function' && T.enabled() ? T : null; } catch (e) { return null; } },
       now: deps.now || (() => Date.now()),
       every: deps.every || ((fn, ms) => { const t = setInterval(fn, ms); return () => clearInterval(t); }),
       Cue: () => deps.VTTCue || G.VTTCue || G.TextTrackCue,
@@ -261,6 +263,8 @@
       r.w = writer(ctx, lang.dst);
       r.duration = Number(ctx.duration) || (ctx.video && isFinite(ctx.video.duration) ? ctx.video.duration : 0) || 0;
       r.context = G.TNAICTX && G.TNAICTX.Context ? new G.TNAICTX.Context(ctx.meta || {title: ctx.title}, ctx.titleId ? String(ctx.titleId) : '') : null;
+      // 11.15 draft (tlib.js, OFF unless tlib_on = '1'): the series sheet (names, genders) into this episode's context
+      { const TL = D.tl(); if (TL && r.context && ctx.titleId) { try { TL.applySheet(r.context, String(ctx.titleId)); } catch (e) { /* never in the way */ } } }
       const keys = A && A.keys ? A.keys() : {any: false};
       if (!keys.any) {
         if (!r.text) return fail(r, 'nokey');
@@ -482,6 +486,8 @@
       for (const f of r.stopFns) { try { f(); } catch (e) { /* gone */ } }
       try { r.w.clear(); } catch (e) { /* gone */ }
       saveStats();
+      // 11.15 draft (tlib.js, OFF unless tlib_on = '1'): what this episode decided (names, genders) -> the series sheet
+      { const TL = D.tl(); if (TL && r.context && r.ctx && r.ctx.titleId) { try { TL.learnSheet(r.context, String(r.ctx.titleId)); } catch (e) { /* never in the way */ } } }
       // 11.6.0: one video done for the translation memory's schedule (its optional AI check counts videos)
       if (!quietStop && r.allLines) { const T = D.tm(); if (T && typeof T.videoDone === 'function') { try { T.videoDone(); } catch (e) { /* the store */ } } }
       run = null;
@@ -1100,6 +1106,9 @@
       }
       if (!lines.length) return;
       if (r.stopped) return;
+      // 11.15 draft (tlib.js, OFF unless tlib_on = '1'): genders / number the voices did not give, from a second subtitle
+      // (Arabic / Russian ...) of the same video aligned by time - tags only, the words stay the source's
+      { const TL = D.tl(); if (TL) { try { TL.annotate(lines, String(r.ctx.titleId || ''), r.text ? r.ctx.textCues : null); } catch (e) { /* never in the way */ } } }
       // L: the library first - an exact match with identical context is used directly, a near match is a hint
       const hints = new Array(lines.length).fill('');
       const TM = D.tm(), tmOn = !!(TM && TM.enabled());
