@@ -85,7 +85,7 @@
     const tg = opts.tg && opts.tg.key ? {key: String(opts.tg.key), size: num(opts.tg.size, 0), mime: String(opts.tg.mime || ''), name: String(opts.tg.name || '')} : null;
     const st = {t: Math.max(0, num(opts.at, 0)), dur: NaN, paused: true, ended: false, vol: num(v.volume, 1), muted: !!v.muted, rate: 1, ready: 0, seeking: false,
       err: null, w: 0, h: 0, buf: 0, dead: false, tracks: [], lines: [], id: null, shown: false, cueN: 0, picsKnown: false, seekT: 0,
-      waiting: false, engine: '', kbps: 0, net: 0, plan: '', natOff: 0};
+      waiting: false, engine: '', kbps: 0, net: 0, plan: '', natOff: 0, picsNow: 0, offSent: false};
     const doc = v.ownerDocument || G.document;
     const fire = (name) => { if (!st.dead) { try { v.dispatchEvent(new Event(name)); } catch (e) { /* closed */ } } };
     const cmd = (name, value) => {
@@ -109,9 +109,13 @@
     const pageOn = () => { try { return Array.prototype.some.call(v.textTracks || [], (tr) => !!tr && tr.mode === 'showing'); } catch (e) { return false; } };
     function nativeOff() {
       // the app's own track off once per choice (Media3's picture subtitles / libVLC draw by themselves, under the page)
-      if (!st.tracks.some((x) => String(x.type) === 'sub' && x.on)) return;
+      // 24/12 (owner: duplicates): also when its list does not say a track is on but it is drawing one (lines or pictures
+      // came: a track it chose by itself - Media3's preferred language, a forced / default flag - that the list of an older
+      // app never marked, or a list that came late); once per choice, never on every tick
+      const listed = st.tracks.some((x) => String(x.type) === 'sub' && x.on);
+      if (!listed && !((st.lines.length || st.picsNow > 0) && !st.offSent)) return;
       for (const x of st.tracks) if (String(x.type) === 'sub') x.on = false;
-      st.natOff++; st.lines = [];
+      st.natOff++; st.lines = []; st.picsNow = 0; st.offSent = true;
       cmd('sub', -1);
     }
     function drawCues() {
@@ -188,7 +192,7 @@
         st.lines = Array.isArray(d.lines) ? d.lines.map((x) => String(x == null ? '' : x)).filter(Boolean).slice(0, 4) : [];
         // 11.6.0: the lines the chosen track showed (cueSeen): text, or pictures (PGS / VobSub, drawn by the app; a bridge
         // that reports them sends `pics`, a count) - the player's check that a track of the file is not empty
-        if (d.pics != null) st.picsKnown = true;
+        if (d.pics != null) { st.picsKnown = true; st.picsNow = Math.max(0, num(d.pics, 0)); }
         if (st.lines.length || num(d.pics, 0) > 0) st.cueN++;
         drawCues();
       } else if (d.ev === 'engine') {
@@ -230,7 +234,7 @@
     const api = {detach, engine: 'nshell', info: () => ({native: true, w: st.w, h: st.h, embeddedSubs: tracksOf('sub'),
       sub: st.engine || 'media3', kbps: st.kbps, net: st.net, plan: st.plan, waiting: st.waiting, natOff: st.natOff}),
       subtitles: () => tracksOf('sub'),
-      selectSubtitle: (id) => { mark1('sub', id); st.cueN = 0; if (id < 0) { st.lines = []; drawCues(); } return cmd('sub', id); },
+      selectSubtitle: (id) => { mark1('sub', id); st.cueN = 0; st.offSent = id < 0; if (id < 0) { st.lines = []; st.picsNow = 0; drawCues(); } return cmd('sub', id); },
       // 11.6.0: how many times the chosen track showed a line since it was chosen; null = cannot be told yet (none seen, and
       // the bridge does not report picture subtitles: an older app, or libVLC, which draws its subtitles itself)
       cueSeen: () => (st.cueN > 0 || st.picsKnown ? st.cueN : null),

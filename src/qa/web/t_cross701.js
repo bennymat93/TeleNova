@@ -91,7 +91,8 @@ const PL = src('player.js');
   ok(/const engWas = !!s\.engOn[;,]/.test(sw),   // 11.9.0: + rearm (the first pre-roll given back)
      'any move (not only a fast one) restarts a running AI engine on the new link');
   ok(sw.indexOf('subsUnbind()') >= 0 && sw.indexOf('subsUnbind()') < sw.indexOf('o.links.next('), 'subtitles bound to the failed link are unbound before the next link');
-  ok(/if \(engWas && alive\(\)(?: && !\(rearm && !o\.embed\))?\) \{ try \{ engStart\(s\.swAt \|\| 0\); \}/.test(sw),   // 11.9.0: not over a re-armed first pre-roll
+  // 24/12: the viewer's own engine at once; one that had started by itself after the new file's own tracks (aiLate)
+  ok(/if \(engWas && alive\(\)(?: && !\(rearm && !o\.embed\))?\) \{\s*if \(engSelf\) \{ clearInterval\(s\.aiLateT\); s\.aiLateT = 0; aiLate\(\); \}\s*else \{ try \{ engStart\(s\.swAt \|\| 0\); \}/.test(sw),   // 11.9.0: not over a re-armed first pre-roll
      'the engine resumes at the switch position');
   const f = fnBody(PL, 'fail');
   ok(/preCancel\(\);/.test(f), 'a hard failure ends the pre-roll (the new link plays without a second wait)');

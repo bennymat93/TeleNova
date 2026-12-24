@@ -238,6 +238,8 @@ def main():
         # 11.12.0: QA rounds 13-16
         run('t_security_1112.js (Node)', [node, os.path.join(HERE, 't_security_1112.js')], quiet=True)
         run('t_perf_1112.js (Node)', [node, os.path.join(HERE, 't_perf_1112.js')], quiet=True)
+        # 24.12: the service worker asks the site's version once per start (cache first while it is this version)
+        run('t_perf_2412.js (Node)', [node, os.path.join(HERE, 't_perf_2412.js')], quiet=True)
         run('t_settings_1112.js (Node)', [node, os.path.join(HERE, 't_settings_1112.js')], quiet=True)
         run('t_home_ai_1112.js (Node)', [node, os.path.join(HERE, 't_home_ai_1112.js')], quiet=True)
         run('security, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_security_1112.py')], quiet=True)

@@ -971,15 +971,29 @@
     if (ks.length > 200) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 200).forEach((k) => delete all[k]);
     TN.put('subs_offsets', all);
   }
+  // 24/12 (owner: the file's own Hebrew track first, on every player): the language of a track of the file from its tag
+  // ('he', 'heb', 'iw', 'he-IL'), else from a tag / name that is a language name ('Hebrew', 'עברית', 'Track 2 - [Hebrew]');
+  // before, the first two letters of the tag only ('עברית' -> 'עב', 'und' + the name 'Hebrew' -> 'un': the track was missed)
+  const TRK_ISO = {heb: 'he', iw: 'he', eng: 'en', rus: 'ru', ara: 'ar', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ukr: 'uk', yid: 'yi'};
+  const TRK_NAME = [['he', /hebrew|עברית|(?:^|[^a-z])heb(?![a-z])/i], ['en', /english|(?:^|[^a-z])eng(?![a-z])/i], ['ru', /russian|русск|(?:^|[^a-z])rus(?![a-z])/i], ['ar', /arabic|العربية/i]];
+  function trackLang(lang, name) {
+    const raw = String(lang || '').trim().toLowerCase(), l = raw.split(/[-_\s]/)[0];
+    if (/^[a-z]{2,3}$/.test(l) && !/^(und|mul|zxx|mis|unk)$/.test(l)) return TRK_ISO[l] || l.slice(0, 2);
+    for (const x of TRK_NAME) if (x[1].test(raw) || x[1].test(String(name || ''))) return x[0];
+    return '';
+  }
+  // a 'forced' track (only the lines of foreign speech) is no subtitle of the film: never the automatic pick
+  const trackForced = (name, flag) => flag === true || /forced|כפוי|форсир/i.test(String(name || ''));
+  S.trackLang = trackLang;
   // subtitle tracks that came with the video itself (HLS renditions, MP4 text tracks where the browser shows them):
-  // [{label, lang, on, select()}]. hls = the hls.js object when one plays the stream.
+  // [{label, lang, on, forced, select()}]. hls = the hls.js object when one plays the stream.
   S.embedded = function (video, hls) {
     const out = [];
     const mine = state.get(video);
     if (hls && hls.subtitleTracks && hls.subtitleTracks.length) {
       // V7.0 (design700 A14): 'iw' is Hebrew on the hls.js branch too (a built-in Hebrew track was missed)
-      hls.subtitleTracks.forEach((tr, i) => out.push({label: tr.name || tr.lang || 'Track ' + (i + 1), lang: String(tr.lang || '').slice(0, 2).toLowerCase().replace('iw', 'he'), embedded: true,
-        on: hls.subtitleTrack === i && hls.subtitleDisplay !== false,
+      hls.subtitleTracks.forEach((tr, i) => out.push({label: tr.name || tr.lang || 'Track ' + (i + 1), lang: trackLang(tr.lang, tr.name), embedded: true,
+        on: hls.subtitleTrack === i && hls.subtitleDisplay !== false, forced: trackForced(tr.name, tr.forced),
         select() { S.detach(video); hls.subtitleDisplay = true; hls.subtitleTrack = i; }}));
       return out;
     }
@@ -987,8 +1001,8 @@
     for (let i = 0; i < tl.length; i++) {
       const tr = tl[i];
       if ((mine && tr === mine.track) || ours.has(tr) || tr.__tnAi || tr === video.__tnAiTrack || !/^(subtitles|captions)$/.test(tr.kind)) continue;
-      out.push({label: tr.label || tr.language || 'Track ' + (i + 1), lang: String(tr.language || '').slice(0, 2).toLowerCase().replace('iw', 'he'), embedded: true,
-        on: tr.mode === 'showing',
+      out.push({label: tr.label || tr.language || 'Track ' + (i + 1), lang: trackLang(tr.language, tr.label), embedded: true,
+        on: tr.mode === 'showing', forced: trackForced(tr.label),
         select() { S.detach(video); for (let j = 0; j < tl.length; j++) tl[j].mode = tl[j] === tr ? 'showing' : 'disabled'; }});
     }
     return out;
@@ -1374,7 +1388,7 @@
     q.lang = lang;
     const say = opts.say || (() => {});
     // 11.6.0: opts.skipEmbedded - the player found the file's own track empty (no line in 2 minutes): not taken again
-    const emb = opts.skipEmbedded ? null : S.embedded(video, opts.hls).find((x) => x.lang === lang);
+    const emb = opts.skipEmbedded ? null : S.embedded(video, opts.hls).find((x) => x.lang === lang && !x.forced);   // 24/12: never a forced track
     if (emb) { emb.select(); return {label: emb.label, lang, source: 'embedded', embedded: true}; }
     if (opts.embeddedOnly) return null;
     const list = opts.list || await S.find(q);

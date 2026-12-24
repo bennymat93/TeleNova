@@ -68,7 +68,7 @@ const SRC = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
   const body = SRC.slice(i, SRC.indexOf('const preQ', i));
   ok(/const again = s\.preMain && !s\.started;/.test(body) && /if \(again\) \{ s\.pre = null; s\.preDone = false; s\.preAgain = true; \}/.test(body), 'preCancel re-arms the first pre-roll');
   ok(/rearm = !!s\.preAgain && !s\.started && !s\.preDone && !s\.pre;/.test(SRC) && /s\.preAgain = false;/.test(SRC), 'switchLink reads the re-arm once');
-  ok(/if \(engWas && alive\(\) && !\(rearm && !o\.embed\)\) \{ try \{ engStart\(s\.swAt \|\| 0\); \}/.test(SRC), 'no engine start without the hold (the gate starts it at play())');
+  ok(/if \(engWas && alive\(\) && !\(rearm && !o\.embed\)\) \{\s*if \(engSelf\) \{[^\n]*aiLate\(\); \}\s*else \{ try \{ engStart\(s\.swAt \|\| 0\); \}/.test(SRC), 'no engine start without the hold (the gate starts it at play())');   // 24/12: + engSelf (aiLate)
   // the gate itself: a spent gate (s.pre) lets play() through; a re-armed one (s.pre = null, preDone false) holds it again
   const g = SRC.slice(SRC.indexOf('function preGate()'), SRC.indexOf('function dryHold()'));
   ok(/if \(s\.pre\) return s\.pre\.active\(\) \? s\.pre\.request\(\) : false;\s*if \(s\.preDone\) return false;/.test(g), 'the gate: a spent pre-roll passes, a re-armed one runs again');

@@ -16,7 +16,7 @@ function FakeResponse(body, init) { this.body = body; this.status = (init && ini
 FakeResponse.prototype.clone = function () { const r = new FakeResponse(this.body, {status: this.status, headers: this.headers}); r.type = this.type; r.from = this.from; return r; };
 FakeResponse.error = () => { const r = new FakeResponse(null, {status: 0}); r.type = 'error'; return r; };
 let netFails = false;
-const fakeFetch = (req, o) => { netCalls.push({url: req.url, o: o || null}); if (netFails) return Promise.reject(new Error('offline')); const r = new FakeResponse('net:' + req.url, {status: 200}); r.from = 'net'; return Promise.resolve(r); };
+const fakeFetch = (req, o) => { netCalls.push({url: typeof req === 'string' ? req : req.url, o: o || null}); if (netFails) return Promise.reject(new Error('offline')); const r = new FakeResponse('net:' + (typeof req === 'string' ? req : req.url), {status: 200}); r.from = 'net'; return Promise.resolve(r); };
 const request = (url, o) => { const h = (o && o.headers) || {}; return {url, method: (o && o.method) || 'GET', mode: (o && o.mode) || 'cors',
   headers: {has: (k) => k.toLowerCase() in h, get: (k) => (k.toLowerCase() in h ? h[k.toLowerCase()] : null)}}; };
 const tgMsgs = [];
@@ -111,7 +111,10 @@ const never = () => new Promise(() => {});
      !box.isVendor(new URL(V), request(V, {method: 'POST'})) && box.isVendor(new URL(V), request(V)), 'isVendor: only a plain GET under <scope>/vendor/');
   netCalls.length = 0;
   ev = fetchEv('https://example.test/web/app.js'); await ev.answered;
-  ok(netCalls.length === 1 && netCalls[0].o && netCalls[0].o.cache === 'no-cache', 'the app\'s own files stay network-first (a new version shows at once)');
+  // 24.12: the site's version.js is asked first (perf 24.12: cache first only while the site runs this very version);
+  // this fake site answers another text, so the file goes the network-first way
+  const own = netCalls.filter((c) => !/version\.js\?sw=/.test(c.url));
+  ok(own.length === 1 && own[0].o && own[0].o.cache === 'no-cache' && netCalls.length === 2, 'the app\'s own files stay network-first while the site has another version (a new version shows at once)');
   // offline and nothing cached: an error answer, not a hang
   netFails = true;
   res = await fetchEv('https://example.test/web/vendor/never-seen-1.0.js').answered;

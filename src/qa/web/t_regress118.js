@@ -87,7 +87,7 @@ const SE = src('subengine.js'), SUBS = src('subs.js'), SRT = src('srt.js'), AI =
 {
   ok(/if \(d === 'he' && \(m\.embeddedHe \|\| \(sn\.subs && sn\.he\)\)\) return true;/.test(PL), 'the row\'s promise / the link test say: a Hebrew track inside');
   ok(/wantSubHere\(\)\) return false;\s*if \(embNoAi\(\)\) \{ embWatch\(\); return false; \}/.test(PL), 'no pre-roll card / hold / engine over such a track');
-  ok(/s\.aiAuto === s\.pickSeq && !s\.emb\.man && embNoAi\(\)\) return false;/.test(fnBody(PL, 'engStart', '    ')), 'no engine start by itself (a link switch too)');
+  ok(/s\.aiAuto === s\.pickSeq && !s\.emb\.man && \(embNoAi\(\) \|\| biNow\(\) === 'wait'\)\) return false;/.test(fnBody(PL, 'engStart', '    ')), 'no engine start by itself (a link switch too)');   // 24/12: nor before the file's tracks were read
   ok(/wantSubHere\(\) \|\| embNoAi\(\)\) return;/.test(fnBody(PL, 'aiLate', '    ')), 'nor on the fly');
   ok(!/subImprove\(showingTrack\(\)\)/.test(PL), 'a track of the file is never "improved"');
   ok(/\(o\.meta \|\| \{\}\)\.embeddedHe\) return;/.test(PL), 'no free translator either');

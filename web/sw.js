@@ -210,6 +210,39 @@ function ownFirst(req, nav) {
     .then((r) => r || fetch(req, {cache: 'no-cache'})).catch(() => fetch(req)).catch(() => Response.error());
 }
 self.newerWaiting = newerWaiting; self.ownFirst = ownFirst;   // for the tests
+// 24.12 (speed): one question to the site per start instead of one per file. Network first asked the site about every
+// script and style sheet (~40 at a start, ~60 requests in all, in 3-4 waves: index.html, its scripts, the modules
+// app.js loads): on a TV box or a phone each wave waited a round trip, measured +1.2 s to the Home screen at 120 ms
+// (perf_2412.mjs --latency 120), on every start, also with everything cached. Now each navigation asks version.js once,
+// beside index.html; while the site's WEB_VERSION is this worker's own, the scripts and style sheets come from this
+// version's cache (its install fetched them all from the site, so they ARE that version - the same files network
+// first would have brought). A new version on the site (another number), no answer (offline) or an error: the
+// network-first way below, exactly as before. Pages, data (json), pictures, queries and Range requests: as before.
+const VER_TTL = 10 * 60 * 1000;                  // a check older than this is asked again (a long session, no navigation)
+let siteVer = null;                              // {p: Promise<bool> (the site runs this version), at}
+function siteSame(f) {
+  return (f || fetch)('version.js?sw=' + Date.now(), {cache: 'no-store'}).then((r) => (r && r.ok ? r.text() : ''))
+    .then((t) => { const m = /WEB_VERSION\s*=\s*'([^']+)'/.exec(String(t || '')); return !!m && m[1] === self.WEB_VERSION; }, () => false);
+}
+function verCheck(fresh, now) {
+  const t = now == null ? Date.now() : now;
+  if (fresh || !siteVer || t - siteVer.at > VER_TTL) siteVer = {p: siteSame(), at: t};
+  return siteVer.p;
+}
+// true / false, or 'late' when the site has not answered within ms (a stalled link: network first would have given
+// the cached copy after NET_WAIT anyway)
+function within(p, ms) {
+  return new Promise((ok) => { const tm = setTimeout(() => ok('late'), ms); p.then((v) => { clearTimeout(tm); ok(v); }, () => { clearTimeout(tm); ok(false); }); });
+}
+const SAME_FIRST = /\.(js|css)$/i;
+// this version's cached copy; a file it never cached comes from the network and is kept (the site runs this version)
+function sameFirst(req) {
+  return caches.open(CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req, {cache: 'no-cache'}).then((r) => {
+    if (r && r.status === 200 && r.type === 'basic') { const copy = r.clone(); c.put(req, copy).catch(() => {}); }
+    return r;
+  }))).catch(() => fetch(req)).catch(() => Response.error());
+}
+self.siteSame = siteSame; self.sameFirst = sameFirst; self.verCheck = verCheck; self.within = within; self.verReset = () => { siteVer = null; };   // for the tests
 
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
@@ -230,6 +263,19 @@ self.addEventListener('fetch', (e) => {
   // network first (a new version shows at once); the cached copy after 4 s on a stalled link, or when offline
   // 6.1.7: past the browser's HTTP cache too, so a new version never stores the old files
   const nav = e.request.mode === 'navigate';
+  if (nav) verCheck(true);                       // 24.12: asked beside index.html, ready before its scripts are asked
+  else if (!u.search && !e.request.headers.has('range') && SAME_FIRST.test(u.pathname)) {
+    // the site runs this version (or did not answer in time: network first gave the cached copy then too): the cache
+    e.respondWith(within(verCheck(false), NET_WAIT).then((same) => (same === true || same === 'late' ? sameFirst(e.request)
+      : new Promise((ok) => fromNet({request: e.request, respondWith: ok, waitUntil: (w) => { try { e.waitUntil(w); } catch (x) { /* ended */ } }})))));
+    return;
+  }
+  fromNet(e);
+});
+// network first (the way every file went before 24.12). e: the fetch event, or {request, respondWith, waitUntil}
+function fromNet(e) {
+  const u = new URL(e.request.url);
+  const nav = e.request.mode === 'navigate';
   const net = fetch(e.request, {cache: 'no-cache'}).then((r) => {
     // 6.2.1: only whole 200 answers without a query (version.js?u=... would grow the cache without end; a 206 Range
     // answer cannot be stored and its put rejected unhandled). The offline match ignores the query anyway.
@@ -248,4 +294,4 @@ self.addEventListener('fetch', (e) => {
   if ((u.search && !nav) || e.request.headers.has('range')) { e.respondWith(net.catch(offline)); return; }
   e.respondWith(raceCache(net, cached, NET_WAIT).catch(offline));
   e.waitUntil(net.then(() => {}, () => {}));      // a late network answer still refreshes the cache
-});
+}
