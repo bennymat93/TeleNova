@@ -211,7 +211,7 @@
       return `<span class="lk_q${f.q ? '' : ' no'}" dir="ltr">${f.q || '–'}${hdr ? `<small>${hdr}</small>` : ''}</span><span class="lk_s ${s.k}">${ico(busy ? 'refresh' : ICO[s.k])}<span>${esc(busy ? t('ll_open') : stText(s))}</span></span>` +
         (sb ? zCell(esc(size(r.size) || r.dur || ''), sb) : `<span class="lk_z"><bdi dir="ltr">${esc(size(r.size) || r.dur || '')}</bdi></span>`) +
         `<span class="lk_a">${[esc(langText(f) || t('ll_lang_no')), subChip, size(r.size) && r.dur ? `<bdi dir="ltr">${esc(r.dur)}</bdi>` : '', n ? esc(t('ll_src_n', n + 1)) : ''].filter(Boolean).map((x) => `<i class="lk_ch">${x}</i>`).join('')}</span>` +
-        `<span class="lk_n">${mark ? `<span class="lk_m">${esc(mark)}</span> · ` : ''}<bdi>${esc(r.from || host.group(r.group))}</bdi> · <bdi>${esc(shortName(r.label || r.from))}</bdi></span>`;
+        `<span class="lk_n">${mark ? `<span class="lk_m">${esc(mark)}</span> · ` : ''}<bdi>${esc(r.from || host.group(r.group))}</bdi> · ${r.tagged ? '🏷️ ' : ''}<bdi>${esc(shortName(r.label || r.from))}</bdi></span>`;
     }
     // the details and actions of a row, built when they are opened
     function panel(el) {
@@ -220,6 +220,8 @@
       const act = (k, text, fn) => { const b = TN.button('btn ghost', text, fn); b.type = 'button'; b.setAttribute('data-k', 'la:' + k); a.append(b); return b; };
       if (host.canTest(r)) act('test', t('ll_test'), () => { close(el, true); host.test(r); });
       act('copy', t('ll_copy'), () => TN.copy(r.full || r.label || ''));
+      // 11.15: tie this Telegram file to the title (or to another one), or untie it
+      if (r.tg && root.TNShelf) root.TNShelf.menuFor(r.tg, r.rq || null).forEach((m, i) => act('shelf' + i, m.label, () => { close(el, true); m.onClick(); }));
       if (r.tg) {
         act('tg', t('ll_tg'), async () => {
           const tp = await TN.provider('tgplay').catch(() => null), x = host.tgRef(r), m = x.message || {}, pid = m.peerId && m.peerId.channelId;

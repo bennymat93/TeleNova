@@ -2238,8 +2238,15 @@ const HOME = {
     recent.forEach((q) => { const b = labelButton('chip', 'searchhist', q, () => doSearch(q)); b.dir = 'auto'; sc.append(b); });
   },
   telegram(root) {
-    const pins = get('tg_pins', []);
-    if (!get('tg_session', '') || !Array.isArray(pins) || !pins.length) return;
+    const pins = get('tg_pins', []), sh = (get('tg_shelf', null) || {}).items;
+    if (!get('tg_session', '')) return;
+    // 11.15: channels, folders and series the viewer put on Home (tgshelf.js)
+    if (sh && Object.keys(sh).some((k) => /^[scfl]:/.test(k))) {
+      const slot = document.createElement('div');
+      root.append(slot);
+      provider('tgshelf').then((S) => { if (S && slot.isConnected) S.homeRows(slot); }).catch(() => {});
+    }
+    if (!Array.isArray(pins) || !pins.length) return;
     const sc = row(N('m_telegram'), {into: root, shape: 'square', more: '#/telegram'});
     pins.slice(0, 20).forEach((p) => { if (p && p.id) sc.append(card('', String(p.title || p.username || p.id), p.username ? '@' + p.username : '', null, 'square', '', {href: '#/telegram/' + new URLSearchParams({v: 'chat', c: String(p.id)}), key: 'tg:' + p.id})); });
   },
@@ -2252,6 +2259,15 @@ const HOME = {
       if (!M || typeof M.homeSources !== 'function' || !slot.isConnected) return;
       M.homeSources().slice(0, 12).forEach((s) => {
         const live = s.type === 'm3u';
+        // 11.15: a Stremio add-on: a row for each catalog that opens (it used to be the first one only)
+        if (s.type === 'stremio' && M.homeCats) {
+          const own = document.createElement('div');
+          slot.append(own);
+          M.homeCats(s).then((cats) => cats.forEach((cat) => row(String(s.name || s.type) + (cats.length > 1 ? ' · ' + String(cat.name || cat.id) : ''), {into: own, more: '#/settings/sources', load: async (sc) => {
+            (await M.homeItems(s, {cat})).forEach((x) => sc.append(card(x.img || '', x.title, '', x.open, x.kind === 'live' || !x.img ? 'wide' : '', '', {key: x.key})));
+          }}))).catch(() => {});
+          return;
+        }
         row(String(s.name || s.type), {into: slot, shape: live ? 'wide' : '', more: '#/settings/sources', load: async (sc) => {
           (await M.homeItems(s)).forEach((x) => sc.append(card(x.img || '', x.title, x.kind === 'radio' ? N('hr_radio') : '', x.open,
             x.kind === 'radio' ? 'square' : x.kind === 'live' || !x.img ? 'wide' : '', '', {key: 'ms:' + s.id + ':' + (x.url || x.title)})));
@@ -3614,6 +3630,7 @@ const MODULES = {
   tglogin: {pages: ['tglogin'], kinds: []},                                     // WP-1
   matcher: {pages: [], kinds: []}, epmatch: {pages: [], kinds: []},             // WP-2 (libraries)
   tgforms: {pages: [], kinds: []}, tgsearch: {pages: [], kinds: ['search', 'source']}, telegram: {pages: ['telegram'], kinds: []},
+  tgshelf: {pages: ['shelf'], kinds: ['service']}, tglive: {pages: [], kinds: []},      // 11.15: a channel as a series, folders, tied files (#/shelf); live broadcasts
   tgplay: {pages: [], kinds: ['service']},                                      // WP-3
   catalog: {pages: ['movies', 'tv', 'catalog'], kinds: []},                     // WP-4
   linklist: {pages: [], kinds: []}, sources: {pages: [], kinds: ['service']}, player: {pages: [], kinds: ['service']}, rd: {pages: [], kinds: ['source', 'search']},     // WP-5
@@ -4052,7 +4069,7 @@ const TN = Object.freeze({
   },
   // 5.0 interface: icons, rows, hero, states, toasts, confirmation, context menu, the player stage
   trailer: openTrailer,                         // 11.2: (youtubeKey, title) -> our player, ad-free first (trailer.js)
-  icon, row, hero, state, toast, confirm: confirmBox, menu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
+  icon, row, hero, state, toast, confirm: confirmBox, menu, attachMenu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
   shell: () => shellName, input: () => inputMode, focus: (el) => focusEl(el), setTitle,
   // 11.15: the screen fit of this device (web/fit.js decide) and a fresh decision after a calibration change (fitcal.js)
   fit: () => fitRes, refit: () => { const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); return fitRes; }, fitName,

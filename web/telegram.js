@@ -16,7 +16,9 @@
 (function (TN) {
   if (!TN) return;
   TN.i18n.add({
-    he: {tgm_title: 'טלגרם', tgm_movies: 'סרטים', tgm_tv: 'סדרות', tgm_heb: 'תוכן ישראלי', tgm_rus: 'תוכן רוסי', tgm_kids: 'ילדים',
+    he: {tgm_shelf: 'סדרות מערוצים', tgm_folders: 'התיקיות שלי', tgm_live: 'שידורים חיים', tgm_set_tags: 'קריאת תיוגים מטלגרם', tgm_set_tags_hint: 'תגובות ‎/tag שנכתבו לקבצים (כמו ב-StreamGram) מביאות את הקובץ ראשון ברשימת הקישורים.',
+      tgm_set_ar: 'חיפוש גם בשם הערבי', tgm_set_es: 'חיפוש גם בשם הספרדי', tgm_set_lang_hint: 'בנוסף לעברית, אנגלית ורוסית. מאריך מעט את החיפוש.', tgm_set_liveq: 'איכות שידור חי', tgm_set_liveq_hint: 'בחיבור איטי עדיף איכות נמוכה יותר.', tgm_lq2: 'גבוהה', tgm_lq1: 'בינונית', tgm_lq0: 'נמוכה',
+      tgm_title: 'טלגרם', tgm_movies: 'סרטים', tgm_tv: 'סדרות', tgm_heb: 'תוכן ישראלי', tgm_rus: 'תוכן רוסי', tgm_kids: 'ילדים',
       tgm_chiko: "צ'יקו מדיה", tgm_chats: 'הצ\'אטים שלי', tgm_find: 'חיפוש קבצים בטלגרם', tgm_ai: 'חיפוש חכם (AI)', tgm_account: 'חשבון',
       tgm_discover: 'גילוי ערוצים', tgm_join: 'הצטרפות בקישור', tgm_join_ph: 't.me/... או @שם', tgm_joined: 'הצטרפת.', tgm_leave: 'עזיבה',
       tgm_leave_q: 'בטוח? לחצו שוב', tgm_left: 'עזבת.', tgm_pin: 'הצמדה', tgm_unpin: 'ביטול הצמדה', tgm_more: 'עוד', tgm_none: 'לא נמצא כלום.',
@@ -49,7 +51,9 @@
       tgm_set_autojoin: 'להצטרף לערוץ שבוט דורש', tgm_set_autojoin_hint: 'כשבוט מבקש להצטרף לערוץ לפני שהוא שולח קובץ - להצטרף אוטומטית (במצב שקט).',
       tgm_on: 'פועל', tgm_off: 'כבוי', tgm_ai_key: 'מפתח Gemini או Claude', tgm_ai_key_ph: 'הדביקו כאן מפתח Gemini או Claude (sk-ant-…)', tgm_save: 'שמירה', tgm_saved_ok: 'נשמר.',
       tgm_ai_key_hint: 'המפתח נשמר בדפדפן הזה בלבד ונשלח רק לספק שלו (Google או Anthropic).', tgm_chat_gone: 'הצ\'אט לא נמצא. ייתכן שהחשבון כבר לא חבר בו.'},
-    en: {tgm_title: 'Telegram', tgm_movies: 'Movies', tgm_tv: 'TV shows', tgm_heb: 'Israeli', tgm_rus: 'Russian', tgm_kids: 'Kids',
+    en: {tgm_shelf: 'Series from channels', tgm_folders: 'My folders', tgm_live: 'Live broadcasts', tgm_set_tags: 'Read tags from Telegram', tgm_set_tags_hint: '/tag replies written on files (as StreamGram does) bring that file first in the list of links.',
+      tgm_set_ar: 'Search by the Arabic name too', tgm_set_es: 'Search by the Spanish name too', tgm_set_lang_hint: 'In addition to Hebrew, English and Russian. The search takes a little longer.', tgm_set_liveq: 'Live broadcast quality', tgm_set_liveq_hint: 'On a slow connection a lower quality is better.', tgm_lq2: 'High', tgm_lq1: 'Medium', tgm_lq0: 'Low',
+      tgm_title: 'Telegram', tgm_movies: 'Movies', tgm_tv: 'TV shows', tgm_heb: 'Israeli', tgm_rus: 'Russian', tgm_kids: 'Kids',
       tgm_chiko: 'Chiko Media', tgm_chats: 'My chats', tgm_find: 'Search Telegram files', tgm_ai: 'Smart search (AI)', tgm_account: 'Account',
       tgm_discover: 'Discover channels', tgm_join: 'Join by link', tgm_join_ph: 't.me/... or @name', tgm_joined: 'Joined.', tgm_leave: 'Leave',
       tgm_leave_q: 'Sure? Press again', tgm_left: 'Left.', tgm_pin: 'Pin', tgm_unpin: 'Unpin', tgm_more: 'More', tgm_none: 'Nothing found.',
@@ -82,7 +86,9 @@
       tgm_set_autojoin: 'Join a channel a bot demands', tgm_set_autojoin_hint: 'When a bot asks to join a channel before it sends a file - join automatically (in quiet mode).',
       tgm_on: 'On', tgm_off: 'Off', tgm_ai_key: 'Gemini or Claude key', tgm_ai_key_ph: 'Paste a Gemini or Claude (sk-ant-…) API key here', tgm_save: 'Save', tgm_saved_ok: 'Saved.',
       tgm_ai_key_hint: 'The key is kept in this browser only and is sent only to its provider (Google or Anthropic).', tgm_chat_gone: 'The chat was not found. The account may no longer be in it.'},
-    ru: {tgm_title: 'Telegram', tgm_movies: 'Фильмы', tgm_tv: 'Сериалы', tgm_heb: 'Израильское', tgm_rus: 'Русское', tgm_kids: 'Детям',
+    ru: {tgm_shelf: 'Сериалы из каналов', tgm_folders: 'Мои папки', tgm_live: 'Прямые эфиры', tgm_set_tags: 'Читать метки из Telegram', tgm_set_tags_hint: 'Ответы /tag к файлам (как в StreamGram) ставят файл первым в списке ссылок.',
+      tgm_set_ar: 'Искать и по арабскому названию', tgm_set_es: 'Искать и по испанскому названию', tgm_set_lang_hint: 'Кроме иврита, английского и русского. Поиск чуть дольше.', tgm_set_liveq: 'Качество прямого эфира', tgm_set_liveq_hint: 'При медленном соединении лучше качество ниже.', tgm_lq2: 'Высокое', tgm_lq1: 'Среднее', tgm_lq0: 'Низкое',
+      tgm_title: 'Telegram', tgm_movies: 'Фильмы', tgm_tv: 'Сериалы', tgm_heb: 'Израильское', tgm_rus: 'Русское', tgm_kids: 'Детям',
       tgm_chiko: 'Chiko Media', tgm_chats: 'Мои чаты', tgm_find: 'Поиск файлов в Telegram', tgm_ai: 'Умный поиск (AI)', tgm_account: 'Аккаунт',
       tgm_discover: 'Поиск каналов', tgm_join: 'Вступить по ссылке', tgm_join_ph: 't.me/... или @имя', tgm_joined: 'Вы вступили.', tgm_leave: 'Выйти',
       tgm_leave_q: 'Точно? Нажмите ещё раз', tgm_left: 'Вы вышли.', tgm_pin: 'Закрепить', tgm_unpin: 'Открепить', tgm_more: 'Ещё', tgm_none: 'Ничего не найдено.',
@@ -157,7 +163,9 @@
   const KIND_ICON = {bot: '🤖', channel: '📢', group: '👥', user: '👤'};
   const titleOf = (ent) => (ent ? ent.title || [ent.firstName, ent.lastName].filter(Boolean).join(' ') || ent.username || '' : '');
 
+  let Sh = null;                               // 11.15: tgshelf.js (ties, small pictures, series, folders, Home rows)
   async function ready() {
+    if (!Sh) { await TN.load('tgshelf').catch(() => null); Sh = self.TNShelf || null; }
     const TG = await TN.tg();
     const S = await TN.provider('tgsearch');
     const c = await TG.client();        // rejects with TG_NO_LOGIN / TG_OTHER_TAB / TG_LOGIN_RUNNING / TG_OFFLINE
@@ -192,6 +200,16 @@
       `<small dir="auto">${esc([S.rowSub(r), more].filter(Boolean).join(' · '))}</small>`;
     if (st.seen) b.setAttribute('aria-label', (r.file || '') + ' - ' + t('tgm_watched'));
     b.onclick = () => S.play(r, '', {rows});
+    // 11.15: a small picture of the video, and a menu (hold / right click / Menu key): tie the file to a title
+    if (Sh && !r.drive && !r.link) {
+      if (!document.documentElement.classList.contains('lite')) {      // light mode loads no pictures: no empty frames either
+        const pic = el('span', 'tgm-th');
+        pic.setAttribute('aria-hidden', 'true');
+        b.prepend(pic); b.classList.add('tgm-pic');
+        Sh.thumb(pic, r);
+      }
+      if (TN.attachMenu) TN.attachMenu(b, () => Sh.menuFor(r, null));
+    }
     list.append(b);
     return b;
   }
@@ -219,7 +237,7 @@
       'align-items:flex-start;text-align:start;width:100%}.tgm-list small{opacity:.75}.tgm-w{color:var(--accent)}.tgm-seen .t{opacity:.8}' +
       '.tgm-set .hrow{display:flex;gap:12px;align-items:center;justify-content:space-between;text-align:start}.tgm-set .hrow>div{flex:1 1 auto;min-width:0}' +
       '.tgm-set small{display:block;opacity:.75}.tgm-bot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;text-align:start}' +
-      '.tgm-bot>div{flex:1 1 200px;min-width:0}.tgm-bot small{display:block;opacity:.75}.tgm-photo{background-size:cover!important;background-position:center!important}';
+      '.tgm-bot>div{flex:1 1 200px;min-width:0}.tgm-bot small{display:block;opacity:.75}.tgm-list .tgm-pic{padding-inline-start:124px;justify-content:center}.tgm-th{position:absolute;inset-inline-start:6px;top:50%;width:106px;height:60px;margin:-30px 0 0!important;border-radius:8px;background:var(--panel) center/cover no-repeat}.tgm-photo{background-size:cover!important;background-position:center!important}';
     document.head.append(s);
   }
 
@@ -513,6 +531,9 @@
     tile(g, 'telegram', t('tgm_chats'), L({v: 'chats'}));
     tile(g, 'bot', t('tgm_bots'), L({v: 'bots'}));
     tile(g, 'compass', t('tgm_discover'), L({v: 'discover'}));
+    tile(g, 'tv', t('tgm_shelf'), '#/shelf');
+    tile(g, 'library', t('tgm_folders'), TN.link('shelf', {v: 'folders'}));
+    tile(g, 'live', t('tgm_live'), TN.link('shelf', {v: 'live'}));
     tile(g, 'plus', t('tgm_join'), L({v: 'join'}));
     tile(g, 'mine', t('tgm_saved'), L({v: 'saved'}));
     tile(g, 'film', t('tgm_chiko'), L({v: 'chiko'}));
@@ -629,6 +650,7 @@
       acts.append(lb);
     }
     if ((ent.className || '') === 'Channel' && ent.broadcast) acts.append(TN.button('btn ghost', t('tgm_similar'), () => { if (opts.sheet && TN.closeModal) TN.closeModal(); TN.go(L({v: 'discover', similar: id})); }));
+    if (Sh && !ent.bot && !opts.sheet && ent.title !== undefined) Sh.chatButtons(acts, ent, id, title);
     if (ent.username) { const a = el('a', 'btn ghost', t('tgm_open_tg')); a.href = 'https://t.me/' + encodeURIComponent(ent.username); a.target = '_blank'; a.rel = 'noopener'; acts.append(a); }
   }
 
@@ -659,6 +681,7 @@
     }
     if (!ctx.current()) return;
     sk.remove();
+    if (Sh && res.chat) Sh.noteOwn(R.S.entityId(res.chat), res.chat);
     const ent = res.chat, title = saved ? t('tgm_saved') : titleOf(ent) || ref;
     const h1 = TN.view().querySelector('h1');
     if (h1) h1.textContent = title;
@@ -671,6 +694,7 @@
     const self2 = (q) => TN.go(L(saved ? {v: 'saved', q} : {v: 'chat', c: ref, q}));
     searchBox(saved ? t('tgm_in_chat') : t('tgm_search_in'), p.q, self2);
     TN.view().append(el('h2', '', t('tgm_videos') + ' ' + res.items.length));
+    if (Sh && res.items.length) note('hint', Sh.hint());
     const list = fileList(res.items, R.S);
     TN.view().append(list);
     if (!res.items.length) list.append(el('p', 'hint', t('tgm_none')));
@@ -985,6 +1009,20 @@
     sw('tgsearch_bots_archive', true, 'tgm_pool_set', 'tgm_pool_set_hint');
     sw('tgsearch_bots_auto', false, 'tgm_set_auto', 'tgm_set_auto_hint');
     sw('tgsearch_bot_autojoin', false, 'tgm_set_autojoin', 'tgm_set_autojoin_hint');
+    sw('tg_tags_read', true, 'tgm_set_tags', 'tgm_set_tags_hint');
+    sw('tg_lang_ar', false, 'tgm_set_ar', 'tgm_set_lang_hint');
+    sw('tg_lang_es', false, 'tgm_set_es', 'tgm_set_lang_hint');
+    {                                             // 11.15: the picture of a live broadcast on Telegram (tglive.js)
+      const row = el('div', 'hrow'), info = el('div'), sel = document.createElement('select');
+      info.innerHTML = `<b>${esc(t('tgm_set_liveq'))}</b><small>${esc(t('tgm_set_liveq_hint'))}</small>`;
+      sel.setAttribute('aria-label', t('tgm_set_liveq'));
+      [['2', 'tgm_lq2'], ['1', 'tgm_lq1'], ['0', 'tgm_lq0']].forEach(([v, k]) => { const o = el('option', '', t(k)); o.value = v; sel.append(o); });
+      const q = Number(TN.settings.get('tg_live_q', 2));
+      sel.value = String([0, 1, 2].includes(q) ? q : 2);
+      sel.onchange = () => { TN.settings.set('tg_live_q', Number(sel.value)); say(t('tgm_saved_ok')); };
+      row.append(info, sel);
+      list.append(row);
+    }
     box.append(list);
     TN.view().append(box);
     const acts = el('div', 'tgm-acts');

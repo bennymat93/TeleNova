@@ -335,6 +335,10 @@ def main():
         # beside the open one (car, TV, phone portrait / landscape / 320 px, tablet, computer), the remote's path in the
         # column, nothing wider than the screen (browser part SKIPPED where no headless Chromium / playwright-core is found)
         run('t_settings_side_2412.js (Node + Chromium)', [node, os.path.join(HERE, 't_settings_side_2412.js')], quiet=True)
+        # 11.15: the Telegram shelf (ties, a channel as a series, folders, Home rows), the live reader, what a StreamGram
+        # add-on sends, and the pages themselves with a made-up account (browser part SKIPPED without Playwright)
+        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser'):
+            run(name + '.js (Node)', [node, os.path.join(HERE, name + '.js')], quiet=True)
         static_checks()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

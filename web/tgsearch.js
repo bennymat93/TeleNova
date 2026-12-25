@@ -1840,17 +1840,21 @@
     const rest = (ctx.rows || []).slice((ctx.rows || []).indexOf(r) + 1).filter((x) => x && x !== r && x.msg_id);
     const alt = rest.length ? () => play(rest[0], title, Object.assign({}, ctx, {tries: (ctx.tries || 0) + 1})) : null;
     noteRecent(r);
-    const ep = d.episode !== null ? {season: d.season === null ? 1 : Number(d.season), episode: Number(d.episode)} : {};
+    const ep = ctx.ep ? {season: ctx.ep.season, episode: ctx.ep.episode} : d.episode !== null ? {season: d.season === null ? 1 : Number(d.season), episode: Number(d.episode)} : {};
     return pl.open({
       tg: Object.assign({}, r, {peer: isJoin(r) ? r.chat_id : r.chat_username || r.chat_id, msg: r.msg_id}),
       title: label, mime: r.mime || '', size: r.size || 0, resumeKey: key,
-      sub: [d.episode !== null ? 'S' + String(ep.season).padStart(2, '0') + 'E' + String(ep.episode).padStart(2, '0') : '', r.chat_title || ''].filter(Boolean).join(' · '),
-      meta: Object.assign({type: d.episode !== null ? 'tv' : 'movie', title: d.title || label, year: d.year || undefined, release: r.file || ''}, ep, ctx.req || {}),
+      sub: [ep.episode !== undefined ? 'S' + String(ep.season).padStart(2, '0') + 'E' + String(ep.episode).padStart(2, '0') : '', r.chat_title || ''].filter(Boolean).join(' · '),
+      meta: Object.assign({type: ep.episode !== undefined ? 'tv' : 'movie', title: (ctx.ep && ctx.ep.title) || d.title || label, year: d.year || undefined, release: r.file || ''}, ep, ctx.req || {}),
       history: {key, label, thumb: '', plot: [r.chat_title, r.size ? sizeText(r.size) : ''].filter(Boolean).join(' · '), play: kodiPlay(r)},
       back: ctx.back || (() => { if (TN.closeModal) TN.closeModal(); }),
       alt, autoAlt: false,
       // the player opens the next request through the sources service: the row travels inside it (sources() below)
-      next: d.episode !== null ? async () => {
+      // 11.15: an episode opened from a channel shown as a series: the next one of that series (tgshelf.js)
+      next: ctx.nextOf ? async () => {
+        const n = ctx.nextOf();
+        return n ? {type: 'tv', title: n.title, season: n.season, episode: n.episode, resumeKey: histKey(n.row), tgRow: n.row, open: n.play} : null;
+      } : d.episode !== null ? async () => {
         const n = await nextInChat(r).catch(() => null);
         if (!n) return null;
         const nd = describe(n);
@@ -1904,12 +1908,13 @@
     const kind = req.type === 'tv' || req.season ? 'episode' : 'movie';
     const t = {kind, aliases: [...new Set([req.title].concat(req.alts || []).filter(Boolean))].slice(0, 8), year: req.year, season: req.season, episode: req.episode, runtime: 0, total_seasons: 1};
     if (req.id && TN.hasTmdbKey()) {
+      const more = ['ar', 'es'].filter((l) => TN.settings.get('tg_lang_' + l, false) === true), langs = ['he', 'ru', 'en'].concat(more);      // 11.15: extra search languages (Telegram settings)
       try {
         const m = req.type === 'tv' ? 'tv' : 'movie';
         const d = await TN.tmdb(`/${m}/${req.id}`, {append_to_response: 'translations'});
         const names = [d.title || d.name, d.original_title || d.original_name];
         for (const tr of (d.translations && d.translations.translations) || []) {
-          if (['he', 'ru', 'en'].includes(tr.iso_639_1)) names.push((tr.data || {}).title || (tr.data || {}).name);
+          if (langs.includes(tr.iso_639_1)) names.push((tr.data || {}).title || (tr.data || {}).name);
         }
         // 6.7.1: the core names (title, TMDb title, original, he/ru/en) first, the alternative titles last
         t.aliases = [...new Set([req.title].concat(names, req.alts || []).filter(Boolean))];
@@ -1934,19 +1939,29 @@
       if (!(await loggedIn())) { const e = new Error('TG_NO_LOGIN'); e.code = 'TG_NO_LOGIN'; throw e; }
       const SP = await TN.provider('sources').catch(() => null);
       const toRows = (rows) => rows.map((r) => (r.link ? Object.assign({quality: r.quality, lang: (r.langs || []).join(','), size: r.size}, linkRow(r, SP), {tglink: r}) : Object.assign({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size},
-        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})})));
+        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})}, r.tagged ? {tagged: true} : {})));
       // "next episode" of a file played straight from a chat: the row is already known
       let rows;
+      // 11.15: the files tied to this title come first, whatever the search says (tgshelf.js); the /tag replies written in
+      // Telegram are read beside the search and waited for 2.5 s after it
+      const Sh = req.tgRow ? null : await TN.load('tgshelf').then(() => self.TNShelf || null, () => null);
+      let mine = Sh ? await Sh.tagged(req).catch(() => []) : [];
+      const mix = (l) => (Sh ? Sh.mix(mine, l) : l);
+      const told = Sh ? Sh.readTags(req).then((l) => { mine = mine.concat(l); }).catch(() => {}) : null;
+      if (mine.length && onPartial) onPartial(toRows(mix([])));
       try {
-        rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
-          onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
+        rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(mix(part))) : null,
+          onLate: onLate ? (late, st) => onLate(late && toRows(mix(late)), st) : null});
       } catch (e) {
         const m = errCode(e);
         if (/TG_NO_LOGIN/.test(m)) { const x = new Error('TG_NO_LOGIN'); x.code = 'TG_NO_LOGIN'; throw x; }
         const code = /TG_OTHER_TAB/.test(m) ? 'SKIP_TG_OTHER_TAB' : /TG_OFFLINE/.test(m) ? 'SKIP_TG_OFFLINE' : /TG_LOGIN_RUNNING/.test(m) ? 'SKIP_TG_LOGIN_RUNNING' : '';
         if (code) { const x = new Error(code); x.code = code; throw x; }
-        throw e;
+        if (!mine.length) throw e;                // a tied file is still a link when the search itself failed
+        rows = [];
       }
+      if (told) await Promise.race([told, sleep(2500)]);
+      rows = mix(rows);
       // nothing found and every query was refused (flood / time): said as a skip with its reason, not an empty answer
       const sk = rows.skipped || [];
       if (!rows.length && sk.length && rows.queries && sk.filter((x) => /^global:/.test(x.where)).length >= rows.queries) {

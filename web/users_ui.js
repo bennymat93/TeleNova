@@ -27,7 +27,8 @@
          banner: 'הפרופיל הזה מוגדר כבעלים, אבל אין לו קוד. קבעו קוד בעלים כדי לנעול את הפרופילים', set_now: 'קביעת קוד',
          claimed: 'בעלים: %s - נקבע במכשיר %s, %s', none: 'בחרו פרופיל', none_s: 'הפרופיל הקודם נמחק או נעול. בחרו פרופיל',
          new_pin: 'קוד חדש', again: 'הקלידו שוב', mismatch: 'הקודים לא תואמים', short: 'קצר מדי', no_crypto: 'הדפדפן לא תומך בנעילה (צריך https)',
-         owner_lock: 'נעילת בעלים', lock_now: 'נעילה', avatar: 'צבע וסמל', denied: 'רק הבעלים יכול לעשות את זה', backspace: 'מחיקת ספרה'},
+         owner_lock: 'נעילת בעלים', lock_now: 'נעילה', avatar: 'צבע וסמל', denied: 'רק הבעלים יכול לעשות את זה', backspace: 'מחיקת ספרה',
+         rm_all: 'ביטול כל הקודים', rm_one_q: 'הפרופיל %s ייפתח בלי קוד, בכל המכשירים המסונכרנים.', rm_owner_q: 'לא יהיה עוד קוד בעלים, וקוד השחזור יבוטל. כל מי שמשתמש באפליקציה יוכל לנהל את הפרופילים. אפשר לקבוע קוד חדש בכל עת.', rm_all_q: 'כל הפרופילים ייפתחו בלי קוד, בכל המכשירים המסונכרנים, וקוד השחזור יבוטל. אפשר לקבוע קודים חדשים בכל עת.', rm_done: 'הקוד בוטל', rm_all_done: 'כל הקודים בוטלו'},
     en: {owner: 'Owner', locked: 'Locked', active: 'Active', pin_title: 'Enter PIN', pin_owner: 'Owner PIN', pin_bad: 'Wrong PIN',
          wait: 'Too many tries. Try again in %s seconds', ok: 'OK', cancel: 'Cancel', del: 'Delete', menu: 'Actions',
          set_owner: 'Set owner PIN', set_owner_s: 'This profile becomes the owner. At least 6 digits', set_pin: 'Set a profile PIN',
@@ -37,7 +38,8 @@
          banner: 'This profile is the owner but has no PIN. Set an owner PIN to lock the profiles', set_now: 'Set PIN',
          claimed: 'Owner: %s - set on %s, %s', none: 'Choose a profile', none_s: 'The last profile was deleted or is locked. Choose a profile',
          new_pin: 'New PIN', again: 'Type it again', mismatch: 'The PINs do not match', short: 'Too short', no_crypto: 'This browser cannot lock profiles (needs https)',
-         owner_lock: 'Owner lock', lock_now: 'Lock', avatar: 'Colour and symbol', denied: 'Only the owner can do this', backspace: 'Delete digit'},
+         owner_lock: 'Owner lock', lock_now: 'Lock', avatar: 'Colour and symbol', denied: 'Only the owner can do this', backspace: 'Delete digit',
+         rm_all: 'Remove all PINs', rm_one_q: 'The profile %s will open without a PIN, on every synced device.', rm_owner_q: 'There will be no owner PIN and the recovery code stops working. Anyone using the app can manage the profiles. You can set a new PIN at any time.', rm_all_q: 'Every profile will open without a PIN, on every synced device, and the recovery code stops working. You can set new PINs at any time.', rm_done: 'PIN removed', rm_all_done: 'All PINs removed'},
     ru: {owner: 'Владелец', locked: 'Заблокирован', active: 'Активен', pin_title: 'Введите PIN', pin_owner: 'PIN владельца', pin_bad: 'Неверный PIN',
          wait: 'Слишком много попыток. Повторите через %s с', ok: 'OK', cancel: 'Отмена', del: 'Удалить', menu: 'Действия',
          set_owner: 'Задать PIN владельца', set_owner_s: 'Этот профиль станет владельцем. Не менее 6 цифр', set_pin: 'Задать PIN профиля',
@@ -47,7 +49,8 @@
          banner: 'Этот профиль - владелец, но у него нет PIN. Задайте PIN владельца, чтобы заблокировать профили', set_now: 'Задать PIN',
          claimed: 'Владелец: %s - задан на %s, %s', none: 'Выберите профиль', none_s: 'Прежний профиль удалён или заблокирован. Выберите профиль',
          new_pin: 'Новый PIN', again: 'Введите ещё раз', mismatch: 'PIN не совпадают', short: 'Слишком короткий', no_crypto: 'Этот браузер не умеет блокировать профили (нужен https)',
-         owner_lock: 'Блокировка владельца', lock_now: 'Заблокировать', avatar: 'Цвет и символ', denied: 'Это может только владелец', backspace: 'Стереть цифру'},
+         owner_lock: 'Блокировка владельца', lock_now: 'Заблокировать', avatar: 'Цвет и символ', denied: 'Это может только владелец', backspace: 'Стереть цифру',
+         rm_all: 'Убрать все PIN', rm_one_q: 'Профиль %s будет открываться без PIN на всех синхронизированных устройствах.', rm_owner_q: 'PIN владельца больше не будет, код восстановления перестанет действовать. Любой пользователь приложения сможет управлять профилями. Новый PIN можно задать в любое время.', rm_all_q: 'Все профили будут открываться без PIN на всех синхронизированных устройствах, код восстановления перестанет действовать. Новые PIN можно задать в любое время.', rm_done: 'PIN убран', rm_all_done: 'Все PIN убраны'},
   };
   let lang = 'en';
   // 11.7.0: a function as the replacement: a name with "$&" or "$'" in it was mangled by replace()
@@ -367,10 +370,25 @@
     const s = st();
     if (!s.can('pin', uid) && !(await unlock(s.hasPin(uid) ? uid : ''))) return;
     if (!s.can('pin', uid)) { toastSafe(L('denied'), 'err'); return; }
-    if (remove) { s.setPin(uid, null); rerender(); return; }
+    if (remove) { await removePins(uid); return; }
     const pin = await newPin(L('set_pin'), uid === ownerUid() ? 6 : 4);
     if (!pin) return;
     s.setPin(uid, await hash(pin));
+    rerender();
+  }
+  // 11.15 (owner's request): a PIN can be taken off - one profile's, the owner's own, or all of them ('' = all). The
+  // right PIN is asked first, as for every other change
+  async function removePins(uid) {
+    const s = st(), all = !uid, own = uid === ownerUid();
+    if ((all || own) && !(await unlock(''))) return;
+    if (C && C.confirmBox) {
+      const u = s.live().find((x) => x.id === uid), name = u ? (C.userName ? C.userName(u) : String(u.name || '')) : '';
+      const go = await C.confirmBox({title: L(all ? 'rm_all' : 'remove_pin'), text: all ? L('rm_all_q') : own ? L('rm_owner_q') : L('rm_one_q', name), ok: L(all ? 'rm_all' : 'remove_pin'), danger: true});
+      if (!go) return;
+    }
+    try { s.clearPins(uid); } catch (e) { toastSafe(L('denied'), 'err'); return; }   // the 10 minutes of the owner PIN ran out meanwhile
+    toastSafe(L(all ? 'rm_all_done' : 'rm_done'), 'ok');
+    if (C && C.drawMe) C.drawMe();
     rerender();
   }
   async function guarded(action, uid, fn) {
@@ -450,6 +468,7 @@
     if (s.ownerLocked()) {
       add.append(s.ownerOpen() ? ctx.button('btn ghost', L('lock_now'), () => { s.lock(); rerender(); }) : ctx.button('btn ghost', L('reclaim'), () => reclaim()));
     }
+    if (live.some((u) => s.hasPin(u.id))) add.append(ctx.button('btn ghost', L('rm_all'), () => removePins('')));
     wrap.append(add);
     const note = root.document.createElement('p');
     note.className = 'err'; note.id = 'unote'; note.setAttribute('role', 'alert');
@@ -472,7 +491,7 @@
     if (!s.hasPin(u.id)) items.push([L('set_pin'), () => setProfilePin(u.id)]);
     else {
       items.push([u.id === cur ? L('change_pin') : L('reset_pin'), () => setProfilePin(u.id)]);
-      if (u.id !== owner) items.push([L('remove_pin'), () => setProfilePin(u.id, true)]);
+      items.push([L('remove_pin'), () => setProfilePin(u.id, true)]);
     }
     if (u.id !== owner) {
       items.push([s.ownerLocked() ? L('make_owner') : L('set_owner'), () => claimOwner(u.id)]);
