@@ -335,6 +335,14 @@ def main():
         # beside the open one (car, TV, phone portrait / landscape / 320 px, tablet, computer), the remote's path in the
         # column, nothing wider than the screen (browser part SKIPPED where no headless Chromium / playwright-core is found)
         run('t_settings_side_2412.js (Node + Chromium)', [node, os.path.join(HERE, 't_settings_side_2412.js')], quiet=True)
+        # 24/12 (owner: the web work in the iOS / Mac apps too): the bridges' voice search, full screen with the page's
+        # subtitles (iPhone), game pads owned by the app player, the cue style; the Swift player rules (track list, one
+        # subtitle renderer, buf / kbps / net, reopen of a dropped line) as source checks (XCTest in CI: PlayerPolicyTests)
+        run('t_ios_2412.js (Node)', [node, os.path.join(HERE, 't_ios_2412.js')], quiet=True)
+        # 24/12 (owner: everything of the web version in the Android app): the shell before the page's scripts on old
+        # WebViews (Chrome 69-86), the app player's track list early / on every change / no text track of its own, Menu /
+        # Start / Info as the page's keys, RAM in the device profile, renderer priority / pre-raster, app version, Worker preconnect
+        run('t_android_2412.js (Node)', [node, os.path.join(HERE, 't_android_2412.js')], quiet=True)
         static_checks()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

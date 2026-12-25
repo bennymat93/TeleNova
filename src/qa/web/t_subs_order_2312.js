@@ -572,12 +572,14 @@ const flush = () => new Promise((r) => setImmediate(r));
   // the engines report a track list that changes (a second 'ready'): Android Media3 + libVLC (also the 11.14.3 app), iOS / Mac VLCKit
   const ROOT = path.join(WEB, '..');
   const andr = fs.readFileSync(path.join(ROOT, 'android', 'app', 'src', 'main', 'java', 'io', 'github', 'bennymat93', 'telenova', 'NativePlayer.java'), 'utf8');
-  ok(/onTracksChanged\(Tracks t\)[\s\S]{0,600}if \(readySent\) \{ readySent = false; sendReady\(me\); \}/.test(andr) && /public void onTracks\(\) \{ ui\.post\(\(\) -> \{ if \(me == id && readySent\) \{ readySent = false; sendReady\(me\); \}/.test(andr),
+  // 24/12 (t_android_2412): every change of the list goes out (never the same twice), as soon as the tracks are known
+  ok(/onTracksChanged\(Tracks t\)[\s\S]{0,600}sendReady\(me\);/.test(andr) && /if \(sig\.equals\(readySig\)\) return;/.test(andr) && /public void onTracks\(\) \{ ui\.post\(\(\) -> \{ if \(me == id && v != null\) \{ vlcNoAutoSub\(\); sendReady\(me\); \}/.test(andr),
     'Android: Media3 and libVLC send the track list again when it changes');
-  ok(/setPreferredTextLanguages\(l\)/.test(andr) && /\.put\("lang", f\.language == null \? "" : f\.language\)/.test(andr), 'Android: the viewer\'s language first; each track with its tag');
+  // 24/12: the viewer's language for the SOUND only; no text track is chosen by the player (the page picks: embOn)
+  ok(/setPreferredAudioLanguages\(l\)/.test(andr) && !/setPreferredTextLanguages/.test(andr) && /setTrackTypeDisabled\(C\.TRACK_TYPE_TEXT, true\)/.test(andr) && /\.put\("lang", f\.language == null \? "" : f\.language\)/.test(andr), 'Android: the viewer\'s language first (sound); each track with its tag; no subtitle of its own');
   for (const f of ['ios-app/Sources/NativePlayer.swift', 'mac-app/Sources/NativePlayer.swift']) {
     const sw = fs.readFileSync(path.join(ROOT, f), 'utf8');
-    ok(/func refreshTracks\(\)/.test(sw) && /send\("ready", \["dur"[^\n]*"tracks": tracks\(\)\]\)/.test(sw), f + ': a second ready when the tracks change');
+    ok(/func refreshTracks\(\)/.test(sw) && /send\("ready", (\["dur"[^\n]*"tracks": tracks\(\)\]|readyInfo\(tracks\(\)\))\)/.test(sw), f + ': a second ready when the tracks change');   // 24/12: readyInfo (+ engine / plan)
   }
 
   // ---------------------------------------------------------------- 5. nativeplay.js: one subtitle at a time, with the 11.14.3 app too

@@ -5,6 +5,20 @@ feels native, same functions as the browser version, file management (import / e
 He also asked that this file is kept current so another account can continue smoothly.
 
 ## STATE (update this block first)
+- **24/12 web parity (11.14.4-11.14.14 in the iOS / Mac apps, NOT built yet, version not bumped):** `Sources/PlayerPolicy.swift`
+  (pure, shared with the Mac target, XCTest `Tests/PlayerPolicyTests.swift`; the workflow now runs `build.sh test`, a failure
+  is only a warning). App player (iOS + Mac VLC): track list with ISO language / description / "Forced" (page's built-in
+  subtitle first), libVLC's own subtitle pick off until the page / viewer picks (one renderer), first `ready` waits for the
+  stream list, `time` carries buf / kbps / net, `ready` engine + plan, a dropped line / early end / 30 s stall reopens at the
+  last good second (4 tries, 1-6 s, 6 s cache after), `:http-reconnect`, cue line in the viewer's style + place. iOS: player
+  shown `.overFullScreen` (the page stays visible, not throttled), landscape rule also for the app player, game
+  controllers + iPad pointer in the player, the page reads no pads while it is up (bridge). iPhone full screen: player.js
+  uses `.pl-root.pl-fill` in the app (`TeleNovaNative.fill`; bridge watches the class) and the app gives the page the whole
+  screen -> page / AI subtitles stay visible. Voice search `TeleNovaNative.voice()` (`VoiceSearch.swift`, mic + speech
+  strings in project.yml). Phone layout on its side keeps out of the notch (IOS_CSS). Copy-inside-the-app asks the live site
+  every minute and goes back (iOS + Mac). Ad-block list looked up instead of compiled each start. CHECK in the next run:
+  `Executed N tests`, selftest `voiceApi` / `micButton` / `fill.grew` + `fill.back` (phone), playtest unchanged.
+  Static: `node src/qa/web/t_ios_2412.js`.
 - **V10 iOS (2026-12-09, branch v10):** VERSION 9.7.9 (= bundled web, V10 UI on by default in web/), Kav app icon (`icon/AppIcon-1024.png` = `src/design/assets/out/app/ios-1024.png`). The workflow commits the IPA only on gh-pages; on v10 it builds + self-tests and uploads artifacts. Run: `gh workflow run ios-app --ref v10`. OPEN: native VLCKit player; signing is the owner's.
 - **V10 step I (2026-12-08, branch worktree-wf_c157765b-014-4, not built yet):** device profile for the page
   (`DeviceProfile.swift` pure + `DeviceSignalsReader.swift`; `TeleNovaNative.device`, event `tn-device`,

@@ -89,6 +89,10 @@ targets:
         NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (צימוד, העברה וסנכרון)."
         # 11.10.0: "Share / save elsewhere" on a saved file (a video in Downloads, an image) offers the system's
         # "Save Video" / "Save Image"; without this key iOS ends the app at that tap (privacy access with no description)
+        # 24/12: voice search (Sources/VoiceSearch.swift, web/device.js TeleNovaNative.voice); without these keys iOS ends
+        # the app at the first use of the microphone / the speech recognizer
+        NSMicrophoneUsageDescription: "המיקרופון משמש רק לחיפוש קולי: אומרים מה לחפש ו-BN Stream מקליד את זה בתיבת החיפוש."
+        NSSpeechRecognitionUsageDescription: "זיהוי הדיבור של Apple הופך את מה שאמרתם לטקסט בתיבת החיפוש. דבר לא נשמר."
         NSPhotoLibraryAddUsageDescription: "הגישה לתמונות משמשת רק לשמירת סרטון או תמונה שבחרתם לשמור מתוך BN Stream."
         LSApplicationQueriesSchemes: [tg]
         CFBundleURLTypes:
@@ -133,6 +137,9 @@ targets:
       - path: Sources/DeviceProfile.swift
       - path: Tests/RemoteProtoTests.swift
       - path: Sources/RemoteProto.swift
+      # 24/12: the pure rules of the app's own player (tracks, one subtitle renderer, stalls, reopen, cue style)
+      - path: Tests/PlayerPolicyTests.swift
+      - path: Sources/PlayerPolicy.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.bennymat93.telenova.tests

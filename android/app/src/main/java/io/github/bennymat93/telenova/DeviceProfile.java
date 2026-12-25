@@ -50,6 +50,10 @@ final class DeviceProfile {
         int wDp, hDp, swDp;
         int insetT, insetR, insetB, insetL;
         boolean pipFeature = true, lowRam, multiWindow;
+        // 24/12: the device's total RAM in MiB (ActivityManager.MemoryInfo.totalMem; 0 = unknown). web/fit.js reads ramMb /
+        // lowRam: a "full depth" TV preset (Google TV, KM6) turns lite on only at 2 GB or less; MainActivity pre-rasters off-screen
+        // tiles only from 3 GB (fullDepthMemory)
+        long ramMb;
     }
 
     static final int UI_NORMAL = 1, UI_DESK = 2, UI_CAR = 3, UI_TELEVISION = 4, UI_APPLIANCE = 5, UI_WATCH = 6, UI_VR = 7;
@@ -334,11 +338,18 @@ final class DeviceProfile {
                 .append(",\"pip\":").append(pipAllowed()).append(",\"immersive\":").append(immersivePlayback()).append(",\"dpad\":").append(dpadFirst()).append('}')
                 .append(",\"posture\":{\"state\":").append(q(posture)).append(",\"hinge\":")
                 .append(hinge == null ? "null" : "{\"l\":" + hinge[0] + ",\"t\":" + hinge[1] + ",\"r\":" + hinge[2] + ",\"b\":" + hinge[3] + ",\"vertical\":" + hingeVertical + "}").append('}')
+                .append(",\"ramMb\":").append(Math.max(0, s.ramMb)).append(",\"lowRam\":").append(s.lowRam)
                 .append(",\"reasons\":").append(arr(reasons))
                 .append(",\"build\":{\"manufacturer\":").append(q(s.manufacturer)).append(",\"brand\":").append(q(s.brand)).append(",\"model\":").append(q(s.model))
                 .append(",\"device\":").append(q(s.device)).append(",\"hardware\":").append(q(s.hardware)).append(",\"sdk\":").append(s.sdk).append("}}");
         return b.toString();
     }
+
+    /** 24/12: Android's total RAM of a 3 GB device is ~2.8 GiB, of a 2 GB one ~1.8-1.9 (web/fit.js LOW_MB 2560): above it, and
+     *  not a low-RAM device, there is memory for the WebView's off-screen tiles (smooth focus moves / scrolling on TV). */
+    static final long FULL_MB = 2560;
+    static boolean fullDepthMemory(long ramMb, boolean lowRam) { return !lowRam && ramMb > FULL_MB; }
+    boolean fullDepth() { return fullDepthMemory(s.ramMb, s.lowRam); }
 
     private static String arr(List<String> l) {
         StringBuilder b = new StringBuilder("[");

@@ -1218,6 +1218,8 @@
     // 6.7.5: an engine that draws the picture itself (compat.js, the app's player, an embedded player): the <video>
     // has no source then, so iPhone's system player, PiP and AirPlay have nothing to show
     const engineOn = () => !!(s.compat || s.embed);
+    // 24/12: the iPhone app fills the screen with this player itself (ios-app bridge.js TeleNovaNative.fill)
+    const appFill = () => { try { const n = G.TeleNovaNative; return isIphone && !!n && n.platform === 'ios' && typeof n.fill === 'function'; } catch (e) { return false; } };
     function fullscreen() {
       try {
         if (root.classList.contains('pl-fill')) { root.classList.remove('pl-fill'); onFs(); return; }
@@ -1227,7 +1229,9 @@
           const p = req.call(root);
           const lock = () => { try { if (isPhone() && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* not supported */ } };
           if (p && p.then) p.then(lock, () => {}); else lock();
-        } else if (engineOn()) { root.classList.add('pl-fill'); onFs(); }     // iPhone, engine mode: the overlay fills the page
+        } else if (engineOn() || appFill()) { root.classList.add('pl-fill'); onFs(); }     // iPhone, engine mode: the overlay fills the page
+        // (24/12: and always in the iPhone app, which then gives the page the whole screen - the system player showed the
+        // picture without the page's subtitle / AI layer)
         else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();       // iPhone: the system player
       } catch (e) { /* refused */ }
     }

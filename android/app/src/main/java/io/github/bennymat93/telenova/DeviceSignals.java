@@ -71,7 +71,11 @@ final class DeviceSignals {
         s.pipFeature = Build.VERSION.SDK_INT >= 26 && pm.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
         try { Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE); s.vibrator = v != null && v.hasVibrator(); }
         catch (Exception e) { s.vibrator = false; }
-        try { ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE); s.lowRam = am != null && am.isLowRamDevice(); }
+        try {
+            ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            s.lowRam = am != null && am.isLowRamDevice();
+            if (am != null) { ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo(); am.getMemoryInfo(mi); s.ramMb = mi.totalMem >> 20; }
+        }
         catch (Exception e) { s.lowRam = false; }
         if (Build.VERSION.SDK_INT >= 30) {
             try { SensorManager sm = (SensorManager) c.getSystemService(Context.SENSOR_SERVICE); s.hingeSensor = sm != null && sm.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) != null; }

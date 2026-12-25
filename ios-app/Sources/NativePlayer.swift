@@ -1,5 +1,6 @@
 import UIKit
 import AVFoundation
+import GameController
 import MobileVLCKit
 
 // 11.2.x: the app's own player (MobileVLCKit 3.x, the vendored framework of build.sh) for what WebKit cannot decode:
@@ -9,6 +10,12 @@ import MobileVLCKit
 // It is a full-screen view controller with our own controls; the page keeps the clock (time events every 0.5 s: the
 // resume store and the AI subtitles stay in sync), and its subtitle lines (external / AI, drawn by nativeplay.js in
 // .np-cues) are mirrored here by bridge.js (op npCues). Back closes this view and the page's player.
+// 24/12 (web parity, PlayerPolicy.swift): the track list with ISO languages and the forced flag (the page's built-in
+// subtitle first), libVLC's own subtitle pick switched off until the page / the viewer chooses (one renderer), buf / kbps /
+// net on every 'time' tick (the page's spinner and the stall line of the fault log), a dropped line opened again where it
+// stopped, the page's subtitle style and place on the cue line, game controllers and the iPad pointer. Shown over the
+// page (overFullScreen): the page underneath stays a visible page, so its timers, the AI subtitles and the cue mirror
+// run at full speed (a page taken out of the window is throttled by WebKit).
 final class NativePlayerController: UIViewController, UIGestureRecognizerDelegate {
     let id: Int
     var emit: (([String: Any]) -> Void)?
@@ -16,7 +23,9 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     var onPageKey: ((String) -> Void)?       // 23/12: next / previous / stop of the system's media controls, for the page
 
     private let player = VLCMediaPlayer()
-    private let media: VLCMedia
+    private var media: VLCMedia
+    private let url: URL
+    private let baseOptions: [String]
     private let live: Bool
     private var wantPaused: Bool
     private let titleText: String
@@ -49,27 +58,54 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     private var trackSig = ""
     private var extraSubs: [URL] = []
     private var nowPlaying: NowPlaying?      // 23/12: lock screen, Control Center, AirPods, a car, CarPlay's Now Playing
+    // 24/12: the state behind buf / the reopen of a dropped line / one subtitle renderer (PlayerPolicy.swift)
+    private var userPaused = false
+    private var lastPos = 0.0, lastGoodPos = 0.0
+    private var lastAdvance = Date()
+    private var playStateAt: Date?
+    private var retries = 0
+    private var recovering = false
+    private var holdPos: Double?
+    private var goodSince = Date()
+    private var subChosen = false                    // the page or the viewer chose a subtitle track (or none)
+    private var chosenAudio: Int?, chosenSub: Int?
+    private var restorePending = false
+    private var cueBottom: NSLayoutConstraint?
+    private var cueShare: Double?                    // the viewer's subtitle place, a share of the height from the bottom
+    private var pads: [GCExtendedGamepad] = []
+    /// the page's orientation rule (WebViewController: a landscape film turns an iPhone sideways); nil = all but upside down
+    var orientations: (() -> UIInterfaceOrientationMask)?
 
     init(id: Int, url: URL, at: Double, live: Bool, paused: Bool, title: String, options: [String]) {
         self.id = id
+        self.url = url
         self.live = live
+        let opts = options + [":http-reconnect"]          // 24/12: libVLC's http access picks a dropped line up again
+        baseOptions = opts
         wantPaused = paused
+        userPaused = paused
         titleText = title
-        let m = VLCMedia(url: url)
-        for o in options { m.addOption(o) }
-        m.addOption(":network-caching=3000")
-        if at > 0 && !live { m.addOption(":start-time=" + String(format: "%.3f", at)) }
-        media = m
+        media = NativePlayerController.makeMedia(url, opts, at: at, live: live, retry: 0)
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .fullScreen
+        modalPresentationStyle = .overFullScreen
+        modalPresentationCapturesStatusBarAppearance = true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    private static func makeMedia(_ url: URL, _ options: [String], at: Double, live: Bool, retry: Int) -> VLCMedia {
+        let m = VLCMedia(url: url)
+        for o in options { m.addOption(o) }
+        m.addOption(":network-caching=\(PlayerPolicy.cacheMs(retry: retry))")
+        if at > 0 && !live { m.addOption(":start-time=" + String(format: "%.3f", at)) }
+        return m
+    }
+
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+        if let o = orientations?() { return o }
+        return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
     }
 
     // ------------------------------------------------------------------ view
@@ -113,8 +149,10 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
             spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             cueLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             cueLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, multiplier: 0.9),
-            cueLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -70)
         ])
+        let cb = cueLabel.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -defaultCueBottom())
+        cb.isActive = true
+        cueBottom = cb
 
         // 11.14.1 (owner: "after the player's controls go down there is no way to bring them back, a tap on the screen does
         // nothing"): VLC's video output puts its own tap recognizer on the drawable (for disc menus), which won every tap
@@ -125,6 +163,13 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
         tap.cancelsTouchesInView = false
         tap.delegate = self
         view.addGestureRecognizer(tap)
+        // 24/12: an iPad pointer (trackpad / mouse) over the picture brings the controls, as a tap does
+        let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:)))
+        view.addGestureRecognizer(hover)
+        for b in [backButton, playButton, backTen, fwdTen, audioButton, subButton] { b.isPointerInteractionEnabled = true }
+        // 24/12: game controllers drive this player (the page's own game pad keys never reach it under this view)
+        for c in GCController.controllers() { attachPad(c) }
+        NotificationCenter.default.addObserver(self, selector: #selector(padConnected(_:)), name: .GCControllerDidConnect, object: nil)
 
         player.drawable = videoView
         player.media = media
@@ -264,52 +309,142 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
         if closed { return }
         let st = stateName()
         let pos = position
+        let now = Date()
+        if abs(pos - lastPos) > 0.05 { lastPos = pos; lastAdvance = now }
+        if player.isPlaying && pos > 0 && !recovering { lastGoodPos = pos }
+        // 24/12: a dropped line is being opened again: libVLC's stop / open states are ours, the page keeps its clock
+        if recovering {
+            if player.isPlaying && pos > 0 && (st == "playing" || st == "paused") {
+                recovering = false
+                holdPos = nil
+                goodSince = now
+                lastState = ""                              // the state below is told to the page again
+            } else {
+                if now.timeIntervalSince(lastTimeEmit) >= 0.5 {
+                    lastTimeEmit = now
+                    let p = holdPos ?? lastGoodPos
+                    send("time", ["pos": p, "buffered": p, "playing": !wantPaused, "buf": !wantPaused, "kbps": 0, "net": 0])
+                }
+                drawControls(holdPos ?? lastGoodPos)
+                return
+            }
+        }
         if st != lastState {
             lastState = st
             switch st {
             case "playing":
                 spinner.stopAnimating()
+                if playStateAt == nil { playStateAt = now }
                 if wantPaused { wantPaused = false; player.pause(); send("state", ["state": "paused"]) }
                 else { send("state", ["state": "playing"]) }
-            case "paused": spinner.stopAnimating(); send("state", ["state": "paused"])
+            case "paused":
+                spinner.stopAnimating()
+                if playStateAt == nil { playStateAt = now }
+                send("state", ["state": "paused"])
             case "buffering": spinner.startAnimating(); send("state", ["state": "buffering"])
-            case "ended": send("ended", [:])
+            case "ended":
+                if !trouble("ended") { send("ended", [:]) }
             case "error":
                 spinner.stopAnimating()
-                send("error", ["code": "vlc", "detail": "the file could not be opened"])
+                if !trouble("error") { send("error", ["code": "vlc", "detail": "the file could not be opened"]) }
             default: break
             }
+            if recovering { return }
         }
-        if !readySent && (st == "playing" || st == "paused") && (duration > 0 || live || pos > 0) { sendReady() }
+        // 24/12: the first 'ready' waits until libVLC listed the file's streams (the page decides on its own Hebrew track
+        // from this list before it asks the subtitle sources): audio listed, a picture out, or 1.5 s of play
+        let listed = player.numberOfAudioTracks > 0 || player.hasVideoOut || now.timeIntervalSince(playStateAt ?? now) >= 1.5
+        if !readySent && (st == "playing" || st == "paused") && (duration > 0 || live || pos > 0) && listed { sendReady() }
         if readySent && !frameSent && (player.hasVideoOut || pos > 0) {
             frameSent = true
-            send("firstframe", ["ms": Int(Date().timeIntervalSince(opened) * 1000)])
+            goodSince = now
+            send("firstframe", ["ms": Int(now.timeIntervalSince(opened) * 1000)])
         }
         if readySent { refreshTracks() }
         if let to = seekTarget, abs(pos - to) < 1.5 || st == "paused" {
             seekTarget = nil
+            lastAdvance = now
             send("state", ["state": "seeked"])
         }
-        if Date().timeIntervalSince(lastTimeEmit) >= 0.5 {
-            lastTimeEmit = Date()
-            send("time", ["pos": seekTarget ?? pos, "buffered": pos, "playing": player.isPlaying || st == "buffering" && !wantPaused])
+        let wantPlay = !userPaused && !wantPaused && st != "ended" && st != "error"
+        if retries > 0 && player.isPlaying && now.timeIntervalSince(goodSince) > 60 { retries = 0 }   // well again
+        // 24/12: a line that sends nothing for 30 s while the viewer wants the film: opened again where it stopped
+        if frameSent && wantPlay && seekTarget == nil && now.timeIntervalSince(lastAdvance) > PlayerPolicy.stallSeconds {
+            lastAdvance = now
+            if trouble("stall") { return }
+        }
+        if now.timeIntervalSince(lastTimeEmit) >= 0.5 {
+            lastTimeEmit = now
+            let stats = media.statistics
+            let waits = PlayerPolicy.waiting(wantPlay: wantPlay && seekTarget == nil, sinceAdvance: now.timeIntervalSince(lastAdvance),
+                                             engineBusy: st != "ended" && st != "error" && st != "stopped")
+            if waits { spinner.startAnimating() } else if player.isPlaying { spinner.stopAnimating() }
+            let ahead = NativePlayerController.ahead(read: stats.readBytes, demuxed: stats.demuxReadBytes, rate: stats.demuxBitrate)
+            send("time", ["pos": seekTarget ?? pos, "buffered": (seekTarget ?? pos) + ahead, "playing": player.isPlaying || st == "buffering" && !wantPaused,
+                          "buf": waits, "kbps": PlayerPolicy.kbps(stats.demuxBitrate), "net": PlayerPolicy.kbps(stats.inputBitrate)])
         }
         drawControls(pos)
         nowPlaying?.update(title: titleText, position: seekTarget ?? pos, duration: duration, playing: player.isPlaying, live: live)
         if Date() > hideAt && player.isPlaying && !dragging && controls.alpha > 0 {
             UIView.animate(withDuration: 0.25) { self.controls.alpha = 0 }
+            placeCues()
         }
     }
 
+    /// what libVLC has read past the demuxer (its read-ahead), in seconds of the stream's own rate; 0 when unknown
+    static func ahead(read: Int32, demuxed: Int32, rate r: Float) -> Double {
+        let rate = Double(r) * 1_000_000                                    // bytes per second
+        let bytes = Double(read &- demuxed)                                 // (int counters: the difference survives a wrap)
+        guard rate > 1000, bytes > 0, bytes.isFinite else { return 0 }
+        return min(600, bytes / rate)
+    }
+
+    /// 24/12: an error / an early end / a long stall of a link that played -> opened again where it stopped (true), or
+    /// the caller tells the page (false). An error before the first picture stays the page's (its next engine).
+    @discardableResult
+    private func trouble(_ kind: String) -> Bool {
+        switch PlayerPolicy.recover(kind: kind, pos: lastGoodPos, dur: duration, live: live, played: frameSent, tries: retries) {
+        case .leave: return false
+        case .fail:
+            if kind == "stall" { spinner.stopAnimating(); send("error", ["code": "stall", "detail": "no data from the line"]); return true }
+            return false
+        case .reopen(let at, let after):
+            retries += 1
+            recovering = true
+            holdPos = live ? nil : at
+            spinner.startAnimating()
+            send("state", ["state": "buffering"])
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in self?.reopen() }
+            return true
+        }
+    }
+
+    private func reopen() {
+        guard !closed, recovering else { return }
+        let at = live ? 0 : (holdPos ?? lastGoodPos)
+        player.stop()
+        media = NativePlayerController.makeMedia(url, baseOptions, at: at, live: live, retry: retries)
+        player.media = media
+        restorePending = true
+        lastAdvance = Date()
+        player.play()
+    }
+
     private func tracks() -> [[String: Any]] {
+        // the container's own language code and track description (libVLC's track information, by stream id)
+        var info: [Int: (lang: String, desc: String)] = [:]
+        for case let d as [AnyHashable: Any] in media.tracksInformation {
+            guard let tid = (d[VLCMediaTracksInformationId] as? NSNumber)?.intValue else { continue }
+            info[tid] = ((d[VLCMediaTracksInformationLanguage] as? String) ?? "", (d[VLCMediaTracksInformationDescription] as? String) ?? "")
+        }
         var out: [[String: Any]] = []
         func add(_ type: String, _ names: [Any]?, _ idx: [Any]?, _ cur: Int32) {
             let n = names ?? [], i = idx ?? []
             for k in 0..<min(n.count, i.count) {
                 guard let num = i[k] as? NSNumber, num.intValue >= 0 else { continue }      // -1: the "Disabled" entry
-                let name = String(describing: n[k])
-                out.append(["id": num.intValue, "type": type, "lang": NativePlayerController.lang(name), "title": name,
-                            "on": num.int32Value == cur])
+                let name = String(describing: n[k]), x = info[num.intValue]
+                out.append(PlayerPolicy.entry(id: num.intValue, type: type, name: name, infoLang: x?.lang ?? "", desc: x?.desc ?? "",
+                                              on: num.int32Value == cur))
             }
         }
         add("audio", player.audioTrackNames as [Any]?, player.audioTrackIndexes as [Any]?, player.currentAudioTrackIndex)
@@ -318,18 +453,19 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     }
 
     // "Track 2 - [Hebrew]" / "English (AC3 5.1)" -> the part a person reads as the language
-    static func lang(_ name: String) -> String {
-        if let a = name.range(of: "["), let b = name.range(of: "]", range: a.upperBound..<name.endIndex) {
-            return String(name[a.upperBound..<b.lowerBound])
-        }
-        return name
+    static func lang(_ name: String) -> String { PlayerPolicy.bracketLang(name) }
+
+    private func readyInfo(_ list: [[String: Any]]) -> [String: Any] {
+        let size = player.videoSize
+        return ["dur": live ? 0 : duration, "w": Int(size.width), "h": Int(size.height), "tracks": list, "engine": "vlc",
+                "plan": PlayerPolicy.plan(cacheMs: PlayerPolicy.cacheMs(retry: retries), retry: retries)]
     }
 
     private func sendReady() {
         readySent = true
-        let size = player.videoSize
+        settleSubs()
         trackSig = signature()
-        send("ready", ["dur": live ? 0 : duration, "w": Int(size.width), "h": Int(size.height), "tracks": tracks()])
+        send("ready", readyInfo(tracks()))
         rebuildMenus()
     }
 
@@ -340,11 +476,22 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     private func refreshTracks() {
         let s = signature()
         if s == trackSig { return }
-        trackSig = s
+        settleSubs()
+        trackSig = signature()
         // the page learns new / changed tracks through a second 'ready' (nativeplay.js takes it as fresh metadata)
-        let size = player.videoSize
-        send("ready", ["dur": live ? 0 : duration, "w": Int(size.width), "h": Int(size.height), "tracks": tracks()])
+        send("ready", readyInfo(tracks()))
         rebuildMenus()
+    }
+
+    /// 24/12: one subtitle renderer. A track libVLC turned on by itself (a default flag) goes off until the page or the
+    /// viewer chooses (the page picks every subtitle, as on Android); after a reopen the chosen tracks come back.
+    private func settleSubs() {
+        if restorePending && player.numberOfAudioTracks + player.numberOfSubtitlesTracks > 0 {
+            restorePending = false
+            if let a = chosenAudio, a != Int(player.currentAudioTrackIndex) { player.currentAudioTrackIndex = Int32(a) }
+            if let t = chosenSub, t != Int(player.currentVideoSubTitleIndex) { player.currentVideoSubTitleIndex = Int32(t) }
+        }
+        if PlayerPolicy.autoSubOff(current: Int(player.currentVideoSubTitleIndex), chosen: subChosen) { player.currentVideoSubTitleIndex = -1 }
     }
 
     private func send(_ ev: String, _ extra: [String: Any]) {
@@ -394,7 +541,8 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     }
 
     private func pick(_ type: String, _ tid: Int) {
-        if type == "audio" { player.currentAudioTrackIndex = Int32(tid) } else { player.currentVideoSubTitleIndex = Int32(tid) }
+        if type == "audio" { chosenAudio = tid; player.currentAudioTrackIndex = Int32(tid) }
+        else { subChosen = true; chosenSub = tid; player.currentVideoSubTitleIndex = Int32(tid) }
         trackSig = ""          // the next tick reports the change to the page and redraws the menus
         poke()
     }
@@ -402,6 +550,7 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     private func poke() {
         hideAt = Date().addingTimeInterval(4)
         if controls.alpha < 1 { UIView.animate(withDuration: 0.2) { self.controls.alpha = 1 } }
+        placeCues()
     }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -409,13 +558,60 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         let p = g.location(in: view)
         if controls.alpha > 0, topBar.frame.contains(p) || bottomBar.frame.contains(p) { poke(); return }
-        if controls.alpha > 0 && player.isPlaying { hideAt = .distantPast; UIView.animate(withDuration: 0.2) { self.controls.alpha = 0 } }
+        if controls.alpha > 0 && player.isPlaying { hideAt = .distantPast; UIView.animate(withDuration: 0.2) { self.controls.alpha = 0 }; placeCues() }
         else { poke() }
+    }
+
+    // 24/12: the iPad pointer moving over the picture shows the controls
+    @objc private func hovered(_ g: UIHoverGestureRecognizer) {
+        if g.state == .began || g.state == .changed { poke() }
+    }
+
+    // ------------------------------------------------------------------ 24/12: game controllers
+    // The page's game pad keys (web: X / Y play, LB / RB / LT / RT seek, Start = menu) on this player: A / X / Y play /
+    // pause, B back, the pad's left / right and LB / RB 10 s, LT / RT 30 s, up / down / Menu the controls. While this
+    // view is up the page does not read the pads (bridge.js), so a press is never handled twice.
+    @objc private func padConnected(_ n: Notification) {
+        if let c = n.object as? GCController { attachPad(c) }
+    }
+
+    private func attachPad(_ c: GCController) {
+        guard !closed, let g = c.extendedGamepad, !pads.contains(where: { $0 === g }) else { return }
+        pads.append(g)
+        func on(_ b: GCControllerButtonInput?, _ f: @escaping () -> Void) {
+            b?.pressedChangedHandler = { [weak self] _, _, pressed in
+                guard pressed, let self = self, !self.closed else { return }
+                f()
+            }
+        }
+        on(g.buttonA) { [weak self] in self?.toggle() }
+        on(g.buttonX) { [weak self] in self?.toggle() }
+        on(g.buttonY) { [weak self] in self?.toggle() }
+        on(g.buttonB) { [weak self] in self?.back() }
+        on(g.dpad.left) { [weak self] in self?.skipBy(-10) }
+        on(g.dpad.right) { [weak self] in self?.skipBy(10) }
+        on(g.leftShoulder) { [weak self] in self?.skipBy(-10) }
+        on(g.rightShoulder) { [weak self] in self?.skipBy(10) }
+        on(g.leftTrigger) { [weak self] in self?.skipBy(-30) }
+        on(g.rightTrigger) { [weak self] in self?.skipBy(30) }
+        on(g.dpad.up) { [weak self] in self?.poke() }
+        on(g.dpad.down) { [weak self] in self?.poke() }
+        on(g.buttonMenu) { [weak self] in self?.poke() }
+    }
+
+    private func detachPads() {
+        for g in pads {
+            for b in [g.buttonA, g.buttonB, g.buttonX, g.buttonY, g.leftShoulder, g.rightShoulder, g.leftTrigger, g.rightTrigger,
+                      g.dpad.left, g.dpad.right, g.dpad.up, g.dpad.down, g.buttonMenu] as [GCControllerButtonInput] {
+                b.pressedChangedHandler = nil
+            }
+        }
+        pads = []
     }
 
     @objc private func toggle() {
         poke()
-        if player.isPlaying { pause() } else { play() }
+        if player.isPlaying || (recovering && !wantPaused) { pause() } else { play() }
     }
 
     @objc private func rew() { poke(); seek(to: max(0, (seekTarget ?? position) - 10)) }
@@ -440,17 +636,25 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     }
 
     @objc private func back() {
-        send("time", ["pos": position, "buffered": position, "playing": false])     // the last position, for resume
+        let p = recovering ? (holdPos ?? lastGoodPos) : (position > 0 ? position : lastGoodPos)
+        send("time", ["pos": p, "buffered": p, "playing": false])     // the last position, for resume
         let cb = onBack
         finish { cb?() }
     }
 
     // ------------------------------------------------------------------ commands of the page (nativeplay.js cmd)
-    func play() { wantPaused = false; player.play() }
-    func pause() { if player.isPlaying { player.pause() } else { wantPaused = true } }
+    func play() { wantPaused = false; userPaused = false; lastAdvance = Date(); if !recovering { player.play() } }
+    func pause() { userPaused = true; if player.isPlaying && !recovering { player.pause() } else { wantPaused = true } }
 
     func seek(to s: Double) {
         guard !live else { return }
+        if recovering {                                  // 24/12: the reopen starts there instead
+            holdPos = max(0, s)
+            send("time", ["pos": s, "buffered": s, "playing": !wantPaused])
+            send("state", ["state": "seeked"])
+            return
+        }
+        lastAdvance = Date()
         seekTarget = s
         player.time = VLCTime(int: Int32(max(0, min(s, 2_000_000)) * 1000))
         send("time", ["pos": s, "buffered": s, "playing": player.isPlaying])
@@ -470,6 +674,7 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
         case "subUrl":                                       // an external subtitle file (srt / ass / vtt) by address
             if let s = value as? String, let u = URL(string: s), let sc = u.scheme?.lowercased(), sc == "https" || sc == "http" {
                 extraSubs.append(u)
+                subChosen = true
                 _ = player.addPlaybackSlave(u, type: .subtitle, enforce: true)
                 trackSig = ""
             }
@@ -479,10 +684,38 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     }
 
     // the page's own subtitle lines (external / AI), mirrored from its .np-cues layer
-    func showCues(_ text: String) {
+    // 24/12: in the viewer's style of the page (web/subs.js cueCss: size, colour, box) and at the place they chose
+    func showCues(_ text: String, style: [String: Any] = [:]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         cueLabel.text = t.isEmpty ? nil : " " + t.replacingOccurrences(of: "\n", with: " \n ") + " "
         cueLabel.isHidden = t.isEmpty
+        let base: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 30 : 20
+        let k = CGFloat(PlayerPolicy.scale((style["size"] as? String) ?? ""))
+        cueLabel.font = UIFont.systemFont(ofSize: base * k, weight: .semibold)
+        if let c = PlayerPolicy.color((style["color"] as? String) ?? "") {
+            cueLabel.textColor = UIColor(red: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: max(0.4, CGFloat(c.a)))
+        } else { cueLabel.textColor = .white }
+        if let b = PlayerPolicy.color((style["bg"] as? String) ?? "") {
+            cueLabel.backgroundColor = UIColor(red: CGFloat(b.r), green: CGFloat(b.g), blue: CGFloat(b.b), alpha: CGFloat(b.a))
+        } else { cueLabel.backgroundColor = UIColor(white: 0, alpha: 0.45) }
+        cueShare = (style["pos"] as? NSNumber)?.doubleValue
+        placeCues()
+    }
+
+    private func defaultCueBottom() -> CGFloat { view.safeAreaInsets.bottom + 70 }
+
+    /// the viewer's place (a share of the height), above the bottom bar while the controls show
+    private func placeCues() {
+        guard let c = cueBottom, isViewLoaded else { return }
+        let h = Double(view.bounds.height), minimum = Double(view.safeAreaInsets.bottom) + 16
+        var b = CGFloat(PlayerPolicy.cueBottom(share: cueShare, height: h, minimum: minimum) ?? Double(defaultCueBottom()))
+        if controls.alpha > 0 { b = max(b, view.bounds.height - bottomBar.frame.minY + 10) }
+        if abs(c.constant + b) > 0.5 { c.constant = -b }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        placeCues()
     }
 
     func finish(_ then: (() -> Void)?) {
@@ -492,6 +725,8 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
         timer = nil
         nowPlaying?.stop()                                  // 23/12: the system's controls go back to WebKit / nobody
         nowPlaying = nil
+        detachPads()                                        // 24/12
+        NotificationCenter.default.removeObserver(self, name: .GCControllerDidConnect, object: nil)
         player.stop()
         player.drawable = nil
         if presentingViewController != nil { dismiss(animated: true) { then?() } } else { then?() }

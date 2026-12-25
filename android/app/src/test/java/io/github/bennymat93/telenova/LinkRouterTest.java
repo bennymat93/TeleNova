@@ -94,4 +94,24 @@ public class LinkRouterTest {
         assertEquals("", LinkRouter.gdState("a\"b"));
         assertEquals("", LinkRouter.gdState(null));
     }
+
+    // 24/12: the old WebView's early shell (MainActivity.bootScript, web/theme.js)
+    @Test public void bootScriptAddress() {
+        String H = "bennymat93.github.io";
+        assertTrue(LinkRouter.isBootScript("https", H, "/TeleNova/web/__tnapp/shell.js", H));
+        assertTrue(LinkRouter.isBootScript("https", H, "/TeleNova/__tnapp/shell.js", H));
+        assertFalse(LinkRouter.isBootScript("http", H, "/TeleNova/web/__tnapp/shell.js", H));
+        assertFalse(LinkRouter.isBootScript("https", "evil.example", "/TeleNova/web/__tnapp/shell.js", H));
+        assertFalse(LinkRouter.isBootScript("https", H, "/Other/__tnapp/shell.js", H));
+        assertFalse(LinkRouter.isBootScript("https", H, "/TeleNova/web/shell.js", H));
+        assertFalse(LinkRouter.isBootScript("https", H, "/TeleNova/../x/__tnapp/shell.js", H));
+        assertFalse(LinkRouter.isBootScript("https", H, null, H));
+    }
+
+    @Test public void bootKeyShape() {
+        java.util.Random r = new java.util.Random(7);
+        String a = LinkRouter.hexToken(r), b = LinkRouter.hexToken(r);
+        assertTrue(a.matches("[0-9a-f]{32}"));      // web/theme.js accepts [a-z0-9]{8,64} only
+        assertFalse(a.equals(b));
+    }
 }

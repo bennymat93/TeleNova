@@ -80,7 +80,7 @@ const code = async (p) => { try { await p; return 'resolved'; } catch (e) { retu
   ok(/ytPaths/.test(ab) && /JSONSerialization/.test(ab) && !/"[^"\n]*\|[^"\n]*"/.test(ab.split('ytPaths')[1].split('\n')[0]), 'iOS AdBlock YouTube paths, no | in rules');
   const aj = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/io/github/bennymat93/telenova/AdBlock.java'), 'utf8');
   ok(/YT_PATHS/.test(aj) && /"\/pagead\/"/.test(aj) && /ad_type=/.test(aj) && /"flashtalking\.com"/.test(aj), 'Android AdBlock: YouTube ad paths + iOS host list');
-  ok(/exact = \["ads\.dailymotion\.com"/.test(ab) && /tn-adblock-3/.test(ab), 'iOS AdBlock: Dailymotion ad hosts, new rule-list id');
+  ok(/exact = \["ads\.dailymotion\.com"/.test(ab) && /"tn-adblock-" *\+/.test(ab), 'iOS AdBlock: Dailymotion ad hosts, new rule-list id');
   ok(fs.readFileSync(path.join(ROOT, 'mac-app/Sources/AdBlock.swift'), 'utf8') === ab, 'Mac AdBlock = iOS AdBlock');
   for (const h of ['ios-app/Sources/HelperRelay.swift', 'android/app/src/main/java/io/github/bennymat93/telenova/HelperRelay.java'])
     ok(/www\.youtube\.com"[^\n]*\/youtubei\/v1\//.test(fs.readFileSync(path.join(ROOT, h), 'utf8')), h + ' allows /youtubei/v1/');

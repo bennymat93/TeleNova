@@ -276,3 +276,22 @@ directNative -> nativeplay attach(tg) -> NativePlayer -> TgServer -> TNNPlay.tgR
   `DlPinTest`). The PIN is asked once in a numeric dialog, kept in the private `upd` preferences, asked again after
   401 / 403; 429 shows "too many wrong PINs". SHA-256 check unchanged.
 - Apps from before this change still look for the old public file: they need one manual install of the new version.
+
+## 24/12 - web parity (everything of web 11.14.4-11.14.14 in the app)
+- **Old WebView (Chrome 69-86, no document-start scripts)**: the shell used to arrive by `evaluateJavascript` at
+  onPageStarted (often lost) and onPageFinished (after app.js had chosen its layout) - the CI's Android 9 built-in run saw
+  `"android": false`. Now `TNAndroidJ.boot()` (once per page load) gives the page's first plain script (`web/theme.js`) a key,
+  and `document.write` loads `__tnapp/shell.js?k=<key>`, answered by the app (`MainActivity.bootScript`, live or built-in,
+  never cached, only for the site's own referrer): shell.js + device.js run before every deferred script; the key is the
+  bridge token. `smoke.py` checks `early` on the built-in copy of the old emulators. Browsers / older apps: no change.
+- **Subtitle order** (`web/player.js` subsBuiltin waits 12 s for the app player's list): Media3 sends `ready` as soon as
+  the file's tracks are known (still buffering), and again on every real change (late HLS / CEA-608 track, size first
+  known; never twice the same, a live window's moving duration is ignored - `TrackPolicy`). The player selects **no text
+  track by itself** (text type disabled per item; only the page's `sub <id>` / `sub -1`); libVLC's own pick of a
+  "default" subtitle is undone until the page chooses. Unshowable text tracks are not listed; forced ones say "Forced".
+- **Keys**: Menu / game pad Start -> the page's `ContextMenu` (the focused card's menu); the app's menu when the page did not
+  use it (and under the official player / full screen). Info -> the page's `Info`.
+- **Device profile**: `ramMb` / `lowRam` (web/fit.js: full-depth TV presets go lite only at 2 GB or less).
+- **WebView**: renderer priority IMPORTANT while shown; off-screen pre-raster from 3 GB of RAM (`DeviceProfile.fullDepth`);
+  normal HTTP cache (the service worker caches); no layer type on the WebView.
+- **Page API**: `TeleNovaNative.version / build / webBuilt`; shell.js preconnects the AI Worker; libVLC ticks carry `net`.

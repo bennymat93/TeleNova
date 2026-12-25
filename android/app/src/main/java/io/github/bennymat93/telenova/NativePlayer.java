@@ -64,6 +64,13 @@ final class NativePlayer {
     private int id;
     private int seq;
     private boolean readySent, frameSent;
+    // 24/12 (owner: the strict subtitle order - the page waits up to 12 s for this player's track list): the last 'ready'
+    // the page got for this item (duration / size / tracks). A 'ready' goes out as soon as the file's tracks are known and
+    // again whenever any of it changes (a late HLS / CEA-608 track, the picture's size); never twice the same.
+    private String readySig;
+    // 24/12: the page chose a subtitle (or none) for this item: until then libVLC's own pick of a "default" track is undone
+    // (the page alone decides which subtitle shows - one renderer; Media3 selects no text track by itself, see open())
+    private boolean subPicked;
     private long t0;
     // 11.14.11 (owner 23/12, stalls): the state the page was last told (one event per real change; see stateNow), a quiet
     // network retry in progress (the page keeps its spinner meanwhile), when the last error was, the buffer of this item
@@ -159,11 +166,11 @@ final class NativePlayer {
                 @Override public void onError(String detail) {
                     ui.post(() -> { if (me == id) try { dispatch(new JSONObject().put("id", me).put("ev", "error").put("code", "ERROR_CODE_VLC").put("detail", detail)); } catch (Exception x) { /* no page */ } });
                 }
-                @Override public void onSize(int w0, int h0) { ui.post(() -> { if (me == id) { w = w0; h = h0; fit(); } }); }
+                @Override public void onSize(int w0, int h0) { ui.post(() -> { if (me == id) { w = w0; h = h0; fit(); if (v != null) sendReady(me); } }); }
                 @Override public void onFirstFrame() {
                     ui.post(() -> { if (me != id || frameSent) return; frameSent = true; sendReady(me); ev(me, "firstframe", "ms", System.currentTimeMillis() - t0); });
                 }
-                @Override public void onTracks() { ui.post(() -> { if (me == id && readySent) { readySent = false; sendReady(me); } }); }
+                @Override public void onTracks() { ui.post(() -> { if (me == id && v != null) { vlcNoAutoSub(); sendReady(me); } }); }
             });
         } catch (Throwable t) {                               // no libVLC for this ABI: Media3 goes on as before
             vlcBroken = true;
@@ -176,6 +183,8 @@ final class NativePlayer {
         root.addView(sv, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER));
         if (subs != null) subs.setCues(java.util.Collections.emptyList());
         readySent = frameSent = false;
+        readySig = null;                               // the same item, a new engine: its own track ids go to the page
+        vlcBytes0 = -1; vlcNet = 0;
         lastSt = null; retrying = false;
         v.volume(muted ? 0f : volume);
         v.open(curUri, curUa, curRef, live ? 0 : posMs, play);
@@ -359,8 +368,13 @@ final class NativePlayer {
         if (langs != null && langs.length() > 0) {
             String[] l = new String[Math.min(4, langs.length())];
             for (int i = 0; i < l.length; i++) l[i] = langs.optString(i, "");
-            p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setPreferredAudioLanguages(l).setPreferredTextLanguages(l).build());
+            p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setPreferredAudioLanguages(l).build());
         }
+        // 24/12 (owner's subtitle order, one renderer): no text track is selected by the player itself - the page reads the
+        // track list ('ready') and picks one (cmd sub <id>) or none (cmd sub -1). Before, the preferred text language made
+        // Media3 show a track of the file (a forced one too, or a picture track drawn here) before the page had decided.
+        p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build());
+        subPicked = false;
         liveRetries = 0;
         netRetries = 0;
         lastSt = null; retrying = false; lastErrAt = 0;
@@ -399,6 +413,7 @@ final class NativePlayer {
         });
         id = ++seq;
         readySent = frameSent = false;
+        readySig = null;
         w = h = 0;
         final int me = id;
         p.addListener(new Player.Listener() {
@@ -415,7 +430,7 @@ final class NativePlayer {
             // 11.14.11: play() / pause() of a player that is already READY changes no playback state, so the page never heard
             // "playing" after the subtitle hold let the film go (its spinner had only the 'time' ticks to go by)
             @Override public void onPlayWhenReadyChanged(boolean pwr, int reason) { if (me == id) host.nativeState(true, keepOn()); if (me == id && p != null && p.getPlaybackState() == Player.STATE_READY) stateNow(me); }
-            @Override public void onVideoSizeChanged(VideoSize vs) { if (me == id && vs.width > 0) { w = vs.width; h = vs.height; fit(); } }
+            @Override public void onVideoSizeChanged(VideoSize vs) { if (me == id && vs.width > 0) { w = vs.width; h = vs.height; fit(); sendReady(me); } }
             @Override public void onRenderedFirstFrame() {
                 if (me != id || frameSent) return;
                 frameSent = true;
@@ -427,8 +442,10 @@ final class NativePlayer {
                 // 11.4.0: a picture no decoder here can show (WMV3 / VC-1 / RealVideo in mkv/avi): libVLC instead of sound only
                 if (t.containsType(C.TRACK_TYPE_VIDEO) && !t.isTypeSupported(C.TRACK_TYPE_VIDEO, true) && p != null
                         && toVlc(me, p.getCurrentPosition(), p.getPlayWhenReady())) return;
-                if (readySent) { readySent = false; sendReady(me); }
+                sendReady(me);                                 // 24/12: the list as soon as it is known, and every change of it
             }
+            // 24/12: the duration may come just after the track list (the tracks wait for it in sendReady)
+            @Override public void onTimelineChanged(androidx.media3.common.Timeline tl, int reason) { if (me == id) sendReady(me); }
             @Override public void onCues(CueGroup g) {
                 if (me != id) return;
                 JSONArray l = new JSONArray();
@@ -510,7 +527,7 @@ final class NativePlayer {
             case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) p.setVolume(volume); break;
             case "mute": muted = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)); p.setVolume(muted ? 0f : volume); break;
             case "audio": pick(C.TRACK_TYPE_AUDIO, (int) num(value, -1)); break;
-            case "sub": pick(C.TRACK_TYPE_TEXT, (int) num(value, -1)); break;
+            case "sub": subPicked = true; pick(C.TRACK_TYPE_TEXT, (int) num(value, -1)); break;
             case "close": close(); break;
             default: break;
         }
@@ -525,7 +542,7 @@ final class NativePlayer {
             case "volume": volume = (float) Math.max(0, Math.min(1, num(value, 1))); if (!muted) v.volume(ducked ? volume * 0.25f : volume); break;
             case "mute": muted = Boolean.TRUE.equals(value) || "true".equals(String.valueOf(value)); v.volume(muted ? 0f : ducked ? volume * 0.25f : volume); break;
             case "audio": v.setAudio((int) num(value, -1)); break;
-            case "sub": v.setSpu((int) num(value, -1)); break;
+            case "sub": subPicked = true; v.setSpu((int) num(value, -1)); break;
             case "close": close(); break;
             default: break;
         }
@@ -607,6 +624,7 @@ final class NativePlayer {
         if (p == null) return;
         if (gi < 0) {
             p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(type, true).build());
+            if (type == C.TRACK_TYPE_TEXT && subs != null) subs.setCues(java.util.Collections.<Cue>emptyList());   // 24/12: 'sub -1' clears a picture line at once
             return;
         }
         List<Tracks.Group> gs = p.getCurrentTracks().getGroups();
@@ -616,35 +634,58 @@ final class NativePlayer {
     }
 
     private void sendReady(int me) {
+        if (me != id) return;
         if (v != null) { sendReadyVlc(me); return; }
-        if (readySent || p == null || p.getPlaybackState() == Player.STATE_IDLE) return;
-        if (p.getPlaybackState() != Player.STATE_READY && !frameSent) return;
-        readySent = true;
+        if (p == null) return;
+        int st = p.getPlaybackState();
+        if (st == Player.STATE_IDLE) return;
+        Tracks ts = p.getCurrentTracks();
+        long d = p.getDuration();
+        // 24/12: READY (or a frame) as before, and now also the moment the file's tracks are known - Media3 lists an MKV's /
+        // MP4's tracks and an HLS master's renditions once it has read the header, while it still BUFFERS the picture
+        // (a slow debrid start took longer than the page's 12 s wait for the list: the source search and the AI started
+        // beside a Hebrew track of the file)
+        if (!TrackPolicy.readyNow(st == Player.STATE_READY, frameSent, !ts.isEmpty(), d != C.TIME_UNSET, live)) return;
         try {
             JSONArray tr = new JSONArray();
-            List<Tracks.Group> gs = p.getCurrentTracks().getGroups();
+            List<Tracks.Group> gs = ts.getGroups();
             for (int i = 0; i < gs.size(); i++) {
                 Tracks.Group g = gs.get(i);
                 String type = g.getType() == C.TRACK_TYPE_AUDIO ? "audio" : g.getType() == C.TRACK_TYPE_TEXT ? "sub" : null;
                 if (type == null || g.length == 0) continue;
+                // 24/12: a text track no decoder here can show is not offered (the page would pick it and show nothing)
+                if ("sub".equals(type) && !g.isSupported()) continue;
                 Format f = g.getTrackFormat(0);
                 tr.put(new JSONObject().put("id", i).put("type", type).put("lang", f.language == null ? "" : f.language)
-                        .put("title", f.label == null ? "" : f.label).put("on", g.isSelected()));
+                        .put("title", TrackPolicy.title(f.label, (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0)).put("on", g.isSelected())
+                        .put("forced", (f.selectionFlags & C.SELECTION_FLAG_FORCED) != 0));
             }
-            long d = p.getDuration();
             VideoSize vs = p.getVideoSize();
             if (vs.width > 0) { w = vs.width; h = vs.height; }
+            double dur = d == C.TIME_UNSET ? 0 : d / 1000.0;
+            String sig = TrackPolicy.readySig(tr.toString(), dur, live, w > 0 && h > 0);
+            if (sig.equals(readySig)) return;
+            readySig = sig;
+            readySent = true;
             // 11.6.0: pics = its 'cues' events count the picture subtitles too (the page may then call a silent track empty)
-            dispatch(new JSONObject().put("id", me).put("ev", "ready").put("dur", d == C.TIME_UNSET ? 0 : d / 1000.0)
+            dispatch(new JSONObject().put("id", me).put("ev", "ready").put("dur", dur)
                     .put("w", w).put("h", h).put("tracks", tr).put("pics", true)
                     .put("engine", "media3").put("plan", plan == null ? "" : plan.toString()));
         } catch (Exception e) { /* no page */ }
     }
 
+    /** 24/12: libVLC turns on a subtitle the file marks "default" by itself; until the page has chosen, it is off again
+     *  (one renderer: the page decides; a libVLC track would be drawn under the page's own subtitle). */
+    private void vlcNoAutoSub() {
+        if (v == null || subPicked) return;
+        try { if (v.spuOn() >= 0) v.setSpu(-1); } catch (Throwable t) { /* no track list yet */ }
+    }
+
     /** libVLC tracks: the id is libVLC's own track id (what cmd audio / sub gives back) */
     private void sendReadyVlc(int me) {
-        if (readySent || v == null) return;
-        readySent = true;
+        if (v == null) return;
+        vlcNoAutoSub();
+        if (v.length() <= 0 && !live && !frameSent && !v.playing()) return;   // its first tracks come before the length
         try {
             JSONArray tr = new JSONArray();
             org.videolan.libvlc.MediaPlayer.TrackDescription[] au = v.audio(), sp = v.spu();
@@ -653,7 +694,12 @@ final class NativePlayer {
                 tr.put(new JSONObject().put("id", d.id).put("type", "audio").put("lang", "").put("title", d.name == null ? "" : d.name).put("on", d.id == ao));
             if (sp != null) for (org.videolan.libvlc.MediaPlayer.TrackDescription d : sp) if (d.id >= 0)
                 tr.put(new JSONObject().put("id", d.id).put("type", "sub").put("lang", "").put("title", d.name == null ? "" : d.name).put("on", d.id == so));
-            dispatch(new JSONObject().put("id", me).put("ev", "ready").put("dur", v.length() / 1000.0)
+            double dur = v.length() / 1000.0;
+            String sig = TrackPolicy.readySig(tr.toString(), dur, live, w > 0 && h > 0);
+            if (sig.equals(readySig)) return;
+            readySig = sig;
+            readySent = true;
+            dispatch(new JSONObject().put("id", me).put("ev", "ready").put("dur", dur)
                     .put("w", w).put("h", h).put("tracks", tr).put("engine", "vlc"));
         } catch (Exception e) { /* no page */ }
     }
@@ -663,7 +709,7 @@ final class NativePlayer {
             if (v != null) {
                 try {
                     dispatch(new JSONObject().put("id", id).put("ev", "time").put("pos", v.time() / 1000.0)
-                            .put("buffered", v.time() / 1000.0).put("playing", v.wantsPlay()).put("buf", v.buffering()));
+                            .put("buffered", v.time() / 1000.0).put("playing", v.wantsPlay()).put("buf", v.buffering()).put("net", vlcNetKbps()));
                 } catch (Exception e) { /* no page */ }
                 ui.postDelayed(this, 500);
                 return;
@@ -721,6 +767,16 @@ final class NativePlayer {
             int b = f.bitrate > 0 ? f.bitrate : f.averageBitrate > 0 ? f.averageBitrate : f.peakBitrate;
             return b > 0 ? b / 1000 : 0;
         } catch (Exception e) { return 0; }
+    }
+    // 24/12: libVLC's network rate for the stall line (Media3 has its bandwidth meter): bytes read over the last ~4 s
+    private long vlcBytes0 = -1, vlcAt0;
+    private int vlcNet;
+    private int vlcNetKbps() {
+        long b = v == null ? -1 : v.readBytes(), now = android.os.SystemClock.elapsedRealtime();
+        if (b < 0) return 0;
+        if (vlcBytes0 < 0 || b < vlcBytes0) { vlcBytes0 = b; vlcAt0 = now; return vlcNet; }
+        if (now - vlcAt0 >= 4000) { vlcNet = (int) Math.min(Integer.MAX_VALUE, (b - vlcBytes0) * 8 / Math.max(1, now - vlcAt0)); vlcBytes0 = b; vlcAt0 = now; }
+        return vlcNet;
     }
     /** what the line gives (kbit/s), Media3's own estimate of the reads so far */
     private int netKbps() {

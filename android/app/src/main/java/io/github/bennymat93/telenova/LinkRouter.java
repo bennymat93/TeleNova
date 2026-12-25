@@ -76,6 +76,18 @@ final class LinkRouter {
         return "https".equals(scheme) && "accounts.google.com".equals(host) && path != null && path.startsWith("/o/oauth2/");
     }
 
+    /** 24/12: the address an old WebView's page loads the app's shell from (MainActivity.bootScript, web/theme.js):
+     *  https://<the site>/TeleNova/<...>/__tnapp/shell.js - any page folder of the site (/TeleNova/web/ or /TeleNova/). */
+    static boolean isBootScript(String scheme, String host, String path, String siteHost) {
+        return "https".equals(scheme) && siteHost != null && siteHost.equals(host) && path != null
+                && path.startsWith("/TeleNova/") && path.endsWith("/__tnapp/shell.js") && !path.contains("..");
+    }
+
+    /** 24/12: a one-page-load key for the old WebView's bridge: 32 lower-case hex characters (web/theme.js checks the shape). */
+    static String hexToken(java.util.Random r) {
+        return String.format(Locale.ROOT, "%016x%016x", r.nextLong(), r.nextLong());
+    }
+
     /** A package that takes web links only to say that there is no browser: the "framework package stubs" of Android TV /
      *  Google TV (com.google.android.tv.frameworkpackagestubs) and Android Automotive (com.android.car.frameworkpackagestubs). */
     static boolean browserStub(String pkg) {

@@ -147,14 +147,34 @@ public class MainActivity extends Activity {
     /** addJavascriptInterface bridge for WebViews that have no WebMessageListener (Android 7-10 boxes, head units, Fire OS). */
     final class LegacyBridge {
         @android.webkit.JavascriptInterface public void post(final String tok, final String msg) {
-            if (tok == null || !tok.equals(bridgeTok) || tok.isEmpty()) return;
+            if (tok == null || tok.isEmpty() || !(tok.equals(bridgeTok) || tok.equals(bootTok))) return;
             ui.post(() -> { if (web != null && appPage()) onMessage(msg, jsReply); });
         }
         /** 22/12: the device profile while the page starts. An old WebView gets shell.js / device.js only once the page
          *  has loaded, after app.js chose its layout; this object is there from the first line of the page. Only the
          *  device class (no personal data), as device.js gives it later. */
         @android.webkit.JavascriptInterface public String device() { String j = deviceJson; return j == null ? "" : j; }
+        /** 24/12: an old WebView (no document-start scripts: Android 7-10 boxes, Chrome 69-86) ran the page's first
+         *  scripts with no app at all: shell.js came by evaluateJavascript at onPageStarted (often lost: it ran before the
+         *  new document) and at onPageFinished (after app.js had chosen its layout, after the subtitle order and the game
+         *  pad rule had looked for the app). The page's first plain script (web/theme.js) asks for a key here and loads
+         *  __tnapp/shell.js?k=<key> with document.write: shell.js + device.js then run before every deferred script.
+         *  One key per page load (frames that call this later get nothing), the key is the bridge token too. */
+        @android.webkit.JavascriptInterface public String boot() {
+            synchronized (bootLock) {
+                if (bootIssued) return "";
+                bootIssued = true;
+                bootKey = LinkRouter.hexToken(new java.security.SecureRandom());
+                return bootKey;
+            }
+        }
     }
+
+    // 24/12: the old-WebView boot key (LegacyBridge.boot): issued once per page load, served once, then the bridge token
+    private final Object bootLock = new Object();
+    private boolean bootIssued;
+    private String bootKey = "";
+    private volatile String bootTok = "";
 
     private static final class Save { File tmp; File dir; String name; OutputStream out; }
 
@@ -226,7 +246,10 @@ public class MainActivity extends Activity {
         if (BuildConfig.DEBUG) android.util.Log.i("TNDevice", deviceJson);     // debug builds only: emulator checks
         live = wantLive();
         // 11.14.x: "__tnNoBrowser": no browser app here (a car head unit, a Google TV): the Drive page offers the code sign-in only
-        shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + (hasBrowser() ? "" : "window.__tnNoBrowser=1;") + readAsset("shell.js");
+        shellJs = (Scanner.available(this) ? "window.__tnQr=1;" : "") + (hasBrowser() ? "" : "window.__tnNoBrowser=1;")
+                // 24/12: the app's version for the page (TeleNovaNative.version / build / webBuilt)
+                + "window.__tnAppVer=" + JSONObject.quote(BuildConfig.VERSION_NAME) + ";window.__tnAppCode=" + BuildConfig.VERSION_CODE
+                + ";window.__tnWebBuilt=" + JSONObject.quote(BuildConfig.WEB_VERSION) + ";" + readAsset("shell.js");
         deviceJs = readAsset("device.js");
         watchFold();
         if (HeartRate.available(this)) hr = new HeartRate(this, js -> { if (web != null) web.evaluateJavascript(js, null); });
@@ -808,6 +831,18 @@ public class MainActivity extends Activity {
         // "Android TV" makes the page choose its TV layout (remote-control navigation) on TV devices and boxes
         s.setUserAgentString(s.getUserAgentString() + (tv ? " Android TV" : "") + " TeleNovaApp/" + BuildConfig.VERSION_NAME + " BNStream/" + BuildConfig.VERSION_NAME);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);     // embedded players (trailers)
+        // 24/12 (owner: full design depth on Google TV / KM6, and speed): the service worker serves the site's files
+        // (sw.js, versioned cache) - the WebView's own HTTP cache stays in its normal mode (never cache-first: an old
+        // index.html would mix with new scripts). The renderer counts as important while the app is on the screen (the
+        // system takes it last when memory runs short; not when the app is behind another one), and from 3 GB of RAM it
+        // rasters the tiles just outside the screen too (rows that slide in on a remote's arrow are drawn already). The
+        // WebView keeps no layer type of its own: it is hardware-drawn with the window (android:hardwareAccelerated), and a
+        // hardware layer on it would add a second full-screen buffer over the native player's surface.
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        if (Build.VERSION.SDK_INT >= 26) {
+            try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true); } catch (Exception e) { /* older WebView: default */ }
+        }
+        if (profile != null && profile.fullDepth()) s.setOffscreenPreRaster(true);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
@@ -816,7 +851,9 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return serve(r); }
         });
         webMsg = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER);
-        if (!webMsg) web.addJavascriptInterface(new LegacyBridge(), "TNAndroidJ");
+        boolean docStart = webMsg && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT);
+        // 24/12: also where messages work but document-start scripts do not: its boot() brings shell.js in early
+        if (!webMsg || !docStart) web.addJavascriptInterface(new LegacyBridge(), "TNAndroidJ");
         if (webMsg) {
             WebViewCompat.addWebMessageListener(web, "TNAndroid", Collections.singleton(ORIGIN),
                     (view, message, sourceOrigin, isMainFrame, reply) -> {
@@ -824,7 +861,7 @@ public class MainActivity extends Activity {
                         if (isMainFrame && ORIGIN.equals(String.valueOf(sourceOrigin)) && appPage()) onMessage(message.getData(), reply::postMessage);
                     });
         }
-        if (webMsg && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        if (docStart) {
             WebViewCompat.addDocumentStartJavaScript(web, shellJs, Collections.singleton(ORIGIN));
             docStartScript = true;
             addDeviceScript();
@@ -837,6 +874,8 @@ public class MainActivity extends Activity {
     /** A request for the web folder of the site is answered from the APK (unless the site itself is shown). */
     private WebResourceResponse serve(WebResourceRequest r) {
         if (AdBlock.blocked(r.getUrl())) return AdBlock.empty();   // 6.7.7: ad / tracker hosts (AdBlock.java)
+        WebResourceResponse boot = bootScript(r);                  // 24/12: the old WebView's shell, live or built-in
+        if (boot != null) return boot;
         if (live) return null;
         Uri u = r.getUrl();
         String p = u.getPath();
@@ -856,6 +895,32 @@ public class MainActivity extends Activity {
         }
         try { return respond(mime(rel), getAssets().open("web/" + rel)); }
         catch (IOException e) { return plain(404, "Not Found"); }
+    }
+
+    /** 24/12: GET https://<site>/TeleNova/.../__tnapp/shell.js?k=<the key boot() gave> -> shell.js + device.js with the key
+     *  as the bridge token; any other key (or a second ask) -> an empty script. null: not this address. */
+    private WebResourceResponse bootScript(WebResourceRequest r) {
+        Uri u = r.getUrl();
+        String p = u.getPath();
+        if (!LinkRouter.isBootScript(u.getScheme(), u.getHost(), p, HOST) || !"GET".equalsIgnoreCase(r.getMethod())) return null;
+        String k = u.getQueryParameter("k"), body = "";
+        // a frame of another site (a trailer's player) that asked boot() first gets nothing: the script is the site's own
+        String ref = null;
+        try { Map<String, String> rh = r.getRequestHeaders(); if (rh != null) for (Map.Entry<String, String> en : rh.entrySet()) if ("referer".equalsIgnoreCase(en.getKey())) ref = en.getValue(); }
+        catch (Exception e) { ref = null; }
+        boolean own = ref == null || ref.isEmpty() || HOST.equals(Uri.parse(ref).getHost());
+        synchronized (bootLock) {
+            if (own && k != null && !k.isEmpty() && k.equals(bootKey)) {
+                bootKey = "";                                     // served once
+                bootTok = k;
+                body = "window.__tnTok='" + k + "';window.__tnShellEarly=1;" + shellJs + "\n;" + deviceScriptText();
+            }
+        }
+        Map<String, String> h = new HashMap<>();
+        h.put("Cache-Control", "no-store");
+        try {
+            return new WebResourceResponse("text/javascript", "utf-8", 200, "OK", h, new ByteArrayInputStream(body.getBytes("UTF-8")));
+        } catch (java.io.UnsupportedEncodingException e) { return null; }
     }
 
     private static WebResourceResponse respond(String mime, InputStream in) {
@@ -933,6 +998,7 @@ public class MainActivity extends Activity {
 
         @Override public void onPageStarted(WebView v, String url, Bitmap icon) {
             pageReady = false;
+            synchronized (bootLock) { bootIssued = false; }       // 24/12: the next page load may ask for its boot key
             pageAudio = false;                                // a new document: its audio says so itself
             cancelRelays();                                   // requests of the document that is gone
             abortSaves();
@@ -1257,6 +1323,14 @@ public class MainActivity extends Activity {
             } else if (e.getAction() == KeyEvent.ACTION_UP && !backLong && !e.isCanceled()) goBack();
             return true;
         }
+        // 24/12: Menu / a game pad's Start = the page's ContextMenu (the focused card's menu, as a long press does); the app's
+        // own menu when the page has none there (and always under the official player / a full-screen view). Info = the
+        // page's Info (the player shows its controls). Before, Menu always opened the app's menu and Info did nothing.
+        String pk = RemoteKeys.pageKey(k);
+        if (pk != null && web != null && customView == null && !(official != null && official.isOpen())) {
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) pageKeyOrMenu(pk);
+            return true;
+        }
         if (k == KeyEvent.KEYCODE_MENU) {
             if (e.getAction() == KeyEvent.ACTION_UP) showMenu();
             return true;
@@ -1339,6 +1413,15 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_MEDIA_REWIND: nplay.seekBy(-10); break;
             default: nplay.cmd(pid, nplay.wantsPlay() ? "pause" : "play", null); break;   // play / pause, headset hook
         }
+    }
+
+    /** 24/12: a key under the page's own name to the focused element; "ContextMenu" the page did not use -> the app's menu. */
+    private void pageKeyOrMenu(final String name) {
+        if (web == null) return;
+        if (!web.hasFocus()) web.requestFocus();
+        String js = "(function(){try{var t=document.activeElement||document.body;if(!t)return 0;var ev=new KeyboardEvent('keydown',{key:"
+                + JSONObject.quote(name) + ",bubbles:true,cancelable:true});return t.dispatchEvent(ev)?0:1}catch(e){return -1}})()";
+        web.evaluateJavascript(js, r -> { if ("ContextMenu".equals(name) && !"1".equals(r) && !isFinishing()) showMenu(); });
     }
 
     private void pageMediaKey(String name) {

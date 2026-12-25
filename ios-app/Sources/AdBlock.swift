@@ -40,13 +40,26 @@ enum AdBlock {
         return s
     }
 
+    // 24/12 (start speed): the compiled list is kept by WebKit under an id that carries a checksum of the rules, so a
+    // start looks it up (instant) instead of compiling it again; a build with other rules gets a new id and compiles once
+    static var identifier: String {
+        var h: UInt32 = 5381
+        for b in json.utf8 { h = (h &* 33) ^ UInt32(b) }
+        return "tn-adblock-" + String(h, radix: 16)
+    }
+
     static func install(on web: WKWebView) {
-        WKContentRuleListStore.default()?.compileContentRuleList(forIdentifier: "tn-adblock-3",
-                                                                 encodedContentRuleList: json) { [weak web] list, err in
+        guard let store = WKContentRuleListStore.default() else { return }
+        let id = identifier, rules = json
+        let add: (WKContentRuleList?, Error?) -> Void = { [weak web] list, err in
             DispatchQueue.main.async {
                 if let l = list { web?.configuration.userContentController.add(l) }
                 else if let e = err { NSLog("TeleNova adblock: \(e)") }
             }
+        }
+        store.lookUpContentRuleList(forIdentifier: id) { found, _ in
+            if let l = found { add(l, nil); return }
+            store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: rules, completionHandler: add)
         }
     }
 }

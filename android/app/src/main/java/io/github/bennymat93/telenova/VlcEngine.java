@@ -101,6 +101,18 @@ final class VlcEngine {
     long time() { return Math.max(0, mp.getTime()); }
     long length() { return Math.max(0, mp.getLength()); }
     boolean hasVideo() { return mp.getVideoTracksCount() > 0; }
+    /** 24/12: bytes read from the source so far (libVLC's input statistics; -1 = not known): the stall line's network rate
+     *  (web/player.js stallLine 'net', as Media3's bandwidth estimate gives it). */
+    long readBytes() {
+        org.videolan.libvlc.interfaces.IMedia m = null;
+        try {
+            m = mp.getMedia();                                  // retained: released below
+            org.videolan.libvlc.interfaces.IMedia.Stats st = m == null ? null : m.getStats();
+            return st == null ? -1 : st.readBytes & 0xffffffffL;
+        } catch (Throwable t) { return -1; }
+        finally { if (m != null) try { m.release(); } catch (Throwable t) { /* gone */ } }
+    }
+
     void windowSize(int w, int h) { if (w > 0 && h > 0) mp.getVLCVout().setWindowSize(w, h); }
 
     /** tracks as {id, name, on}; id -1 = "off" is left out */

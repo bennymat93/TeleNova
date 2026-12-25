@@ -46,6 +46,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var videoW = 0, videoH = 0
     private var lockLandscape = false
     private var fullscreenObs: NSKeyValueObservation?
+    // 24/12: the page's player fills the whole screen (iPhone: .pl-root.pl-fill instead of the system player, so the page's
+    // subtitles and AI lines stay on the picture) - bridge.js op "fill"; the app then gives the page the whole screen
+    private var pageFill = false
 
     private let selftest = ProcessInfo.processInfo.arguments.contains("-selftest")
     private let forceOffline = ProcessInfo.processInfo.arguments.contains("-forceOffline")
@@ -56,7 +59,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
     // iPad: the page's wide layout puts its logo in the top corner, under the clock - so no status bar there
     override var prefersHomeIndicatorAutoHidden: Bool { playing }
-    override var prefersStatusBarHidden: Bool { UIDevice.current.userInterfaceIdiom == .pad || lockLandscape }
+    override var prefersStatusBarHidden: Bool { UIDevice.current.userInterfaceIdiom == .pad || lockLandscape || pageFill }
     // V10: an iPhone turns sideways for a landscape video in full screen (profile policy "landscape-on-play");
     // otherwise the Info.plist set (iPhone: no upside down; iPad: all four, needed for Split View / Stage Manager)
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -156,13 +159,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                                 width: tgWidth, height: 50)
         let top = view.safeAreaInsets.top
         statusShade.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: top)
-        statusShade.isHidden = top < 1
+        statusShade.isHidden = top < 1 || pageFill
         offlineBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: top + 34)
+        offlineBar.alpha = pageFill ? 0 : 1
         // The page starts BELOW the status bar (and below the offline bar when it shows). Nothing of the page can
         // then end up behind the clock - the page's header with its back button always sits under it. (Before, the
         // page ran under the status bar and its header was hidden there on some screens of a real iPhone.)
         // The web view's own top safe area becomes 0 by itself, so the page adds no padding of its own.
-        let barHeight: CGFloat = offlineBar.isHidden ? top : top + 34
+        // 24/12: the page's player fills the screen (pageFill): the whole screen, the page keeps out of the notch itself
+        let barHeight: CGFloat = pageFill ? 0 : (offlineBar.isHidden ? top : top + 34)
         let frame = CGRect(x: 0, y: barHeight, width: view.bounds.width, height: view.bounds.height - barHeight)
         if webView.frame != frame { webView.frame = frame }
         offlineBar.contentEdgeInsets = UIEdgeInsets(top: top, left: 12, bottom: 0, right: 12)
@@ -216,7 +221,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func updateOrientationLock() {
         var want = false
         if #available(iOS 16.0, *), let wv = webView, playing {
-            let fs = wv.fullscreenState == .inFullscreen || wv.fullscreenState == .enteringFullscreen
+            // 24/12: also the page's own full screen (pageFill) and the app's own player (a full-screen view)
+            let fs = wv.fullscreenState == .inFullscreen || wv.fullscreenState == .enteringFullscreen || pageFill || nplayer != nil
             want = fs && currentProfile().fullscreenOrientation(videoW: videoW, videoH: videoH) == DeviceProfile.orientLandscape
         }
         guard want != lockLandscape else { return }
@@ -224,6 +230,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         setNeedsStatusBarAppearanceUpdate()
         if #available(iOS 16.0, *) {
             setNeedsUpdateOfSupportedInterfaceOrientations()
+            nplayer?.setNeedsUpdateOfSupportedInterfaceOrientations()
             if want, let scene = view.window?.windowScene {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { _ in /* the system said no: stays */ }
             }
@@ -278,6 +285,32 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             self.offlineBar.isHidden = false
             self.view.setNeedsLayout()
             self.webView.load(URLRequest(url: url))
+            self.probeLive()
+        }
+    }
+
+    // 24/12: the copy inside the app is the fallback of a moment (no network at the first start, the site answering 5xx).
+    // It has its own storage and the web version of the build, so while the line is up the live site is asked every
+    // minute (one small file, no cache) and the app goes back to it as soon as it answers (autoLive waits while the page
+    // is busy). Before, only a change of the network or a return to the foreground brought the live site back.
+    private var probing = false
+    private func probeLive() {
+        guard mode == .local, !forceOffline, !probing else { return }
+        probing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+            guard let self = self else { return }
+            self.probing = false
+            guard self.mode == .local else { return }
+            guard self.online, let u = URL(string: WebViewController.site.absoluteString + "version.js") else { self.probeLive(); return }
+            var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+            r.httpMethod = "HEAD"
+            URLSession.shared.dataTask(with: r) { [weak self] _, resp, _ in
+                DispatchQueue.main.async {
+                    guard let self = self, self.mode == .local else { return }
+                    if (resp as? HTTPURLResponse)?.statusCode == 200 { self.autoLive() }
+                    self.probeLive()
+                }
+            }.resume()
         }
     }
 
@@ -495,20 +528,35 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         closeNativePlayer()
         setPlaying(false)
+        setPageFill(false)
         webView.reload()
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         closeNativePlayer()                              // 11.4.0: a new document cannot drive the app's own player
         if playing { setPlaying(false) }
+        setPageFill(false)                               // 24/12: a new document has no full-screen player
         pushDevice(force: true)                          // the new document has the profile of its document start
+    }
+
+    // 24/12: the page's player fills the screen (iPhone, instead of the system player that showed no page subtitles):
+    // no status bar, no strip above the page, no floating button; a landscape film turns the iPhone sideways
+    private func setPageFill(_ on: Bool) {
+        guard on != pageFill else { return }
+        pageFill = on
+        menuButton.alpha = on ? 0 : 0.7
+        menuButton.isUserInteractionEnabled = !on
+        webView.scrollView.refreshControl?.isEnabled = !on && !playing && !keyboardUp
+        setNeedsStatusBarAppearanceUpdate()
+        view.setNeedsLayout()
+        updateOrientationLock()
     }
 
     // 6.5: while a video plays the screen stays awake, the home indicator hides and pull-to-refresh is off
     private func setPlaying(_ on: Bool) {
         playing = on
         UIApplication.shared.isIdleTimerDisabled = on
-        webView.scrollView.refreshControl?.isEnabled = !on && !keyboardUp
+        webView.scrollView.refreshControl?.isEnabled = !on && !keyboardUp && !pageFill
         setNeedsUpdateOfHomeIndicatorAutoHidden()
         if !on { videoW = 0; videoH = 0 }
         updateOrientationLock()
@@ -669,7 +717,13 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 if name == "close" { nplayer = nil; setPlaying(false) }
             }
             replyHandler(true, nil)
-        case "npCues": nplayer?.showCues((body["text"] as? String) ?? ""); replyHandler(true, nil)
+        case "npCues": nplayer?.showCues((body["text"] as? String) ?? "", style: (body["style"] as? [String: Any]) ?? [:]); replyHandler(true, nil)
+        // 24/12: the page's player fills the screen (bridge.js watches .pl-root.pl-fill)
+        case "fill": setPageFill((body["on"] as? Bool) ?? false); replyHandler(true, nil)
+        // 24/12: voice search (web/device.js TeleNovaNative.voice): the words heard, or null
+        case "voice":
+            if selftest || !canPresentNow { replyHandler(NSNull(), nil); return }
+            VoiceSearch.shared.listen(lang: (body["lang"] as? String) ?? "he", from: self) { replyHandler($0 ?? NSNull(), nil) }
         default: replyHandler(nil, "unknown op")
         }
     }
@@ -733,6 +787,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let p = NativePlayerController(id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
             p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: AirPods / car / lock screen next, previous, stop
+            // 24/12: the same orientation rule as the page's full screen (a landscape film turns an iPhone sideways)
+            p.orientations = { [weak self] in self?.supportedInterfaceOrientations ?? .allButUpsideDown }
             p.onBack = { [weak self] in
                 self?.setPlaying(false)
                 // the page's own Back: its player closes (popstate) and detaches this one (cmd close: already gone)
@@ -741,6 +797,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let show = { [weak self] in
                 guard let self = self else { return }
                 self.nplayer = p
+                self.videoW = 0; self.videoH = 0
                 self.setPlaying(true)
                 self.present(p, animated: true)
                 done(["id": id])
@@ -782,6 +839,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard JSONSerialization.isValidJSONObject(d), let data = try? JSONSerialization.data(withJSONObject: d),
               let json = String(data: data, encoding: .utf8) else { return }
         if (d["ev"] as? String) == "ended" || (d["ev"] as? String) == "error" { setPlaying(false) }
+        // 24/12: the film's size decides the orientation rule (a portrait video stays upright)
+        if (d["ev"] as? String) == "ready", let w = (d["w"] as? NSNumber)?.intValue, let h = (d["h"] as? NSNumber)?.intValue,
+           w > 0, h > 0, w != videoW || h != videoH {
+            videoW = w; videoH = h
+            updateOrientationLock()
+        }
         webView.evaluateJavaScript("try{window.dispatchEvent(new CustomEvent('tn-nplayer',{detail:" + json + "}))}catch(e){}",
                                    completionHandler: nil)
     }
@@ -1100,7 +1163,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         keyboardUp = n.name == UIResponder.keyboardWillShowNotification
         menuButton.alpha = keyboardUp ? 0 : 0.7
         menuButton.isUserInteractionEnabled = !keyboardUp
-        webView.scrollView.refreshControl?.isEnabled = !keyboardUp && !playing
+        webView.scrollView.refreshControl?.isEnabled = !keyboardUp && !playing && !pageFill
         webView.scrollView.alwaysBounceVertical = !keyboardUp
         updateTgButton()
         // iOS pushes the page up to show a field above the keyboard and does not always put it back: the page's
@@ -1211,6 +1274,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
           await BNNative.clipWrite('bn-clip-test-61');
           out.clipRoundTrip = (await navigator.clipboard.readText()) === 'bn-clip-test-61';
           location.hash = '#/hub'; await wait(2500);
+          // 24/12: voice search (VoiceSearch.swift): the page shows its microphone where TeleNovaNative.voice exists
+          out.voiceApi = typeof window.TeleNovaNative.voice === 'function';
+          out.micButton = !!document.getElementById('qvoice');
           const inp = document.querySelector('#view input[type=search], #view input[type=text], .top input');
           if (inp) { inp.focus(); inp.click(); }
           await wait(1200);
@@ -1236,6 +1302,15 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             out.oskPasted = inp ? inp.value.indexOf('bn-clip-test-61') >= 0 : false;
           }
         } catch (e) { out.oskError = String(e); }
+        // 24/12: the page's full screen on iPhone (.pl-root.pl-fill): the app gives the page the whole screen and back
+        try {
+          out.fillApi = typeof window.TeleNovaNative.fill === 'function';
+          const h0 = innerHeight, d = document.createElement('div');
+          d.className = 'pl-root pl-fill'; document.body.appendChild(d);
+          await wait(900); const h1 = innerHeight;
+          d.remove(); await wait(900);
+          out.fill = {before: h0, during: h1, after: innerHeight, grew: h1 > h0, back: innerHeight === h0};
+        } catch (e) { out.fillError = String(e); }
         out.tgShims = typeof self.dropPending === 'function' && typeof self.setFlood === 'function';
         try { self.dropPending(); self.setFlood(0); out.tgShimsRun = true; } catch (e) { out.tgShimsRun = String(e); }
         try {

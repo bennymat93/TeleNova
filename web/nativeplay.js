@@ -156,8 +156,15 @@
         if (d.pics === true) st.picsKnown = true;        // 11.6.0: its 'cues' report picture subtitles too (cueSeen)
         if (d.engine) st.engine = String(d.engine).slice(0, 12);
         if (d.plan) st.plan = String(d.plan).slice(0, 24);
+        // 24/12: the Android app now sends 'ready' as soon as the tracks are known and again when the picture's size or the
+        // duration becomes known; only the first one and a changed track list (a late track) are fresh metadata - the
+        // page's metadata handler puts a Telegram part back to its start place (player.js seqOf), never mid-film
+        const trKey = st.tracks.map((x) => [x.type, x.id, x.lang, x.title].join('\u0001')).join('\u0002');
+        const fresh = st.ready < 1 || trKey !== st.trKey;
+        st.trKey = trKey;
         if (st.ready < 1) st.ready = 1;
-        fire('durationchange'); fire('loadedmetadata');
+        fire('durationchange');
+        if (fresh) fire('loadedmetadata');
       } else if (d.ev === 'firstframe') {
         st.ready = 4; st.shown = true;
         fire('loadeddata'); fire('canplay');

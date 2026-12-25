@@ -221,6 +221,7 @@ JS_READY = """
 for (let i = 0; i < 120; i++) { if (window.TN && TN.tg && document.body && document.body.innerText.length > 20) break; await new Promise(r => setTimeout(r, 500)); }
 return {ready: !!(window.TN && TN.tg), web: self.WEB_VERSION || '', android: window.TeleNovaAndroid === true,
         native: !!window.TeleNovaNative, shell: !!(window.TNShell && TNShell.android), ua: navigator.userAgent,
+        early: !!window.__tnShellEarly, appVer: (window.TeleNovaNative && TeleNovaNative.version) || '',
         dataShell: document.documentElement.getAttribute('data-shell') || '', dev: document.documentElement.getAttribute('data-dev') || '',
         bigint: typeof BigInt === 'function', ws: typeof WebSocket === 'function', w: innerWidth, h: innerHeight};
 """
@@ -392,6 +393,12 @@ def main():
         page = Page(devtools(pid), pid)
         r = page.js(JS_READY, 90)
         check("page loads in the app", r.get("ready") and r.get("android"), r)
+        # 24/12: an old WebView (Chrome 69 on the Android 7 / 9 images: no document-start scripts) gets the app's shell from the
+        # page's first plain script (web/theme.js -> TNAndroidJ.boot -> __tnapp/shell.js), before app.js - not after the load.
+        # Checked on the built-in copy (web/ of this commit); the live site has it once that web version is published.
+        cm = re.search(r"Chrome/(\d+)", str(r.get("ua", "")))
+        if BUNDLED and cm and int(cm.group(1)) < 80:
+            check("old WebView: the app's shell runs before the page's scripts", r.get("early") and r.get("shell"), {"early": r.get("early"), "ua": r.get("ua")})
         if BUNDLED:
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web", "version.js"), encoding="utf-8") as f:
                 want = re.search(r"WEB_VERSION\s*=\s*'([^']+)'", f.read()).group(1)

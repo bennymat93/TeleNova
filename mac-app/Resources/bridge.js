@@ -182,12 +182,18 @@
     var html = String(el.innerHTML || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '');
     return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
   }
+  // 24/12: with the viewer's subtitle style of the page (web/subs.js cueCss: size / colour / box), as on iOS
+  function cueStyle() {
+    var o = {};
+    try { var S = self.TNSubs, c = S && typeof S.cueCss === 'function' ? S.cueCss() : null; if (c) { o.size = String(c.size || ''); o.color = String(c.color || ''); o.bg = String(c.bg || ''); } } catch (e) { /* no style */ }
+    return o;
+  }
   function mirrorCues() {
     if (npOpenId == null) return;
-    var t = cueText();
-    if (t === lastCue) return;
-    lastCue = t;
-    try { mh.postMessage({op: 'npCues', text: t}).catch(function () {}); } catch (e) { /* old app */ }
+    var t = cueText(), st = cueStyle(), key = t + '|' + JSON.stringify(st);
+    if (key === lastCue) return;
+    lastCue = key;
+    try { mh.postMessage({op: 'npCues', text: t, style: st}).catch(function () {}); } catch (e) { /* old app */ }
   }
   TNN.player._cueText = cueText;                    // (tests)
   setInterval(mirrorCues, 200);

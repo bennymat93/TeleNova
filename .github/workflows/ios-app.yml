@@ -97,6 +97,10 @@ jobs:
           bash ios-app/make_samples.sh ios-app/build/web
       - name: Build for the simulator
         run: bash ios-app/build.sh sim "$SIM_PHONE"
+      # 24/12: the pure rules (device profile, phone remote, the app player's PlayerPolicy) as XCTest on the simulator;
+      # reported, never a stop for the IPA (look for "Executed N tests" / the warning)
+      - name: Unit tests
+        run: bash ios-app/build.sh test "$SIM_PHONE" || echo "::warning::iOS unit tests failed (ios-app/build/xcodebuild-test.log)"
       - name: Run in the simulator (self-test and screenshots)
         run: |
           OUT="$PWD/ios-app/build/out"; mkdir -p "$OUT"

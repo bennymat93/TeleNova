@@ -78,6 +78,20 @@
     if (!put()) document.addEventListener('DOMContentLoaded', put);
     else document.addEventListener('DOMContentLoaded', put);      // a parser that rebuilt <head> after document start
   })();
+  // ---- 24/12 (speed): the AI Worker's connection opened while the page starts (DNS + TLS before the first subtitle,
+  // status or library call; web/subengine.js WK_BUILTIN). A hint only: nothing is sent, an unused one closes by itself.
+  (function () {
+    var WK = 'https://telenova-helper.hmi-analyzer.workers.dev';
+    function hint() {
+      var h = document.head || document.documentElement;
+      if (!h || document.getElementById('tn-shell-pc')) return !!h;
+      var l = document.createElement('link');
+      l.id = 'tn-shell-pc'; l.rel = 'preconnect'; l.href = WK; l.crossOrigin = 'anonymous';
+      h.appendChild(l);
+      return true;
+    }
+    try { if (!hint()) document.addEventListener('DOMContentLoaded', hint); } catch (e) { /* a hint only */ }
+  })();
   bridge();    // wires the answers now (and creates window.TNAndroid on an old WebView before device.js looks for it)
   function post(o) { var B = bridge(); if (B) { try { B.postMessage(JSON.stringify(o)); } catch (e) {} } }
   function ask(o) {
@@ -376,6 +390,11 @@
   window.TeleNovaNative = {
     helper: HELPER,
     platform: 'android',
+    // 24/12: the app's own version (versionName / versionCode) and the web copy built into it - the page had only the
+    // user agent's TeleNovaApp/<version> (fault log, remote log, "what's new")
+    version: String(window.__tnAppVer || ''),
+    build: Number(window.__tnAppCode) || 0,
+    webBuilt: String(window.__tnWebBuilt || ''),
     // 11.14.x: no browser app on this device (MainActivity.hasBrowser): Google's sign-in page cannot open, so the
     // Drive page (web/gdrive.js) offers the sign-in with a code only
     noBrowser: !!window.__tnNoBrowser,

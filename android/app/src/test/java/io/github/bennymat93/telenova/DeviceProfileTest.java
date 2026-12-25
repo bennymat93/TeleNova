@@ -255,6 +255,19 @@ public class DeviceProfileTest {
         assertFalse(DeviceProfile.classify(s).toJson().contains("</script>"));
     }
 
+    // 24/12: web/fit.js reads ramMb / lowRam (a full-depth TV preset turns lite on at 2 GB or less)
+    @Test public void jsonCarriesMemory() throws Exception {
+        DeviceProfile.Signals s = parse(FIXTURES[54], cols(FIXTURES[54]));
+        s.ramMb = 3800; s.lowRam = false;
+        JSONObject j = new JSONObject(DeviceProfile.classify(s).toJson());
+        assertEquals(3800, j.getLong("ramMb"));
+        assertFalse(j.getBoolean("lowRam"));
+        assertTrue(DeviceProfile.fullDepthMemory(2850, false));     // a 3 GB box
+        assertFalse(DeviceProfile.fullDepthMemory(1900, false));    // a 2 GB box
+        assertFalse(DeviceProfile.fullDepthMemory(8000, true));     // Android's low-RAM flag wins
+        assertFalse(DeviceProfile.fullDepthMemory(0, false));       // unknown
+    }
+
     @Test public void heartRateParse() throws Exception {
         // flags 0x16: uint8 HR, contact supported + detected, RR present; HR 61, RR 1024/1024 s = 1000 ms
         JSONObject j = new JSONObject(HrParse.json(new byte[]{0x16, 61, 0x00, 0x04}, -1));

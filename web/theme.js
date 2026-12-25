@@ -8,6 +8,17 @@
    with values derived from the classic palette), so it stays exactly as it was.
    Storage: localStorage 'bn_theme_pack' (JSON string, synced across devices - see twins), 'bn_theme_v8' (migration
    done marker, device-local). Light source of every 3D effect: top-left, never mirrored in RTL. */
+// 24/12: the Android app on an old WebView (Android 7-10 boxes, Chrome 69-86: no document-start scripts) offers
+// TNAndroidJ.boot(); its shell then runs here, before every deferred script (before, it came only after the page had
+// loaded, so app.js, the subtitle order and the game pad rule saw no app). Browsers and older apps: nothing happens.
+(function () {
+  try {
+    if (typeof window === 'undefined' || window.__tnShell || !window.TNAndroidJ || typeof window.TNAndroidJ.boot !== 'function') return;
+    if (document.readyState !== 'loading') return;
+    var k = String(window.TNAndroidJ.boot() || '');
+    if (/^[a-z0-9]{8,64}$/.test(k)) document.write('<script src="__tnapp/shell.js?k=' + k + '"><\/script>');
+  } catch (e) { /* the app injects its shell later, as before */ }
+})();
 (function (root) {
   'use strict';
   // 11.5.2: a remote is in use (TV shell, D-pad device, or app.js saw remote keys): the app's focus walk moves, not the radio arrows

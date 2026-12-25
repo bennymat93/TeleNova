@@ -63,6 +63,17 @@ final class RemoteKeys {
         }
     }
 
+    /** 24/12: keys the PAGE answers under its own name (KeyboardEvent.key), sent to it by the app: Menu and a game pad's
+     *  Start = "ContextMenu" (the focused item's menu, web/app.js menuKey; the app's own menu when the page has none there),
+     *  Info = "Info" (the player's controls and details, web/player.js). null = not one. */
+    static String pageKey(int k) {
+        switch (k) {
+            case KeyEvent.KEYCODE_MENU: case KeyEvent.KEYCODE_BUTTON_START: return "ContextMenu";
+            case KeyEvent.KEYCODE_INFO: return "Info";
+            default: return null;
+        }
+    }
+
     static boolean isArrow(int k) {
         return k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
     }

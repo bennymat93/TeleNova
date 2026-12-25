@@ -48,7 +48,12 @@
     'html.tnios[data-shell="phone"] .tabs{height:calc(50px + var(--safe-b))}',
     'html.tnios[data-shell="phone"] .tab svg,html.tnios[data-shell="phone"] .tab .ico{width:22px;height:22px}',
     'html.tnios.hdr-hide .top{transform:none!important}',
-    'html.tnios[data-shell="phone"] .top{padding-left:6px;padding-right:6px}'
+    'html.tnios[data-shell="phone"] .top{padding-left:6px;padding-right:6px}',
+    /* 24/12: an iPhone on its side keeps the phone layout: the notch / rounded corners take the left or right edge, so the
+       page, its header and its tab bar keep out of them (portrait: both insets are 0, nothing changes) */
+    'html.tnios[data-shell="phone"] main{padding-left:max(var(--gutter),env(safe-area-inset-left,0px));padding-right:max(var(--gutter),env(safe-area-inset-right,0px))}',
+    'html.tnios[data-shell="phone"] .top{padding-left:max(6px,env(safe-area-inset-left,0px));padding-right:max(6px,env(safe-area-inset-right,0px))}',
+    'html.tnios[data-shell="phone"] .tabs{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}'
   ].join('\n');
   function addIosCss() {
     if (document.getElementById('tn-ios-css')) return;
@@ -330,15 +335,68 @@
     var html = String(el.innerHTML || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '');
     return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
   }
+  // 24/12: with the viewer's subtitle style of the page (web/subs.js cueCss: size / colour / box) and the place they chose
+  // (the layer's bottom as a share of the player's height), so the app's cue line looks like the page's
+  function cueStyle() {
+    var o = {};
+    try { var S = self.TNSubs, c = S && typeof S.cueCss === 'function' ? S.cueCss() : null; if (c) { o.size = String(c.size || ''); o.color = String(c.color || ''); o.bg = String(c.bg || ''); } } catch (e) { /* no style */ }
+    try {
+      var el = document.querySelector('.np-cues'), host = el && el.parentNode;
+      var b = el ? parseFloat(getComputedStyle(el).bottom) : NaN, h = host && host.clientHeight;
+      if (isFinite(b) && h > 0) o.pos = Math.round(b / h * 1000) / 1000;
+    } catch (e) { /* no layer */ }
+    return o;
+  }
   function mirrorCues() {
     if (npOpenId == null) return;
-    var t = cueText();
-    if (t === lastCue) return;
-    lastCue = t;
-    try { mh.postMessage({op: 'npCues', text: t}).catch(function () {}); } catch (e) { /* old app */ }
+    var t = cueText(), st = cueStyle(), key = t + '|' + JSON.stringify(st);
+    if (key === lastCue) return;
+    lastCue = key;
+    try { mh.postMessage({op: 'npCues', text: t, style: st}).catch(function () {}); } catch (e) { /* old app */ }
   }
+  TNN.player._cueStyle = cueStyle;                  // (tests)
   TNN.player._cueText = cueText;                    // (tests)
   setInterval(mirrorCues, 200);
+
+  // 24/12: while the app's own player is up it owns the game pads (NativePlayer.swift): the page under it reads none, so
+  // one press is never handled twice (the page's pad keys would drive the same player through its commands)
+  try {
+    var realPads = navigator.getGamepads;
+    if (typeof realPads === 'function') {
+      navigator.getGamepads = function () { return npOpenId != null ? [] : realPads.apply(navigator, arguments); };
+    }
+  } catch (e) { /* the page keeps the engine's own */ }
+
+  // ---- 24/12: the page's player fills the screen (iPhone) -------------------------------------------------------------
+  // web/player.js puts .pl-root.pl-fill over the whole page instead of the system player (webkitEnterFullscreen showed the
+  // picture without the page's subtitle / AI layer); the app then gives the page the whole screen (no status bar, no strip
+  // above it, a landscape film turns the phone). Watched here, so a player closed in full screen ends it too.
+  //   TeleNovaNative.fill(on) -> Promise   (also the page's sign that this app can fill)
+  var fillOn = false, fillQ = 0;
+  function fillCheck() {
+    fillQ = 0;
+    var on = false;
+    try { on = !!document.querySelector('.pl-root.pl-fill'); } catch (e) { on = false; }
+    if (on === fillOn) return;
+    fillOn = on;
+    try { mh.postMessage({op: 'fill', on: on}).catch(function () {}); } catch (e) { /* old app */ }
+  }
+  TNN.fill = function (on) {
+    fillOn = !!on;
+    return mh.postMessage({op: 'fill', on: !!on}).then(function () { return true; }, function () { return false; });
+  };
+  try {
+    new MutationObserver(function () { if (!fillQ) fillQ = setTimeout(fillCheck, 60); })
+      .observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['class']});
+  } catch (e) { setInterval(fillCheck, 500); }
+
+  // ---- 24/12: voice search (VoiceSearch.swift) - web/device.js gives the search box a microphone where this exists ---
+  //   TeleNovaNative.voice() -> Promise<string | null>   (the words heard in the page's language; null = nothing)
+  TNN.voice = function () {
+    var lang = '';
+    try { lang = String(document.documentElement.lang || navigator.language || 'he'); } catch (e) { lang = 'he'; }
+    return mh.postMessage({op: 'voice', lang: lang}).then(function (t) { return typeof t === 'string' && t ? t : null; }, function () { return null; });
+  };
 
   // ---- 11.5: phone remote host (RemoteHost.swift, docs/PHONE_REMOTE.md 1.11) ----------------------------------------
   //   TeleNovaNative.remote = {v: 1, start({always}), stop(), info(), renew(), revoke(id) -> Promise<info>, out(msg)}

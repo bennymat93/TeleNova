@@ -14,7 +14,9 @@ final class NativePlayerView: NSView {
     var onPageKey: ((String) -> Void)?       // 23/12: next / previous / stop of the system's media controls, for the page
 
     private let player = VLCMediaPlayer()
-    private let media: VLCMedia
+    private var media: VLCMedia
+    private let url: URL
+    private let baseOptions: [String]
     private let live: Bool
     private var wantPaused: Bool
 
@@ -43,16 +45,29 @@ final class NativePlayerView: NSView {
     private var trackSig = ""
     private var tracking: NSTrackingArea?
     private var nowPlaying: NowPlaying?      // 23/12: the Mac's media keys, Touch Bar, Control Center, AirPods
+    // 24/12: as on iOS (ios-app/Sources/NativePlayer.swift, PlayerPolicy.swift): buf / kbps / net on every tick, a dropped
+    // line opened again where it stopped, libVLC's own subtitle pick off until the page / the viewer chooses, the page's style
+    private var userPaused = false
+    private var lastPos = 0.0, lastGoodPos = 0.0
+    private var lastAdvance = Date()
+    private var playStateAt: Date?
+    private var retries = 0
+    private var recovering = false
+    private var holdPos: Double?
+    private var goodSince = Date()
+    private var subChosen = false
+    private var chosenAudio: Int?, chosenSub: Int?
+    private var restorePending = false
 
     init(frame: NSRect, id: Int, url: URL, at: Double, live: Bool, paused: Bool, title: String, options: [String]) {
         self.id = id
+        self.url = url
         self.live = live
+        let opts = options + [":http-reconnect"]
+        baseOptions = opts
         wantPaused = paused
-        let m = VLCMedia(url: url)
-        for o in options { m.addOption(o) }
-        m.addOption(":network-caching=3000")
-        if at > 0 && !live { m.addOption(":start-time=" + String(format: "%.3f", at)) }
-        media = m
+        userPaused = paused
+        media = NativePlayerView.makeMedia(url, opts, at: at, live: live, retry: 0)
         super.init(frame: frame)
         autoresizingMask = [.width, .height]
         wantsLayer = true
@@ -74,6 +89,14 @@ final class NativePlayerView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private static func makeMedia(_ url: URL, _ options: [String], at: Double, live: Bool, retry: Int) -> VLCMedia {
+        let m = VLCMedia(url: url)
+        for o in options { m.addOption(o) }
+        m.addOption(":network-caching=\(PlayerPolicy.cacheMs(retry: retry))")
+        if at > 0 && !live { m.addOption(":start-time=" + String(format: "%.3f", at)) }
+        return m
+    }
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -233,35 +256,75 @@ final class NativePlayerView: NSView {
         if closed { return }
         let st = stateName()
         let pos = position
+        let now = Date()
+        if abs(pos - lastPos) > 0.05 { lastPos = pos; lastAdvance = now }
+        if player.isPlaying && pos > 0 && !recovering { lastGoodPos = pos }
+        if recovering {                                     // 24/12: a dropped line is being opened again
+            if player.isPlaying && pos > 0 && (st == "playing" || st == "paused") {
+                recovering = false
+                holdPos = nil
+                goodSince = now
+                lastState = ""
+            } else {
+                if now.timeIntervalSince(lastTimeEmit) >= 0.5 {
+                    lastTimeEmit = now
+                    let p = holdPos ?? lastGoodPos
+                    send("time", ["pos": p, "buffered": p, "playing": !wantPaused, "buf": !wantPaused, "kbps": 0, "net": 0])
+                }
+                drawControls(holdPos ?? lastGoodPos)
+                return
+            }
+        }
         if st != lastState {
             lastState = st
             switch st {
             case "playing":
                 spinner.stopAnimation(nil)
+                if playStateAt == nil { playStateAt = now }
                 if wantPaused { wantPaused = false; player.pause(); send("state", ["state": "paused"]) }
                 else { send("state", ["state": "playing"]) }
-            case "paused": spinner.stopAnimation(nil); send("state", ["state": "paused"])
+            case "paused":
+                spinner.stopAnimation(nil)
+                if playStateAt == nil { playStateAt = now }
+                send("state", ["state": "paused"])
             case "buffering": spinner.startAnimation(nil); send("state", ["state": "buffering"])
-            case "ended": send("ended", [:])
+            case "ended":
+                if !trouble("ended") { send("ended", [:]) }
             case "error":
                 spinner.stopAnimation(nil)
-                send("error", ["code": "vlc", "detail": "the file could not be opened"])
+                if !trouble("error") { send("error", ["code": "vlc", "detail": "the file could not be opened"]) }
             default: break
             }
+            if recovering { return }
         }
-        if !readySent && (st == "playing" || st == "paused") && (duration > 0 || live || pos > 0) { sendReady() }
+        let listed = player.numberOfAudioTracks > 0 || player.hasVideoOut || now.timeIntervalSince(playStateAt ?? now) >= 1.5
+        if !readySent && (st == "playing" || st == "paused") && (duration > 0 || live || pos > 0) && listed { sendReady() }
         if readySent && !frameSent && (player.hasVideoOut || pos > 0) {
             frameSent = true
-            send("firstframe", ["ms": Int(Date().timeIntervalSince(opened) * 1000)])
+            goodSince = now
+            send("firstframe", ["ms": Int(now.timeIntervalSince(opened) * 1000)])
         }
         if readySent { refreshTracks() }
         if let to = seekTarget, abs(pos - to) < 1.5 || st == "paused" {
             seekTarget = nil
+            lastAdvance = now
             send("state", ["state": "seeked"])
         }
-        if Date().timeIntervalSince(lastTimeEmit) >= 0.5 {
-            lastTimeEmit = Date()
-            send("time", ["pos": seekTarget ?? pos, "buffered": pos, "playing": player.isPlaying || st == "buffering" && !wantPaused])
+        let wantPlay = !userPaused && !wantPaused && st != "ended" && st != "error"
+        if retries > 0 && player.isPlaying && now.timeIntervalSince(goodSince) > 60 { retries = 0 }
+        if frameSent && wantPlay && seekTarget == nil && now.timeIntervalSince(lastAdvance) > PlayerPolicy.stallSeconds {
+            lastAdvance = now
+            if trouble("stall") { return }
+        }
+        if now.timeIntervalSince(lastTimeEmit) >= 0.5 {
+            lastTimeEmit = now
+            let stats = media.statistics
+            let waits = PlayerPolicy.waiting(wantPlay: wantPlay && seekTarget == nil, sinceAdvance: now.timeIntervalSince(lastAdvance),
+                                             engineBusy: st != "ended" && st != "error" && st != "stopped")
+            if waits { spinner.startAnimation(nil) } else if player.isPlaying { spinner.stopAnimation(nil) }
+            let ahead = NativePlayerView.ahead(read: stats.readBytes, demuxed: stats.demuxReadBytes, rate: stats.demuxBitrate)
+            send("time", ["pos": seekTarget ?? pos, "buffered": (seekTarget ?? pos) + ahead, "playing": player.isPlaying || st == "buffering" && !wantPaused,
+                          "buf": waits, "kbps": PlayerPolicy.kbps(stats.demuxBitrate), "net": PlayerPolicy.kbps(stats.inputBitrate)])
         }
         drawControls(pos)
         nowPlaying?.update(title: titleField.stringValue, position: seekTarget ?? pos, duration: duration, playing: player.isPlaying, live: live)
@@ -271,15 +334,57 @@ final class NativePlayerView: NSView {
         }
     }
 
+    /// what libVLC has read past the demuxer, in seconds of the stream's own rate; 0 when unknown
+    static func ahead(read: Int32, demuxed: Int32, rate r: Float) -> Double {
+        let rate = Double(r) * 1_000_000
+        let bytes = Double(read &- demuxed)
+        guard rate > 1000, bytes > 0, bytes.isFinite else { return 0 }
+        return min(600, bytes / rate)
+    }
+
+    @discardableResult
+    private func trouble(_ kind: String) -> Bool {
+        switch PlayerPolicy.recover(kind: kind, pos: lastGoodPos, dur: duration, live: live, played: frameSent, tries: retries) {
+        case .leave: return false
+        case .fail:
+            if kind == "stall" { spinner.stopAnimation(nil); send("error", ["code": "stall", "detail": "no data from the line"]); return true }
+            return false
+        case .reopen(let at, let after):
+            retries += 1
+            recovering = true
+            holdPos = live ? nil : at
+            spinner.startAnimation(nil)
+            send("state", ["state": "buffering"])
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in self?.reopen() }
+            return true
+        }
+    }
+
+    private func reopen() {
+        guard !closed, recovering else { return }
+        let at = live ? 0 : (holdPos ?? lastGoodPos)
+        player.stop()
+        media = NativePlayerView.makeMedia(url, baseOptions, at: at, live: live, retry: retries)
+        player.media = media
+        restorePending = true
+        lastAdvance = Date()
+        player.play()
+    }
+
     private func tracks() -> [[String: Any]] {
+        var info: [Int: (lang: String, desc: String)] = [:]
+        for case let d as [AnyHashable: Any] in media.tracksInformation {
+            guard let tid = (d[VLCMediaTracksInformationId] as? NSNumber)?.intValue else { continue }
+            info[tid] = ((d[VLCMediaTracksInformationLanguage] as? String) ?? "", (d[VLCMediaTracksInformationDescription] as? String) ?? "")
+        }
         var out: [[String: Any]] = []
         func add(_ type: String, _ names: [Any]?, _ idx: [Any]?, _ cur: Int32) {
             let n = names ?? [], i = idx ?? []
             for k in 0..<min(n.count, i.count) {
                 guard let num = i[k] as? NSNumber, num.intValue >= 0 else { continue }      // -1: the "Disabled" entry
-                let name = String(describing: n[k])
-                out.append(["id": num.intValue, "type": type, "lang": NativePlayerView.lang(name), "title": name,
-                            "on": num.int32Value == cur])
+                let name = String(describing: n[k]), x = info[num.intValue]
+                out.append(PlayerPolicy.entry(id: num.intValue, type: type, name: name, infoLang: x?.lang ?? "", desc: x?.desc ?? "",
+                                              on: num.int32Value == cur))
             }
         }
         add("audio", player.audioTrackNames as [Any]?, player.audioTrackIndexes as [Any]?, player.currentAudioTrackIndex)
@@ -287,32 +392,43 @@ final class NativePlayerView: NSView {
         return out
     }
 
-    static func lang(_ name: String) -> String {
-        if let a = name.range(of: "["), let b = name.range(of: "]", range: a.upperBound..<name.endIndex) {
-            return String(name[a.upperBound..<b.lowerBound])
-        }
-        return name
-    }
+    static func lang(_ name: String) -> String { PlayerPolicy.bracketLang(name) }
 
     private func signature() -> String {
         "\(player.numberOfAudioTracks)/\(player.numberOfSubtitlesTracks)/\(player.currentAudioTrackIndex)/\(player.currentVideoSubTitleIndex)"
     }
 
+    private func readyInfo(_ list: [[String: Any]]) -> [String: Any] {
+        let size = player.videoSize
+        return ["dur": live ? 0 : duration, "w": Int(size.width), "h": Int(size.height), "tracks": list, "engine": "vlc",
+                "plan": PlayerPolicy.plan(cacheMs: PlayerPolicy.cacheMs(retry: retries), retry: retries)]
+    }
+
     private func sendReady() {
         readySent = true
+        settleSubs()
         trackSig = signature()
-        let size = player.videoSize
-        send("ready", ["dur": live ? 0 : duration, "w": Int(size.width), "h": Int(size.height), "tracks": tracks()])
+        send("ready", readyInfo(tracks()))
         rebuildMenus()
     }
 
     private func refreshTracks() {
         let s = signature()
         if s == trackSig { return }
-        trackSig = s
-        let size = player.videoSize
-        send("ready", ["dur": live ? 0 : duration, "w": Int(size.width), "h": Int(size.height), "tracks": tracks()])
+        settleSubs()
+        trackSig = signature()
+        send("ready", readyInfo(tracks()))
         rebuildMenus()
+    }
+
+    /// 24/12: one subtitle renderer (PlayerPolicy.autoSubOff); after a reopen the chosen tracks come back
+    private func settleSubs() {
+        if restorePending && player.numberOfAudioTracks + player.numberOfSubtitlesTracks > 0 {
+            restorePending = false
+            if let a = chosenAudio, a != Int(player.currentAudioTrackIndex) { player.currentAudioTrackIndex = Int32(a) }
+            if let t = chosenSub, t != Int(player.currentVideoSubTitleIndex) { player.currentVideoSubTitleIndex = Int32(t) }
+        }
+        if PlayerPolicy.autoSubOff(current: Int(player.currentVideoSubTitleIndex), chosen: subChosen) { player.currentVideoSubTitleIndex = -1 }
     }
 
     private func send(_ ev: String, _ extra: [String: Any]) {
@@ -363,7 +479,8 @@ final class NativePlayerView: NSView {
     @objc private func pickSub(_ p: NSPopUpButton) { if let i = p.selectedItem, p.indexOfSelectedItem > 0 { pick("sub", i.tag) } }
 
     private func pick(_ type: String, _ tid: Int) {
-        if type == "audio" { player.currentAudioTrackIndex = Int32(tid) } else { player.currentVideoSubTitleIndex = Int32(tid) }
+        if type == "audio" { chosenAudio = tid; player.currentAudioTrackIndex = Int32(tid) }
+        else { subChosen = true; chosenSub = tid; player.currentVideoSubTitleIndex = Int32(tid) }
         trackSig = ""
         poke()
     }
@@ -373,7 +490,7 @@ final class NativePlayerView: NSView {
         if bar.alphaValue < 1 { NSAnimationContext.runAnimationGroup { $0.duration = 0.2; bar.animator().alphaValue = 1 } }
     }
 
-    @objc private func toggle() { poke(); if player.isPlaying { pause() } else { play() } }
+    @objc private func toggle() { poke(); if player.isPlaying || (recovering && !wantPaused) { pause() } else { play() } }
     @objc private func rew() { poke(); seek(to: max(0, (seekTarget ?? position) - 10)) }
     private func skipBy(_ d: Double) {                   // 23/12: the system's ±10 s
         poke()
@@ -388,17 +505,25 @@ final class NativePlayerView: NSView {
     @objc private func sliderMoved() { poke(); seek(to: slider.doubleValue * duration) }
 
     @objc private func back() {
-        send("time", ["pos": position, "buffered": position, "playing": false])     // the last position, for resume
+        let p = recovering ? (holdPos ?? lastGoodPos) : (position > 0 ? position : lastGoodPos)
+        send("time", ["pos": p, "buffered": p, "playing": false])     // the last position, for resume
         let cb = onBack
         finish { cb?() }
     }
 
     // ------------------------------------------------------------------ commands of the page (nativeplay.js cmd)
-    func play() { wantPaused = false; player.play() }
-    func pause() { if player.isPlaying { player.pause() } else { wantPaused = true } }
+    func play() { wantPaused = false; userPaused = false; lastAdvance = Date(); if !recovering { player.play() } }
+    func pause() { userPaused = true; if player.isPlaying && !recovering { player.pause() } else { wantPaused = true } }
 
     func seek(to s: Double) {
         guard !live else { return }
+        if recovering {                                  // 24/12: the reopen starts there instead
+            holdPos = max(0, s)
+            send("time", ["pos": s, "buffered": s, "playing": !wantPaused])
+            send("state", ["state": "seeked"])
+            return
+        }
+        lastAdvance = Date()
         seekTarget = s
         player.time = VLCTime(int: Int32(max(0, min(s, 2_000_000)) * 1000))
         send("time", ["pos": s, "buffered": s, "playing": player.isPlaying])
@@ -417,6 +542,7 @@ final class NativePlayerView: NSView {
         case "sub": pick("sub", Int(num))
         case "subUrl":
             if let s = value as? String, let u = URL(string: s), let sc = u.scheme?.lowercased(), sc == "https" || sc == "http" {
+                subChosen = true
                 _ = player.addPlaybackSlave(u, type: .subtitle, enforce: true)
                 trackSig = ""
             }
@@ -425,10 +551,18 @@ final class NativePlayerView: NSView {
         }
     }
 
-    func showCues(_ text: String) {
+    // 24/12: in the viewer's subtitle style of the page (web/subs.js cueCss: size / colour / box)
+    func showCues(_ text: String, style: [String: Any] = [:]) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         cueField.stringValue = t.isEmpty ? "" : " " + t.replacingOccurrences(of: "\n", with: " \n ") + " "
         cueField.isHidden = t.isEmpty
+        cueField.font = NSFont.systemFont(ofSize: CGFloat(26 * PlayerPolicy.scale((style["size"] as? String) ?? "")), weight: .semibold)
+        if let c = PlayerPolicy.color((style["color"] as? String) ?? "") {
+            cueField.textColor = NSColor(srgbRed: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: max(0.4, CGFloat(c.a)))
+        } else { cueField.textColor = .white }
+        if let b = PlayerPolicy.color((style["bg"] as? String) ?? "") {
+            cueField.backgroundColor = NSColor(srgbRed: CGFloat(b.r), green: CGFloat(b.g), blue: CGFloat(b.b), alpha: CGFloat(b.a))
+        } else { cueField.backgroundColor = NSColor(white: 0, alpha: 0.5) }
     }
 
     func finish(_ then: (() -> Void)?) {

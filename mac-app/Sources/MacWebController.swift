@@ -139,6 +139,30 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
             guard let p = port, let url = URL(string: "http://127.0.0.1:\(p)/") else { self.showLoadError(); return }
             self.mode = .local
             self.webView.load(URLRequest(url: url))
+            self.probeLive()
+        }
+    }
+
+    // 24/12 (as on iOS): while the copy inside the app shows and the line is up, the live site is asked every minute (one
+    // small file, no cache) and the app goes back to it as soon as it answers
+    private var probing = false
+    private func probeLive() {
+        guard mode == .local, !forceOffline, !probing else { return }
+        probing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+            guard let self = self else { return }
+            self.probing = false
+            guard self.mode == .local else { return }
+            guard self.online, let u = URL(string: MacWebController.site.absoluteString + "version.js") else { self.probeLive(); return }
+            var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+            r.httpMethod = "HEAD"
+            URLSession.shared.dataTask(with: r) { [weak self] _, resp, _ in
+                DispatchQueue.main.async {
+                    guard let self = self, self.mode == .local else { return }
+                    if (resp as? HTTPURLResponse)?.statusCode == 200 { self.autoLive() }
+                    self.probeLive()
+                }
+            }.resume()
         }
     }
 
@@ -407,7 +431,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
                 if name == "close" { nplayer = nil; setPlaying(false); view.window?.makeFirstResponder(webView) }
             }
             replyHandler(true, nil)
-        case "npCues": nplayer?.showCues((body["text"] as? String) ?? ""); replyHandler(true, nil)
+        case "npCues": nplayer?.showCues((body["text"] as? String) ?? "", style: (body["style"] as? [String: Any]) ?? [:]); replyHandler(true, nil)
         default: replyHandler(nil, "unknown op")
         }
     }

@@ -58,4 +58,13 @@ public class RemoteKeysTest {
         assertTrue(d.startsWith("e14\n")); assertFalse(d.contains("e4\n"));
         RemoteKeys.clear(); assertEquals("-", RemoteKeys.dump());
     }
+
+    // 24/12: Menu / Start / Info under the page's own key names (web/app.js menuKey, web/player.js Info)
+    @Test public void pageKeys() {
+        assertEquals("ContextMenu", RemoteKeys.pageKey(KeyEvent.KEYCODE_MENU));
+        assertEquals("ContextMenu", RemoteKeys.pageKey(KeyEvent.KEYCODE_BUTTON_START));
+        assertEquals("Info", RemoteKeys.pageKey(KeyEvent.KEYCODE_INFO));
+        assertEquals(null, RemoteKeys.pageKey(KeyEvent.KEYCODE_DPAD_CENTER));
+        assertEquals(null, RemoteKeys.pageKey(KeyEvent.KEYCODE_BACK));
+    }
 }
