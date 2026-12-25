@@ -130,6 +130,8 @@ public class MainActivity extends Activity {
     private final java.util.concurrent.ExecutorService relays = java.util.concurrent.Executors.newFixedThreadPool(4);
     // 22/12: decoding audio and copying shared files have a thread of their own: they kept the 4 relay threads busy and
     // the link search's helper calls waited past their time limits on slow boxes
+    private final java.util.concurrent.ExecutorService torrents = java.util.concurrent.Executors.newCachedThreadPool(r -> { Thread t = new Thread(r, "tn-torcall"); t.setDaemon(true); return t; });
+    private volatile TorrentCore tor;
     private final java.util.concurrent.ExecutorService heavy = java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Map<String, HelperRelay.Call> relayCalls = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -707,6 +709,8 @@ public class MainActivity extends Activity {
         cancelRelays();
         relays.shutdownNow();
         heavy.shutdownNow();
+        torrents.shutdownNow();
+        { final TorrentCore tc = tor; tor = null; if (tc != null) tc.stop(); }
         abortSaves();
         if (web != null) { rootView.removeView(web); web.destroy(); web = null; }
         super.onDestroy();
@@ -1001,6 +1005,7 @@ public class MainActivity extends Activity {
             synchronized (bootLock) { bootIssued = false; }       // 24/12: the next page load may ask for its boot key
             pageAudio = false;                                // a new document: its audio says so itself
             cancelRelays();                                   // requests of the document that is gone
+            { final TorrentCore tc = tor; if (tc != null) tc.closeAll(); }      // and its torrents
             abortSaves();
             // 11.7.0: a new document (Reload in the menu, the page's own reload, the built-in copy taking over) never
             // knows the app's player of the old one: it went on playing - sound, no controls, a see-through page - until
@@ -1853,6 +1858,22 @@ public class MainActivity extends Activity {
                         } catch (Throwable e) { res = "{\"error\":\"codec\"}"; }
                         final String r2 = res;
                         ui.post(() -> value(reply, ak, r2));
+                    });
+                    return;
+                }
+                case "tor": {                                                                // 11.16.0: a torrent played in the app (TorrentCore; web/p2p.js decides)
+                    final String tk = k; final JSONObject to = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
+                    torrents.execute(() -> {
+                        String res;
+                        try {
+                            if ("caps".equals(to.optString("do"))) res = "{\"v\":" + (TorrentCore.available() ? 1 : 0) + "}";
+                            else {
+                                synchronized (torrents) { if (tor == null) tor = new TorrentCore(new java.io.File(getCacheDir(), "torrents")); }
+                                res = tor.call(to).toString();
+                            }
+                        } catch (Throwable e) { res = "{\"error\":\"engine_error\"}"; }
+                        final String r2 = res;
+                        ui.post(() -> value(reply, tk, r2));
                     });
                     return;
                 }

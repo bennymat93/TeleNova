@@ -438,10 +438,19 @@
     TN.put('rd_dead', d);
   }
   async function sources(req, o) {
-    const signal = o && o.signal;
     // 11.0.2: a skipped run says why (shown under the list), instead of an empty source
     const skip = (c) => { const e = new Error(c); e.code = 'SKIP_' + c; throw e; };
     if (!hasToken()) skip('RD_NO_TOKEN');
+    // 11.16.0: the account's own library is part of the list, whatever the index switch says
+    const mine = ownRows(req, o).catch(() => []);
+    if (o && o.onPartial) mine.then((l) => { if (l.length) o.onPartial(l); });
+    const rest = await indexRows(req, o).then((l) => ({l}), (e) => ({e})), l = await mine;
+    if (rest.e && !l.length) throw rest.e;
+    return l.concat(rest.l || []);
+  }
+  async function indexRows(req, o) {
+    const signal = o && o.signal;
+    const skip = (c) => { const e = new Error(c); e.code = 'SKIP_' + c; throw e; };
     if (!torrentioOn()) skip('RD_OFF');
     const S = await TN.provider('sources');
     const id = S.streamId(req);
@@ -696,34 +705,99 @@
     if (!S || typeof S.play !== 'function') throw fail('no_link');
     return S.play({label: x.title, url, quality: 0, lang: '', size: x.size || 0, status: 'direct', from: 'Real-Debrid', group: 'rd'}, {title: x.title});
   }
+  // 11.16.0 (owner: the whole service): what is INSIDE the packs of the library. The list of torrents names a pack only
+  // ("Marvel Collection"): its files are read once per pack, a few at a time and only from the background share of the request
+  // budget, and kept on this device; the ids that left the account are dropped. {id: [[name, size, link], ...]}
+  const PK = 'tn_rd_packs';
+  let packs = null, packRun = null;
+  const packsOf = () => { if (!packs) { try { packs = JSON.parse(localStorage.getItem(PK) || '{}') || {}; } catch (e) { packs = {}; } } return packs; };
+  const filesIn = (i) => {
+    const sel = ((i && i.files) || []).filter((f) => f && Number(f.selected) === 1), links = (i && i.links) || [];
+    return !links.length || sel.length !== links.length ? [] : sel.map((f, k) => [String(f.path || '').split('/').pop(), Number(f.bytes) || 0, String(links[k])]).filter((f) => VIDEO_RE.test(f[0]) && !/\bsample\b/i.test(f[0]));
+  };
+  const isPack = (x) => x && x.id && !x.download && x.status === 'downloaded' && Array.isArray(x.links) && x.links.length > 1;
+  async function packFiles(id, prio) {
+    const P = packsOf();
+    if (!P[id]) P[id] = filesIn(await rdFetch('/torrents/info/' + encodeURIComponent(id), {prio}));
+    return P[id];
+  }
+  function indexPacks(items) {
+    if (packRun) return;
+    const P = packsOf(), all = items.filter(isPack), ids = new Set(all.map((x) => String(x.id))), todo = all.filter((x) => !P[x.id]).slice(0, 600), tok = token();
+    Object.keys(P).forEach((k) => { if (!ids.has(k)) delete P[k]; });
+    if (!todo.length) return;
+    let bad = 0;
+    const lane = async () => {
+      while (todo.length && bad < 6 && hasToken() && token() === tok) {
+        const x = todo.shift();
+        // (the budget of the minute is used up, or Real-Debrid paused: later)
+        try { await packFiles(x.id, 'bg'); } catch (e) { bad++; todo.push(x); await new Promise((r) => setTimeout(r, 20000)); }
+      }
+    };
+    packRun = Promise.all([lane(), lane(), lane()]).then(() => { packRun = null; try { const s = JSON.stringify(P); if (s.length < 1500000) localStorage.setItem(PK, s); } catch (e) { /* kept for this visit */ } });
+  }
+  // the files of the packs whose own name does not say them, as rows of the search
+  function matchPacks(items, q, max) {
+    const P = packsOf(), l = [];
+    items.forEach((x) => { if (isPack(x)) (P[x.id] || []).forEach((f) => l.push({filename: f[0], id: x.id + '/' + f[2], bytes: f[1], links: [f[2]], status: 'downloaded'})); });
+    return matchOwn(l, q, max);
+  }
+  // the whole library, read once in 10 minutes
+  async function own(o) {
+    if (ownCache && Date.now() - ownCache.at <= 600000 && ownCache.tok === token()) return ownCache.items;
+    let bad = 0;
+    const got = (p) => p.catch(() => { bad++; return []; });
+    // 11.15.4 (owner: every source, in full): the whole library, not its newest 100. A page holds up to 5000 rows; the
+    // next one is asked only when a page came full
+    const all = async (path, pages) => { const l = []; for (let p = 1; p <= pages; p++) { const r = await rdFetch(path + '?limit=' + LIB_PAGE + (p > 1 ? '&page=' + p : ''), {signal: o && o.signal}).catch((e) => { if (p > 1) return []; throw e; }); if (!Array.isArray(r)) break; l.push(...r); if (r.length < LIB_PAGE) break; } return l; };
+    const [tor, dl] = await Promise.all([got(all('/torrents', 4)), got(all('/downloads', 4))]);
+    const items = [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : []);
+    // 11.6.0: a failed or cut-short read (the viewer left the search) is not kept: it made every search for 10 minutes empty
+    if (bad === 2) throw fail('rd_search', 'Real-Debrid');
+    if (!bad && !(o && o.signal && o.signal.aborted)) { ownCache = {at: Date.now(), items, tok: token()}; indexPacks(items); }
+    return items;
+  }
+  // 11.16.0: the account's own files of one title, for the link list of a film / an episode (until now only the general search
+  // looked there). A pack that carries the title's name is opened here, so its row is the episode itself
+  async function ownRows(req, o) {
+    if (!G.TNMyLib) await TN.load('mylib');
+    const M = G.TNMyLib, items = await own(o), tv = req.type === 'tv' && req.episode != null, seen = new Set(), out = [], names = [req.title, req.original].concat(req.alts || []).filter(Boolean).slice(0, 12);
+    const add = (label, size, link, more, url) => {
+      const k = String(label).toLowerCase() + '|' + size;      // (a download and the torrent it came from are one row)
+      if (seen.has(k) || (tv && !M.isEpisode(label, req))) return;
+      seen.add(k); out.push({label, atext: label + ' ' + (more || ''), size, status: 'cached', addon: 'Real-Debrid', lazy: Object.assign({by: 'rd', name: label}, link ? {link} : {url})});
+    };
+    const opened = new Set();
+    for (const n of names) {
+      for (const x of matchOwn(items, n, 300)) {
+        if (x.pack) opened.add(x.id);
+        else if (VIDEO_RE.test(x.title) && (x.url || x.link)) add(x.title, x.size, x.link || '', '', x.url);
+      }
+      matchPacks(items, n, 300).forEach((x) => add(x.title, x.size, x.link, ''));
+    }
+    await Promise.all([...opened].slice(0, 12).map((id) => packFiles(id).then((fs) => { const nm = String((items.find((x) => String(x.id) === id) || {}).filename || ''); fs.forEach((f) => add(M.fullName(f[0], nm), f[1], f[2], nm)); }, () => null)));
+    return out;
+  }
+  // a row of ownRows -> its address (sources.js: found inside the player)
+  async function openItem(x) {
+    if (x.url) return {url: x.url, name: x.name};
+    const u = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: x.link})});
+    if (!/^https:\/\//i.test(u.download || '')) throw fail('no_link', t('rd_fail', 'no_link'));
+    return {url: String(u.download), name: String(u.filename || x.name || ''), size: Number(u.filesize) || 0, mime: String(u.mimeType || '')};
+  }
   async function search(q, o) {
     if (!hasToken()) return [];
     o = o || {};
     // 11.11.0: the cache belongs to the token it was read with: after a sign-out / another account (or a token from sync)
     // the search showed the former account's library for up to 10 minutes
-    if (!ownCache || Date.now() - ownCache.at > 600000 || ownCache.tok !== token()) {
-      let bad = 0;
-      const got = (p) => p.catch(() => { bad++; return []; });
-      // 11.15.4 (owner: every source, in full): the whole library, not its newest 100. A page holds up to 5000 rows; the
-      // next one is asked only when a page came full
-      const all = async (path, pages) => { const l = []; for (let p = 1; p <= pages; p++) { const r = await rdFetch(path + '?limit=' + LIB_PAGE + (p > 1 ? '&page=' + p : ''), {signal: o.signal}).catch((e) => { if (p > 1) return []; throw e; }); if (!Array.isArray(r)) break; l.push(...r); if (r.length < LIB_PAGE) break; } return l; };
-      const [tor, dl] = await Promise.all([got(all('/torrents', 4)), got(all('/downloads', 2))]);
-      const items = [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : []);
-      // 11.6.0: a failed or cut-short read (the viewer left the search) is not kept: it made every search for 10 minutes empty
-      if (bad === 2) throw fail('rd_search', 'Real-Debrid');
-      if (!bad && !(o.signal && o.signal.aborted)) ownCache = {at: Date.now(), items, tok: token()};
-      else return attachOpen(matchOwn(items, q, o.limit));
-    }
-    return attachOpen(matchOwn(ownCache.items, q, o.limit));
+    const items = await own(o), a = matchOwn(items, q, o.limit), have = new Set(a.map((x) => x.title));
+    return attachOpen(a.concat(matchPacks(items, q, o.limit).filter((x) => !have.has(x.title))));
   }
   // 11.15.4: a pack (a season, a collection) of the library was found and dropped, because it has no single file to play:
   // a press lists its videos, in order
   async function openPack(x) {
-    const i = await rdFetch('/torrents/info/' + encodeURIComponent(x.id));
-    const sel = ((i && i.files) || []).filter((f) => f && Number(f.selected) === 1), links = (i && i.links) || [];
     // (the links go with the chosen files, one each; another number of links = a packed archive, nothing to play)
-    if (!links.length || sel.length !== links.length) throw fail('no_link', t('rd_fail', 'no_link'));
-    const vids = sel.map((f, k) => ({title: String(f.path || '').split('/').pop(), size: Number(f.bytes) || 0, link: links[k]})).filter((f) => VIDEO_RE.test(f.title) && !/\bsample\b/i.test(f.title))
+    const vids = (await packFiles(x.id)).map((f) => ({title: f[0], size: f[1], link: f[2]}))
       .sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}));
     if (!vids.length) throw fail('no_link', t('rd_fail', 'no_link'));
     if (vids.length === 1 || !TN.modal) return openOwn(vids[0]);
@@ -740,7 +814,7 @@
   const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode(), torrentio: torrentioOn()});
 
   TN.registerProvider('rd', {kinds: ['source', 'search'], label: 'Real-Debrid', sources, hasToken, setToken, signOut, user, magnet, resolve,
-    deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo, search, matchOwn,
+    deviceStart, devicePoll, state, keyMode, markDead, api: rdFetch, fresh, settingsPanel, servicesPanel: settingsPanel, pollDelay, isVideo, search, matchOwn, openItem, ownRows,
     release, sweep, journal: jrn, coreOn,
     // V10 DRIVES: a link of a file host Real-Debrid supports, with the viewer's own account
     link: async (url, signal) => { const u = await rdFetch('/unrestrict/link', {method: 'POST', body: form({link: url}), signal}); if (!/^https:\/\//i.test(u.download || '')) throw fail('rd_link', t('rd_none')); return {url: u.download, name: String(u.filename || ''), size: Number(u.filesize) || 0, mime: String(u.mimeType || '')}; },

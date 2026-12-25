@@ -1381,7 +1381,7 @@
       if (why === 'login') return [{label: t('pl_tg_login'), pri: true, act: () => leave(() => TN.go('tglogin'))}];
       return out;
     }
-    const tgRef = () => { const x = o.tg || {}, q = seqOf(o); if (q) return {peer: q.i ? q.list[q.i].chat : x.chat_username || q.list[0].chat, msg: q.list[q.i].id}; return x.message ? {message: x.message} : x.peer ? x : {peer: x.chat_username || x.chat_id, msg: x.msg_id}; };
+    const tgRef = () => { const x = o.tg || {}, q = seqOf(o); if (q) return {peer: q.i ? q.list[q.i].chat : x.chat_username || q.list[0].chat, msg: q.list[q.i].id}; return x.source ? {source: x.source} : x.message ? {message: x.message} : x.peer ? x : {peer: x.chat_username || x.chat_id, msg: x.msg_id}; };
 
     // ---------- errors
     const CODEC_NAME = {hevc: 'HEVC (H.265)', av1: 'AV1', mpeg4: 'MPEG-4 (XviD / DivX)', mpeg2: 'MPEG-2', h264: 'H.264', vp9: 'VP9', ac3: 'AC3', eac3: 'E-AC3', dts: 'DTS', truehd: 'TrueHD',
@@ -1700,7 +1700,8 @@
       s.failed = true; spin.hidden = true;
       perfDone('error');
       const buttons = [];
-      if (more && more.wait) buttons.push({label: more.label, act: () => { s.failed = false; s.linksDone = false; s.linksOff = false; hideCard(); o.wait = more.wait; waitLink(); }});
+      // (11.16.0: several ways on: wait for Real-Debrid, or this device's torrent engine)
+      [].concat(more || []).forEach((m) => { if (m && m.wait) buttons.push({label: m.label, act: () => { s.failed = false; s.linksDone = false; s.linksOff = false; hideCard(); o.wait = m.wait; waitLink(); }}); });
       const viaEngine = kind === 'media' && s.compatTried && !s.noCors && bytesOk(s.url, s.probe, ORIGIN) !== false;
       if (kind === 'media' || kind === 'tg' || kind === 'embed') buttons.push({label: t('pl_retry'), pri: !o.alt, act: () => {
         s.failed = false; hideCard();
@@ -1770,7 +1771,9 @@
       spin.hidden = false;
       let r = null;
       try { r = await o.wait({signal: ctl.signal, say: (x) => { if (!here()) return false; if (x) say(x); return true; }}); } catch (e) { r = null; }
+      if (r && typeof r.close === 'function') { if (here()) s.cleanup.push(r.close); else r.close(); }      // 11.16.0: a torrent on this device: its swarm is left with the player
       if (!here()) return;
+      if (r && r.tg) { o.url = ''; o.mime = ''; o.pre = null; o.tg = r.tg; if (r.size) o.size = r.size; openTg(); return; }
       if (r && r.url) {
         say(t('pl_loading'));
         o.url = r.url; o.mime = r.mime || ''; o.pre = r.pre || null;

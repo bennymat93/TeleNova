@@ -1,6 +1,6 @@
 'use strict';
 // 11.15.4 (owner: "every source, everything"): the libraries of the viewer that the general search passed over.
-//   tblib   - every video file of the account's own TorBox torrents (torbox.js library())
+//   tblib   - every video file of the TorBox account: torrents, Usenet, web downloads (torbox.js library())
 //   gdfiles - the video files in Google Drive this app may see (gdrive.js search())
 //   shelf   - what the viewer put on the Telegram shelf: channels shown as a series, files tied to a title (tgshelf.js)
 // Each is an ordinary 'search' provider with its own chip; connected() false = the chip says so and links to the place
@@ -18,7 +18,14 @@
   // a file of a pack named only by its number ("S01E03.mkv", "03.mkv") carries the pack's name
   const fullName = (name, pack) => (pack && norm(String(name).replace(/\.[a-z0-9]{2,4}$/i, '')).split(' ').filter((x) => /[^\d]/.test(x) && !/^(?:s\d+(?:e\d+)?|e\d+|ep|episode|season|\d+p|x26[45])$/.test(x)).length < 1
     ? String(pack).replace(/[\s._-]*(?:s\d{1,2}(?:[\s._-]*-?[\s._-]*s\d{1,2})?|season[\s._-]*\d+|complete)\b.*$/i, '') + ' ' + name : name);
-  const pure = {norm, match, fullName};
+  // does a file name say this episode? ("S02E05", "2x05", a span "S02E04-E06"); q = {season, episode}
+  const isEpisode = (name, q) => {
+    const s = String(name), S = +q.season, E = +q.episode;
+    for (const m of s.matchAll(/(?:^|[^a-z0-9])s(\d{1,2})[ ._-]{0,3}e(\d{1,3})(?:[ ._]{0,2}-[ ._]{0,2}e?(\d{1,3})(?!\d|p))?/gi)) if (+m[1] === S && E >= +m[2] && E <= +(m[3] || m[2])) return true;
+    for (const m of s.matchAll(/(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?![a-z0-9])/gi)) if (+m[1] === S && +m[2] === E) return true;
+    return false;
+  };
+  const pure = {norm, match, fullName, isEpisode};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -37,7 +44,7 @@
       const all = await T.library({signal: o && o.signal});
       return match(all, q, (x) => [x.title, x.pack], o && o.limit).map((x) => {
         const title = fullName(x.title, x.pack);
-        return {title, sub: sizeOf(x.size), kind: 'torrent', size: x.size, hash: x.hash, open: async () => {
+        return {title, sub: [sizeOf(x.size), x.kind === 'usenet' ? 'Usenet' : x.kind === 'webdl' ? 'Web' : ''].filter(Boolean).join(' · '), kind: x.kind === 'torrents' ? 'torrent' : 'download', size: x.size, hash: x.hash, ready: true, open: async () => {
           try {
             const url = await T.libUrl(x), S = await TN.provider('sources');
             await S.play({label: title, url, quality: 0, lang: '', size: x.size, status: 'direct', from: 'TorBox', group: 'torbox'}, {title});

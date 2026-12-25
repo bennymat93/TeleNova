@@ -198,7 +198,8 @@ const H = 'c12fe1c06bba254a9dc9f519b335aa7c1367a88a';
     ok(/Rv\.autoOk\(x, undefined, route\)/.test(SRC) && /if \(x && x\.hash && !x\.url\) return route === 'p2p';/.test(SRC), 'rdAuto passes the P2P route; without rdv.js an unverified torrent never moves on by itself');
     ok(/isTorrent\(x\) && !\/\^\(p2p\|rd\)_\/\.test\(String\(why \|\| ''\)\)\) why = 'p2p_failed'/.test(SRC), 'a plain failure of a torrent row stays on the P2P route');
     const pAt = SRC.indexOf('async function play(r, q, ctx)');
-    ok(SRC.indexOf('G.TNP2P.open(r, ', pAt) > 0 && SRC.indexOf('G.TNP2P.open(r, ', pAt) < SRC.indexOf('return needRd()', pAt), 'a pressed torrent row opens on the engine before RD is asked for');
+    const vAt = SRC.indexOf('G.TNP2P.open(r, ', SRC.indexOf('p2m', pAt)), rAt = SRC.indexOf('if (r.hash && !url && !waitRd) {', pAt);
+    ok(vAt > 0 && rAt > vAt && SRC.indexOf('return needRd((await devMore())', pAt) > rAt, 'a pressed torrent row opens on the engine before RD is asked for');
     ok(/p2p: !!p2pClose, close: p2pClose/.test(SRC), 'the first P2P stream hands its close to the player');
     ok(/nx\.p2p && typeof nx\.close === 'function'/.test(PL), 'a P2P link the player moved to is closed when the player is left');
   }

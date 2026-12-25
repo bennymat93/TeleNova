@@ -141,7 +141,7 @@
       ids = k && k.tb ? k.tb : (f && f.handle && f.handle.id ? {id: String(f.handle.id), file: '0'} : null);
       if (!ids || ids.ih) return '';
     }
-    return pickTbStream(await tb.stream(ids.id, ids.file));
+    return pickTbStream(await tb.stream(ids.id, ids.file, ids.type));
   }
 
   // ---- the order of the ladder for one failed file. x: {url, rd (signed in), tb, native (bridge), compat, ios, app, tried{}}

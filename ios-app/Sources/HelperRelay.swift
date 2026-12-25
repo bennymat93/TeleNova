@@ -17,7 +17,9 @@ private let relayAllow: [String: [String]] = [          // host -> path prefixes
     "epgshare01.online": [],
     "www.youtube.com": ["/youtubei/v1/", "/oembed"],
     // 11.5.2: the same hosts as the Worker (worker/index.js ALLOW): TorBox, the oEmbed checks, t.me public pages
-    "api.torbox.app": ["/v1/api/torrents/", "/v1/api/user/me"],
+    // 11.16.0: the whole TorBox service - Usenet, web downloads, its streams, its search
+    "api.torbox.app": ["/v1/api/torrents/", "/v1/api/usenet/", "/v1/api/webdl/", "/v1/api/stream/", "/v1/api/user/me"],
+    "search-api.torbox.app": ["/torrents/", "/usenet/"],
     "www.tiktok.com": ["/oembed"],
     "publish.twitter.com": ["/oembed"],
     "vimeo.com": ["/api/oembed.json"],
@@ -35,7 +37,7 @@ private let relayPassReq = ["authorization", "content-type", "accept", "accept-l
 // content-encoding / content-length are not passed back: URLSession hands over the decoded body
 private let relayPassRes = ["content-type", "content-range", "accept-ranges", "cache-control", "etag", "last-modified", "retry-after"]
 private let relaySecretHosts: [String: [String]] = [
-    "authorization": ["api.real-debrid.com", "api.torbox.app", "stremthru.13377001.xyz", "stremthru.elfhosted.com"],
+    "authorization": ["api.real-debrid.com", "api.torbox.app", "search-api.torbox.app", "stremthru.13377001.xyz", "stremthru.elfhosted.com"],
     "x-stremthru-authorization": ["stremthru.13377001.xyz", "stremthru.elfhosted.com"],
     "x-goog-api-key": ["www.youtube.com", "youtubei.googleapis.com"]
 ]

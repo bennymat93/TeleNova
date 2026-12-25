@@ -65,8 +65,8 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
     {id: 'C', filename: 'Film 2010 Cam', status: 'downloading', links: []}], 'film');
   eq(own.map((x) => x.link || ''), ['https://real-debrid.com/d/X', '', ''], 'only a ready one-file torrent keeps its link');
   const RS = src('rd.js');
-  ok(/const attachOpen = /.test(RS) && /return attachOpen\(matchOwn\(ownCache\.items, q, o\.limit\)\)/.test(RS), 'hub rows get open()');
-  ok(/if \(!bad && !\(o\.signal && o\.signal\.aborted\)\) ownCache = /.test(RS), 'a failed or aborted read is not kept for 10 minutes');
+  ok(/const attachOpen = /.test(RS) && /a = matchOwn\(items, q, o\.limit\)/.test(RS) && /return attachOpen\(a\.concat\(matchPacks\(items, q, o\.limit\)/.test(RS), 'hub rows get open()');
+  ok(/if \(!bad && !\(o && o\.signal && o\.signal\.aborted\)\) \{ ownCache = /.test(RS), 'a failed or aborted read is not kept for 10 minutes');
 }
 
 // ---- 4. Telegram free search: the show name without any season / episode wording
