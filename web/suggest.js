@@ -71,10 +71,11 @@
   const TN = G.TN;
   if (!TN || !TN.i18n || typeof document === 'undefined') return;
 
-  TN.i18n.add({he: {sg_list: 'הצעות', sg_tv: 'סדרה', sg_movie: 'סרט'}, en: {sg_list: 'Suggestions', sg_tv: 'Series', sg_movie: 'Film'}, ru: {sg_list: 'Подсказки', sg_tv: 'Сериал', sg_movie: 'Фильм'}});
+  TN.i18n.add({he: {sg_list: 'הצעות', sg_tv: 'סדרה', sg_movie: 'סרט', sg_person: 'שחקנים ויוצרים'}, en: {sg_list: 'Suggestions', sg_tv: 'Series', sg_movie: 'Film', sg_person: 'Actors and creators'}, ru: {sg_list: 'Подсказки', sg_tv: 'Сериал', sg_movie: 'Фильм', sg_person: 'Актёры и авторы'}});
   const t = TN.t;
   const rowOf = (x, kind) => {
     const k = kind || x.media_type;
+    if (k === 'person') return x.name && (x.known_for || []).length ? {id: k + x.id, tid: x.id, img: x.profile_path ? TN.tmdbImg(x.profile_path, 'w185') : '', names: [str(x.name).trim()], year: '', kind: k, pop: x.popularity || 0} : null;
     if (k !== 'movie' && k !== 'tv') return null;
     const names = [x.title || x.name, x.original_title || x.original_name].map((n) => str(n).trim()).filter((n, i, l) => n && l.indexOf(n) === i);
     return names.length ? {id: k + x.id, tid: x.id, img: x.poster_path ? TN.tmdbImg(x.poster_path, 'w185') : x.poster || '', names, year: str(x.release_date || x.first_air_date).slice(0, 4), kind: k, pop: x.popularity || 0} : null;
@@ -111,12 +112,20 @@
     if (cache.size > 80) cache.delete(cache.keys().next().value);
     return v;
   }
-  const titles = (text, o) => rows(text, o).then((l) => l.map((x) => ({name: x.name, sub: [t('sg_' + x.kind), x.year].filter(Boolean).join(' · ')})));
+  // titles, and up to two actors / directors whose name begins this way (or whom the catalogue knows by the typed Hebrew name)
+  const titles = async (text, o) => {
+    const [l, who] = await Promise.all([rows(text, o), o && o.kind ? [] : ask(str(text).trim()).catch(() => [])]);
+    const latin = /[a-z]/i.test(text), long = norm(text).length >= 4;
+    const ppl = who.filter((x) => x.kind === 'person' && (latin ? like(text, x.names[0]) >= 0.95 : long)).sort((a, b) => b.pop - a.pop).slice(0, 2).map((x) => ({name: x.names[0], kind: 'person'}));
+    const out = l.slice();
+    out.splice(l.length && l[0].score >= 0.98 ? 2 : l.length && l[0].close && !latin ? 1 : 0, 0, ...ppl);
+    return out.slice(0, 9).map((x) => ({name: x.name, sub: [t('sg_' + x.kind), x.year].filter(Boolean).join(' · ')}));
+  };
   async function rows(text, o) {
     o = o || {};
     const q = str(text).trim();
     if (Array.from(q).length < 2) return [];
-    const of = (l) => l.filter((r) => !o.kind || r.kind === o.kind);
+    const of = (l) => l.filter((r) => (o.kind ? r.kind === o.kind : r.kind !== 'person'));
     const first = of(await ask(q).catch(() => [])).map((r) => Object.assign({}, r, {sure: true}));
     let out = pick(q, first);
     if (out.filter((x) => x.close).length < 2 && norm(q).length > 2) {      // nothing close: the name may be typed roughly

@@ -497,6 +497,9 @@
     try { touch = touch || matchMedia('(pointer:coarse)').matches; } catch (e) { /* a mouse */ }
     if (!touch) f.firstChild.focus();
     TN.view().insertAdjacentHTML('beforeend', `<p class="hint">${TN.esc(TN.t('core_hub_txt'))} ${TN.esc(TN.t('hub_paste'))}</p>`);
+    const exs = document.createElement('div');
+    TN.view().append(exs);
+    Promise.resolve(self.TNSmart || (TN.loadScript && TN.loadScript('smart.js'))).then(() => { if (exs.isConnected && self.TNSmart) self.TNSmart.examples(exs); }, () => {});
     const recent = recentSearches(TN.store.searches(), 12);
     if (recent.length) {
       const c = TN.chips(recent.map((q) => [q, '↺ ' + q]), '', (q) => TN.doSearch(q));
@@ -592,6 +595,7 @@
     view.append(covP, mnP);
     groupCss();
     const place = (cls) => { const d = document.createElement('section'); d.className = 'hub_sec ' + cls; d.hidden = true; view.append(d); return d; };
+    const secS = place('hub_sec_smart');
     const secT = place('hub_sec_titles');
     const secC = {person: place('hub_sec_people'), live: place('hub_sec_live'), radio: place('hub_sec_radio'), video: place('hub_sec_video')};
     const secF = place('hub_sec_files');
@@ -944,7 +948,7 @@
     // 11.15.1 (owner: every source, in full): Telegram answers at once with what its search over all chats gives; then every
     // chat is searched by itself and the bots are asked, and what they find joins the page here
     const doneJ = {}, wait = {}, seenTg = new Set();
-    let emptyEl = null;
+    let emptyEl = null, smart = null;
     const tgKeys = (it) => (it.tg ? ['m' + it.tg.chat_id + ':' + it.tg.msg_id].concat(it.tg.doc_id ? ['d' + it.tg.doc_id] : []) : ['t' + (it.raw || it.title) + '|' + (it.sub || '')]);
     const fresh = (rows) => rows.filter((it) => { const k = tgKeys(it); if (k.some((x) => seenTg.has(x))) return false; k.forEach((x) => seenTg.add(x)); return true; });
     function lateRows(j, i, rows) {
@@ -966,7 +970,24 @@
     // what was probably meant: at once from the typed letters, else from the AI (one cheap call, kept a week)
     let MN = self.TNMeant || null;
     if (!MN && TN.loadScript) { try { await TN.loadScript('meant.js'); } catch (e) { void e; } MN = self.TNMeant || null; }
-    const meantP = !MN || beside.length ? Promise.resolve(null) : MN.show(want.show || q, {signal: ctl.signal, current: () => ctx.current(), holder: mnP, go: (v) => TN.go('#/search/' + encodeURIComponent(v))}).catch(() => null);
+    // 11.15.1 (owner): an actor, conditions, "like X", a plot: its own answer on top of the page (smart.js). "Did you
+    // mean" is for a name only
+    const seen = MN && MN.watch && !beside.length ? MN.watch() : null;
+    let SM = self.TNSmart || null;
+    if (!SM && TN.loadScript) { try { await TN.loadScript('smart.js'); } catch (e) { void e; } SM = self.TNSmart || null; }
+    const smartP = !SM || beside.length || cat || want.season != null || want.episode != null ? Promise.resolve(null) : SM.run(q, {signal: ctl.signal}).catch(() => null).then((a) => {
+      if (!a || !ctx.current()) return null;
+      const at = document.activeElement;
+      if (a.under) secT.after(secS);
+      SM.draw(secS, a, {q});
+      secS.hidden = false;
+      if (a.kind === 'people') secC.person.classList.add('hub_off');
+      if (emptyEl) { emptyEl.remove(); emptyEl = null; }
+      if (at && at !== document.body && at.scrollIntoView && secT.contains(at)) at.scrollIntoView({block: 'nearest'});      // (what came on top does not push away the card the viewer is on)
+      smart = a;
+      return a;
+    });
+    const meantP = !MN || beside.length ? Promise.resolve(null) : smartP.then((a) => (a && a.kind !== 'key' ? (seen && seen.end(), {exact: false, items: SM.names(a).map((title) => ({title, score: 1}))}) : !ctx.current() ? (seen && seen.end(), null) : MN.show(want.show || q, {signal: ctl.signal, watch: seen, current: () => ctx.current(), holder: mnP, go: (v) => TN.go('#/search/' + encodeURIComponent(v))}))).catch(() => null);
     const moreP = beside.length ? Promise.resolve(beside) : meantP.then((r) => { also = MN && r ? MN.names(r) : []; if (also.length && tDrawn) drawTitles(); return also; });
     // the other sources are asked for those names as well, after their first answer
     const askMore = (j, i, opts) => moreP.then((l) => Promise.all((j.name === 'tgsearch' ? [] : l).map((n) => Promise.resolve().then(() => j.run(opts(n + (CLASS_SRC[j.name] !== 'title' && want.season != null ? ' ' + seLabel(want) : '')))).then((rows) => lateRows(j, i, rows), () => {})))).catch(() => {});
@@ -1038,7 +1059,8 @@
     offRoute();
     if (tSk.parentNode) tSk.remove();
     if (ctx.current() && titleJobs && !tDrawn) drawTitles();
-    if (ctx.current() && !total) {
+    if (!total) await smartP;
+    if (ctx.current() && !total && !smart) {
       const allFailed = jobs.length > 0 && nFailed >= jobs.length;
       const holder = document.createElement('div');
       emptyEl = holder;
@@ -1053,7 +1075,7 @@
     if (document.getElementById('hub_grp_css')) return;
     const st = document.createElement('style');
     st.id = 'hub_grp_css';
-    st.textContent = '.hub_sec[hidden]{display:none}.hub_sec_files{margin-top:18px}.hub_sec_files>h2{margin-bottom:4px}' +
+    st.textContent = '.hub_sec[hidden],.hub_off{display:none}.hub_sec_files{margin-top:18px}.hub_sec_files>h2{margin-bottom:4px}' +
       '.hub_fh{width:100%;max-width:none;justify-content:space-between}.hub_srch{margin-top:22px}' +
       '.hub_nf{background:var(--accent,#ffc857);color:var(--on-accent,#111)}.hub_tcard .img{position:relative}' +
       '.hub_rt{position:absolute;bottom:6px;inset-inline-start:6px;z-index:1;padding:0 6px;border-radius:6px;background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;font-weight:700;line-height:1.6}' +

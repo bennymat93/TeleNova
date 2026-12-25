@@ -15,9 +15,7 @@
   const join = (l) => l.map((x) => String(x).replace(/\s*\|\s*/g, ' ').trim()).filter(Boolean).join(SEP);
   const SURE = 0.7, SHOW = 0.45;
   const names = (r) => (!r || r.exact ? [] : r.items.filter((x) => x.score >= SURE).slice(0, 2).map((x) => x.title));
-  const TASK = 'The input is what a viewer typed in the search box of a film and series app, in any language. Work out what they are looking for. It may be a wrong, misheard, translated or transliterated name, a nickname, a part of a name, or a few words about the story, a character or an actor in it. ' +
-    'List up to 8 titles they may mean, the most likely first, with an honest conf. If the text is simply a genre, a channel, a sport or a person\'s name, return no candidates. evidence: at most 10 words on why it fits.';
-  const core = {split, join, names, TASK};
+  const core = {split, join, names};
   if (typeof module === 'object' && module.exports) module.exports = core;
   const TN = G.TN;
   if (!TN || !TN.i18n || typeof document === 'undefined') return;
@@ -37,29 +35,17 @@
     if (!mem.has(k)) { const p = work(String(q).trim(), o || {}); mem.set(k, p); p.then((r) => { if (r.failed) mem.delete(k); }, () => mem.delete(k)); if (mem.size > 40) mem.delete(mem.keys().next().value); }
     return mem.get(k);
   }
+  // a known title begins with these words or is called exactly so: nothing to ask. (An unknown one with that name does not count)
+  const near = async (q) => { const S = await lib('TNSuggest', 'suggest.js'); return S ? S.rows(q).catch(() => []) : []; };
+  const isKnown = (q, rows) => !!G.TNSuggest && rows.some((x) => x.pop >= 2 && x.names.some((n) => G.TNSuggest.core.like(q, n) >= 0.95));
+  const known = async (q) => isKnown(q, await near(q));
   async function work(q, o) {
     if (Array.from(q).length < 3 || /^(?:https?:|www\.|t\.me\/|@)/i.test(q)) return {exact: true, items: []};
-    const S = await lib('TNSuggest', 'suggest.js');
-    const near = S ? await S.rows(q).catch(() => []) : [];
-    // a known title begins with these words or is called exactly so: nothing to ask. (An unknown one with that name does not count)
-    if (S && near.some((x) => x.pop >= 2 && x.names.some((n) => S.core.like(q, n) >= 0.95))) return {exact: true, items: []};
-    const typo = near.filter((x) => x.close).slice(0, 4).map((x) => ({media: x.kind, id: x.id, title: x.name, year: x.year, poster: x.img, score: Math.min(0.9, x.score * 0.8), why: ''}));
-    let items = [], failed = false;
-    const F = await lib('TNFind', 'aisearch.js'), AI = F ? await lib('TNAI', 'ai.js') : null;
-    if (AI && AI.keys().any) {
-      const key = 'meant1:' + TN.lang() + ':' + await F.hash(F.norm(q));
-      items = await F.cacheGet(key).catch(() => null);
-      if (!items) {
-        try {
-          const user = TASK + '\n\nAnswer language for evidence: ' + ({he: 'Hebrew', ru: 'Russian'}[TN.lang()] || 'English') + '\n\nInput:\n' + q.slice(0, 300);
-          const r = await F._withTimeout((sg) => AI.hedge(AI.route('draft'), {system: F.PROMPTS.rules, user, json: true, schema: F.SCHEMA, maxTokens: 900, fast: true, signal: sg, timeout: 9000}, F.validate, {after: 0}), 9000, o.signal);
-          // each one is looked up by itself, so that how sure the AI was counts as much as how well the name fits
-          items = [].concat(...await Promise.all(F.cleanCands(r.value.candidates, r.provider).slice(0, 8).map((c) => F.verify([c], {signal: o.signal, models: 1}).then((l) => l.map((x) =>
-            ({media: x.media, id: x.id, title: x.title, year: x.year, poster: x.poster, score: (x.score + c.conf) / 2, why: x.why || ''})), () => []))));
-          if (items.length) F.cachePut(key, items);
-        } catch (e) { items = []; failed = true; }
-      }
-    }
+    const l = await near(q);
+    if (isKnown(q, l)) return {exact: true, items: []};
+    const typo = l.filter((x) => x.close).slice(0, 4).map((x) => ({media: x.kind, id: x.id, title: x.name, year: x.year, poster: x.img, score: Math.min(0.9, x.score * 0.8), why: ''}));
+    const M = await lib('TNSmart', 'smart.js'), r = M ? await M.read(q, o) : null;      // (the same one AI call as the page's own answer)
+    const items = (r && r.items) || [], failed = !!(r && r.failed);
     const had = new Set(), all = items.concat(typo).filter((x) => x.score >= SHOW && !had.has(x.media + x.id) && had.add(x.media + x.id)).sort((a, b) => b.score - a.score).slice(0, 8);
     return {exact: false, items: all, failed};
   }
@@ -99,14 +85,19 @@
     box.append(el('h2', '', t('mn_title')), ask1, el('p', 'hint', t('mn_hint')), l, a);
     TN.modal(box, {size: 'l'});
   }
+  // did the viewer press anything since the search began? (the page may start it before it calls show)
+  function watch() {
+    const w = {busy: false}, mark = () => { w.busy = true; }, ev = ['pointerdown', 'keydown', 'wheel'];
+    ev.forEach((x) => document.addEventListener(x, mark, {capture: true, passive: true}));
+    w.end = () => ev.forEach((x) => document.removeEventListener(x, mark, {capture: true}));
+    return w;
+  }
   async function show(q, o) {
     // the window opens by itself once for a search, and not over something the viewer already began to do
-    let busy = false;
-    const mark = () => { busy = true; }, ev = ['pointerdown', 'keydown', 'wheel'];
-    ev.forEach((x) => document.addEventListener(x, mark, {capture: true, passive: true}));
+    const w = o.watch || watch();
     let r;
     try { r = await ask(q, {signal: o.signal}); } catch (e) { r = {exact: false, items: []}; }
-    ev.forEach((x) => document.removeEventListener(x, mark, {capture: true}));
+    w.end();
     if (!o.current() || r.exact || !r.items.length) return r;
     css();
     const line = el('p', 'mn_line');
@@ -115,8 +106,8 @@
     line.append(TN.button('chip', t('mn_all'), () => openWindow(q, r.items, o.go)));
     o.holder.replaceChildren(line);
     const sheet = document.getElementById('modal');
-    if (!busy && !shown.has(q) && (!sheet || sheet.hidden)) { shown.add(q); openWindow(q, r.items, o.go); }
+    if (!w.busy && !shown.has(q) && (!sheet || sheet.hidden)) { shown.add(q); openWindow(q, r.items, o.go); }
     return r;
   }
-  G.TNMeant = {core, ask, names, join, split, show};
+  G.TNMeant = {core, known, watch, ask, names, join, split, show};
 })(typeof self !== 'undefined' ? self : this);
