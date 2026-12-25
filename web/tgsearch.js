@@ -1798,6 +1798,19 @@
     return freeFilter(st, q, lists.flat());
   }
   // ask: the viewer sent this text (not one typed so far): the bots are asked for it too, in the background
+  // 11.15.2: is this title in the account's Telegram? One search over all its chats (a second one under the original name
+  // when the first found nothing) -> how many files carry the name. For the "what have I got" button of the search page
+  async function have(names, year, signal) {
+    if (!(await loggedIn())) return null;
+    await libs();
+    const {c, Api} = await client();
+    for (const q of names.filter((x, i, l) => x && l.indexOf(x) === i).slice(0, 2)) {
+      const st = freeStart(q, true, names), pg = await floodRetry(() => globalPage(c, Api, q, null, 50), signal, Date.now() + 30000);
+      const n = freeFilter(st, q, pg.cands).filter((cd) => M.bestTitleScore(cd.parsed.titles, names)[0] >= 0.9 && (!year || !cd.parsed.year || Math.abs(+cd.parsed.year - year) <= 1 || cd.parsed.season != null)).length;
+      if (n || (signal && signal.aborted)) return n;
+    }
+    return 0;
+  }
   async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate, names: more} = {}) {
     await libs();
     const key = freeKey(q);
@@ -2079,7 +2092,7 @@
       return out;
     },
     // for telegram.js / tgplay / the player
-    toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
+    toCand, message, peer, resolve, chatVideos, find, free, have, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
     botMay, codeOk, known, leads: leadList, _leads: LEADS, coverage, coverText, showCover, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe, linkCands, linkRow,
