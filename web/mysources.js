@@ -1552,7 +1552,13 @@
 
   if (TN && TN.load) Promise.resolve().then(() => TN.load('drives')).catch(() => null);      // V10 DRIVES: what a pasted address is
   // ---- the search provider: enabled 'self' sources by content (+ Stremio catalogs that declare search)
-  const CACHE = new Map();
+  const CACHE = new Map(), MANI = new Map();
+  // 11.15.4: an add-on's manifest is read once in half an hour, not before every search
+  function manifestOf(base, signal) {
+    const m = MANI.get(base);
+    if (m && Date.now() - m.at < 1800000) return Promise.resolve(m.j);
+    return fetchText(base + '/manifest.json', {signal}).then((x) => { const j = JSON.parse(x); MANI.set(base, {at: Date.now(), j}); while (MANI.size > 40) MANI.delete(MANI.keys().next().value); return j; });
+  }
   async function search(q, o) {
     o = o || {};
     const key = q + '|' + (o.content || '') + (o.noStremio ? '|ns' : '');
@@ -1560,6 +1566,8 @@
     if (hit && Date.now() - hit.at < 300000) return hit.rows;
     const allRows = [], skippedNow = [];
     const list = getList().filter((s) => s.on && contentMatches(s.content, o.content));
+    // the hub draws only items with title + open(): rows with a direct url open in the channel player / radio bar
+    const dress = (l) => { l.forEach((x) => { if (!x.url || x.open) return; x.sub = x.sub || x.source || ''; x.kind = x.kind || ''; x.open = () => openRow(x); }); return l; };
     await Promise.all(list.map(async (s) => {
       const rows = [];   // 9.4.8: this source's rows, tagged with its id (one chip per source in the search)
       try {
@@ -1567,13 +1575,17 @@
           // 7.1: no saved check is not a reason to skip; the search catalogs' metas become playable rows via /stream
           if (o.noStremio) return;   // the links page asks the same add-on itself (sources_addons facade)
           const base = addonBase(s.url);
-          const j = JSON.parse(await fetchText(base + '/manifest.json', {signal: o.signal}));
+          const j = await manifestOf(base, o.signal);
           const hasStream = (j.resources || []).some((r) => (typeof r === 'string' ? r : r && r.name) === 'stream');
           const name = s.name && s.name !== hostOf(s.url) ? s.name : str(j.name) || s.name;
           const metas = [];
           let catErr = null;
-          for (const cat of (j.catalogs || []).filter((x) => (x.extra || []).some((e) => e && e.name === 'search') || (x.extraSupported || []).indexOf('search') >= 0).slice(0, 5)) {      // 11.15: a failing catalog never hides the others
-            const r = await fetchText(base + '/catalog/' + encodeURIComponent(cat.type) + '/' + encodeURIComponent(cat.id) + '/search=' + encodeURIComponent(q) + '.json', {signal: o.signal}).then(JSON.parse).catch((e) => { catErr = e; return {}; });
+          // 11.15: a failing catalog never hides the others; 11.15.4: all are asked at once (one after another before), every
+          // catalog that can search and not the first five
+          const cats = (j.catalogs || []).filter((x) => (x.extra || []).some((e) => e && e.name === 'search') || (x.extraSupported || []).indexOf('search') >= 0).slice(0, 12);
+          const got = await Promise.all(cats.map((cat) => fetchText(base + '/catalog/' + encodeURIComponent(cat.type) + '/' + encodeURIComponent(cat.id) + '/search=' + encodeURIComponent(q) + '.json', {signal: o.signal}).then(JSON.parse).catch((e) => { catErr = e; return {}; })));
+          for (let ci = 0; ci < cats.length; ci++) {
+            const cat = cats[ci], r = got[ci] || {};
             (r.metas || []).slice(0, 30).forEach((m) => { if (m && m.id && metas.length < 60) metas.push(Object.assign({type: cat.type}, m)); });
           }
           if (catErr && !metas.length) throw catErr;
@@ -1602,16 +1614,10 @@
         }
       } catch (e) { skippedNow.push({from: s.name, why: e && e.status ? 'http_' + e.status : 'error'}); }   // 11.0.2: said, never swallowed (the search goes on)
       rows.forEach((x) => { x.sid = s.id; allRows.push(x); });
+      // 11.15.4 (owner: fast): each source is handed on when it answers; the slowest one held back all of them
+      if (o.onSource) { try { o.onSource(s.id, splitDead(dress(rows))); } catch (e) { /* drawing */ } }
     }));
-    const rows = allRows;
-    // the hub draws only items with title + open(): rows with a direct url open in the channel player / radio bar
-    rows.forEach((x) => {
-      if (!x.url || x.open) return;
-      x.sub = x.sub || x.source || '';
-      x.kind = x.kind || '';
-      x.open = () => openRow(x);
-    });
-    const out = splitDead(rows);
+    const out = splitDead(dress(allRows));
     out.skipped = skippedNow.map((x) => Object.assign({text: skipText(x.why)}, x));
     // 11.6.0: a search cut short (the viewer left or started another) or with a failed source is not kept: the next
     // search of the same words showed the empty / partial answer for 5 minutes

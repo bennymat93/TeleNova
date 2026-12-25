@@ -162,6 +162,7 @@ const srv = http.createServer((q, r) => {
       calls.length = 0;
       await search('סרטי אימה משנות השמונים');
       await pg.waitForFunction(() => /לפי מה שביקשת/.test((document.querySelector('.sm h2') || {}).textContent || ''));
+      for (let x = 0; x < 40 && !calls.some((c) => /discover\/movie/.test(c)); x++) await pg.waitForTimeout(50);      // (the last answer's heading may still be there)
       ok(calls.some((c) => /discover\/movie/.test(c) && /with_genres=27/.test(c) && /primary_release_date.gte=1980-01-01/.test(c) && /primary_release_date.lte=1989-12-31/.test(c)), at('asked from the catalogue'));
       await search('סדרות דומות לפאודה');
       await pg.waitForFunction(() => /דומים ל/.test((document.querySelector('.sm h2') || {}).textContent || ''));

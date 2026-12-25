@@ -497,6 +497,33 @@
     if (rows.length) E().mark(rows.map((x) => x.hash));
     return rows;
   }
+  // 11.15.4 (owner: every source): the account's own library in the general search - every video file of every torrent TorBox
+  // holds ready, read once in 10 minutes. (Only the torrents: the helper lets nothing else of the account through)
+  let libList = null;
+  const VID = /\.(mkv|mp4|m4v|avi|mov|ts|m2ts|webm|mpg|mpeg|wmv|flv)$/i;
+  async function library(o) {
+    if (!on()) return [];
+    if (libList && libList.k === key() && Date.now() - libList.at < 600000) return libList.l;
+    await lib();
+    const out = [], PAGE = 1000;
+    for (let p = 0; p < 4; p++) {
+      const a = await E().api('GET', '/torrents/mylist?limit=' + PAGE + '&offset=' + p * PAGE, {signal: o && o.signal}).catch((e) => { if (e.code === 'tb_gone' || p) return []; throw named(e); });
+      (Array.isArray(a) ? a : []).forEach((x) => {
+        if (!x || x.id == null || !x.download_present) return;
+        (x.files || []).forEach((f) => { const n = String((f && (f.short_name || f.name)) || '').split('/').pop(); if (f && f.id != null && VID.test(n) && !/\bsample\b/i.test(n)) out.push({title: n, pack: String(x.name || ''), size: Number(f.size) || 0, id: String(x.id), file: String(f.id), hash: String(x.hash || '').toLowerCase()}); });
+      });
+      if (!Array.isArray(a) || a.length < PAGE) break;
+    }
+    if (!(o && o.signal && o.signal.aborted)) libList = {k: key(), at: Date.now(), l: out};
+    return out;
+  }
+  async function libUrl(x) {
+    let u = '';
+    try { u = String((await E().api('GET', '/torrents/requestdl?' + new URLSearchParams({token: key(), torrent_id: x.id, file_id: x.file, append_name: 'true'}))) || ''); } catch (e) { throw named(e); }
+    if (!/^https:\/\//i.test(u)) throw named(Object.assign(new Error(''), {code: 'tb_error'}));
+    try { if (G.TNPlayLadder) G.TNPlayLadder.remember(u, {tb: {id: x.id, file: x.file}}); } catch (e) { /* optional */ }
+    return u;
+  }
   let said = '';
   function settingsPanel(el) {
     if (!el) return;
@@ -529,7 +556,7 @@
     else if (on()) E().user().then((u) => { if (st.isConnected) st.textContent = t('tb_user', (u && u.email) || '', String((u && u.premium_expires_at) || '').slice(0, 10)); }).catch((e) => { if (st.isConnected) st.textContent = text(e); });
   }
   const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, search, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w), miss: (h) => E().miss(String(h || '').toLowerCase(), ''),
-    sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text,
+    library, libUrl, sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text,
     // 11.2.x: TorBox's own stream of a ready file (HLS, a picture and sound every device decodes) for the play ladder
     stream: (id, file) => E().api('GET', '/stream/createstream?' + new URLSearchParams({id: String(id), file_id: String(file || 0), type: 'torrent'}))};
   G.TNTorBox = api;

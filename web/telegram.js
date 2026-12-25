@@ -728,8 +728,12 @@
     TN.view().append(mnBox);
     if (!self.TNMeant && TN.loadScript) await TN.loadScript('meant.js').catch(() => {});
     const MN = / \| /.test(p.q) ? null : self.TNMeant, names = MN ? MN.show(p.q, {current: () => ctx.current(), holder: mnBox, go: (q) => TN.go(L({v: 'find', q}))}).then(MN.names, () => []) : null;
-    const onLate = (all) => { if (all && ctx.current()) late(all); };
-    try { rows = await R.S.free(p.q, {limit: 60, ask: true, names, onLate}); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = t('tgm_err', errText(e)); } return; }
+    // 11.15.4 (owner: fast): the list opens with the first answer; everything that answers later joins it
+    let kept = null, first = () => {};
+    const onLate = (all) => { if (!all || !ctx.current()) return; kept = all; first(all); late(all); };
+    const whole = R.S.free(p.q, {limit: 60, ask: true, names, onLate, onPartial: onLate});
+    whole.catch(() => {});
+    try { rows = await Promise.race([new Promise((r) => { first = r; }), whole]); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = t('tgm_err', errText(e)); } return; }
     if (!ctx.current()) return;
     rows = rows.slice();
     const hist = new Set((TN.store && TN.store.history ? TN.store.history() : []).map((h) => h && h.key));
@@ -757,6 +761,9 @@
       if (add.length) { rows.push(...add); show(add); }
       count();
     };
+    if (kept) late(kept);
+    try { late(await whole); } catch (e) { /* what came before stays */ }
+    if (!ctx.current()) return;
     const moreB = TN.button('btn ghost', t('tgm_more_results'), async () => {
       moreB.disabled = true;
       moreB.textContent = t('tgm_loading');

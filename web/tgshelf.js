@@ -814,7 +814,7 @@
   }
   const own = new Set();                         // chats known to be the account's own (menuFor is synchronous)
   const noteOwn = (id, ent) => { if (ent && (ent.self || ent.creator || (ent.adminRights && ent.adminRights.postMessages))) own.add(String(id)); };
-  const api = Object.assign({hint: () => t('sh_hold'), tagged, readTags, menuFor, tag, untag, tagTo, isTagged, canTag, writeTag, pickTitle, homeRows, hasHome, chatButtons, noteOwn, thumb, scan, idxGet, folders, folderChats, folderVideos, list, style, VIEWS: Object.keys(VIEWS)}, pure);
+  const api = Object.assign({hint: () => t('sh_hold'), tagged, readTags, menuFor, tag, untag, tagTo, isTagged, canTag, writeTag, pickTitle, homeRows, hasHome, chatButtons, noteOwn, thumb, scan, idxGet, folders, folderChats, folderVideos, list, tagRowOf, style, VIEWS: Object.keys(VIEWS)}, pure);
   G.TNShelf = api;
   TN.registerProvider('tgshelf', Object.assign({kinds: ['service'], label: t('sh_title')}, api));
 })(typeof self !== 'undefined' ? self : globalThis);

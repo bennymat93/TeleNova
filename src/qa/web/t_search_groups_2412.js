@@ -105,7 +105,7 @@ const DEV = [
 // in the page: what the search page shows now
 function pageState() {
   const vis = (el) => !!el && !el.hidden && !el.closest('[hidden]');
-  const secs = Array.from(document.querySelectorAll('#view .hub_sec')).filter(vis).map((s) => s.className.replace('hub_sec ', ''));
+  const secs = Array.from(document.querySelectorAll('#view .hub_sec')).filter(vis).map((s) => s.className.replace('hub_sec ', '')).filter((x) => x !== 'hub_sec_bar');
   const cards = Array.from(document.querySelectorAll('#view .hub_tgrid .card')).map((c) => ({k: c.getAttribute('data-key'), t: (c.querySelector('.t') || {}).textContent, s: (c.querySelector('.s') || {}).textContent,
     rt: (c.querySelector('.hub_rt') || {}).textContent || '', nf: (c.querySelector('.hub_nf') || {}).textContent || '', href: c.getAttribute('href') || ''}));
   const fh = document.querySelector('#view .hub_fh'), fb = document.querySelector('#view .hub_fb');
@@ -198,6 +198,9 @@ function pageState() {
       ok(/hub_fh/.test(foc || ''), at('the focus stays on the header after opening (' + foc + ')'));
       ok(/^פאודה · סדרה · 2015/.test(s4.groups[0] || '') && !s4.groups.some((g) => /Random|לא זוהו/.test(g)), at('files under their title, an unknown home video is not shown ' + JSON.stringify(s4.groups)));
       if (name === 'tv') {
+        await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
+        // 11.15.4: the group's own filter line comes first
+        ok(await p.evaluate(() => /chip/.test(document.activeElement.className) && !!document.activeElement.closest('.hub_fbar')), at('Down from the header goes to the group\'s filters'));
         await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
         const f2 = await p.evaluate(() => document.activeElement && document.activeElement.className);
         ok(/rg_h/.test(f2 || ''), at('Down from the header goes to the first folder (' + f2 + ')'));
