@@ -337,7 +337,7 @@ def main():
         run('t_settings_side_2412.js (Node + Chromium)', [node, os.path.join(HERE, 't_settings_side_2412.js')], quiet=True)
         # 11.15: the Telegram shelf (ties, a channel as a series, folders, Home rows), the live reader, what a StreamGram
         # add-on sends, and the pages themselves with a made-up account (browser part SKIPPED without Playwright)
-        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser'):
+        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser', 't_resgroup'):
             run(name + '.js (Node)', [node, os.path.join(HERE, name + '.js')], quiet=True)
         static_checks()
     finally:

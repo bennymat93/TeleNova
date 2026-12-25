@@ -2,7 +2,7 @@
 // stub file / video sources that answer with release names, in the order that used to put loose files on top
 // (files first, the title catalogue late). Invented ids; the names are only test strings.
 export const TMDB = [
-  {media_type: 'tv', id: 61950, name: 'פאודה', original_name: 'Fauda', first_air_date: '2015-02-15', vote_average: 8.1, vote_count: 1200, popularity: 60, poster_path: '/p3.jpg'},
+  {media_type: 'tv', id: 61950, overview: 'יחידת מסתערבים יוצאת לפעולה ומנסה לעצור את האיש שברח ממנה לפני שנה וחצי.', name: 'פאודה', original_name: 'Fauda', first_air_date: '2015-02-15', vote_average: 8.1, vote_count: 1200, popularity: 60, poster_path: '/p3.jpg'},
   {media_type: 'movie', id: 70001, title: 'פאודה: מאחורי הקלעים', original_title: 'Fauda: Behind the Scenes', release_date: '2019-05-01', vote_average: 6.4, vote_count: 14, popularity: 3, poster_path: '/p7.jpg'},
   {media_type: 'person', id: 70100, name: 'ליאור רז', known_for_department: 'Acting', profile_path: '/c1.jpg', popularity: 9},
   {media_type: 'tv', id: 70003, name: 'קפטן פאודה', original_name: 'Captain Fauda', first_air_date: '2021-01-01', vote_average: 5.2, vote_count: 8, popularity: 2, poster_path: ''},

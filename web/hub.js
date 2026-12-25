@@ -13,19 +13,19 @@
   // V10 U3: the new interface is on (theme.js sets <html data-ui="v10"> from the flag ui_v10); off = the 9.4.9 behaviour
   const v10 = () => document.documentElement.getAttribute('data-ui') === 'v10';
   TN.i18n.add({
-    he: {hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'קבצים בודדים', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
+    he: {hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'הקבצים שנמצאו, לפי סדרה וסרט', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_fail: 'המקורות לא ענו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_hidden_failed: 'הוסתרו %s קישורים שנמצאו שבורים', hub_hidden_junk: 'הוסתרו %s תוצאות שאינן התוכן המלא (טריילרים, קטעים, חדשות, ביקורות)', hub_show_hidden: 'הצג מוסתרות (%s)', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, archive.org).'},
-    en: {hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Single files', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
+    en: {hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Files found, by series and film', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_fail: 'The sources did not answer. Check the internet connection and try again.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another source.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_hidden_failed: '%s links hidden: found broken', hub_hidden_junk: '%s results hidden: not the full content (trailers, clips, news, reviews)', hub_show_hidden: 'Show hidden (%s)', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, archive.org).'},
-    ru: {hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Отдельные файлы', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
+    ru: {hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Найденные файлы по сериалам и фильмам', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_fail: 'Источники не ответили. Проверьте подключение к интернету и попробуйте снова.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
       hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другой источник.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
@@ -722,6 +722,7 @@
         hero: m.overview || m.backdrop ? {title: T.title, meta: sub + (rt ? ' · ★ ' + rt : ''), text: m.overview || '', backdrop: m.backdrop || ''} : undefined});
       const im = rt && el && el.querySelector ? el.querySelector('.img') : null;          // the rating on the poster (the line under it stays short)
       if (im) { const r = document.createElement('span'); r.className = 'hub_rt'; r.textContent = '★ ' + rt; r.setAttribute('aria-label', '★ ' + rt); im.append(r); }
+      if (m.overview && el && el.append) { const d = document.createElement('div'); d.className = 'hub_ov'; d.dir = 'auto'; d.textContent = m.overview; el.append(d); }      // 11.15.1: the description beside the poster (not on a TV: the focused card shows it on top)
       const other = (m.names || []).filter((n) => key0(n) !== key0(T.title));
       if (el && el.setAttribute) { el.setAttribute('title', [T.title].concat(other.slice(0, 1)).join(' · ')); el.classList.add('hub_tcard'); }
       return el;
@@ -817,19 +818,22 @@
     fH.setAttribute('aria-controls', fB.id);
     const fT = document.createElement('h2');
     secF.append(fT, fH, fB);
-    function fileRow(f) {
+    function fileRow(f, label) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'hub_frow';
       b.setAttribute('data-key', 'f:' + f.src + ':' + (f.it.raw || f.it.title));
       const parts = String(f.it.sub || '').split(/\s*·\s*/).filter(Boolean);
       const chipsH = [f.label].concat(f.he ? [TN.t('hub_he_sub')] : [], parts).map((x, k) => `<span class="hub_fchip${k === 0 ? ' src' : ''}" dir="auto">${TN.esc(x)}</span>`).join('');
-      b.innerHTML = `<span class="hub_fi" aria-hidden="true">▶</span><span class="hub_ft"><b dir="auto">${TN.esc(f.it.title)}</b><span class="hub_fcs">${chipsH}</span></span>`;
-      if (f.it.raw) b.title = f.it.raw;
+      b.innerHTML = `<span class="hub_fi" aria-hidden="true">▶</span><span class="hub_ft"><b dir="auto">${TN.esc(label || f.it.title)}</b><span class="hub_fcs">${chipsH}</span></span>`;
+      if (f.it.raw || label) b.title = f.it.raw || f.it.title;
       b.onclick = () => f.it.open();
       f.el = b;
       return b;
     }
+    let RG = null;
+    const rgItem = (f) => { const r = f.it.tg || {}; return {raw: f.it.raw || f.it.title, caption: r.caption, secs: r.duration || (SIQ ? SIQ.secsOf(f.it) : 0), size: r.size, sub: f.it.sub, he: f.he, f}; };
+    if (!self.TNResGroup && TN.loadScript) TN.loadScript('resgroup.js').catch(() => {});      // (missing: the flat list below)
     function paintFiles(toggled) {
       if (!ctx.current()) return;
       const n = files.length;
@@ -842,11 +846,24 @@
       if (!fOpen) { if (toggled) fB.textContent = ''; return; }
       if (!toggled && fB.firstChild) {                 // open: a late file joins at the end of the list (nothing moves)
         const end = fB.querySelector('.hub_fend');
-        files.filter((f) => !f.el || !f.el.isConnected).forEach((f) => fB.insertBefore(fileRow(f), end));
+        if (RG) { const add = files.filter((f) => !f.rg); if (add.length) { add.forEach((f) => { f.rg = true; }); RG.add(add.map(rgItem)); } else RG.rematch(); }
+        else files.filter((f) => !f.el || !f.el.isConnected).forEach((f) => fB.insertBefore(fileRow(f), end));
         tail();
         return;
       }
       fB.textContent = '';
+      RG = null;
+      if (self.TNResGroup) {                           // 11.15.1 (owner): folders - a series, a film, not identified, short clips
+        RG = self.TNResGroup.mount(fB, {row: (x, label) => fileRow(x.f, label), match: (info) => { const k = matchFile(info, titles, MT); return k ? titles.find((T) => T.k === k) : null; }});
+        const all = sortFiles(files, titles);
+        all.forEach((f) => { f.rg = true; });
+        RG.add(all.map(rgItem));
+        const end = document.createElement('div');
+        end.className = 'hub_fend';
+        fB.append(end);
+        tail();
+        return;
+      }
       let last = null;
       for (const f of sortFiles(files, titles)) {
         const T = f.tk ? titles.find((x) => x.k === f.tk) : null, g = T ? T.k : '';
@@ -989,6 +1006,11 @@
       '.hub_nf{background:var(--accent,#ffc857);color:var(--on-accent,#111)}.hub_tcard .img{position:relative}' +
       '.hub_rt{position:absolute;bottom:6px;inset-inline-start:6px;z-index:1;padding:0 6px;border-radius:6px;background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;font-weight:700;line-height:1.6}' +
       'html[data-shell="tv"] .hub_rt{font-size:.85rem;bottom:.5rem;inset-inline-start:.5rem}html[data-shell="tv"] .hub_tgrid{padding-top:.9rem}' +
+      // 11.15.1 (owner): a title is a row with its poster and description; a TV keeps the poster wall
+      '.hub_ov{display:none}html:not([data-shell="tv"]) .hub_tgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}' +
+      'html:not([data-shell="tv"]) .hub_tcard{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:12px;align-items:start;padding:8px;border-radius:var(--r,14px);background:var(--panel,rgba(127,127,127,.07))}' +
+      'html:not([data-shell="tv"]) .hub_tcard .img{grid-column:1;grid-row:1/4}html:not([data-shell="tv"]) .hub_tcard .t,html:not([data-shell="tv"]) .hub_tcard .s,html:not([data-shell="tv"]) .hub_ov{grid-column:2}' +
+      'html:not([data-shell="tv"]) .hub_tcard .t{margin-top:0;font-size:var(--fs-3,16px)}html:not([data-shell="tv"]) .hub_ov{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin-top:6px;font-size:var(--fs-2,14px);line-height:1.4;opacity:.85}' +
       '.hub_fb{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.hub_fb[hidden]{display:none}.hub_fg{font-size:var(--fs-2,15px);margin:12px 0 2px;opacity:.85}' +
       '.hub_frow{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border-radius:var(--r-s,10px);border:1px solid var(--line,rgba(127,127,127,.3));' +
       'background:var(--panel,rgba(127,127,127,.07));color:inherit;font:inherit;text-align:start;cursor:pointer}' +
