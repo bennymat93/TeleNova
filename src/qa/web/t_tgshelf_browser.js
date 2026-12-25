@@ -86,6 +86,19 @@ const srv = http.createServer((q, r) => {
     await L('.card .sh-pic').first().waitFor();
     await L('.tgm-acts button').first().click();
     await shot('5_folder');
+    // ---- 11.15.1: the archive and the main list, each a folder of its own; a folder that hides its archived chats shows them last
+    const names = async () => { await pg.waitForFunction(() => !document.querySelector('.skel') && document.querySelectorAll('a.card').length); return pg.$$eval('a.card', (l) => l.map((x) => x.getAttribute('href'))); };
+    const inF = async (id) => { await go('#/shelf/v=folder&f=' + id); return names(); };
+    const total = await pg.evaluate(async () => { const S = await TN.provider('tgsearch'), c = await (await TN.tg()).client(); return (await S.allDialogs(c)).length; });
+    const arc = await inF('900001'), main = await inF('900002'), chans = await inF('3');
+    ok(arc.length === 1 && main.length >= 1 && main.indexOf(arc[0]) < 0 && arc.length + main.length <= total, 'archive and main list: ' + JSON.stringify([arc, main, total]));
+    ok(chans[chans.length - 1] === arc[0] && chans.length > 1, 'the archived channel of a folder comes last: ' + JSON.stringify(chans));
+    await go('#/telegram/v=chats&a=arc');
+    await L('.chip', 'ארכיון').first().waitFor();
+    await shot('5b_chats_archive');
+    ok(await pg.evaluate(() => document.querySelectorAll('.card').length) === 1, 'the chats page: only the archive');
+    await go('#/telegram/v=sources&k=channel');
+    await L('.tgm-srclist').waitFor(); await shot('5c_sources');
     // ---- tying a file (hold = the menu), to a film chosen in the catalogue
     await go('#/telegram/v=chat&c=-100102');
     const f = L('.tgm-pic', 'home movie');
@@ -107,6 +120,7 @@ const srv = http.createServer((q, r) => {
     await pg.waitForTimeout(1500);
     await shot('6_links');
     await pg.evaluate(() => TN.closeModal());
+    await pg.waitForTimeout(800);                 // (closing goes one step back in the history)
     // ---- Home
     await go('#/');
     await pg.reload();

@@ -750,7 +750,7 @@
   // tgbots.ask: one request to one bot. Never throws for a bot that misbehaves.
   // o: {timeout (s), clicks, rank, autojoin, speed (tests: every wait divided by it), onStep(res)}
   // o.auto: a search asks, not the viewer himself: a sensitive chat is not written to, also when the bot is switched on
-  // o.pool: an archived bot asked by itself: it stays archived, and a request another device sent lately is not repeated
+  // o.pool: a bot asked by itself: a request another device sent lately is not repeated; o.keep: it was archived and stays so
   async function botAskRaw(bot, query, o) {
     o = o || {};
     const speed = o.speed || 1, sec = (s) => (s * 1000) / speed;
@@ -960,7 +960,7 @@
       if (!res.answered && !res.error) res.error = 'no_answer';   // the deadline came before the idle check (slow timers)
       await seen(ent);
       // an answer takes a chat that is not muted (quiet mode off, or unmuted by hand) out of the archive: back to where the viewer put it
-      if (o.pool && res.answered) {
+      if (o.pool && o.keep && res.answered) {
         try { if (!(await stillArchived(c, Api, ent))) await c.invoke(new Api.folders.EditPeerFolders({folderPeers: [new Api.InputFolderPeer({peer: await c.getInputEntity(ent), folderId: 1})]})); } catch (e) { /* the next search sees it outside */ }
       }
       return done();
@@ -1005,19 +1005,21 @@
   }
   const isOff = (username, id) => (!!username && offNow().has(botKey(username))) || (id !== undefined && id !== null && offNow().has(String(id)));
   const candOff = (cd) => isOff(cd.chat_username, cd.chat_id);
-  // ---- the pool: archived = searched ("V10 POOL"). Membership is read from the account itself (folder 1), so every device
+  // ---- the pool (11.15.1: the bots of the main list belong to it as well, settings tgsearch_bots_main / tgsearch_bots_archive;
+  // out of it = switched off by hand). First written as: archived = searched ("V10 POOL"). Membership is read from the account itself (folder 1), so every device
   // agrees; this store holds only what this device saw:
   //   src {id: [since (-1 = not archived, 0 = archived when first looked, else the time it came in), last asked, files that fitted, error]}
-  //   used {bot id: [time, 1 | 0 = never written to | 2 = not seen to be a film bot, newest message]}   bots [{id, username, title}]: the archived bots of the last list
+  //   used {bot id: [time, 1 | 0 = never written to | 2 = not seen to be a film bot, newest message]}   bots [{id, username, title, main}]: the bots of the last list
   const inArchive = (d) => !!(d && (d.archived || d.folderId === 1 || (d.dialog && d.dialog.folderId === 1)));
   const dict = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const inPool = (b) => b.why === 'archive' || b.why === 'main';
   let poolMem = null;
   function poolGet() {
     if (!poolMem) { const p = dict(TN.get('tg_pool', null)); poolMem = {src: dict(p.src), used: dict(p.used), bots: Array.isArray(p.bots) ? p.bots : []}; }
     return poolMem;
   }
   const poolSave = () => { if (poolMem) TN.put('tg_pool', poolMem); };
-  // a new chat list: what came in, what left, which bots are archived. -> the archived bots
+  // a new chat list: what came in, what left, which bots there are. -> the bots, main = 1 outside the archive
   function poolSee(ds) {
     const p = poolGet(), now = Date.now(), src = {}, list = [];
     const known = (ds || []).some((d) => p.src[entityId(d && d.entity)]);       // (nothing known: the first look, or another account)
@@ -1026,11 +1028,11 @@
       if (!id || !['channel', 'group', 'bot'].includes(chatKind(e)) || (e.bot && e.deleted)) continue;
       const arch = inArchive(d), old = p.src[id];
       src[id] = [!arch ? -1 : old && old[0] >= 0 ? old[0] : known ? now : 0].concat(old ? old.slice(1) : [0, 0, '']);
-      if (arch && e.bot) list.push({id, username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || id, guard: guarded(e), top: (d.message && d.message.id) || 0, out: !!(d.message && d.message.out), entity: e});
+      if (e.bot && !e.self && !isSystemBot(e.username)) list.push({id, main: arch ? 0 : 1, username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || id, guard: guarded(e), top: (d.message && d.message.id) || 0, out: !!(d.message && d.message.out), entity: e});
     }
     p.src = src;
     for (const id of Object.keys(p.used)) if (!src[id]) delete p.used[id];
-    p.bots = list.filter((b) => !b.guard).map((b) => ({id: b.id, username: b.username, title: b.title}));
+    p.bots = list.filter((b) => !b.guard).map((b) => ({id: b.id, username: b.username, title: b.title, main: b.main}));
     poolSave();
     return list;
   }
@@ -1046,40 +1048,43 @@
     poolSave();
     return yes === 1;
   }
-  // right before a bot is written to by itself: is its chat still in the archive (one small request)
-  async function stillArchived(c, Api, ent) {
+  // right before a bot is written to by itself: where is its chat now (one small request). 1 = archive, 0 = main list, -1 = gone
+  async function folderNow(c, Api, ent) {
     const r = await c.invoke(new Api.messages.GetPeerDialogs({peers: [new Api.InputDialogPeer({peer: await c.getInputEntity(ent)})]}));
     const d = r && r.dialogs && r.dialogs[0];
-    return !!d && d.folderId === 1;
+    return !d || d.topMessage === 0 ? -1 : d.folderId === 1 ? 1 : 0;
   }
+  const stillArchived = async (c, Api, ent) => (await folderNow(c, Api, ent)) === 1;
   // it never brought a file: 3 requests without any answer, or 6 answered without one = it rests for 30 days (or until woken)
   const resting = (st) => !!st && !st.hits && ((st.silent || 0) >= 3 || (st.asked || 0) >= 6) && Date.now() / 1000 - (st.last || 0) < 30 * 86400;
   async function poolAsk(b, queries, opts) {
     const no = (error) => ({files: [], join: [], notes: [], answered: false, clicked: 0, bot: null, took: 0, error});
     if (b.why === 'auto' && guarded(await resolve(b.ref).catch(() => null))) return no('not_in_pool');
-    if (b.why !== 'archive') return botAskMany(b.ref, queries, Object.assign({}, opts, {auto: true}));
+    if (!inPool(b)) return botAskMany(b.ref, queries, Object.assign({}, opts, {auto: true}));
     try {
       const {c, Api} = await client();
       const ent = b.entity || await resolve(b.id, b.username);
-      if (!bots.enabled() || !bots.archiveOn() || isOff(b.username, b.id) || guarded(ent)) return no('not_in_pool');
+      if (!bots.enabled() || isOff(b.username, b.id) || guarded(ent)) return no('not_in_pool');
       if (pace.wait() > 0) return no(pace.blocked() || 'no_check');
-      if (!(await stillArchived(c, Api, ent)) || !(await botUsed(c, Object.assign({}, b, {entity: ent})))) return no('not_in_pool');
+      const at = await folderNow(c, Api, ent);
+      if (at < 0 || !(at ? bots.archiveOn() : bots.mainOn()) || !(await botUsed(c, Object.assign({}, b, {entity: ent})))) return no('not_in_pool');
       const k = scriptOf(b.title || '');           // a Hebrew bot first in Hebrew ...
       const qs = queries.slice().sort((x, y) => Number(scriptOf(y) === k) - Number(scriptOf(x) === k));
-      return await botAskMany(ent, qs, Object.assign({}, opts, {pool: true, autojoin: false}));
+      return await botAskMany(ent, qs, Object.assign({}, opts, {pool: true, keep: at === 1, autojoin: false}));
     } catch (e) { const f = floodOf(e); return no(f ? 'flood_wait_' + f : 'no_check'); }
   }
   // does a title search really ask this chat? Read anew from Telegram: '' = yes, else why not ('none' not in the chat list,
-  // 'archive' not archived, 'off', 'system', 'guard', 'unused', 'unsure' = not seen to be a film bot, 'bots' = asking bots is off)
+  // 'archive' = a bot outside the archive while those are not asked, 'off', 'system', 'guard', 'unused', 'unsure' = not seen to be a film bot, 'bots' = asking bots is off)
   async function poolWhy(chatId) {
     const {c} = await client(), ds = await allDialogs(c, true), arch = poolSee(ds), id = String(chatId);
     const d = ds.find((x) => x && x.entity && entityId(x.entity) === id), e = d && d.entity;
     if (!e || !['channel', 'group', 'bot'].includes(chatKind(e)) || e.deleted || e.left) return 'none';
     if (e.bot && isSystemBot(e.username)) return 'system';
     if (isOff(e.username, id)) return 'off';
-    if (!inArchive(d)) return 'archive';
-    if (!e.bot) return '';
-    if (!bots.enabled() || !bots.archiveOn()) return 'bots';
+    if (!e.bot) return '';                       // every channel and group is read, in the archive or not
+    if (!bots.enabled()) return 'bots';
+    if (!inArchive(d) && !bots.mainOn()) return 'archive';
+    if (inArchive(d) && !bots.archiveOn()) return 'bots';
     const b = arch.find((x) => x.id === id);
     if (!b || b.guard) return 'guard';
     return (await botUsed(c, b)) ? '' : (poolGet().used[id] || [])[1] === 2 ? 'unsure' : 'unused';
@@ -1095,6 +1100,8 @@
     autoOn: () => TN.settings.get('tgsearch_bots_auto', false) === true,
     // every archived bot that was used once is asked by itself (the pool); 'tgsearch_bots_archive' off = none of them
     archiveOn: () => TN.settings.get('tgsearch_bots_archive', true) !== false,
+    // the same for the bots of the main list
+    mainOn: () => TN.settings.get('tgsearch_bots_main', true) !== false,
     autojoin: () => TN.settings.get('tgsearch_bot_autojoin', false) === true,
     isSystem: isSystemBot, key: botKey, ref: botRef, tme, defaultRank, buttonRank, linksIn,
     // on: true = always ask, false = never ask, null = forget the choice
@@ -1176,9 +1183,9 @@
         seenKeys.add(key);
         let state = botState(d.cfg, e.username, e.id);
         const p = arch.get(String(e.id));
-        if (!state) state = listed.has(key) ? 'on' : p && bots.archiveOn() ? (p.guard ? 'guard' : used[p.id] && used[p.id][1] === 2 ? 'unsure' : !p.out && used[p.id] && !used[p.id][1] ? 'unused' : resting(d.stats[key]) ? 'rest' : 'archive') : auto.has(String(e.id)) ? 'auto' : '';
+        if (!state) state = listed.has(key) ? 'on' : p && (p.main ? bots.mainOn() : bots.archiveOn()) ? (p.guard ? 'guard' : used[p.id] && used[p.id][1] === 2 ? 'unsure' : !p.out && used[p.id] && !used[p.id][1] ? 'unused' : resting(d.stats[key]) ? 'rest' : p.main ? 'main' : 'archive') : auto.has(String(e.id)) ? 'auto' : '';
         rows.push({id: String(e.id), username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || String(e.id),
-          state, inline: !!e.botInlinePlaceholder, stats: d.stats[key] || {}, mine: true, archived: !!p, added: (src[String(e.id)] || [0])[0]});
+          state, inline: !!e.botInlinePlaceholder, stats: d.stats[key] || {}, mine: true, archived: !!p && !p.main, added: (src[String(e.id)] || [0])[0]});
       }
       for (const [key, v] of Object.entries(d.cfg)) {
         if (seenKeys.has(key) || (v.id && rows.some((r) => r.id === String(v.id))) || v.state !== 'on') continue;
@@ -1186,7 +1193,7 @@
         rows.push({id: v.id || '', username: v.username || key, title: v.title || key, state: 'on', inline: false, stats: d.stats[key] || {}, mine: false});
       }
       for (const key of listed) if (!seenKeys.has(key)) rows.push({id: '', username: key, title: key, state: 'on', inline: false, stats: d.stats[key] || {}, mine: false});
-      const order = {on: 0, archive: 1, auto: 1, rest: 2, unused: 2, unsure: 2, '': 2, guard: 2, off: 3};
+      const order = {on: 0, archive: 1, main: 1, auto: 1, rest: 2, unused: 2, unsure: 2, '': 2, guard: 2, off: 3};
       rows.sort((a, b) => order[a.state] - order[b.state] || (b.stats.hits || 0) - (a.stats.hits || 0) || a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
       return rows;
     },
@@ -1213,12 +1220,13 @@
           add((e && e.username) || id, (e && e.firstName) || String(id), 'auto');
         }
       }
-      // archived bots, as the last chat list showed them (each is checked again right before it is written to)
-      for (const b of bots.archiveOn() ? list || poolGet().bots : []) {
+      // the other bots of the account, as the last chat list showed them (each is checked again right before it is written to)
+      for (const b of list || poolGet().bots) {
+        if (!(b.main ? bots.mainOn() : bots.archiveOn())) continue;
         const key = botKey(b.username || b.id);
         if (b.guard || seenKeys.has(key) || seenKeys.has(String(b.id)) || isSystemBot(key) || botState(d.cfg, b.username, b.id) || resting(d.stats[key])) continue;
         seenKeys.add(key);
-        out.push({ref: key, title: b.title, why: 'archive', key, id: String(b.id), username: b.username, entity: b.entity, top: b.top, out: b.out});
+        out.push({ref: key, title: b.title, why: b.main ? 'main' : 'archive', key, id: String(b.id), username: b.username, entity: b.entity, top: b.top, out: b.out});
       }
       const hits = (b) => (b.hits = (d.stats[b.key] || {}).hits || 0);
       out.forEach(hits);
@@ -1269,8 +1277,8 @@
   // paced, waiting when Telegram asks to and while a film plays. One search at a time; a newer search stops it and the
   // same search goes on later from where it stopped (30 minutes, also after a reload). A search inside a forum covers
   // all its topics. Beside it, one at a time and paced (PACE, COVER.botGap), the bots are written to that were not asked
-  // in the first round: the ones the viewer switched on and every archived one (the pool). 'tgsearch_cover' (default on)
-  // is the reading; 'tgsearch_bots' and 'tgsearch_bots_archive' are the bots.
+  // in the first round: the ones the viewer switched on and every other film bot, archived or not (the pool). 'tgsearch_cover' (default on)
+  // is the reading; 'tgsearch_bots', 'tgsearch_bots_archive' and 'tgsearch_bots_main' are the bots.
   //   coverage() -> {key, total, asked, left, skipped, why: {no_access, error}, state: 'run' | 'wait' | 'done' | 'stopped',
   //                  stop, bots_silent, failed, found}; event 'tgcover' {status, target, rows}: rows = the new whole
   //                  list when something was added, null at the end
@@ -1528,8 +1536,8 @@
     if (target.kind === 'episode') cov.full = (w) => `${w} S${String(parseInt(target.season, 10)).padStart(2, '0')}E${String(parseInt(target.episode, 10)).padStart(2, '0')}`;
     else if (target.year) cov.full = (w) => w + ' ' + target.year;
     const askable = await bots.content(Infinity).catch(() => []);
-    // at once: the bots the viewer switched on and archived ones that brought files before; the list does not wait for the rest
-    const asked = askable.filter((b) => b.why !== 'archive' || b.hits).slice(0, S.bot_max);
+    // at once: the bots the viewer switched on and pool ones that brought files before; the list does not wait for the rest
+    const asked = askable.filter((b) => !inPool(b) || b.hits).slice(0, S.bot_max);
     const askBot = (b) => poolAsk(b, bots.queries(target, queries), {rank: buttonRank(target), autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
     cov.askBot = askBot;                         // the others, one by one in the background
     if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit.filter((r) => !candOff(r)); } }

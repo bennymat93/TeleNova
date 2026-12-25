@@ -24,7 +24,7 @@
   const find = (e) => chats.find((c) => c === e || String(c.id) === String(e && e.id) || ('@' + c.username) === e || c.username === e || '-100' + c.id === String(e) || (e === 'me' && c.self));
   const live = {start: Date.now()};
   const c = {
-    getDialogs: async () => chats.map((e) => ({entity: e, isChannel: e.className === 'Channel', title: e.title || e.firstName})),
+    getDialogs: async () => chats.map((e, i) => ({entity: e, folderId: i === 1 ? 1 : 0, isChannel: e.className === 'Channel', title: e.title || e.firstName})),
     getEntity: async (r) => { const e = find(r); if (!e) throw Object.assign(new Error('CHANNEL_INVALID'), {errorMessage: 'CHANNEL_INVALID'}); return e; },
     getInputEntity: async (e) => e,
     getMessages: async (r, o) => {
@@ -40,7 +40,7 @@
     invoke: async (q) => {
       const n = q.className;
       if (n === 'SearchGlobal') return {className: 'messages.Messages', messages: /^\/tag/.test(q.q) ? tags.filter((m) => m.message === q.q) : [], chats: chats.slice(0, 4), users: []};
-      if (n === 'GetDialogFilters') return {filters: [{className: 'DialogFilterDefault'}, {className: 'DialogFilter', id: 2, title: {className: 'TextWithEntities', text: 'הסרטים שלי'}, pinnedPeers: [], includePeers: [{channelId: chats[1].id}, {channelId: chats[0].id}], excludePeers: []}]};
+      if (n === 'GetDialogFilters') return {filters: [{className: 'DialogFilterDefault'}, {className: 'DialogFilter', id: 2, excludeArchived: true, title: {className: 'TextWithEntities', text: 'הסרטים שלי'}, pinnedPeers: [], includePeers: [{channelId: chats[1].id}, {channelId: chats[0].id}], excludePeers: []}, {className: 'DialogFilter', id: 3, title: 'ערוצים', broadcasts: true, excludeArchived: true, pinnedPeers: [], includePeers: [], excludePeers: []}]};
       if (n === 'GetFullChannel') return {fullChat: {call: {className: 'InputGroupCall', id: new Big(5)}}};
       if (n === 'GetGroupCall') return {call: {className: 'GroupCall', rtmpStream: true, streamDcId: 2}};
       if (n === 'JoinGroupCall' || n === 'LeaveGroupCall') { sent.push([n]); return {updates: []}; }

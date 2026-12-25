@@ -48,7 +48,7 @@ def main():
             pg.route('**/tg.js*', lambda r: r.fulfill(body=FAKE, content_type='text/javascript'))
             if lang == 'he':
                 pg.goto(base + '#/telegram')
-                e = pg.locator('.tgm-acts button', has_text=u'סריקת הארכיון')
+                e = pg.locator('.tgm-acts button', has_text=u'סריקת המקורות')
                 try:
                     e.wait_for(timeout=15000)
                 except Exception:

@@ -211,7 +211,7 @@
       sh_link_hint: 'עם קישור, הפרקים מהערוץ יופיעו ראשונים גם בעמוד הרגיל של הסדרה, עם פוסטר ותקציר.', sh_preview: 'תצוגה מקדימה', sh_pv_sum: '%s עונות, %s פרקים', sh_pv_out: '%s סרטונים בלי מספר פרק לא נכללו.', sh_pv_dated: 'לא נמצאו מספרי פרקים, לכן הסרטונים ממוספרים לפי התאריך.',
       sh_pv_none: 'לא נמצאו סרטונים שמתאימים למילים האלה.', sh_save: 'שמירה', sh_save_more: 'שמירה והוספת עוד סדרה', sh_saved: 'הסדרה נשמרה.', sh_edit: 'עריכה', sh_del: 'מחיקה', sh_del_q: 'למחוק את הסדרה מהמדף?', sh_del_txt: 'שום דבר לא נמחק בטלגרם.', sh_refresh: 'בדיקת פרקים חדשים',
       sh_season: 'עונה %s', sh_specials: 'מיוחדים', sh_ep: 'פרק %s', sh_files: '%s קבצים', sh_page: 'לעמוד הסדרה', sh_gone: 'הפריט כבר לא נמצא.', sh_err: 'טלגרם לא ענה: %s', sh_login: 'צריך להתחבר לטלגרם.', sh_login_b: 'התחברות', sh_none: 'אין כאן סרטונים.', sh_loading: 'טוען…',
-      sh_f_none: 'אין תיקיות בחשבון הטלגרם. אפשר ליצור תיקייה באפליקציית טלגרם והיא תופיע כאן.', sh_f_chats: 'הצ\'אטים בתיקייה', sh_f_new: 'סרטונים אחרונים', sh_t_none: 'עוד לא שויכו קבצים. ברשימת הקישורים או ברשימת קבצים של ערוץ: לחיצה ארוכה על קובץ.',
+      sh_f_arc: 'ארכיון', sh_f_main: 'רשימה ראשית', sh_f_none: 'אין תיקיות בחשבון הטלגרם. אפשר ליצור תיקייה באפליקציית טלגרם והיא תופיע כאן.', sh_f_chats: 'הצ\'אטים בתיקייה', sh_f_new: 'סרטונים אחרונים', sh_t_none: 'עוד לא שויכו קבצים. ברשימת הקישורים או ברשימת קבצים של ערוץ: לחיצה ארוכה על קובץ.',
       sh_tag_this: 'זה הקובץ הנכון', sh_untag_this: 'ביטול השיוך', sh_tag_to: 'שיוך לסרט או לפרק', sh_tag_tg: 'כתיבת ‎/tag בטלגרם', sh_tagged: 'הקובץ שויך: %s. הוא יופיע ראשון.', sh_untagged: 'השיוך בוטל.', sh_tag_sent: 'התגובה ‎/tag נכתבה בטלגרם.', sh_tag_sent_no: 'לא ניתן לכתוב כאן: %s',
       sh_pick: 'לאיזה סרט או סדרה?', sh_pick_ph: 'שם הסרט או הסדרה', sh_pick_go: 'חיפוש', sh_pick_none: 'לא נמצאו כותרים.', sh_pick_se: 'איזה פרק?', sh_pick_s: 'עונה', sh_pick_e: 'פרק', sh_ok: 'אישור', sh_need_key: 'לשיוך לכותר צריך מפתח TMDb (בהגדרות, שירותים).', sh_hold: 'לחיצה ארוכה על קובץ (או כפתור התפריט בשלט): שיוך לסרט או לפרק.'},
     en: {sh_title: 'Telegram shelf', sh_intro: 'A channel as a series, your Telegram folders, and files tied to a film or an episode.', sh_series: 'Series from channels', sh_folders: 'My Telegram folders', sh_tags: 'Tied files', sh_live: 'Live broadcasts on Telegram',
@@ -221,7 +221,7 @@
       sh_link_hint: 'With a link, the channel\'s episodes also come first on the usual page of the series, with its poster and plot.', sh_preview: 'Preview', sh_pv_sum: '%s seasons, %s episodes', sh_pv_out: '%s videos without an episode number were left out.', sh_pv_dated: 'No episode numbers were found, so the videos are numbered by date.',
       sh_pv_none: 'No videos match these words.', sh_save: 'Save', sh_save_more: 'Save and add another series', sh_saved: 'The series was saved.', sh_edit: 'Edit', sh_del: 'Delete', sh_del_q: 'Delete this series from the shelf?', sh_del_txt: 'Nothing is deleted in Telegram.', sh_refresh: 'Look for new episodes',
       sh_season: 'Season %s', sh_specials: 'Specials', sh_ep: 'Episode %s', sh_files: '%s files', sh_page: 'Series page', sh_gone: 'This item is no longer here.', sh_err: 'Telegram did not answer: %s', sh_login: 'Telegram sign-in is needed.', sh_login_b: 'Sign in', sh_none: 'No videos here.', sh_loading: 'Loading…',
-      sh_f_none: 'This Telegram account has no folders. Make one in the Telegram app and it appears here.', sh_f_chats: 'Chats in this folder', sh_f_new: 'Newest videos', sh_t_none: 'No tied files yet. In a list of links or a channel\'s files: hold a file.',
+      sh_f_arc: 'Archive', sh_f_main: 'Main list', sh_f_none: 'This Telegram account has no folders. Make one in the Telegram app and it appears here.', sh_f_chats: 'Chats in this folder', sh_f_new: 'Newest videos', sh_t_none: 'No tied files yet. In a list of links or a channel\'s files: hold a file.',
       sh_tag_this: 'This is the right file', sh_untag_this: 'Untie this file', sh_tag_to: 'Tie to a film or an episode', sh_tag_tg: 'Write /tag in Telegram', sh_tagged: 'Tied to: %s. It will come first.', sh_untagged: 'The file was untied.', sh_tag_sent: 'The /tag reply was written in Telegram.', sh_tag_sent_no: 'Cannot write here: %s',
       sh_pick: 'Which film or series?', sh_pick_ph: 'Name of the film or series', sh_pick_go: 'Search', sh_pick_none: 'No titles found.', sh_pick_se: 'Which episode?', sh_pick_s: 'Season', sh_pick_e: 'Episode', sh_ok: 'OK', sh_need_key: 'Tying to a title needs a TMDb key (Settings, Services).', sh_hold: 'Hold a file (or press the Menu button of the remote): tie it to a film or an episode.'},
     ru: {sh_title: 'Полка Telegram', sh_intro: 'Канал как сериал, ваши папки Telegram и файлы, привязанные к фильму или серии.', sh_series: 'Сериалы из каналов', sh_folders: 'Мои папки Telegram', sh_tags: 'Привязанные файлы', sh_live: 'Прямые эфиры в Telegram',
@@ -231,7 +231,7 @@
       sh_link_hint: 'Со связью серии из канала будут первыми и на обычной странице сериала, с постером и описанием.', sh_preview: 'Предпросмотр', sh_pv_sum: 'Сезонов: %s, серий: %s', sh_pv_out: 'Видео без номера серии пропущено: %s.', sh_pv_dated: 'Номера серий не найдены, видео пронумерованы по дате.',
       sh_pv_none: 'Нет видео с такими словами.', sh_save: 'Сохранить', sh_save_more: 'Сохранить и добавить ещё сериал', sh_saved: 'Сериал сохранён.', sh_edit: 'Изменить', sh_del: 'Удалить', sh_del_q: 'Удалить сериал с полки?', sh_del_txt: 'В Telegram ничего не удаляется.', sh_refresh: 'Проверить новые серии',
       sh_season: 'Сезон %s', sh_specials: 'Спецвыпуски', sh_ep: 'Серия %s', sh_files: 'Файлов: %s', sh_page: 'Страница сериала', sh_gone: 'Этого пункта больше нет.', sh_err: 'Telegram не ответил: %s', sh_login: 'Нужен вход в Telegram.', sh_login_b: 'Войти', sh_none: 'Здесь нет видео.', sh_loading: 'Загрузка…',
-      sh_f_none: 'В аккаунте Telegram нет папок. Создайте папку в приложении Telegram, и она появится здесь.', sh_f_chats: 'Чаты в папке', sh_f_new: 'Последние видео', sh_t_none: 'Привязанных файлов пока нет. В списке ссылок или файлов канала: удерживайте файл.',
+      sh_f_arc: 'Архив', sh_f_main: 'Основной список', sh_f_none: 'В аккаунте Telegram нет папок. Создайте папку в приложении Telegram, и она появится здесь.', sh_f_chats: 'Чаты в папке', sh_f_new: 'Последние видео', sh_t_none: 'Привязанных файлов пока нет. В списке ссылок или файлов канала: удерживайте файл.',
       sh_tag_this: 'Это правильный файл', sh_untag_this: 'Отвязать файл', sh_tag_to: 'Привязать к фильму или серии', sh_tag_tg: 'Написать /tag в Telegram', sh_tagged: 'Привязано: %s. Файл будет первым.', sh_untagged: 'Файл отвязан.', sh_tag_sent: 'Ответ /tag написан в Telegram.', sh_tag_sent_no: 'Здесь нельзя написать: %s',
       sh_pick: 'Какой фильм или сериал?', sh_pick_ph: 'Название фильма или сериала', sh_pick_go: 'Найти', sh_pick_none: 'Ничего не найдено.', sh_pick_se: 'Какая серия?', sh_pick_s: 'Сезон', sh_pick_e: 'Серия', sh_ok: 'ОК', sh_need_key: 'Для привязки нужен ключ TMDb (Настройки, Сервисы).', sh_hold: 'Удерживайте файл (или кнопку меню на пульте): привязать к фильму или серии.'},
   });
@@ -542,7 +542,7 @@
     list('f').slice(0, 6).forEach((x) => {
       const id = x.key.slice(2);
       TN.row(x.name || t('sh_folders'), {into: root, shape: 'wide', more: L({v: 'folder', f: id}), load: async (sc) => {
-        const R = await ready(), f = (await folders(R)).find((y) => String(y.id) === id);
+        const R = await ready(), f = await findFolder(R, id);
         if (!f) return;
         const rows = await folderVideos(R, await folderChats(R, f), 24);
         rows.forEach((r) => sc.append(fileCard(r, R.S, rows)));
@@ -561,11 +561,21 @@
     }
     return foldP;
   }
+  // two folders of our own, always there: everything archived, everything outside the archive
+  const ARC = '900001', OWN = [ARC, '900002'];      // (numbers far above Telegram's own folder ids: a Home row 'f:<number>' syncs as it is)
+  const ownFolder = (id) => ({id, own: true, title: t(id === ARC ? 'sh_f_arc' : 'sh_f_main'), emoji: id === ARC ? '📥' : '💬', includeIds: []});
+  const findFolder = async (R, id) => (OWN.indexOf(String(id)) >= 0 ? ownFolder(String(id)) : (await folders(R)).find((x) => String(x.id) === String(id)));
+  const archived = (d) => !!d.archived || d.folderId === 1;
+  // a folder that Telegram shows without its archived chats: here they come too, after the others
+  const isMedia = (e) => !!(e.bot || e.title !== undefined) && !e.deleted && !e.left;
   async function folderChats(R, f) {
     const ds = await R.S.allDialogs(R.c);
-    const got = (ds || []).filter((d) => d.entity && inFolder(f, R.S.entityId(d.entity), d.entity, {archived: !!d.archived || d.folderId === 1})).map((d) => d.entity);
+    if (f.own) return (ds || []).filter((d) => d.entity && isMedia(d.entity) && archived(d) === (f.id === ARC)).map((d) => d.entity);
+    const all = Object.assign({}, f, {excludeArchived: false});
+    const got = (ds || []).filter((d) => d.entity && inFolder(all, R.S.entityId(d.entity), d.entity, {archived: archived(d)}));
     const pos = (e) => { const i = f.includeIds.indexOf(R.S.entityId(e)); return i < 0 ? 1e6 : i; };
-    return got.map((e, i) => [e, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map((x) => x[0]);
+    const late = (d) => (f.excludeArchived && archived(d) ? 1 : 0);
+    return got.map((d, i) => [d.entity, i, late(d)]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[2] - b[2] || a[1] - b[1]).map((x) => x[0]);
   }
   // the newest videos of up to 15 chats, together by date
   async function folderVideos(R, chats, n) {
@@ -602,18 +612,18 @@
     TN.page('shelf', t('sh_folders'), {back: L()});
     let R, f;
     const sk = TN.skeleton(6, 'wide');
-    try { R = await ready(); f = await folders(R); } catch (e) { sk.remove(); if (ctx.current()) needLogin(e); return; }
+    try { R = await ready(); f = OWN.map(ownFolder).concat(await folders(R)); } catch (e) { sk.remove(); if (ctx.current()) needLogin(e); return; }
     if (!ctx.current()) return;
     sk.remove();
     const g = TN.section(t('sh_folders'), f.length);
     f.forEach((x) => g.append(TN.card('', (x.emoji ? x.emoji + ' ' : '') + x.title, '', null, 'wide', '', {href: L({v: 'folder', f: x.id}), key: 'f:' + x.id, mono: true})));
-    if (!f.length) TN.empty(g, t('sh_f_none'));
+    if (f.length === OWN.length) note('hint', t('sh_f_none'));
   }
   async function folderPage(p, ctx) {
     TN.page('shelf', t('sh_folders'), {back: L({v: 'folders'})});
     const sk = TN.skeleton(8, 'wide');
     let R, f, chats;
-    try { R = await ready(); f = (await folders(R)).find((x) => String(x.id) === String(p.f)); chats = f ? await folderChats(R, f) : []; } catch (e) { sk.remove(); if (ctx.current()) needLogin(e); return; }
+    try { R = await ready(); f = await findFolder(R, p.f); chats = f ? await folderChats(R, f) : []; } catch (e) { sk.remove(); if (ctx.current()) needLogin(e); return; }
     if (!ctx.current()) return;
     sk.remove();
     if (!f) return void note('msg', t('sh_gone'));

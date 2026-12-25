@@ -69,8 +69,9 @@ const mkClient = () => ({
 });
 
 // ---- a device: its own browser storage, its own code, the same account
+// (the sections up to "main list" test the archive alone: 'tgsearch_bots_main' is off there)
 function device() {
-  const provs = {}, store = {}, cfg = {}, c = mkClient(), late = [];
+  const provs = {}, store = {}, cfg = {tgsearch_bots_main: false}, c = mkClient(), late = [];
   let ctx;
   const TN = {
     i18n: {add() {}}, t: (k, ...a) => k + (a.length ? ':' + a.join('/') : ''), lang: () => 'he', esc: String, registerPage() {}, registerProvider: (k, v) => { provs[k] = v; }, on() {}, emit() {},
@@ -138,7 +139,7 @@ const sentTo = (name) => A.sent.filter((x) => x[0] === name).length;
   // ---- poolWhy (source checker): the real answer to "does a search ask this chat", read anew
   {
     const why = (id) => d1.S.poolWhy(id), e = channel(7001, 'Pool channel', 0), id = d1.S.entityId(e), dl = A.dialogs[A.dialogs.length - 1];
-    ok(await why('999999') === 'none' && await why(id) === 'archive', 'poolWhy: unknown chat, not archived');
+    ok(await why('999999') === 'none' && await why(id) === '', 'poolWhy: unknown chat; a channel outside the archive is searched too');
     dl.folderId = 1; ok(await why(id) === '', 'poolWhy: archived a moment ago = in the pool');
     d1.S.bots.mark(id, false, {id}); ok(await why(id) === 'off', 'poolWhy: switched off'); d1.S.bots.mark(id, null, {id});
     const n0 = A.dialogs.length; bot(7002, 'mywalletbot', 1, true); bot(7003, 'newmoviebot', 1, false); bot(7004, 'goodmoviebot', 1, true);
@@ -315,6 +316,30 @@ const sentTo = (name) => A.sent.filter((x) => x[0] === name).length;
   // ---- a connection that breaks while writing is not the fault of the bot
   d.S.bots.note('netbot', {files: [], answered: false, error: 'Not connected'});
   ok(!(JSON.parse(d.store.tg_bots).stats.netbot || {}).asked, 'a network error does not bring a bot nearer to its rest');
+  // ======== 11.15.1 the main list: bots outside the archive are asked by the same rules (default on)
+  d = fresh(); delete d.cfg.tgsearch_bots_main;
+  const inbox = bot(7100, 'inboxfilms', 0, true); SCRIPT.inboxfilms = gives(70, 'Blue.Comet.INBOX.mkv');
+  const stored = bot(7101, 'storedfilms', 1, true); SCRIPT.storedfilms = gives(71, 'Blue.Comet.STORED.mkv');
+  bot(7102, 'inboxwalletbot', 0, true); bot(7103, 'neverused', 0, false); bot(7104, 'inboxhelper', 0, true, {hello: 'Hi, how can I help?'}); bot(7105, 'BotFather', 0, true); bot(7106, 'inboxlogin', 0, true, {hello: 'Your verification code is 5'});
+  const open1 = channel(7107, 'Open channel', 0); say(open1, {media: file(72, 'Blue.Comet.OPEN.mkv')});
+  r = await d.run();
+  ok(['INBOX', 'STORED', 'OPEN'].every((x) => r.rows.some((y) => y.file.includes(x))), 'main list and archive: files of both');
+  ok([...new Set(A.sent.map((x) => x[0]))].sort().join() === 'inboxfilms,storedfilms', 'only film bots that were used are written to: ' + [...new Set(A.sent.map((x) => x[0]))]);
+  ok(A.dialogs.find((x) => x.entity === inbox).folderId === 0 && A.dialogs.find((x) => x.entity === stored).folderId === 1, 'each chat stays where the owner keeps it');
+  st = await states(d);
+  ok(st.inboxfilms === 'main' && st.storedfilms === 'archive' && st.inboxwalletbot === 'guard' && st.neverused === 'unused' && st.inboxhelper === 'unsure' && !('BotFather' in st), 'states: ' + JSON.stringify(st));
+  ok(await d.S.poolWhy('7100') === '' && await d.S.poolWhy('7102') === 'guard' && await d.S.poolWhy('7105') === 'system', 'poolWhy: the same answers outside the archive');
+  A.dialogs.find((x) => x.entity === stored).folderId = 0; d.minute(); k = sentTo('storedfilms'); await d.run();
+  ok(sentTo('storedfilms') === k + 1 && (await states(d)).storedfilms === 'main', 'taken out of the archive: still asked');
+  d.cfg.tgsearch_bots_archive = false; A.dialogs.find((x) => x.entity === stored).folderId = 1; k = sentTo('storedfilms'); const k0 = sentTo('inboxfilms'); d.minute(); await d.run();
+  ok(sentTo('storedfilms') === k && sentTo('inboxfilms') === k0 + 1, 'the two switches are separate'); delete d.cfg.tgsearch_bots_archive;
+  d.S.bots.mark('inboxfilms', false, {username: 'inboxfilms', id: 7100}); k = sentTo('inboxfilms'); await d.run();
+  ok(sentTo('inboxfilms') === k, 'switched off by hand: not asked');
+  d.S.bots.mark('inboxfilms', null, {username: 'inboxfilms', id: 7100});
+  await d.S.bots.list(); A.dialogs = A.dialogs.filter((x) => x.entity !== inbox); await d.run();
+  ok(sentTo('inboxfilms') === k, 'the chat was deleted a moment ago: not opened again');
+  d.cfg.tgsearch_bots = false; k = A.sent.length; d.minute(); await d.run();
+  ok(A.sent.length === k, 'asking bots is off: nobody is written to');
   console.log(`t_tgpool: ${n} checks, ${bad} failures`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });
