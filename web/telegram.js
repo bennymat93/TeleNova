@@ -723,8 +723,13 @@
     try { TN.store.addSearch(p.q); } catch (e) {}
     let rows;
     let late = () => {};
+    // 11.15.1 (owner): "did you mean one or more of these?" (meant.js); what it understood is searched beside the typed words
+    const mnBox = el('div');
+    TN.view().append(mnBox);
+    if (!self.TNMeant && TN.loadScript) await TN.loadScript('meant.js').catch(() => {});
+    const MN = / \| /.test(p.q) ? null : self.TNMeant, names = MN ? MN.show(p.q, {current: () => ctx.current(), holder: mnBox, go: (q) => TN.go(L({v: 'find', q}))}).then(MN.names, () => []) : null;
     const onLate = (all) => { if (all && ctx.current()) late(all); };
-    try { rows = await R.S.free(p.q, {limit: 60, ask: true, onLate}); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = t('tgm_err', errText(e)); } return; }
+    try { rows = await R.S.free(p.q, {limit: 60, ask: true, names, onLate}); } catch (e) { if (ctx.current()) { st.className = 'msg'; st.textContent = t('tgm_err', errText(e)); } return; }
     if (!ctx.current()) return;
     rows = rows.slice();
     const hist = new Set((TN.store && TN.store.history ? TN.store.history() : []).map((h) => h && h.key));

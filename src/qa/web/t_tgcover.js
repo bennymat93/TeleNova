@@ -130,6 +130,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const lastItems = lateItems[lateItems.length - 1] || [];
   ok(['2160p', 'KOR', 'HebSub'].every((x) => lastItems.some((it) => it.title.includes(x) && typeof it.open === 'function')), 'the search page gets the files of the quiet sources: ' + lastItems.map((x) => x.title));
   TN.hasTmdbKey = () => false;
+  // names the AI read out of the text ("did you mean"), and several chosen names: one sweep asks every chat for all of them
+  worded.length = 0;
+  await S.search('הסרט הקוריאני עם המרתף', {names: Promise.resolve(['Parasite']), onLate: () => {}}); await until(ended);
+  const cnt = (w) => worded.filter((x) => x === w).length;
+  ok(cnt('Parasite') >= 990 && cnt('הסרט הקוריאני עם המרתף') >= 990 && worded[0] === 'Parasite' && S.coverage().found >= 1, 'every chat is asked for the understood name first and for the typed words as well: ' + [cnt('Parasite'), cnt('הסרט הקוריאני עם המרתף'), S.coverage().found]);
+  worded.length = 0;
+  await S.search('Parasite | Memories'); await until(ended);
+  ok(cnt('Parasite') >= 990 && cnt('Memories') >= 990, 'several chosen names: ' + [cnt('Parasite'), cnt('Memories')]);
   globalFail = true;
   await S.find(Object.assign({}, target, {year: 2017}));
   ok(S.coverage().failed > 0, 'a refused global query is reported');

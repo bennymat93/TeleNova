@@ -249,6 +249,7 @@
     return (list || []).map((T, i) => {
       const m = T.meta || {};
       let t = tierOf(m.names && m.names.length ? m.names : [T.title], q);
+      if ((o.also || []).some((n) => tierOf(m.names || [T.title], n) === 0)) t = -1;      // 11.15.1: a title chosen or read out of the text (meant.js)
       if (o.full && o.full !== q && tierOf(m.names || [T.title], o.full) === 0) t = -1;   // "Wonder Woman 1984": the number is part of the name
       const yd = o.year ? (m.year ? Math.min(2, Math.abs(+m.year - o.year)) : 2) : 0;
       return [t, yd, o.tv && m.type !== 'tv' ? 1 : 0, -fame(m), -(+m.rating || 0), i, T];
@@ -571,6 +572,11 @@
     const direct = linkTarget(q);                 // a link typed into the search box opens, it is not searched for
     if (direct) { box(q); return go(q); }
     const view = TN.view();
+    // 11.15.1 (owner): "did you mean": several chosen titles in one search ('A | B'), and what the AI understood is
+    // searched beside the typed words - never instead of them
+    const qAll = q, beside = q.split(/\s\|\s/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+    q = beside.shift() || q;
+    let also = beside.slice();
     const want = parseQuery(q);
     if (want.season != null || want.episode != null) view.insertAdjacentHTML('beforeend', `<p class="hint" dir="auto">${TN.esc(TN.t('hub_ep', (want.show + ' ' + seLabel(want)).trim()))}</p>`);
     // 24/12 (owner): the fixed places of the page, top to bottom - films and series (rich cards), people, channels,
@@ -582,7 +588,8 @@
     view.append(status);
     const covP = document.createElement('p');          // 11.15.1: how many of the account's Telegram sources were searched so far
     covP.className = 'hint hub_cov';
-    view.append(covP);
+    const mnP = document.createElement('div');
+    view.append(covP, mnP);
     groupCss();
     const place = (cls) => { const d = document.createElement('section'); d.className = 'hub_sec ' + cls; d.hidden = true; view.append(d); return d; };
     const secT = place('hub_sec_titles');
@@ -607,8 +614,8 @@
       try { own = MS.chipsOf(MS.list(), wantC); } catch (e) { own = []; }
       if (own.length) {
         const run0 = jobs[mi].run;
-        let shared = null;
-        jobs.splice(mi, 1, ...own.map((c) => ({label: c.name, name: 'mysrc', run: (o) => (shared = shared || Promise.resolve(run0(o)).catch(() => [])).then((r) => MS.rowsFor(r, c.name, c.id))})));
+        const shared = {};
+        jobs.splice(mi, 1, ...own.map((c) => ({label: c.name, name: 'mysrc', run: (o) => (shared[o.query] = shared[o.query] || Promise.resolve(run0(o)).catch(() => [])).then((r) => MS.rowsFor(r, c.name, c.id))})));
       }
     }
     for (const [k, fn, mod] of fallbacks) if (!names.has(mod) && TN.providerOn(mod) && (!only || only.includes(mod))) jobs.push({label: TN.t(k), name: mod, run: (o) => fn(o.query)});
@@ -744,7 +751,7 @@
     function drawTitles(force) {
       clearTimeout(tTimer); tTimer = 0;
       if (!ctx.current()) return;
-      const next = rankTitles(mergeTitles(tPool), qy.text, {year: qy.year, tv: want.season != null || want.episode != null, full});
+      const next = rankTitles(mergeTitles(tPool), qy.text, {year: qy.year, tv: want.season != null || want.episode != null, full, also});
       const focusIn = tG.contains(document.activeElement);
       if (tDrawn && focusIn && !force) {               // the focus is on a card: the new titles join at the end, nothing moves
         const had = new Set(titles.map((T) => T.k));
@@ -938,26 +945,38 @@
     // chat is searched by itself and the bots are asked, and what they find joins the page here
     const doneJ = {}, wait = {}, seenTg = new Set();
     let emptyEl = null;
-    const tgKeys = (it) => (it.tg ? ['m' + it.tg.chat_id + ':' + it.tg.msg_id].concat(it.tg.doc_id ? ['d' + it.tg.doc_id] : []) : []);
+    const tgKeys = (it) => (it.tg ? ['m' + it.tg.chat_id + ':' + it.tg.msg_id].concat(it.tg.doc_id ? ['d' + it.tg.doc_id] : []) : ['t' + (it.raw || it.title) + '|' + (it.sub || '')]);
     const fresh = (rows) => rows.filter((it) => { const k = tgKeys(it); if (k.some((x) => seenTg.has(x))) return false; k.forEach((x) => seenTg.add(x)); return true; });
     function lateRows(j, i, rows) {
       if (!ctx.current() || !rows) return;
       if (!doneJ[i]) { wait[i] = rows; return; }
       let add = rank(cleanItems(fresh(rows.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name))), MT, j.name), q);
-      if (SIQ && add.length) { try { add = SIQ.refine(add, qiq, {video: true, dropOff: true}); } catch (e) { void e; } }
+      if (SIQ && add.length && CLASS_SRC[j.name] !== 'title') { const vid = VID.test(j.name); try { add = SIQ.refine(add, also.length ? SIQ.mergeAi(qiq, {alt: also}) : qiq, {video: vid, dropOff: vid}); } catch (e) { void e; } }
       if (!add.length) return;
       if (emptyEl) { emptyEl.remove(); emptyEl = null; }
       total += add.length;
       const g = groups[i] = groups[i] || {items: [], name: j.name};
       g.items = g.items.concat(add);
       mark(i, 'ok', g.items.length);
-      addFiles(add, j, i);
+      const by = {};
+      add.forEach((it) => { const c = classOf(j.name, it); (by[c] = by[c] || []).push(it); });
+      Object.keys(by).forEach((c) => { if (c === 'title') { tPool.push(...by[c]); drawTitles(); } else if (c === 'file') addFiles(by[c], j, i); else addCompact(c, by[c], j, i); });
     }
+    const VID = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/;
+    // what was probably meant: at once from the typed letters, else from the AI (one cheap call, kept a week)
+    let MN = self.TNMeant || null;
+    if (!MN && TN.loadScript) { try { await TN.loadScript('meant.js'); } catch (e) { void e; } MN = self.TNMeant || null; }
+    const meantP = !MN || beside.length ? Promise.resolve(null) : MN.show(want.show || q, {signal: ctl.signal, current: () => ctx.current(), holder: mnP, go: (v) => TN.go('#/search/' + encodeURIComponent(v))}).catch(() => null);
+    const moreP = beside.length ? Promise.resolve(beside) : meantP.then((r) => { also = MN && r ? MN.names(r) : []; if (also.length && tDrawn) drawTitles(); return also; });
+    // the other sources are asked for those names as well, after their first answer
+    const askMore = (j, i, opts) => moreP.then((l) => Promise.all((j.name === 'tgsearch' ? [] : l).map((n) => Promise.resolve().then(() => j.run(opts(n + (CLASS_SRC[j.name] !== 'title' && want.season != null ? ' ' + seLabel(want) : '')))).then((rows) => lateRows(j, i, rows), () => {})))).catch(() => {});
     const tgJob = jobs.some((j) => j.name === 'tgsearch');
     if (tgJob) TN.provider('tgsearch').then((S) => { if (S && S.showCover) S.showCover(covP, q, () => ctx.current()); }).catch(() => {});
     await Promise.all(jobs.map(async (j, i) => {
-      const opts = (query) => Object.assign({query, signal: ctl.signal, limit: FILE_SRC[j.name] ? 120 : 30, want, season: want.season, episode: want.episode, show: want.show},
-        j.name === 'tgsearch' ? {ask: true, onLate: (rows) => lateRows(j, i, rows)} : {});
+      // (another name than the typed one: the sources that go by want.show get that name)
+      const opts = (query) => Object.assign({query: j.name === 'tgsearch' && query === q ? qAll : query, signal: ctl.signal, limit: FILE_SRC[j.name] ? 120 : 30, want: query === q ? want : Object.assign({}, want, {show: parseQuery(query).show || query}),
+        season: want.season, episode: want.episode, show: query === q ? want.show : parseQuery(query).show || query},
+        j.name === 'tgsearch' ? {ask: true, names: moreP, onLate: (rows) => lateRows(j, i, rows)} : {});
       let items = [], late = false, failed = false;
       const isT = CLASS_SRC[j.name] === 'title';
       // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
@@ -969,7 +988,7 @@
       } catch (e) { items = []; failed = true; }
       if (failed || late) nFailed++;                           // 11.5.2: every source failed -> say so, not 'nothing found' (11.6.0: a source past its hard deadline did not answer either)
       // 11.2: nothing under the typed words -> once more under the understood names (typo fixed, original / other title)
-      if (SIQ && !late && (!items || !items.length) && ctx.current()) {
+      if (SIQ && !late && (!items || !items.length) && ctx.current() && !(MN && j.name === 'tgsearch')) {      // (Telegram gets the other names with its one search)
         const alt = SIQ.expand((await qiqAi) || qiq, j.name).filter((x) => x !== q)[0];
         if (alt) { try { items = await Promise.race([j.run(opts(alt)), timer]) || []; } catch (e) { items = []; } }
       }
@@ -988,6 +1007,7 @@
       if (hid) fBroken += hid.n;
       fresh(items.concat(junkRows));
       doneJ[i] = true;
+      setTimeout(() => askMore(j, i, opts), 0);
       if (wait[i]) setTimeout(() => lateRows(j, i, wait[i]), 0);
       if (!items.length && !junkRows.length) {
         mark(i, (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none', 0);

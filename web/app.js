@@ -3514,15 +3514,15 @@ function drawSug(rows, typed) {
   lb.id = 'sug_list';
   lb.setAttribute('role', 'listbox');
   lb.setAttribute('aria-label', N('nav_search'));
-  rows.forEach(([q, src], i) => {
+  rows.forEach(([q, src, sub], i) => {
     const row1 = document.createElement('div');
     row1.className = 'sugrow';
     row1.setAttribute('role', 'presentation');
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'sugitem'; b.dir = 'auto'; b.id = 'sug_' + i; b.tabIndex = -1;
+    b.type = 'button'; b.className = 'sugitem'; b.id = 'sug_' + i; b.tabIndex = -1;
     b.setAttribute('role', 'option'); b.setAttribute('aria-selected', 'false');
     b.setAttribute('data-q', q); b.setAttribute('data-src', src || '');
-    b.innerHTML = icon(src === 'history' ? 'searchhist' : 'search') + '<span>' + esc(q) + '</span>';
+    b.innerHTML = icon(src === 'history' ? 'searchhist' : 'search') + '<span dir="auto">' + esc(q) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '');
     b.onclick = () => doSearch(q);
     row1.append(b);
     if (src === 'history') {
@@ -3544,35 +3544,39 @@ function drawSug(rows, typed) {
   sugAt = -1;
   qEl.removeAttribute('aria-activedescendant');
 }
-// 6.7.1: the request of the previous keystroke is aborted (not only ignored) and answers are kept 10 minutes per
+// 6.7.1: a late answer of an earlier keystroke is ignored and answers are kept 10 minutes per
 // typed text and language, so typing back or refocusing shows the suggestions without a new request
+let sugLib = null;
+const suggestLib = () => sugLib || (sugLib = loadScript('suggest.js').then(() => self.TNSuggest, (e) => { sugLib = null; throw e; }));
+// every other search box (a form's search field) gets its suggestions at its first focus
+document.addEventListener('focusin', (e) => {
+  const i = e.target;
+  if (!i || i.tagName !== 'INPUT' || i.type !== 'search' || i === qEl || i._sug || !i.closest('form')) return;
+  const typed = () => { i._sugTyped = true; };
+  i.addEventListener('input', typed, {once: true});
+  suggestLib().then((L) => L.attach(i)).catch(() => {});
+});
 function refreshSug() {
   const text = qEl.value, typed = store.clean(text), mine = store.match(store.searches(), text);
   clearTimeout(sugTimer);
   const seq = ++sugSeq;
-  if (refreshSug.ctl) { try { refreshSug.ctl.abort(); } catch (e) { /* done */ } refreshSug.ctl = null; }
   const cache = refreshSug.cache || (refreshSug.cache = new Map());
   const ck = tmdbLang() + '|' + typed.toLowerCase();
+  const withTitles = (l) => store.mergeSuggest(mine.slice(0, 4), l.map((x) => x.name), text).map(([q, src]) => [q, src, src === 'title' ? (l.find((x) => x.name === q) || {}).sub : '']);
   const hit = cache.get(ck);
-  if (hit && Date.now() - hit.t < 600000) { drawSug(store.mergeSuggest(mine, store.titlesOf(hit.v, text), text), typed); return; }
+  if (hit && Date.now() - hit.t < 600000) { drawSug(withTitles(hit.v), typed); return; }
   drawSug(store.mergeSuggest(mine, [], text), typed);
-  if (Array.from(typed).length < 2 || !tmdbKey()) return;
+  if (Array.from(typed).length < 2) return;
   sugTimer = setTimeout(() => {
-    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    refreshSug.ctl = ctl;
-    const key = tmdbKey(), bearer = key.length > 40;
-    const qs = new URLSearchParams({language: tmdbLang(), query: typed, include_adult: 'false'});
-    if (!bearer) qs.set('api_key', key);
-    fetch('https://api.themoviedb.org/3/search/multi?' + qs, Object.assign({signal: ctl ? ctl.signal : undefined}, bearer ? {headers: {Authorization: 'Bearer ' + key}} : {}))
-      .then((r) => { if (!r.ok) throw new Error('TMDb ' + r.status); return r.json(); }).then((d) => {
-        const res = (d && d.results) || [];
-        cache.set(ck, {t: Date.now(), v: res});
-        if (cache.size > 60) cache.delete(cache.keys().next().value);
-        if (seq !== sugSeq || document.activeElement !== qEl) return;        // the viewer typed on, or moved away
-        const at = sugAt;
-        drawSug(store.mergeSuggest(mine, store.titlesOf(res, text), text), typed);
-        if (at >= 0) sugMark(at);
-      }).catch(() => {}).then(() => { if (refreshSug.ctl === ctl) refreshSug.ctl = null; });
+    // 11.15.1 (owner): suggest.js also finds a name that is typed roughly (its own answers are kept 10 minutes)
+    suggestLib().then((L) => L.titles(typed)).then((l) => {
+      cache.set(ck, {t: Date.now(), v: l});
+      if (cache.size > 60) cache.delete(cache.keys().next().value);
+      if (seq !== sugSeq || document.activeElement !== qEl) return;        // the viewer typed on, or moved away
+      const at = sugAt;
+      drawSug(withTitles(l), typed);
+      if (at >= 0) sugMark(at);
+    }).catch(() => {});
   }, 250);
 }
 qEl.addEventListener('focus', refreshSug);

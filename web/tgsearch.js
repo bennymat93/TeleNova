@@ -1523,7 +1523,7 @@
     }
     // 11.15.1 (owner: every source, in full): after the quick round every chat is asked under the title's name in each other
     // script as well, whatever it gave before (one channel holds Hebrew and English file names side by side)
-    const perScript = names.filter((x, i) => names.findIndex((y) => scriptOf(y) === scriptOf(x)) === i);
+    const perScript = names.filter((x, i) => s.every || names.findIndex((y) => scriptOf(y) === scriptOf(x)) === i);
     const rest2 = perScript.length < 2 ? [] : [...list.keys()].filter((id) => s.askedIds.has(id) && !s.skip.has(id) && !s.names2.has(id)).sort((a, b) => score(b) - score(a));
     bad = 0;
     for (const id of rest2) {
@@ -1761,7 +1761,22 @@
     })().catch(() => []);
     return Promise.race([work, sleep(4000).then(() => [])]);
   }
+  // 'A | B' (several titles chosen in "did you mean", meant.js): the first is the text, the others are searched beside it
+  const partsOf = (q) => String(q).split(/\s\|\s/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+  // every name to search beside the text; more = a promise of titles the AI read out of it
+  async function namesFor(q, more) {
+    const p = partsOf(q), show = freeStart(p[0] || q, true).show || q;
+    const own = await otherNames(show);
+    let extra = p.slice(1);
+    if (!extra.length && !own.length && more) extra = (await Promise.race([Promise.resolve(more).catch(() => []), sleep(6000).then(() => [])])) || [];
+    const of = extra.length ? await Promise.all(extra.map((x) => otherNames(x).then((l) => [x].concat(l.slice(0, 2))))) : [];
+    const had = new Set([show.toLowerCase()]), all = own.slice(0, extra.length ? 2 : S.names).concat(...of).filter((x) => !had.has(x.toLowerCase()) && had.add(x.toLowerCase())).slice(0, 8);
+    all.beside = extra.length > 0; all.read = extra.length > 0 && p.length < 2;
+    return all;
+  }
   function freeStart(q, apart, names) {
+    const key = freeKey(q);
+    q = partsOf(q)[0] || q;
     const want = E.wanted(q);
     // 11.6.0: every season / episode wording E.wanted reads leaves the show name ("Season 2 Episode 4", "ep 3",
     // "ע2 פ3", "сезон 2 серия 3" stayed in it, and the files had to carry those words to pass E.mentions)
@@ -1769,11 +1784,11 @@
     const qs = [q];
     if (show && show !== q) qs.push(show);
     const ep = want[0] !== null && want[1] !== null ? ' S' + String(want[0]).padStart(2, '0') + 'E' + String(want[1]).padStart(2, '0') : '';
-    const asks = qs.map((x) => ({q: x})), more = (names || []).slice(0, S.names);
-    for (const x of [show || q].concat(more).slice(0, 4)) for (const f of MEDIA) asks.push({q: x + (x === show || x === q ? '' : ep), f});
+    const asks = qs.map((x) => ({q: x})), more = names || [];
+    for (const x of [show || q].concat(more).slice(0, 5)) for (const f of MEDIA) asks.push({q: x + (x === show || x === q ? '' : ep), f});
     const st = {asks, names: more, states: asks.map(() => ({cur: null, more: true})), seen: new Set(), want, show, rest: []};
     if (apart) return st;
-    freeState.set(freeKey(q), st);
+    freeState.set(key, st);
     while (freeState.size > 20) freeState.delete(freeState.keys().next().value);
     return st;
   }
@@ -1783,16 +1798,18 @@
     return freeFilter(st, q, lists.flat());
   }
   // ask: the viewer sent this text (not one typed so far): the bots are asked for it too, in the background
-  async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate} = {}) {
+  async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate, names: more} = {}) {
     await libs();
     const key = freeKey(q);
-    const names = await otherNames(freeStart(q, true).show || q);
+    const names = await namesFor(q, more), text = partsOf(q)[0] || q;
     const fit = freeStart(q, true, names);
-    const cov = coverNew(key, [fit.show || q].concat(names), (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
+    // (names the AI read out of the text are asked in every chat before the text itself, which is probably not a name)
+    const cov = coverNew(key, names.read ? names.concat(fit.show) : [fit.show].concat(names), (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
       (cd) => { fit.seen.clear(); return freeFilter(fit, q, [cd]).length > 0; }, refresh);
-    if (fit.show && fit.show !== q) cov.full = (w) => (w === fit.show ? q : w + ' ' + q.replace(fit.show, '').trim());
+    cov.every = names.beside;
+    if (fit.show !== text) cov.full = (w) => (w === fit.show ? text : w + ' ' + text.replace(fit.show, '').trim());
     cov.onLate = onLate;
-    if (ask) cov.askBot = (b) => poolAsk(b, [q].concat(names.filter((x) => scriptOf(x) !== scriptOf(q)).slice(0, 1)), {autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+    if (ask) cov.askBot = (b) => poolAsk(b, (names.beside ? (names.read ? [] : [text]).concat(names) : [text].concat(names.filter((x) => scriptOf(x) !== scriptOf(text)))).slice(0, 2), {autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
     if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit.filter((r) => !candOff(r)); } }
     const st = freeStart(q, false, names), rows = await freeRun(q, st, limit, signal);
     st.rest = rows.slice(limit);                 // found already, shown by freeMore (they were lost)
@@ -1809,7 +1826,7 @@
     await libs();
     let st = freeState.get(freeKey(q));
     if (!st) {
-      st = freeStart(q, false, await otherNames(freeStart(q, true).show || q));
+      st = freeStart(q, false, await namesFor(q));
       st.rest = await freeRun(q, st, limit, signal);
     }
     for (const r of have) st.seen.add(r.chat_id + ':' + r.msg_id);
@@ -2017,11 +2034,11 @@
   TN.registerProvider('tgsearch', {
     kinds: ['search', 'source'], label: TN.t('tgs_label'),
     // onLate(items): the whole list again, each time the background sweep of every chat (and, with ask, the bots) found more
-    async search(q, {signal, limit = 40, onLate, ask} = {}) {
+    async search(q, {signal, limit = 40, onLate, ask, names} = {}) {
       if (!q || !(await loggedIn())) return [];
       const items = (rows) => rows.map((r) => ({title: r.file, sub: noEngine(r) ? [TN.t('tgs_noformat_s'), rowSub(r)].filter(Boolean).join(' · ') : rowSub(r), img: '', kind: 'tg', score: r.score, tg: r,
         noplay: noEngine(r) ? 'format' : '', open: () => play(r, '', {rows})}));
-      return items(await free(q, {signal, limit, ask, onLate: onLate ? (rows) => { if (rows) onLate(items(rows)); } : undefined}));
+      return items(await free(q, {signal, limit, ask, names, onLate: onLate ? (rows) => { if (rows) onLate(items(rows)); } : undefined}));
     },
     // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
     async sources(req, {signal, onPartial, onLate} = {}) {

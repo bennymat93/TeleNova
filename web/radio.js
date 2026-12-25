@@ -337,7 +337,7 @@
     // search box
     const form = document.createElement('form');
     form.className = 'links';
-    form.innerHTML = `<input type="search" name="q" dir="auto" placeholder="${esc(t('radio_search'))}" aria-label="${esc(t('radio_search'))}">` +
+    form.innerHTML = `<input type="search" name="q" data-sug="radio" dir="auto" placeholder="${esc(t('radio_search'))}" aria-label="${esc(t('radio_search'))}">` +
                      `<button class="btn" type="submit">${esc(t('radio_go'))}</button>`;
     form.q.value = f.q || '';
     form.onsubmit = (e) => { e.preventDefault(); const q = form.q.value.trim(); if (q) go(Object.assign({q}, f.lang ? {lang: f.lang} : {})); };
