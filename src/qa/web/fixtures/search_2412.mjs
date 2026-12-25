@@ -29,7 +29,8 @@ export async function install(o) {
   window.__opened = [];
   const row = (title, sub, kind) => ({title, sub, kind, open: () => window.__opened.push(title)});
   const files = (list, kind) => list.map(([n, s]) => row(n, s, kind));
-  TN.registerProvider('tgsearch', {kinds: ['search', 'source'], label: 'Telegram', async search() {
+  TN.registerProvider('tgsearch', {kinds: ['search', 'source'], label: 'Telegram', async search(q, so) {
+    window.__tgLate = so;
     await wait(o.tg || 150);
     return files([['Fauda.S01E01.1080p.WEB-DL.x264-GRP.mkv', '1.4 GB'], ['Fauda.S01E02.720p.HDTV.HebSub.mkv', '700 MB'], ['Fauda.S02E03.1080p.NF.WEB-DL.DDP5.1.H.264.mkv', '2.1 GB'],
       ['פאודה עונה 3 פרק 1.mp4', '900 MB'], ['Fauda.Behind.the.Scenes.2019.720p.WEB.mkv', '1.1 GB'], ['Random.Home.Video.2020.mp4', '80 MB'], ['Fauda.S04E05.2160p.WEB-DL.HDR.x265.mkv', '5.3 GB']], 'tg');

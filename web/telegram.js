@@ -731,19 +731,24 @@
     // 11.15.1 (owner): folders - a series with its episodes, a film with its versions, picture and description; the plain list stays one press away
     await Promise.all([self.TNMatcher ? null : TN.load('matcher'), self.TNResGroup || !TN.loadScript ? null : TN.loadScript('resgroup.js')].map((x) => Promise.resolve(x).catch(() => {})));
     if (!ctx.current()) return;
+    const itemOf = (r) => ({raw: r.file, caption: r.caption, secs: r.duration, size: r.size, q: r.quality, sub: R.S.rowSub(r), r});
+    const real = (l) => (self.TNResGroup ? l.filter((r) => !self.TNResGroup.core.junk(itemOf(r), self.TNMatcher)) : l);      // no nameless files, no short clips
+    rows = real(rows);
+    const cov = note('hint', '');                            // how many of the account's sources were searched so far
+    if (R.S.showCover) R.S.showCover(cov, p.q, () => ctx.current());
     const flat = !self.TNResGroup || TN.get('tg_find_flat', false) === true;
     if (self.TNResGroup) TN.chips([['g', '🗂 ' + t('tgm_by_title')], ['f', '☰ ' + t('tgm_by_file')]], flat ? 'f' : 'g', (v) => { TN.put('tg_find_flat', v === 'f'); TN.route(); });
     const list = el('div', 'hlist tgm-list');
     TN.view().append(list);
     const one = (r, label) => { const b = fileRow(document.createDocumentFragment(), r, R.S, rows, hist); if (label) { const n = b.querySelector('.t'); if (n.lastChild) n.lastChild.nodeValue = label; else n.textContent = label; b.title = r.file || ''; } return b; };
-    const RG = flat ? null : self.TNResGroup.mount(list, {row: (x, label) => one(x.r, label)});
-    const show = (l) => { if (RG) RG.add(l.map((r) => ({raw: r.file, caption: r.caption, secs: r.duration, size: r.size, q: r.quality, sub: R.S.rowSub(r), r}))); else l.forEach((r) => fileRow(list, r, R.S, rows, hist)); };
+    const RG = flat ? null : self.TNResGroup.mount(list, {row: (x, label) => one(x.r, label), on: () => count()});
+    const show = (l) => { if (RG) RG.add(l.map(itemOf)); else l.forEach((r) => fileRow(list, r, R.S, rows, hist)); };
+    const count = () => { const k = RG ? RG.files() : rows.length; st.textContent = k ? t('tgm_found', k) : t('tgm_none'); };
     show(rows);
-    const count = () => { st.textContent = rows.length ? t('tgm_found', rows.length) : t('tgm_none'); };
     count();
     late = (all) => {
       const have = new Set(rows.map((r) => r.chat_id + ':' + r.msg_id)), docs = new Set(rows.map((r) => r.doc_id).filter(Boolean));
-      const add = all.filter((r) => !have.has(r.chat_id + ':' + r.msg_id) && !docs.has(r.doc_id));
+      const add = real(all).filter((r) => !have.has(r.chat_id + ':' + r.msg_id) && !docs.has(r.doc_id));
       if (add.length) { rows.push(...add); show(add); }
       count();
     };
@@ -753,8 +758,9 @@
       try {
         const res = await R.S.freeMore(p.q, {limit: 60, have: rows});
         if (!ctx.current()) return;
-        const first = !RG && res.items[0] ? list.childNodes.length : -1;
-        rows.push(...res.items); show(res.items);
+        const first = !RG && real(res.items)[0] ? list.childNodes.length : -1;
+        const got = real(res.items);
+        rows.push(...got); show(got);
         count();
         if (first >= 0 && list.childNodes[first] && list.childNodes[first].focus) list.childNodes[first].focus();
         if (!res.more || !res.items.length) { moreB.replaceWith(el('p', 'hint', t('tgm_no_more'))); return; }

@@ -150,7 +150,7 @@ vm.runInContext(fs.readFileSync(path.join(WEB, 'telegram.js'), 'utf8'), ctx);
   ok(r1080 && (r1080.also || []).length === 1 && (r1080.mirrors || []).length === 1, 'same release in two chats listed once with a mirror');
   ok(rows.length === 2, 'two rows (1080p + 720p HEB): ' + rows.length);
   ok(rows.every((r) => r.chat_id.startsWith('-100') && !('parsed' in r)), 'marked chat ids, slim rows');
-  ok(calls.filter((c) => c === 'SearchGlobal').length === S.planQueries(target).length, 'one global search per planned query');
+  ok(calls.filter((c) => c === 'SearchGlobal').length === S.planQueries(target).length + 6, 'one global search per planned query, the first three also for videos and files only');
   const he = rows.find((r) => /HEB/.test(r.file));
   ok(he && he.langs.includes('he_sub'), 'Hebrew subs tag kept');
   ok(sent.length === 0, 'a search writes to no bot while none was chosen');

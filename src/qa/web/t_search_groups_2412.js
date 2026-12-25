@@ -196,7 +196,7 @@ function pageState() {
       const inF = s4.groups.reduce((a, g) => a + Number((/קבצים:\s(\d+)/.exec(g) || [])[1] || 0), 0);
       ok(s4.open === 'true' && !s4.bodyHidden && s4.rows === 0 && inF === s4.files, at('11.15.1: open: folders, every file is in one (' + inF + ' of ' + s4.files + ')'));
       ok(/hub_fh/.test(foc || ''), at('the focus stays on the header after opening (' + foc + ')'));
-      ok(/^פאודה · סדרה · 2015/.test(s4.groups[0] || '') && /^סרטונים שלא זוהו/.test(s4.groups[s4.groups.length - 1]), at('files under their title, the rest last ' + JSON.stringify(s4.groups)));
+      ok(/^פאודה · סדרה · 2015/.test(s4.groups[0] || '') && !s4.groups.some((g) => /Random|לא זוהו/.test(g)), at('files under their title, an unknown home video is not shown ' + JSON.stringify(s4.groups)));
       if (name === 'tv') {
         await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
         const f2 = await p.evaluate(() => document.activeElement && document.activeElement.className);
@@ -210,6 +210,15 @@ function pageState() {
       if (SHOTS) await p.screenshot({path: path.join(SHOTS, 'test-' + name + '-open.png'), fullPage: name === 'phone'});
       await p.evaluate(() => { try { TN.closeModal(); } catch (e) { void e; } });
 
+      // ---- 11.15.1: what Telegram's sweep of every chat finds later joins the open group, once
+      const late = await p.evaluate(async () => {
+        const it = {title: 'Fauda.S04E06.1080p.WEB-DL.mkv', sub: '2 GB', kind: 'tg', tg: {chat_id: '-1009', msg_id: 5, doc_id: 'x5', duration: 2400, size: 2e9}, open() {}};
+        const n = () => +document.querySelector('.hub_sec_files h2 small').textContent, a = n(), so = window.__tgLate;
+        so.onLate([it]); so.onLate([it, Object.assign({}, it, {tg: Object.assign({}, it.tg, {chat_id: '-1010'})})]);
+        await new Promise((r) => setTimeout(r, 200));
+        return [a, n(), so.ask, so.limit];
+      });
+      ok(late[1] === late[0] + 1 && late[2] === true && late[3] === 120, at('late Telegram files join the page, no copies ' + JSON.stringify(late)));
       // ---- 3. English, a typo, "name season 2"
       for (const [q, want] of [['Fauda', 'st:t:tv:61950'], ['Faudda', 'st:t:tv:61950'], ['פאודה עונה 2', 'st:t:tv:61950']]) {
         await search(q);

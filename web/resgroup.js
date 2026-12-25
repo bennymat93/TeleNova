@@ -1,9 +1,9 @@
 'use strict';
 // 11.15.1 (owner): search results as an ordered list, not loose files. Every file goes to ONE folder: a series (its
-// seasons and episodes inside, one row per episode), a film (its versions inside), "not identified" or "short clips"
-// (both closed, at the end). A folder carries the title's picture, year, rating and description from the catalogue.
+// seasons and episodes inside, one row per episode) or a film (its versions inside). Files whose name says nothing and
+// short clips are not shown at all (owner: no reason to show them). A folder carries the title's picture, year, rating and description from the catalogue.
 //   pure (self.TNResGroup.core, tested by t_resgroup.js): infoOf, build, episodes, isClip
-//   mount(box, o) -> {add(items), rematch(), count()}   used by the Telegram search and the search page (hub.js)
+//   junk(item, matcher) -> true for a file that is not shown; mount(box, o) -> {add(items), rematch(), count(), files()}   used by the Telegram search and the search page (hub.js)
 //     item = {raw, caption, secs, size, sub, play()}; o = {row(item, label) -> element, match(info) -> title | null,
 //     lookup: false to ask no catalogue, on() after every drawing}
 (function (G) {
@@ -29,7 +29,7 @@
     const s = +it.secs || 0, b = +it.size || 0;
     return s > 0 ? s < CLIP_S : b > 0 && b < CLIP_B;
   }
-  const longFilm = (it) => (+it.secs || 0) >= 40 * 60 || (!(+it.secs > 0) && (+it.size || 0) >= 5e8);
+  const longFilm = (it) => (+it.secs || 0) >= 40 * 60 || (!(+it.secs > 0) && !(+it.size > 0)) || (!(+it.secs > 0) && (+it.size || 0) >= 5e8);
   // -> the folder a file starts in, before a catalogue was asked
   function placeOf(it, i) {
     if (isClip(it, i)) return {k: 'clips', kind: 'clips', name: ''};
@@ -61,17 +61,18 @@
     return [...S.entries()].sort((a, b) => last(a[0]) - last(b[0])).map(([s, m]) => ({season: s < 0 ? null : s,
       eps: [...m.entries()].sort((a, b) => a[0] - b[0]).map(([e, f]) => ({episode: e < 0 ? null : e, files: f.sort(better)}))}));
   }
-  const core = {infoOf, isClip, placeOf, build, episodes, keyOf, longFilm};
+  const junk = (it, M) => /^(?:other|clips)$/.test(placeOf(it, infoOf(it, M)).kind);
+  const core = {infoOf, junk, isClip, placeOf, build, episodes, keyOf, longFilm};
   if (typeof module === 'object' && module.exports) module.exports = core;
   const TN = G.TN;
   if (!TN || !TN.i18n) return;
 
   TN.i18n.add({
-    he: {rg_tv: 'סדרות', rg_movie: 'סרטים', rg_other: 'סרטונים שלא זוהו', rg_clips: 'סרטונים קצרים', rg_k_tv: 'סדרה', rg_k_movie: 'סרט', rg_files: 'קבצים: %s', rg_eps: 'פרקים: %s', rg_seasons: 'עונות: %s',
+    he: {rg_tv: 'סדרות', rg_movie: 'סרטים', rg_k_tv: 'סדרה', rg_k_movie: 'סרט', rg_files: 'קבצים: %s', rg_eps: 'פרקים: %s', rg_seasons: 'עונות: %s',
       rg_season: 'עונה %s', rg_noseason: 'פרקים בלי מספר עונה', rg_ep: 'פרק %s', rg_pack: 'עונה שלמה או כמה פרקים', rg_more: 'גרסאות נוספות: %s', rg_less: 'הסתרת הגרסאות', rg_page_tv: 'לעמוד הסדרה', rg_page_movie: 'לעמוד הסרט', rg_nodesc: 'אין תיאור.'},
-    en: {rg_tv: 'Series', rg_movie: 'Films', rg_other: 'Videos not identified', rg_clips: 'Short clips', rg_k_tv: 'Series', rg_k_movie: 'Film', rg_files: 'Files: %s', rg_eps: 'Episodes: %s', rg_seasons: 'Seasons: %s',
+    en: {rg_tv: 'Series', rg_movie: 'Films', rg_k_tv: 'Series', rg_k_movie: 'Film', rg_files: 'Files: %s', rg_eps: 'Episodes: %s', rg_seasons: 'Seasons: %s',
       rg_season: 'Season %s', rg_noseason: 'Episodes without a season number', rg_ep: 'Episode %s', rg_pack: 'A whole season or several episodes', rg_more: 'More versions: %s', rg_less: 'Hide the versions', rg_page_tv: 'Open the series page', rg_page_movie: 'Open the film page', rg_nodesc: 'No description.'},
-    ru: {rg_tv: 'Сериалы', rg_movie: 'Фильмы', rg_other: 'Неопознанные видео', rg_clips: 'Короткие ролики', rg_k_tv: 'Сериал', rg_k_movie: 'Фильм', rg_files: 'Файлов: %s', rg_eps: 'Серий: %s', rg_seasons: 'Сезонов: %s',
+    ru: {rg_tv: 'Сериалы', rg_movie: 'Фильмы', rg_k_tv: 'Сериал', rg_k_movie: 'Фильм', rg_files: 'Файлов: %s', rg_eps: 'Серий: %s', rg_seasons: 'Сезонов: %s',
       rg_season: 'Сезон %s', rg_noseason: 'Серии без номера сезона', rg_ep: 'Серия %s', rg_pack: 'Весь сезон или несколько серий', rg_more: 'Другие версии: %s', rg_less: 'Скрыть версии', rg_page_tv: 'Страница сериала', rg_page_movie: 'Страница фильма', rg_nodesc: 'Нет описания.'},
   });
   const t = TN.t;
@@ -121,7 +122,7 @@
     s.textContent = '.rg h2{margin:18px 0 8px}.rg_l{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}.rg_f{min-width:0;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:var(--r,14px);background:var(--panel,rgba(127,127,127,.07));overflow:hidden}' +
       '.rg_f.open{grid-column:1/-1}.rg_h{display:flex;gap:12px;width:100%;padding:10px;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;min-height:64px}.rg_h:hover{background:var(--panel-hi,rgba(127,127,127,.14))}' +
       '.rg_h:focus-visible,html[data-shell="tv"] .rg_h:focus{outline:3px solid var(--focus,#ffc857);outline-offset:-3px}.rg_p{flex:none;width:84px;height:126px;border-radius:8px;background:var(--s2,rgba(127,127,127,.2)) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700}' +
-      '.rg_f.plain .rg_p{width:44px;height:44px;font-size:20px}.rg_t{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}.rg_t b{font-size:var(--fs-3,16px);overflow-wrap:anywhere}.rg_t small{opacity:.8}' +
+      '.rg_t{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}.rg_t b{font-size:var(--fs-3,16px);overflow-wrap:anywhere}.rg_t small{opacity:.8}' +
       '.rg_o{font-size:var(--fs-2,14px);opacity:.85;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.rg_f.open .rg_o{-webkit-line-clamp:12}.rg_a{flex:none;align-self:center;opacity:.6;transition:transform .15s}.rg_f.open .rg_a{transform:rotate(180deg)}' +
       '.rg_b{padding:0 10px 10px;display:flex;flex-direction:column;gap:6px}.rg_b[hidden]{display:none}.rg_b h3{margin:10px 0 2px;font-size:var(--fs-2,15px)}.rg_v{display:flex;flex-direction:column;gap:6px;margin-inline-start:18px}.rg_s{align-self:flex-start}' +
       'html[dir="rtl"] .rg_t>*{text-align:right}html[data-shell="tv"] .rg_p{width:6rem;height:9rem}html[data-shell="tv"] .rg_l{grid-template-columns:repeat(auto-fill,minmax(26rem,1fr))}';
@@ -133,16 +134,15 @@
     const M = G.TNMatcher || null, groups = new Map(), secs = {};
     const root = el('div', 'rg');
     box.append(root);
-    for (const k of ['tv', 'movie', 'other', 'clips']) {
+    for (const k of ['tv', 'movie']) {
       const s = el('section'), h = el('h2'), l = el('div', 'rg_l');
       s.hidden = true;
-      if (k === 'tv' || k === 'movie') s.append(h);
-      s.append(l); root.append(s);
+      s.append(h, l); root.append(s);
       secs[k] = {s, h, l};
     }
     const alive = () => root.isConnected;
     function counts() {
-      for (const k of ['tv', 'movie', 'other', 'clips']) {
+      for (const k of ['tv', 'movie']) {
         const n = secs[k].l.childElementCount;
         secs[k].s.hidden = !n;
         secs[k].h.innerHTML = `<span dir="auto">${TN.esc(t('rg_' + k))}</span> <small>${n}</small>`;
@@ -172,15 +172,14 @@
     }
     function paint(g) {
       if (!g.el) make(g);
-      const m = g.meta, plain = g.kind === 'other' || g.kind === 'clips', eps = g.kind === 'tv' ? episodes(g.items) : [];
-      g.el.classList.toggle('plain', plain);
-      const title = plain ? t('rg_' + g.kind) : m ? m.title : g.name;
+      const m = g.meta, eps = g.kind === 'tv' ? episodes(g.items) : [];
+      const title = m ? m.title : g.name;
       g.ttl.textContent = title;
       const nEp = eps.reduce((n, s) => n + s.eps.filter((e) => e.episode != null).length, 0), nS = eps.filter((s) => s.season != null).length;
-      g.info.textContent = (plain ? [] : [t('rg_k_' + g.kind), (m && m.year) || g.year || '', m && m.rating > 0 ? '★ ' + m.rating.toFixed(1) : '', nS ? t('rg_seasons', nS) : '', nEp ? t('rg_eps', nEp) : '']).concat(t('rg_files', g.items.length)).filter(Boolean).map((x) => str(x).replace(/: /, ':\u00a0')).join(' · ');
-      g.desc.textContent = plain || !g.asked ? '' : (m && m.overview) || t('rg_nodesc');
+      g.info.textContent = ([t('rg_k_' + g.kind), (m && m.year) || g.year || '', m && m.rating > 0 ? '★ ' + m.rating.toFixed(1) : '', nS ? t('rg_seasons', nS) : '', nEp ? t('rg_eps', nEp) : '']).concat(t('rg_files', g.items.length)).filter(Boolean).map((x) => str(x).replace(/: /, ':\u00a0')).join(' · ');
+      g.desc.textContent = !g.asked ? '' : (m && m.overview) || t('rg_nodesc');
       const img = m && m.img && m.img !== 'icon.png' ? m.img : '';
-      if (img) { g.pic.textContent = ''; if (g.img !== img) { g.img = img; TN.paint(g.pic, img); } } else if (!img) g.pic.textContent = plain ? (g.kind === 'clips' ? '✂' : '🎞') : (Array.from(title)[0] || '').toUpperCase();
+      if (img) { g.pic.textContent = ''; if (g.img !== img) { g.img = img; TN.paint(g.pic, img); } } else if (!img) g.pic.textContent = (Array.from(title)[0] || '').toUpperCase();
       const home = secs[g.kind].l;
       if (g.el.parentNode !== home) { const f = g.el.contains(document.activeElement) ? document.activeElement : null; home.append(g.el); if (f) f.focus({preventScroll: true}); }
     }
@@ -190,7 +189,7 @@
     function fill(g) {
       const b = g.body;
       b.textContent = '';
-      if (g.meta && g.meta.open && (g.kind === 'tv' || g.kind === 'movie')) { const p = TN.button('btn ghost rg_s', t('rg_page_' + g.kind), () => g.meta.open()); b.append(p); }
+      if (g.meta && g.meta.open) { const p = TN.button('btn ghost rg_s', t('rg_page_' + g.kind), () => g.meta.open()); b.append(p); }
       if (g.kind !== 'tv') return rows(b, g.items.slice().sort(better));
       const S = episodes(g.items);
       for (const s of S) {
@@ -217,10 +216,11 @@
       g.asked = true;
       // a "film" no catalogue knows stays a film only when it is as long as one
       const lost = !meta && g.kind === 'movie' && !g.items.some((x) => longFilm(x.it));
-      if (lost && !groups.has('other')) { const r = {k: 'other', kind: 'other', name: '', items: [], asked: true}; groups.set('other', r); }
-      if (meta || lost) {
+      g.gone = lost;                                     // (not shown; kept, for a later file or title that makes it one)
+      if (lost) { if (g.el) g.el.remove(); return; }
+      if (meta) {
         g.meta = meta;
-        const twin = lost ? groups.get('other') : [...groups.values()].find((x) => x !== g && x.meta && x.meta.key === meta.key);
+        const twin = [...groups.values()].find((x) => x !== g && x.meta && x.meta.key === meta.key);
         if (twin) {
           const had = g.el && g.el.contains(document.activeElement);
           twin.items.push(...g.items); twin.asked = true;
@@ -236,13 +236,12 @@
     }
     const uniq = () => [...new Set(groups.values())];
     function known(g) {
-      const T = o.match && g.kind !== 'other' && g.kind !== 'clips' ? o.match(g.items[0].i) : null, m = T && T.meta;
+      const T = o.match ? o.match(g.items[0].i) : null, m = T && T.meta;
       if (!T) return null;
       const kind = m && m.type === 'tv' ? 'tv' : 'movie';
       return {key: kind + ':' + ((m && (m.tmdb || m.imdb)) || T.k), kind, title: T.title, year: (m && m.year) || null, img: T.img || '', overview: (m && m.overview) || '', rating: +(m && m.rating) || 0, open: () => T.open()};
     }
     function identify(g) {
-      if (g.kind !== 'tv' && g.kind !== 'movie') { g.asked = true; return; }
       const k = known(g);
       if (k) return settle(g, k);
       if (o.lookup === false || g.busy) return;
@@ -256,9 +255,11 @@
     function add(items) {
       const fresh = [];
       for (const n of build(items, M)) {
+        if (n.kind === 'other' || n.kind === 'clips') continue;
         const g = groups.get(n.k);
         if (!g) { groups.set(n.k, n); fresh.push(n); paint(n); continue; }
         g.items.push(...n.items);
+        if (g.gone) { if (!g.items.some((x) => longFilm(x.it))) continue; g.gone = false; }
         paint(g);
         if (g.open) {                                    // an open folder: redrawn only when the focus is not inside it
           if (!g.body.contains(document.activeElement)) fill(g); else g.stale = true;
@@ -268,7 +269,8 @@
       counts();
     }
     root.addEventListener('focusout', () => setTimeout(() => uniq().forEach((g) => { if (g.stale && g.open && !g.body.contains(document.activeElement)) { g.stale = false; fill(g); } }), 0));
-    return {add, count: () => uniq().length, rematch() { uniq().forEach((g) => { if (!g.meta) { const k = known(g); if (k) settle(g, k); } }); counts(); }};
+    const shown = () => uniq().filter((g) => !g.gone);
+    return {add, count: () => shown().length, files: () => shown().reduce((a, g) => a + g.items.length, 0), rematch() { uniq().forEach((g) => { if (!g.meta) { const k = known(g); if (k) settle(g, k); } }); counts(); }};
   }
   G.TNResGroup = {core, mount};
 })(typeof self !== 'undefined' ? self : this);

@@ -13,6 +13,7 @@ const names = (l) => C.build(l, M).map((g) => g.k + '=' + g.items.length).join('
 ok(names([f('Fauda.S01E01.1080p.mkv', '', 2400), f('The.Fauda.S01E02.720p.mkv', '', 2400), f('video_1.mp4', 'שטיסל פרק 1', 2400)]) === 'tv:fauda=2 tv:שטיסל=1', 'a series by its file names or captions: ' + names([f('video_1.mp4', 'שטיסל פרק 1', 2400)]));
 ok(names([f('Dune.2021.1080p.BluRay.mkv', '', 9300), f('Dune (2021) 720p.mp4', '', 9300), f('Dune.1984.mkv', '', 8000)]) === 'movie:dune:2021=2 movie:dune:1984=1', 'versions of one film together, another year apart');
 ok(names([f('Dune trailer.mp4', '', 120), f('Peppa Pig S02E05.mp4', '', 300), f('Fauda.S04.COMPLETE.1080p.WEB', '', 0, 18e9)]) === 'clips=1 tv:peppa pig=1 tv:fauda=1', 'short clips aside; a short episode and a whole season stay in their series');
+ok(C.junk(f('IMG_2222.mp4', '', 3000), M) && C.junk(f('Dune trailer.mp4', '', 120), M) && !C.junk(f('Dune.2021.mkv', '', 9000), M) && !C.junk(f('video_1.mp4', 'שטיסל פרק 1', 2400), M), 'files that are never shown: a name that says nothing, a short clip');
 ok(names([f('IMG_2222.mp4', '', 3000), f('VID_20230101.mp4', '', 1500), f('document.mp4', '', 1500)]) === 'other=3', 'names a phone gives are not titles');
 {
   const E = C.episodes(C.build([f('X.S02E01.720p.mkv', '', 2400), f('X.S01E02.720p.mkv', '', 2400), f('X.S01E02.1080p.mkv', '', 2400), f('X.S01.COMPLETE.1080p.WEB-DL.mkv')], M)[0].items);
@@ -20,7 +21,7 @@ ok(names([f('IMG_2222.mp4', '', 3000), f('VID_20230101.mp4', '', 1500), f('docum
 }
 const SRC = fs.readFileSync(path.join(WEB, 'resgroup.js'), 'utf8');
 ok(!/\(\?<[=!]/.test(SRC) && !/\?\?|\?\.[a-zA-Z(]/.test(SRC), 'no look-behind, ?? or ?. (old WebKit / WebView)');
-for (const k of ['rg_tv', 'rg_movie', 'rg_other', 'rg_clips', 'rg_season', 'rg_ep', 'rg_more', 'rg_page_tv', 'rg_nodesc']) ok((SRC.match(new RegExp('\\b' + k + ": '", 'g')) || []).length === 3, k + ' in he / en / ru');
+for (const k of ['rg_tv', 'rg_movie', 'rg_season', 'rg_ep', 'rg_more', 'rg_page_tv', 'rg_nodesc']) ok((SRC.match(new RegExp('\\b' + k + ": '", 'g')) || []).length === 3, k + ' in he / en / ru');
 
 const done = () => { console.log(fails ? `t_resgroup FAILED (${fails} of ${n})` : `t_resgroup OK (${n} checks)`); process.exit(fails ? 1 : 0); };
 function need(name) {
@@ -77,15 +78,15 @@ const srv = http.createServer((q, r) => {
       });
       await pg.evaluate(() => TN.go('#/telegram/v=find&q=x'));
       await pg.waitForFunction(() => /פאודה/.test((document.querySelector('.rg') || {}).innerText || '') && /חולית/.test(document.querySelector('.rg').innerText) && /בית הנייר/.test(document.querySelector('.rg').innerText));
-      await pg.waitForFunction(() => /לא זוהו/.test(document.querySelector('.rg').innerText));
+      await pg.waitForFunction(() => !/Unknown Words/.test(document.querySelector('.rg').innerText) && /אין תיאור/.test(document.querySelector('.rg').innerText));
       const see = () => pg.evaluate(() => [...document.querySelectorAll('.rg section')].filter((s) => !s.hidden).map((s) => [...s.querySelectorAll('.rg_f')].map((x) => [x.querySelector('b').textContent, x.querySelector('small').textContent, x.querySelector('.rg_o').textContent])));
       const s = await see(), flat = s.flat();
       const by = (t) => flat.find((x) => x[0] === t) || [];
-      ok(s.length === 4 && s[0].map((x) => x[0]).join() === 'פאודה,שטיסל,בית הנייר' && s[1].map((x) => x[0]).join() === 'חולית,A Lost Film', at('series, films, not identified, clips: ' + JSON.stringify(s.map((x) => x.map((y) => y[0])))));
+      ok(s.length === 2 && s[0].map((x) => x[0]).join() === 'פאודה,שטיסל,בית הנייר' && s[1].map((x) => x[0]).join() === 'חולית,A Lost Film', at('series and films, nothing else: ' + JSON.stringify(s.map((x) => x.map((y) => y[0])))));
       ok(/2015/.test(by('פאודה')[1]) && /8\.1/.test(by('פאודה')[1]) && /עונות:\s2/.test(by('פאודה')[1]) && /פרקים:\s3/.test(by('פאודה')[1]) && /מסתערבים/.test(by('פאודה')[2]), at('two languages, one series, with its data and description: ' + by('פאודה')));
       ok(by('בית הנייר')[2] === 'A robbery of the mint.', at('found by its English name, the English description when there is no Hebrew one: ' + by('בית הנייר')));
       ok(/קבצים:\s2/.test(by('חולית')[1]) && by('A Lost Film')[2] === 'אין תיאור.', at('a film with its versions; one the catalogue does not know says so'));
-      ok(/קבצים:\s2/.test(by('סרטונים שלא זוהו')[1]) && /קבצים:\s1/.test(by('סרטונים קצרים')[1]), at('the rest is closed in two folders'));
+      ok(!/VID_|teaser|Unknown/.test(await pg.evaluate(() => document.querySelector('#view').innerText)), at('files that say nothing and short clips are not shown'));
       ok(await pg.locator('.rg .hrow').count() === 0, at('no loose file is drawn before a folder is opened'));
       if (OUT) await pg.screenshot({path: path.join(OUT, 'rg_' + name + '.png')});
       // ---- open the series
@@ -108,7 +109,7 @@ const srv = http.createServer((q, r) => {
       ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), at('nothing wider than the screen'));
       // ---- the plain list
       await pg.locator('.chip', {hasText: 'רשימת קבצים'}).click();
-      await pg.waitForFunction(() => document.querySelectorAll('.tgm-list > .hrow').length === 12 && !document.querySelector('.rg'));
+      await pg.waitForFunction(() => document.querySelectorAll('.tgm-list > .hrow').length === 10 && !document.querySelector('.rg'));
       ok(true, at('the plain list'));
       ok(!errs.length, at('no script errors ' + errs));
     } catch (e) { ok(false, at(String(e).slice(0, 300))); if (OUT) await pg.screenshot({path: path.join(OUT, 'rg_' + name + '_fail.png')}); }

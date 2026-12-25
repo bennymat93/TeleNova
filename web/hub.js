@@ -580,6 +580,9 @@
     status.className = 'hint';
     status.setAttribute('role', 'status');
     view.append(status);
+    const covP = document.createElement('p');          // 11.15.1: how many of the account's Telegram sources were searched so far
+    covP.className = 'hint hub_cov';
+    view.append(covP);
     groupCss();
     const place = (cls) => { const d = document.createElement('section'); d.className = 'hub_sec ' + cls; d.hidden = true; view.append(d); return d; };
     const secT = place('hub_sec_titles');
@@ -832,8 +835,10 @@
       return b;
     }
     let RG = null;
-    const rgItem = (f) => { const r = f.it.tg || {}; return {raw: f.it.raw || f.it.title, caption: r.caption, secs: r.duration || (SIQ ? SIQ.secsOf(f.it) : 0), size: r.size, sub: f.it.sub, he: f.he, f}; };
-    if (!self.TNResGroup && TN.loadScript) TN.loadScript('resgroup.js').catch(() => {});      // (missing: the flat list below)
+    const sizeIn = (s) => { const m = /([\d.]+)\s*([GM])B/i.exec(String(s || '')); return m ? parseFloat(m[1]) * (/g/i.test(m[2]) ? 1e9 : 1e6) : 0; };      // (a torrent row states its size in words)
+    const rgItem = (f) => { const r = f.it.tg || {}; return {raw: f.it.raw || f.it.title, caption: r.caption, secs: r.duration || (SIQ ? SIQ.secsOf(f.it) : 0), size: r.size || sizeIn(f.it.sub), sub: f.it.sub, he: f.he, f}; };
+    if (!self.TNResGroup && TN.loadScript) await TN.loadScript('resgroup.js').catch(() => {});      // (missing: the flat list below)
+    const real = (f) => !self.TNResGroup || !self.TNResGroup.core.junk(rgItem(f), MT);      // 11.15.1 (owner): no nameless files, no short clips
     function paintFiles(toggled) {
       if (!ctx.current()) return;
       const n = files.length;
@@ -853,8 +858,8 @@
       }
       fB.textContent = '';
       RG = null;
-      if (self.TNResGroup) {                           // 11.15.1 (owner): folders - a series, a film, not identified, short clips
-        RG = self.TNResGroup.mount(fB, {row: (x, label) => fileRow(x.f, label), match: (info) => { const k = matchFile(info, titles, MT); return k ? titles.find((T) => T.k === k) : null; }});
+      if (self.TNResGroup) {                           // 11.15.1 (owner): folders - a series, a film
+        RG = self.TNResGroup.mount(fB, {row: (x, label) => fileRow(x.f, label), match: (info) => { const k = matchFile(info, titles, MT); return k ? titles.find((T) => T.k === k) : null; }, on: () => { if (RG && fT.lastElementChild) fT.lastElementChild.textContent = RG.files(); }});
         const all = sortFiles(files, titles);
         all.forEach((f) => { f.rg = true; });
         RG.add(all.map(rgItem));
@@ -905,7 +910,7 @@
     const toFile = (it0, j, i) => { const it = classOf(j.name, it0) === 'file' && !it0.raw ? cleanItem(it0, MT, 'mysrc') : it0; return toFile0(it, j, i); };
     const toFile0 = (it, j, i) => ({it, src: j.name, label: j.label, ji: i, n: fn++, he: !!(heSub && heSub(it)), info: fileInfo(it, MT), tk: ''});
     function addFiles(rows, j, i) {
-      rows.forEach((it) => { const f = toFile(it, j, i); f.tk = matchFile(f.info, titles, MT); files.push(f); });
+      rows.forEach((it) => { const f = toFile(it, j, i); if (!real(f)) return; f.tk = matchFile(f.info, titles, MT); files.push(f); });
       badges();
       paintFiles(false);
       if (!secOf[i]) secOf[i] = secF;
@@ -929,7 +934,30 @@
     const qiqAi = SIQ ? SIQ.understandAi(q, {signal: ctl.signal, timeout: 5000}).then((v) => { if (v) qiq = v; return qiq; }).catch(() => qiq) : Promise.resolve(null);
     const offRoute = TN.on('route', () => { if (!ctx.current()) { ctl.abort(); offRoute(); } });
     let nFailed = 0;
+    // 11.15.1 (owner: every source, in full): Telegram answers at once with what its search over all chats gives; then every
+    // chat is searched by itself and the bots are asked, and what they find joins the page here
+    const doneJ = {}, wait = {}, seenTg = new Set();
+    let emptyEl = null;
+    const tgKeys = (it) => (it.tg ? ['m' + it.tg.chat_id + ':' + it.tg.msg_id].concat(it.tg.doc_id ? ['d' + it.tg.doc_id] : []) : []);
+    const fresh = (rows) => rows.filter((it) => { const k = tgKeys(it); if (k.some((x) => seenTg.has(x))) return false; k.forEach((x) => seenTg.add(x)); return true; });
+    function lateRows(j, i, rows) {
+      if (!ctx.current() || !rows) return;
+      if (!doneJ[i]) { wait[i] = rows; return; }
+      let add = rank(cleanItems(fresh(rows.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name))), MT, j.name), q);
+      if (SIQ && add.length) { try { add = SIQ.refine(add, qiq, {video: true, dropOff: true}); } catch (e) { void e; } }
+      if (!add.length) return;
+      if (emptyEl) { emptyEl.remove(); emptyEl = null; }
+      total += add.length;
+      const g = groups[i] = groups[i] || {items: [], name: j.name};
+      g.items = g.items.concat(add);
+      mark(i, 'ok', g.items.length);
+      addFiles(add, j, i);
+    }
+    const tgJob = jobs.some((j) => j.name === 'tgsearch');
+    if (tgJob) TN.provider('tgsearch').then((S) => { if (S && S.showCover) S.showCover(covP, q, () => ctx.current()); }).catch(() => {});
     await Promise.all(jobs.map(async (j, i) => {
+      const opts = (query) => Object.assign({query, signal: ctl.signal, limit: FILE_SRC[j.name] ? 120 : 30, want, season: want.season, episode: want.episode, show: want.show},
+        j.name === 'tgsearch' ? {ask: true, onLate: (rows) => lateRows(j, i, rows)} : {});
       let items = [], late = false, failed = false;
       const isT = CLASS_SRC[j.name] === 'title';
       // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
@@ -937,13 +965,13 @@
       let hardT = 0;                                           // 11.6.0: cleared below (a 50 s timer was left behind per source)
       const timer = new Promise((res) => { hardT = setTimeout(() => { late = true; res([]); }, PER_TIMEOUT * 2.5); });
       try {
-        items = await Promise.race([j.run({query: q, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || [];
+        items = await Promise.race([j.run(opts(q)), timer]) || [];
       } catch (e) { items = []; failed = true; }
       if (failed || late) nFailed++;                           // 11.5.2: every source failed -> say so, not 'nothing found' (11.6.0: a source past its hard deadline did not answer either)
       // 11.2: nothing under the typed words -> once more under the understood names (typo fixed, original / other title)
       if (SIQ && !late && (!items || !items.length) && ctx.current()) {
         const alt = SIQ.expand((await qiqAi) || qiq, j.name).filter((x) => x !== q)[0];
-        if (alt) { try { items = await Promise.race([j.run({query: alt, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || []; } catch (e) { items = []; } }
+        if (alt) { try { items = await Promise.race([j.run(opts(alt)), timer]) || []; } catch (e) { items = []; } }
       }
       clearTimeout(soft); clearTimeout(hardT);
       left--;
@@ -958,6 +986,9 @@
       }
       if (EXACT[j.name] && heSub) items = pinFirst(items, null, heSub);      // 11.6.0 (owner): Hebrew subtitles inside the file first
       if (hid) fBroken += hid.n;
+      fresh(items.concat(junkRows));
+      doneJ[i] = true;
+      if (wait[i]) setTimeout(() => lateRows(j, i, wait[i]), 0);
       if (!items.length && !junkRows.length) {
         mark(i, (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none', 0);
         if (isT) titleDone();
@@ -974,7 +1005,7 @@
       if (by.file.length) addFiles(by.file, j, i);
       if (junkRows.length) {
         const jf = junkRows.filter((it) => classOf(j.name, it) === 'file'), jo = junkRows.filter((it) => classOf(j.name, it) !== 'file');
-        jf.forEach((it) => filesHid.push(toFile(it, j, i)));
+        jf.forEach((it) => { const f = toFile(it, j, i); if (real(f)) filesHid.push(f); });
         const jc = {};
         jo.forEach((it) => { const c = classOf(j.name, it); (jc[c] = jc[c] || []).push(it); });
         Object.keys(jc).forEach((c) => { if (comp[c]) hideCompact(c, jc[c]); });     // (a group of hidden rows only is not drawn)
@@ -990,6 +1021,7 @@
     if (ctx.current() && !total) {
       const allFailed = jobs.length > 0 && nFailed >= jobs.length;
       const holder = document.createElement('div');
+      emptyEl = holder;
       view.insertBefore(holder, srcHead);
       let drawn = false;
       if (typeof TN.state === 'function') { try { TN.state(holder, {kind: 'empty', title: TN.t(allFailed ? 'hub_fail' : 'hub_none'), text: '', action: {label: TN.t('hub_retry'), onClick: () => TN.route()}}); drawn = true; } catch (e) { holder.textContent = ''; } }
