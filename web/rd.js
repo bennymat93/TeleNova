@@ -87,10 +87,13 @@
   }
   // 7.0.3 (My sources hook 3d): search the owner's OWN Real-Debrid account - /torrents?limit=100 and /downloads -
   // by file name. No indexer, nothing added, nothing downloaded; cached 10 minutes. -> [{title, url?, id?, size, source}]
-  function matchOwn(items, q) {
+  function matchOwn(items, q, max) {
     const words = String(q || '').toLowerCase().replace(/[._\-()[\]]+/g, ' ').split(/\s+/).filter((w) => w.length > 1);
     if (!words.length) return [];
-    const hit = (name) => { const n = String(name || '').toLowerCase().replace(/[._\-()[\]]+/g, ' '); return words.every((w) => n.includes(w)); };
+    // 11.15.4: every word at the start of a word of the name ("ran" is not in "Random"); accents and quotes do not count
+    const flat = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05c7'"`\u05f3\u05f4\u2019]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+    const ws = flat(words.join(' ')).split(' ').filter((w) => w.length > 1);
+    const hit = (name) => { const n = ' ' + flat(name); return ws.length > 0 && ws.every((w) => n.includes(' ' + w)); };
     const out = [], seen = new Set();
     for (const it of items || []) {
       const name = it && (it.filename || it.name);
@@ -102,8 +105,8 @@
       const links = Array.isArray(it.links) ? it.links.filter((l) => /^https:\/\//i.test(String(l || ''))) : [];
       out.push(it.download ? {title: String(name), url: String(it.download), size: Number(it.filesize) || 0, source: 'Real-Debrid', kind: 'download'}
         : Object.assign({title: String(name), id: String(it.id || ''), size: Number(it.bytes) || 0, source: 'Real-Debrid', kind: 'torrent', ready: it.status === 'downloaded'},
-          it.status === 'downloaded' && links.length === 1 ? {link: String(links[0])} : {}));
-      if (out.length >= 30) break;
+          it.status === 'downloaded' && links.length === 1 ? {link: String(links[0])} : it.status === 'downloaded' && links.length > 1 ? {pack: links.length} : {}));
+      if (out.length >= (max || 30)) break;
     }
     return out;
   }
@@ -218,6 +221,7 @@
   const GRANT = 'http://oauth.net/grant_type/device/1.0';
   TN.i18n.add({
     he: {rd_token: 'טוקן API של Real-Debrid', rd_save: 'שמור', rd_clear: 'התנתק ומחק', rd_saved: 'מחובר. הפרטים נשמרים בדפדפן הזה בלבד.',
+      rd_pack_n: 'חבילה: %s קבצים',
       rd_none: 'לא מחובר. התחברו עם קוד, או הדביקו טוקן מ-real-debrid.com/apitoken', rd_bad: 'הטוקן לא נראה תקין', rd_user: 'מחובר: %s · פרימיום עד %s',
       rd_nohelper: 'הדפדפן לא מצליח לפנות ל-Real-Debrid ישירות. הגדירו את העוזר (Worker) במסך השירותים, או השתמשו במצב המפתח של Torrentio.',
       rd_wait: 'Real-Debrid מכין את הקובץ... %s%', rd_fail: 'Real-Debrid לא הצליח: %s',
@@ -231,6 +235,7 @@
       rd_expired: 'ההתחברות ל-Real-Debrid פגה. התחברו שוב.', rd_notprem: 'החשבון אינו פרימיום', rd_pack_no_match: 'הפרק הזה לא נמצא בחבילה', rd_file_mismatch: 'הקישור מוביל לפרק אחר', rd_open_site: 'פתח את האתר',
       rd_adding: 'מוסיף ל-Real-Debrid...', rd_notcached: 'הקובץ עדיין לא מוכן ב-Real-Debrid (%s%). אפשר לחכות או לבחור קישור אחר.', rd_ready: 'להכין את הקישור הראשון מראש', rd_ready_note: 'הסרט מתחיל מיד. עד 6 פריטים נשמרים בחשבון Real-Debrid לחצי שעה. כבוי: שום דבר לא מתווסף לחשבון לפני לחיצה.', rd_copy: 'העתק קוד', rd_copied: 'הועתק'},
     en: {rd_token: 'Real-Debrid API token', rd_save: 'Save', rd_clear: 'Sign out and remove', rd_saved: 'Signed in. The details stay in this browser only.',
+      rd_pack_n: 'Pack: %s files',
       rd_none: 'Not signed in. Sign in with a code, or paste a token from real-debrid.com/apitoken', rd_bad: 'That does not look like a token', rd_user: 'Signed in: %s · premium until %s',
       rd_nohelper: 'This browser cannot reach Real-Debrid directly. Set the helper (Worker) on the Services page, or use the Torrentio key mode.',
       rd_wait: 'Real-Debrid is preparing the file... %s%', rd_fail: 'Real-Debrid failed: %s',
@@ -244,6 +249,7 @@
       rd_expired: 'The Real-Debrid sign-in expired. Sign in again.', rd_notprem: 'The account is not premium', rd_pack_no_match: 'This episode is not in the pack', rd_file_mismatch: 'The link leads to another episode', rd_open_site: 'Open the site',
       rd_adding: 'Adding to Real-Debrid...', rd_notcached: 'Real-Debrid does not have the file ready yet (%s%). Wait or choose another link.', rd_ready: 'Prepare the first link ahead', rd_ready_note: 'The film starts at once. Up to 6 items stay in the Real-Debrid account for half an hour. Off: nothing is added to the account before a press.', rd_copy: 'Copy code', rd_copied: 'Copied'},
     ru: {rd_token: 'API-токен Real-Debrid', rd_save: 'Сохранить', rd_clear: 'Выйти и удалить', rd_saved: 'Вход выполнен. Данные хранятся только в этом браузере.',
+      rd_pack_n: 'Набор: %s файлов',
       rd_none: 'Вход не выполнен. Войдите по коду или вставьте токен с real-debrid.com/apitoken', rd_bad: 'Это не похоже на токен', rd_user: 'Вход: %s · премиум до %s',
       rd_nohelper: 'Браузер не может обратиться к Real-Debrid напрямую. Укажите помощник (Worker) на странице сервисов или включите режим ключа Torrentio.',
       rd_wait: 'Real-Debrid готовит файл... %s%', rd_fail: 'Real-Debrid не смог: %s',
@@ -698,16 +704,37 @@
     if (!ownCache || Date.now() - ownCache.at > 600000 || ownCache.tok !== token()) {
       let bad = 0;
       const got = (p) => p.catch(() => { bad++; return []; });
-      const [tor, dl] = await Promise.all([got(rdFetch('/torrents?limit=100', {signal: o.signal})), got(rdFetch('/downloads?limit=100', {signal: o.signal}))]);
+      // 11.15.4 (owner: every source, in full): the whole library, not its newest 100. A page holds up to 5000 rows; the
+      // next one is asked only when a page came full
+      const all = async (path, pages) => { const l = []; for (let p = 1; p <= pages; p++) { const r = await rdFetch(path + '?limit=' + LIB_PAGE + (p > 1 ? '&page=' + p : ''), {signal: o.signal}).catch((e) => { if (p > 1) return []; throw e; }); if (!Array.isArray(r)) break; l.push(...r); if (r.length < LIB_PAGE) break; } return l; };
+      const [tor, dl] = await Promise.all([got(all('/torrents', 4)), got(all('/downloads', 2))]);
       const items = [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : []);
       // 11.6.0: a failed or cut-short read (the viewer left the search) is not kept: it made every search for 10 minutes empty
       if (bad === 2) throw fail('rd_search', 'Real-Debrid');
       if (!bad && !(o.signal && o.signal.aborted)) ownCache = {at: Date.now(), items, tok: token()};
-      else return attachOpen(matchOwn(items, q));
+      else return attachOpen(matchOwn(items, q, o.limit));
     }
-    return attachOpen(matchOwn(ownCache.items, q));
+    return attachOpen(matchOwn(ownCache.items, q, o.limit));
   }
-  const attachOpen = (rows) => rows.map((x) => (x.url || x.link ? Object.assign({}, x, {sub: x.size ? sizeOf(x.size) : '', open: () => openOwn(x).catch((e) => { if (TN.toast) TN.toast(e.message || t('rd_none'), {kind: 'error'}); })}) : x));
+  // 11.15.4: a pack (a season, a collection) of the library was found and dropped, because it has no single file to play:
+  // a press lists its videos, in order
+  async function openPack(x) {
+    const i = await rdFetch('/torrents/info/' + encodeURIComponent(x.id));
+    const sel = ((i && i.files) || []).filter((f) => f && Number(f.selected) === 1), links = (i && i.links) || [];
+    // (the links go with the chosen files, one each; another number of links = a packed archive, nothing to play)
+    if (!links.length || sel.length !== links.length) throw fail('no_link', t('rd_fail', 'no_link'));
+    const vids = sel.map((f, k) => ({title: String(f.path || '').split('/').pop(), size: Number(f.bytes) || 0, link: links[k]})).filter((f) => VIDEO_RE.test(f.title) && !/\bsample\b/i.test(f.title))
+      .sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}));
+    if (!vids.length) throw fail('no_link', t('rd_fail', 'no_link'));
+    if (vids.length === 1 || !TN.modal) return openOwn(vids[0]);
+    TN.modal(`<div class="detail one"><div><h3 dir="auto">${esc(x.title)}</h3><div class="links rd_pack" style="flex-direction:column;align-items:stretch">` +
+      vids.map((f, k) => `<button class="btn ghost" data-i="${k}" dir="auto" style="text-align:start;white-space:normal;overflow-wrap:anywhere">${esc(f.title)}${f.size ? ' · ' + sizeOf(f.size) : ''}</button>`).join('') + '</div></div></div>');
+    document.querySelectorAll('.rd_pack button').forEach((b) => { b.onclick = () => { if (TN.closeModal) TN.closeModal(); openOwn(vids[+b.getAttribute('data-i')]).catch(sayBad); }; });
+  }
+  const sayBad = (e) => { if (TN.toast) TN.toast((e && e.message) || t('rd_none'), {kind: 'error'}); };
+  const LIB_PAGE = 2500;
+  const attachOpen = (rows) => rows.map((x) => (x.url || x.link ? Object.assign({}, x, {sub: x.size ? sizeOf(x.size) : '', open: () => openOwn(x).catch(sayBad)})
+    : x.pack && x.id ? Object.assign({}, x, {sub: [x.size ? sizeOf(x.size) : '', t('rd_pack_n', x.pack)].filter(Boolean).join(' · '), open: () => openPack(x).catch(sayBad)}) : x));
   const sizeOf = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB');
   // for the Services page: {on, text}
   const state = () => ({on: hasToken(), text: hasToken() ? t('rd_saved') : t('rd_none'), keyMode: keyMode(), torrentio: torrentioOn()});

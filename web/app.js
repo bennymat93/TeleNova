@@ -3633,6 +3633,7 @@ $('#search').addEventListener('pointerdown', mountAis, {once: true});
 const MODULES = {
   tglogin: {pages: ['tglogin'], kinds: []},                                     // WP-1
   matcher: {pages: [], kinds: []}, epmatch: {pages: [], kinds: []},             // WP-2 (libraries)
+  names: {pages: [], kinds: []},                                               // 11.15.4: the other names of a title, for every search (window.TNNames)
   tgforms: {pages: [], kinds: []}, tgsearch: {pages: [], kinds: ['search', 'source']}, telegram: {pages: ['telegram'], kinds: []},
   tgshelf: {pages: ['shelf'], kinds: ['service']}, tglive: {pages: [], kinds: []},      // 11.15: a channel as a series, folders, tied files (#/shelf); live broadcasts
   tgplay: {pages: [], kinds: ['service']},                                      // WP-3
@@ -3669,6 +3670,7 @@ const MODULES = {
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
   archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
+  mylib: {pages: [], kinds: ['search']},                                        // 11.15.4: TorBox library, Google Drive files, the Telegram shelf in the general search
   freevid: {pages: [], kinds: ['source', 'search']},                            // 11.5.0: PeerTube + Wikimedia Commons (free, no key)
   remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)
   logsync: {pages: [], kinds: []},                                             // 23/12: the two logs saved as a file / copied to Drive and Telegram (window.TNLogSync; 12 s after start)

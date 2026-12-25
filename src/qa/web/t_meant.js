@@ -90,7 +90,7 @@ const srv = http.createServer((q, r) => {
       await pg.locator('.mn_line .chip').last().click();
       await pg.waitForSelector('.mn_c');
       await pg.locator('.mn_c').nth(0).click(); await pg.locator('.mn_c').nth(1).click();
-      await pg.evaluate(() => { window.__asked = []; });
+      await pg.evaluate(() => { window.__asked = []; TN.emit('sources', null); });      // (11.15.4: the answers of this visit are kept)
       await pg.locator('.mn_a .btn').first().click();
       await pg.waitForFunction(() => window.__asked.length >= 3 && /בית הנייר \| פנים של כסף/.test(decodeURIComponent(location.hash)));
       const two = await pg.evaluate(() => window.__asked);

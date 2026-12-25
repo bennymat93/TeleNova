@@ -1284,7 +1284,7 @@
   //                  stop, bots_silent, failed, found}; event 'tgcover' {status, target, rows}: rows = the new whole
   //                  list when something was added, null at the end
   const COVER = {delay: 2500, gap: 400, botGap: 6000, weakGap: 900, page: 100, timeout: 75000, busy: 2000};
-  let cover = null, coverGate = 0;               // the running sweep; no sweep request before this time
+  let cover = null, coverTok = 0, coverGate = 0;               // the running sweep; no sweep request before this time
   const weakDevice = () => { const n = typeof navigator === 'undefined' ? {} : navigator; return (n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2); };
   const playing = () => typeof document !== 'undefined' && !!document.querySelectorAll && Array.prototype.some.call(document.querySelectorAll('video'), (v) => !v.paused && !v.muted && !v.ended);
   const scriptOf = (x) => (/[\u0590-\u05ff]/.test(x) ? 'he' : /[\u0400-\u04ff]/.test(x) ? 'ru' : /[\u1100-\u11ff\uac00-\ud7af]/.test(x) ? 'ko' : /[\u3040-\u30ff]/.test(x) ? 'ja' : /[\u4e00-\u9fff]/.test(x) ? 'zh' : 'la');
@@ -1323,6 +1323,7 @@
   function coverStart(s, base) {
     s.read = TN.settings.get('tgsearch_cover', true) !== false;
     if (!s.read && !(s.askBot && bots.enabled())) return;
+    if (!s.tok) freeTok = ++coverTok;          // (a title's own search: a free search still waiting for its names does not take its place)
     const prev = cover;
     if (prev && prev.key === s.key && !s.refresh) {
       if (prev.state === 'run' || prev.state === 'wait') {
@@ -1747,19 +1748,14 @@
     '|(?:עונה|פרק|ע|פ)[\\s\'"׳._-]*\\d{1,3}|(?:сезон|сери[яийю]|эпизод)[\\s._-]*\\d{1,3}|\\d{1,3}[\\s-]*(?:й|ой|я|ая)?[\\s-]*(?:сезон[а-яё]*|сери[яийю]|эпизод))(?![\\p{L}\\p{N}])', 'giu');
   // 11.15.1 (owner): what was typed is searched under the title's other names too (Hebrew, English, Russian, original): most
   // files carry the English name, so a Hebrew search found few. No key, no such title or a slow answer: only the typed words
+  // 11.15.4: the names come from names.js, shared with every other source of the search page (kept a week; without a TMDb
+  // key from the open catalogue)
   async function otherNames(show) {
-    if (!show || !TN.hasTmdbKey()) return [];
-    const bare = show.replace(/[\s(]+(?:19|20)\d{2}\)?$/, '').trim() || show;
-    const work = (async () => {
-      const r = await TN.tmdb('/search/multi', {query: bare, include_adult: 'false'});
-      const l = ((r && r.results) || []).filter((x) => x && /^(movie|tv)$/.test(x.media_type));
-      const like = (x) => [x.title, x.name, x.original_title, x.original_name].some((n) => n && M.titleSimilarity(bare, n) >= 0.9);
-      const x = l.find(like) || (l.length === 1 ? l[0] : null);
-      if (!x) return [];
-      const k = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), had = new Set([k(bare), k(show)]);
-      return (await targetFor({type: x.media_type, id: x.id, title: bare})).aliases.filter((n) => k(n).length > 1 && !had.has(k(n)) && had.add(k(n))).slice(0, S.names);
-    })().catch(() => []);
-    return Promise.race([work, sleep(4000).then(() => [])]);
+    if (!show) return [];
+    if (!self.TNNames) { try { await TN.load('names'); } catch (e) { return []; } }
+    if (!self.TNNames) return [];
+    const r = await Promise.race([self.TNNames.of(show).catch(() => null), sleep(4000).then(() => null)]);
+    return ((r && r.names) || []).slice(0, S.names);
   }
   // 'A | B' (several titles chosen in "did you mean", meant.js): the first is the text, the others are searched beside it
   const partsOf = (q) => String(q).split(/\s\|\s/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
@@ -1792,10 +1788,26 @@
     while (freeState.size > 20) freeState.delete(freeState.keys().next().value);
     return st;
   }
-  async function freeRun(q, st, limit, signal) {
-    const {c, Api} = await client();
-    const lists = await pool(st.asks.map((x, i) => () => (st.states[i].more ? searchGlobal(c, Api, x.q, limit, signal, st.states[i], x.f).catch((e) => { if (!x.f) st.failed = (st.failed || 0) + 1; throw e; }) : [])), 3);
-    return freeFilter(st, q, lists.flat());
+  // 11.15.4 (owner: fast): the typed words are asked at once; the title's other names join when they are known (o.names, a
+  // promise), and every answer is handed on as it comes (o.onPartial). It used to wait for the names, then for every request
+  function addNames(st, q, names) {
+    const fresh = freeStart(q, true, names), had = new Set(st.asks.map((x) => x.q + '|' + (x.f || '')));
+    st.names = names;
+    for (const x of fresh.asks) if (!had.has(x.q + '|' + (x.f || ''))) { st.asks.push(x); st.states.push({cur: null, more: true}); }
+  }
+  async function freeRun(q, st, limit, signal, o) {
+    const {c, Api} = await client(), had = new Set(st.seen), lists = [];
+    // (copies: the same files are ranked again with every answer, and ranking notes the copies of a file on its row)
+    const rows = () => { st.seen = new Set(had); return freeFilter(st, q, lists.flat().filter(Boolean).map((cd) => Object.assign({}, withParsed(cd)))); };
+    let told = 0;
+    const tell = () => { if (!o || !o.onPartial || (signal && signal.aborted)) return; const r = rows(); if (r.length > told) { told = r.length; try { o.onPartial(r.slice(0, limit).map(slim)); } catch (e) { /* drawing */ } } };
+    const wave = (from) => pool(st.asks.slice(from).map((x, k) => () => (st.states[from + k].more ? searchGlobal(c, Api, x.q, limit, signal, st.states[from + k], x.f).then((l) => { lists[from + k] = l; tell(); }, (e) => { if (!x.f) st.failed = (st.failed || 0) + 1; throw e; }) : null)), 3);
+    await wave(0);
+    if (o && o.names) {
+      const names = await o.names, from = st.asks.length;
+      if (names.length && !(signal && signal.aborted)) { addNames(st, q, names); await wave(from); }
+    }
+    return rows();
   }
   // ask: the viewer sent this text (not one typed so far): the bots are asked for it too, in the background
   // 11.15.2: is this title in the account's Telegram? One search over all its chats (a second one under the original name
@@ -1811,25 +1823,37 @@
     }
     return 0;
   }
-  async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate, names: more} = {}) {
+  // onPartial(rows): the list so far, each time a request answered with something new (11.15.4)
+  let freeTok = 0;
+  async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate, onPartial, names: more} = {}) {
     await libs();
-    const key = freeKey(q);
-    const names = await namesFor(q, more), text = partsOf(q)[0] || q;
-    const fit = freeStart(q, true, names);
-    // (names the AI read out of the text are asked in every chat before the text itself, which is probably not a name)
-    const cov = coverNew(key, names.read ? names.concat(fit.show) : [fit.show].concat(names), (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
-      (cd) => { fit.seen.clear(); return freeFilter(fit, q, [cd]).length > 0; }, refresh);
-    cov.every = names.beside;
-    if (fit.show !== text) cov.full = (w) => (w === fit.show ? text : w + ' ' + text.replace(fit.show, '').trim());
-    cov.onLate = onLate;
-    if (ask) cov.askBot = (b) => poolAsk(b, (names.beside ? (names.read ? [] : [text]).concat(names) : [text].concat(names.filter((x) => scriptOf(x) !== scriptOf(text)))).slice(0, 2), {autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
-    if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit.filter((r) => !candOff(r)); } }
-    const st = freeStart(q, false, names), rows = await freeRun(q, st, limit, signal);
+    const key = freeKey(q), text = partsOf(q)[0] || q, namesP = namesFor(q, more).catch(() => []), tok = ++coverTok;
+    freeTok = tok;
+    // the sweep of every chat, once the names are known (a newer search may have started its own by then)
+    const sweep = async (base, whole) => {
+      const names = await namesP;
+      if (tok < freeTok || (signal && signal.aborted)) return;
+      const fit = freeStart(q, true, names);
+      // (names the AI read out of the text are asked in every chat before the text itself, which is probably not a name)
+      const cov = coverNew(key, names.read ? names.concat(fit.show) : [fit.show].concat(names), (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
+        (cd) => { fit.seen.clear(); return freeFilter(fit, q, [cd]).length > 0; }, refresh);
+      cov.tok = tok;
+      cov.every = names.beside;
+      if (fit.show !== text) cov.full = (w) => (w === fit.show ? text : w + ' ' + text.replace(fit.show, '').trim());
+      cov.onLate = onLate;
+      if (ask) cov.askBot = (b) => poolAsk(b, (names.beside ? (names.read ? [] : [text]).concat(names) : [text].concat(names.filter((x) => scriptOf(x) !== scriptOf(text)))).slice(0, 2), {autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+      if (!whole) cov.save = 'p' + key;          // cut short: not the full answer
+      coverStart(cov, base);
+    };
+    if (!refresh) {
+      const hit = await cacheGet(key);
+      if (hit) { sweep(hit, true).catch(() => {}); return hit.filter((r) => !candOff(r)); }      // (11.15.4: a kept answer is shown at once, not after the names)
+    }
+    const st = freeStart(q, false, []), rows = await freeRun(q, st, limit, signal, {names: namesP, onPartial});
     st.rest = rows.slice(limit);                 // found already, shown by freeMore (they were lost)
-    const out = rows.slice(0, limit).map(slim);
-    if (!(signal && signal.aborted) && !st.failed) await cachePut(key, out);
-    else cov.save = 'p' + key;                   // cut short: not the full answer
-    if (!(signal && signal.aborted)) coverStart(cov, out);
+    const out = rows.slice(0, limit).map(slim), whole = !(signal && signal.aborted) && !st.failed;
+    if (whole) await cachePut(key, out);
+    await sweep(out, whole);
     return out;
   }
   const freeHasMore = (q) => { const st = freeState.get(freeKey(q)); return !st || st.rest.length > 0 || st.states.some((s) => s.more); };
@@ -2047,11 +2071,11 @@
   TN.registerProvider('tgsearch', {
     kinds: ['search', 'source'], label: TN.t('tgs_label'),
     // onLate(items): the whole list again, each time the background sweep of every chat (and, with ask, the bots) found more
-    async search(q, {signal, limit = 40, onLate, ask, names} = {}) {
+    async search(q, {signal, limit = 40, onLate, onPartial, ask, names, refresh} = {}) {
       if (!q || !(await loggedIn())) return [];
       const items = (rows) => rows.map((r) => ({title: r.file, sub: noEngine(r) ? [TN.t('tgs_noformat_s'), rowSub(r)].filter(Boolean).join(' · ') : rowSub(r), img: '', kind: 'tg', score: r.score, tg: r,
         noplay: noEngine(r) ? 'format' : '', open: () => play(r, '', {rows})}));
-      return items(await free(q, {signal, limit, ask, names, onLate: onLate ? (rows) => { if (rows) onLate(items(rows)); } : undefined}));
+      return items(await free(q, {signal, limit, ask, names, refresh, onLate: onLate ? (rows) => { if (rows) onLate(items(rows)); } : undefined, onPartial: onPartial ? (rows) => onPartial(items(rows)) : undefined}));
     },
     // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
     async sources(req, {signal, onPartial, onLate} = {}) {

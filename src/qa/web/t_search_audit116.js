@@ -65,7 +65,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
     {id: 'C', filename: 'Film 2010 Cam', status: 'downloading', links: []}], 'film');
   eq(own.map((x) => x.link || ''), ['https://real-debrid.com/d/X', '', ''], 'only a ready one-file torrent keeps its link');
   const RS = src('rd.js');
-  ok(/const attachOpen = /.test(RS) && /return attachOpen\(matchOwn\(ownCache\.items, q\)\)/.test(RS), 'hub rows get open()');
+  ok(/const attachOpen = /.test(RS) && /return attachOpen\(matchOwn\(ownCache\.items, q, o\.limit\)\)/.test(RS), 'hub rows get open()');
   ok(/if \(!bad && !\(o\.signal && o\.signal\.aborted\)\) ownCache = /.test(RS), 'a failed or aborted read is not kept for 10 minutes');
 }
 
@@ -108,7 +108,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
   ok(/if \(name === 'rd'\) \{ const rp = list\.find/.test(H), 'Real-Debrid without an account: "not connected"');
   ok(/clearTimeout\(soft\); clearTimeout\(hardT\);/.test(H), 'the hard deadline timer is cleared');
   ok(/if \(failed \|\| late\) nFailed\+\+;/.test(H), 'a source past its hard deadline counts as not answering');
-  ok(/epOk\(it, j\.name\)/.test(H) && /const EXACT = \{tgsearch: 1, rd: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1\}/.test(H), 'episode searches keep only that episode');
+  ok(/epOk\(it, j\.name\)/.test(H) && /const EXACT = \{tgsearch: 1, rd: 1, tblib: 1, gdfiles: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1\}/.test(H), 'episode searches keep only that episode');
   ok(/more\.showAll = \(\) =>/.test(H) && /C\.hidden\.splice\(0\)\.forEach\(\(it\) => C\.items\.push\(it\)\)/.test(H) && /const add = filesHid\.splice\(0\);/.test(H), 'shown hidden rows join the group (24/12: a compact group, the single files)');
   ok(/if \(!r\.ok\) throw new Error\('Dailymotion HTTP '/.test(H), 'Dailymotion failure is said');
   const S2 = src('sources.js');

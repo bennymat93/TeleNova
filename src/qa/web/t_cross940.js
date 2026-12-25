@@ -9,7 +9,7 @@ let n = 0, bad = 0;
 function ok(c, what) { n++; if (!c) { bad++; console.log('FAIL ' + what); } }
 const mi = rd('metaindex.js'), st = rd('stats.js'), hub = rd('hub.js'), app = rd('app.js'), sw = rd('sw.js'), sc = rd('shell_core.js');
 // hub search takes every 'search' provider, so the catalogue joins it with no hub.js change
-ok(/TN\.providers\('search'\)\)\.filter\(\(p\) => typeof p\.search === 'function'\)/.test(hub), 'hub search iterates search providers');
+ok(/TN\.providers\('search'\)\)\.filter\(\(p\) => typeof p\.search === 'function' && /.test(hub), 'hub search iterates search providers');
 ok(/kinds: \['search'\][\s\S]{0,80}async search\(q, o\)/.test(mi), 'metaindex is a search provider with search(q, o)');
 ok(/catch\(\(\) => \[\]\)/.test(mi.slice(mi.indexOf('async search(q, o)'))), 'catalogue search failure gives [] (never breaks hub / AI search)');
 // details sheet -> sources: Find sources goes through the normal search route, Full page only with a key

@@ -104,6 +104,6 @@ const S = require(path.join(WEB, 'sources.js'));
   ok(/if \(EXACT\[j\.name\] && heSub\) items = pinFirst\(items, null, heSub\);/.test(HS), 'inside a file source: Hebrew subtitles first');
   // 24/12: no mixed "best matches" row any more; in the single-files group a file with Hebrew subtitles inside leads its title's files
   ok(/he: !!\(heSub && heSub\(it\)\)/.test(HS) && /\(b\.he \? 1 : 0\) - \(a\.he \? 1 : 0\)/.test(HS), 'single files: Hebrew subtitles inside first');
-  ok(/groups\[i\] = \{items, name: j\.name\};/.test(HS), 'groups carry their source');
+  ok(/groups\[i\] = \{items: had\.concat\(items\), name: j\.name\};/.test(HS), 'groups carry their source');
 }
 console.log('t_link_subs116 OK (' + n + ' checks)');

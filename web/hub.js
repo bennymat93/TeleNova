@@ -13,19 +13,22 @@
   // V10 U3: the new interface is on (theme.js sets <html data-ui="v10"> from the flag ui_v10); off = the 9.4.9 behaviour
   const v10 = () => document.documentElement.getAttribute('data-ui') === 'v10';
   TN.i18n.add({
-    he: {hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'הקבצים שנמצאו, לפי סדרה וסרט', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
+    he: {hub_f_movie: 'סרטים', hub_f_tv: 'סדרות', hub_f_file: 'קבצים', hub_f_lab: 'סינון התוצאות', hub_f_q4k: '4K', hub_f_fhd: '1080p ומעלה', hub_still: 'עדיין מחפש: %s', hub_and: '%s ועוד %s', hub_all_done: 'נבדקו %s מקורות · %s תוצאות', hub_links: 'קישורים לניגון', hub_eps: 'עונות ופרקים', hub_hisfiles: 'הצגת %s הקבצים שנמצאו',
+      hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'הקבצים שנמצאו, לפי סדרה וסרט', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_fail: 'המקורות לא ענו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_hidden_failed: 'הוסתרו %s קישורים שנמצאו שבורים', hub_hidden_junk: 'הוסתרו %s תוצאות שאינן התוכן המלא (טריילרים, קטעים, חדשות, ביקורות)', hub_show_hidden: 'הצג מוסתרות (%s)', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, archive.org).'},
-    en: {hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Files found, by series and film', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
+    en: {hub_f_movie: 'Movies', hub_f_tv: 'Series', hub_f_file: 'Files', hub_f_lab: 'Filter the results', hub_f_q4k: '4K', hub_f_fhd: '1080p and up', hub_still: 'Still searching: %s', hub_and: '%s and %s more', hub_all_done: '%s sources searched · %s results', hub_links: 'Links to play', hub_eps: 'Seasons and episodes', hub_hisfiles: 'Show the %s files found',
+      hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Files found, by series and film', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_fail: 'The sources did not answer. Check the internet connection and try again.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another source.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_hidden_failed: '%s links hidden: found broken', hub_hidden_junk: '%s results hidden: not the full content (trailers, clips, news, reviews)', hub_show_hidden: 'Show hidden (%s)', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, archive.org).'},
-    ru: {hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Найденные файлы по сериалам и фильмам', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
+    ru: {hub_f_movie: 'Фильмы', hub_f_tv: 'Сериалы', hub_f_file: 'Файлы', hub_f_lab: 'Фильтр результатов', hub_f_q4k: '4K', hub_f_fhd: '1080p и выше', hub_still: 'Ещё ищу: %s', hub_and: '%s и ещё %s', hub_all_done: 'Проверено источников: %s · результатов: %s', hub_links: 'Ссылки для просмотра', hub_eps: 'Сезоны и серии', hub_hisfiles: 'Показать найденные файлы: %s',
+      hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Найденные файлы по сериалам и фильмам', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_fail: 'Источники не ответили. Проверьте подключение к интернету и попробуйте снова.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
       hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другой источник.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
@@ -34,7 +37,7 @@
   });
   const PER_TIMEOUT = 20000;
   // 11.6.0: the sources whose rows are files / videos (one episode each); catalogue titles (tmdb, metaindex), channels and stations are not filtered
-  const EXACT = {tgsearch: 1, rd: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1};                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
+  const EXACT = {tgsearch: 1, rd: 1, tblib: 1, gdfiles: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1};                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
 
   // ------------------------------------------------------------ pure logic (providers.py rank, epmatch.parse subset)
   // 6.7.1: niqqud / accents and Hebrew geresh do not split or change a word (the sources' normTitle rule)
@@ -128,7 +131,7 @@
   // ("ESPN HD HEVC 1080p"), a station ("Kiss.FM.Ukraine"), a YouTube / Dailymotion video ("x264 vs x265 1080p") and
   // a catalogue title are names somebody wrote - the hub's own providers send them as kind 'wide' / 'square' / ''.
   const NAMED = {live: 1, channel: 1, radio: 1, station: 1, topic: 1};   // channel / station names are names, not files (My sources lists)
-  const FILE_SRC = {tgsearch: 1, rd: 1, mysrc: 1}, FILE_KIND = {tg: 1, telegram: 1, download: 1, torrent: 1};
+  const FILE_SRC = {tgsearch: 1, rd: 1, mysrc: 1, tblib: 1, gdfiles: 1}, FILE_KIND = {tg: 1, telegram: 1, download: 1, torrent: 1};
   function cleanItem(it, M, src) {
     if (!M || typeof M.displayName !== 'function' || !it || it.raw || typeof it.title !== 'string') return it;
     const kind = String(it.kind || '').trim().split(/\s+/)[0].toLowerCase();
@@ -282,6 +285,14 @@
     }
     return best;
   }
+  // 11.15.4: the same file from two sources (Telegram, Real-Debrid, TorBox, Drive) is one row that names both. The same =
+  // the same whole release name (at least 3 words of it), and the same size when both say one
+  const bytesOf = (it) => { const n = +(it && (it.size || (it.tg && it.tg.size))) || 0; if (n) return n; const m = /([\d.]+)\s*([GM])B/i.exec(String((it && it.sub) || '')); return m ? parseFloat(m[1]) * (/g/i.test(m[2]) ? 1073741824 : 1048576) : 0; };
+  function sameKey(it) {
+    const w = words(String((it && (it.raw || it.title)) || '').replace(/\.(?:mkv|mp4|m4v|avi|ts|m2ts|mov|webm|wmv|mpg|mpeg)$/i, '').replace(/_/g, ' '));
+    return w.length >= 3 ? w.join(' ') : '';
+  }
+  const sameFile = (a, b) => { const x = bytesOf(a), y = bytesOf(b); return !x || !y || Math.abs(x - y) <= 0.03 * Math.max(x, y); };
   // the order inside the single-files group: the files of each title (in the titles' order), Hebrew subtitles inside
   // first, then by season / episode, then the better picture; the files of no title after them, in the sources' order
   function sortFiles(files, titles) {
@@ -559,6 +570,33 @@
     slot.append(more);
     return more;
   }
+  // 11.15.4 (owner: fast): everything the page needs is loaded side by side (one after another before), and already when the
+  // search box is entered
+  const LIBS = {TNSearchIQ: 'searchiq.js', TNMeant: 'meant.js', TNSmart: 'smart.js', TNResGroup: 'resgroup.js'}, MODS = {TNMatcher: 'matcher', TNEpmatch: 'epmatch', TNNames: 'names'};
+  const quiet = (f) => Promise.resolve().then(f).catch(() => null);
+  const warm = () => Promise.all([quiet(() => TN.providers('search')), quiet(() => TN.provider('sources'))]
+    .concat(Object.keys(LIBS).map((k) => (self[k] || !TN.loadScript ? null : quiet(() => TN.loadScript(LIBS[k])))), Object.keys(MODS).map((k) => (self[k] || !TN.load ? null : quiet(() => TN.load(MODS[k]))))));
+  try { document.addEventListener('focusin', function on(e) { if (e.target && e.target.type === 'search') { document.removeEventListener('focusin', on); warm(); } }); } catch (e) { /* no page */ }
+  // the answers of one visit: Back from a title draws the page again at once, without asking anybody. 10 minutes; a change of
+  // a setting, a source or a sign-in, and "search again", ask anew. Only a whole answer is kept
+  let FORCE = '';                                      // "search again": the next draw of this text takes no kept answer
+  const MEMO = new Map(), MEMO_MS = 600000, MEMO_MAX = 160;
+  if (TN.on) ['settings', 'sources', 'providers', 'tgshelf', 'clearcache'].forEach((ev) => { try { TN.on(ev, () => MEMO.clear()); } catch (e) { /* no events */ } });
+  async function askOnce(p, o, extra) {
+    let tg = '';
+    try { tg = self.TG && typeof self.TG.state === 'function' && self.TG.state() === 'on' ? 'on' : ''; } catch (e) { tg = ''; }
+    const k = JSON.stringify([p.name, extra || '', o.query, o.limit, o.season, o.episode, TN.lang ? TN.lang() : '', tg]), hit = MEMO.get(k);
+    if (hit && hit.of === p.of && !o.refresh && Date.now() - hit.at < MEMO_MS) { hit.late = o.onLate; return hit.rows; }
+    const e = {of: p.of, at: Date.now(), rows: null, late: o.onLate};
+    const rows = await p.run(o.onLate ? Object.assign({}, o, {onLate: (r) => { if (r) e.rows = r; if (e.late) e.late(r); }}) : o);
+    if (Array.isArray(rows) && !(o.signal && o.signal.aborted)) {
+      if (!e.rows) e.rows = rows;
+      if (!e.rows.length) e.at -= MEMO_MS - 180000;      // ("nothing" is believed for 3 minutes)
+      MEMO.delete(k); MEMO.set(k, e);
+      while (MEMO.size > MEMO_MAX) MEMO.delete(MEMO.keys().next().value);
+    }
+    return rows;
+  }
   TN.registerPage('search', async (q, ctx) => {
     q = String(q || '').trim();
     let cat = '';
@@ -577,6 +615,8 @@
     const view = TN.view();
     // 11.15.1 (owner): "did you mean": several chosen titles in one search ('A | B'), and what the AI understood is
     // searched beside the typed words - never instead of them
+    const forced = FORCE === q;
+    FORCE = '';
     const qAll = q, beside = q.split(/\s\|\s/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
     q = beside.shift() || q;
     let also = beside.slice();
@@ -595,20 +635,22 @@
     view.append(covP, mnP);
     groupCss();
     const place = (cls) => { const d = document.createElement('section'); d.className = 'hub_sec ' + cls; d.hidden = true; view.append(d); return d; };
+    const secB = place('hub_sec_bar');
     const secS = place('hub_sec_smart');
     const secT = place('hub_sec_titles');
     const secC = {person: place('hub_sec_people'), live: place('hub_sec_live'), radio: place('hub_sec_radio'), video: place('hub_sec_video')};
     const secF = place('hub_sec_files');
     const COMPACT_LABEL = {person: 'hub_people', live: 'hub_live', radio: 'hub_radio', video: 'hub_videos'};
 
-    let list = (await TN.providers('search')).filter((p) => typeof p.search === 'function');
+    const warmP = warm();
+    let list = (await TN.providers('search')).filter((p) => typeof p.search === 'function' && !(typeof p.idle === 'function' && p.idle()));
     let only = null;
     if (cat) { try { const SE = await TN.provider('srcedit'); only = SE && SE.providersOf(cat); } catch (e) { only = null; } }
     if (only) list = list.filter((p) => only.includes(p.name));
     if (!ctx.current()) return;
     const names = new Set(list.map((p) => p.name));
     const wantC = {video: 'video', live: 'live', radio: 'radio'}[cat] || '';   // 7.0.3 M: content filter for providers that declare content (mysrc)
-    const jobs = list.map((p) => ({label: p.label || p.name, name: p.name, run: (o) => p.search(o.query, wantC && p.content ? Object.assign({}, o, {content: wantC}) : o)}));
+    const jobs = list.map((p) => ({label: p.label || p.name, name: p.name, of: p, run: (o) => askOnce({name: p.name, of: p.search, run: (x) => p.search(x.query, x)}, wantC && p.content ? Object.assign({}, o, {content: wantC}) : o, wantC)}));
     // 9.4.8: My sources -> one chip and one group per source the owner added, exactly like a built-in source (one
     // shared search; each chip shows its own source's rows, count, hidden-broken note)
     const mi = jobs.findIndex((j) => j.name === 'mysrc');
@@ -619,7 +661,15 @@
       if (own.length) {
         const run0 = jobs[mi].run;
         const shared = {};
-        jobs.splice(mi, 1, ...own.map((c) => ({label: c.name, name: 'mysrc', run: (o) => (shared[o.query] = shared[o.query] || Promise.resolve(run0(o)).catch(() => [])).then((r) => MS.rowsFor(r, c.name, c.id))})));
+        // 11.15.4: one shared search, and each source's chip and rows as soon as that source answered
+        const ask = (o) => {
+          if (shared[o.query]) return shared[o.query];
+          const S = shared[o.query] = {by: {}, all: null};
+          own.forEach((c) => { let ok; S.by[c.id] = {p: new Promise((r) => { ok = r; }), ok}; });
+          S.all = Promise.resolve(run0(Object.assign({}, o, {onSource: (id, r) => { if (S.by[id]) S.by[id].ok(r); }}))).catch(() => []);
+          return S;
+        };
+        jobs.splice(mi, 1, ...own.map((c) => ({label: c.name, name: 'mysrc', run: (o) => { const S = ask(o); return Promise.race([S.by[c.id].p, S.all]).then((r) => MS.rowsFor(r, c.name, c.id)); }})));
       }
     }
     for (const [k, fn, mod] of fallbacks) if (!names.has(mod) && TN.providerOn(mod) && (!only || only.includes(mod))) jobs.push({label: TN.t(k), name: mod, run: (o) => fn(o.query)});
@@ -634,6 +684,7 @@
     } catch (e) {}
     // 6.7.6: the sources in one fixed order (Telegram, Real-Debrid, YouTube, the others, Dailymotion last) - now the
     // order of the chips and of the files of no title inside the single-files group
+    await warmP;
     let SRC = null;
     try { SRC = await TN.provider('sources'); } catch (e) { SRC = null; }
     // 11.6.0 (owner): a file / video row with Hebrew subtitles inside (its name or Telegram caption says so) comes first
@@ -680,6 +731,9 @@
     srcHead.className = 'hint hub_srch';
     srcHead.textContent = TN.t('hub_srcs');
     view.append(srcHead, srcBar);
+    const again = TN.button('btn ghost hub_again', TN.t('hub_retry'), () => research());       // 11.15.4: the answers of this visit are kept, so asking anew has its own button
+    view.append(again);
+    const research = () => { MEMO.clear(); FORCE = qAll; TN.route(); };
     const chips = jobs.map((j) => {
       const c = document.createElement('button');
       c.type = 'button';
@@ -690,6 +744,7 @@
       return c;
     });
     const LINK = {tgsearch: '#/tglogin', yt: '#/services', rd: '#/services'};
+    list.forEach((p) => { if (p.link && !LINK[p.name]) LINK[p.name] = p.link; });
     const secOf = [];                                  // the place each source's rows went to (its chip scrolls there)
     const mark = (i, state, n) => {
       const c = chips[i], name = jobs[i].name;
@@ -705,6 +760,7 @@
         if (name === 'tgsearch') { const TG = await TN.tg(); return !(TG && TG.state && TG.state() === 'on'); }
         if (name === 'yt') return !!(yt && yt.ready && !yt.ready());
         // 11.6.0: Real-Debrid with no account answered "none" - its chip now says "not connected" and links to it
+        { const op = list.find((p) => p.name === name); if (op && typeof op.connected === 'function') return !op.connected(); }
         if (name === 'rd') { const rp = list.find((p) => p.name === 'rd'); return !!(rp && typeof rp.hasToken === 'function' && !rp.hasToken()); }
       } catch (e) { return name === 'tgsearch'; }
       return false;
@@ -723,6 +779,53 @@
     const tSk = document.createElement('div');
     if (titleJobs) { secT.hidden = false; secT.append(tSk); if (TN.skeleton) TN.skeleton(6, 'poster', tSk); }
     const TOPN = 12;
+    const isTv = !!(TN.shell && TN.shell() === 'tv');
+    let akaT = null, aka = [];                          // 11.15.4: the title that carries the typed name, with its names in the other languages (names.js)
+    // a file called "Fauda" belongs to the card "פאודה" also when the catalogue gave only the Hebrew name
+    const giveNames = (l) => { if (akaT && aka.length) { const T = l.find((x) => x.meta && x.meta.type === akaT.type && akaT.id && String(x.meta.tmdb) === String(akaT.id)) || (!akaT.id && l.find((x) => x.meta && x.meta.type === akaT.type && tierOf(x.meta.names, full) === 0)); if (T) aka.forEach((n) => { if (!T.meta.names.some((x) => key0(x) === key0(n))) T.meta.names.push(n); }); } return l; };
+    // ---- 11.15.4 (owner: the display): the filter line - what was found, by kind, with counts; one press shows only that kind
+    let fil = '';
+    const bar = document.createElement('div'), barB = {};
+    bar.className = 'chips hub_bar';
+    bar.setAttribute('role', 'group');
+    bar.setAttribute('aria-label', TN.t('hub_f_lab'));
+    secB.append(bar);
+    const KINDS = [['', 'hub_all'], ['movie', 'hub_f_movie'], ['tv', 'hub_f_tv'], ['file', 'hub_f_file'], ['video', 'hub_videos'], ['live', 'hub_live'], ['radio', 'hub_radio'], ['person', 'hub_people']];
+    const kindN = (k) => (k === 'movie' || k === 'tv' ? titles.filter((T) => (T.meta || {}).type === k).length : k === 'file' ? files.length : k ? (comp[k] ? comp[k].items.length : 0) : 1);
+    function drawBar() {
+      if (!ctx.current()) return;
+      const n = {};
+      KINDS.forEach(([k]) => { n[k] = kindN(k); });
+      if (fil && !n[fil]) { fil = ''; applyFil(); }
+      KINDS.forEach(([k, l], x) => {
+        let b = barB[k];
+        if (!b && n[k]) {
+          b = barB[k] = document.createElement('button');
+          b.type = 'button'; b.className = 'chip'; b.setAttribute('data-key', 'hf:' + (k || 'all'));
+          b.onclick = () => { fil = fil === k ? '' : k; applyFil(); };
+          const next = KINDS.slice(x + 1).map(([y]) => barB[y]).find(Boolean);
+          bar.insertBefore(b, next || null);
+        }
+        if (!b) return;
+        b.hidden = !n[k];
+        b.textContent = TN.t(l) + (k ? ' ' + n[k] : '');
+        b.classList.toggle('on', fil === k);
+        b.setAttribute('aria-pressed', String(fil === k));
+      });
+      // (a TV takes the focus to the first thing on the page: the line comes together with the titles, not before them)
+      secB.hidden = isTv && (!tDrawn && titleLeft > 0) || KINDS.slice(1).filter(([k]) => n[k]).length < 2;
+    }
+    function applyFil() {
+      const T = fil === 'movie' || fil === 'tv';
+      secS.classList.toggle('hub_no', !!fil);
+      secT.classList.toggle('hub_no', !!fil && !T);
+      secF.classList.toggle('hub_no', !!fil && fil !== 'file');
+      Object.keys(secC).forEach((c) => secC[c].classList.toggle('hub_no', !!fil && fil !== c));
+      if (tDrawn) drawTitles(true);
+      if (comp[fil] && comp[fil].more && comp[fil].more.showAll) comp[fil].more.showAll();
+      if (fil === 'file' && !fOpen) { fOpen = true; paintFiles(true); }
+      drawBar();
+    }
     const isPhoto = (u) => { try { return PHOTO.test(new URL(u, document.baseURI).host + '/'); } catch (e) { return false; } };
     function titleCard(T) {
       const m = T.meta || {}, u = T.img && T.img !== 'icon.png' ? T.img : '';
@@ -741,9 +844,34 @@
       if (el && el.setAttribute) { el.setAttribute('title', [T.title].concat(other.slice(0, 1)).join(' · ')); el.classList.add('hub_tcard'); }
       return el;
     }
+    // the title that is called exactly what was typed: a wide card, and under it what is usually wanted next
+    let bestB = null;
+    function bestActs(T) {
+      const m = T.meta, d = document.createElement('div');
+      d.className = 'hub_bact';
+      const add = (key, text, fn) => { const b = TN.button('btn' + (d.childElementCount ? ' ghost' : ''), text, fn); b.setAttribute('data-key', key); d.append(b); return b; };
+      if (m.tmdb && /^\d+$/.test(String(m.tmdb)) && TN.hasTmdbKey()) {
+        if (m.type === 'movie') add('hb:play', TN.t('hub_links'), async () => { const S = await TN.provider('sources').catch(() => null); if (S && S.open) S.open({type: 'movie', id: m.tmdb, title: T.title, original: (m.names || []).find((x) => key0(x) !== key0(T.title)) || '', year: m.year || undefined, poster: T.img || ''}); else T.open(); });
+        else add('hb:eps', TN.t('hub_eps'), () => TN.go('#/catalog/' + new URLSearchParams({m: 'tv', v: 'episodes', id: String(m.tmdb), s: String(want.season != null ? want.season : 1)})));
+      }
+      const f = add('hb:files', '', () => filesOf(T));
+      f.hidden = true;
+      bestB = {T, files: f};
+      return d;
+    }
+    function filesOf(T) {
+      if (fil && fil !== 'file') { fil = ''; applyFil(); }
+      fOpen = true;
+      paintFiles(true);
+      const h = Array.from(fB.querySelectorAll('.rg_h')).find((x) => { const b = x.querySelector('b'); return b && b.textContent === T.title; }) || fB.querySelector('.rg_h') || fH;
+      if (h.getAttribute('aria-expanded') === 'false' && h !== fH) h.click();
+      try { h.focus({preventScroll: true}); } catch (e) { void e; }
+      if (h.scrollIntoView) h.scrollIntoView({behavior: 'smooth', block: 'start'});
+    }
     function badges() {                                 // the "N files" mark on each title card, in place
       const n = new Map();
       files.forEach((f) => { if (f.tk) n.set(f.tk, (n.get(f.tk) || 0) + 1); });
+      if (bestB) { const c = bestB.T ? n.get(bestB.T.k) || 0 : 0; bestB.files.hidden = !c; bestB.files.textContent = TN.t('hub_hisfiles', c); }
       tG.querySelectorAll('.hub_tcard').forEach((el) => {
         const k = String(el.getAttribute('data-key') || '').slice(3), c = n.get(k) || 0;
         let b = el.querySelector('.hub_nf');
@@ -755,7 +883,7 @@
     function drawTitles(force) {
       clearTimeout(tTimer); tTimer = 0;
       if (!ctx.current()) return;
-      const next = rankTitles(mergeTitles(tPool), qy.text, {year: qy.year, tv: want.season != null || want.episode != null, full, also});
+      const next = rankTitles(giveNames(mergeTitles(tPool)), qy.text, {year: qy.year, tv: want.season != null || want.episode != null, full, also});
       const focusIn = tG.contains(document.activeElement);
       if (tDrawn && focusIn && !force) {               // the focus is on a card: the new titles join at the end, nothing moves
         const had = new Set(titles.map((T) => T.k));
@@ -764,25 +892,33 @@
       } else titles = next;
       tDrawn = true;
       if (tSk.parentNode) tSk.remove();
-      if (!titles.length) { secT.hidden = !titleLeft; rematch(); return; }
+      if (!titles.length) { secT.hidden = !titleLeft; rematch(); drawBar(); return; }
       secT.hidden = false;
       if (!tH.parentNode) secT.append(tH, tG, tMore);
-      tH.innerHTML = `<span dir="auto">${TN.esc(TN.t('hub_titles'))}</span> <small>${titles.length}</small>`;
-      const shown = tOpen ? titles : titles.slice(0, TOPN);
+      const all = fil === 'movie' || fil === 'tv' ? titles.filter((T) => (T.meta || {}).type === fil) : titles;
+      tH.innerHTML = `<span dir="auto">${TN.esc(TN.t(fil === 'movie' ? 'hub_f_movie' : fil === 'tv' ? 'hub_f_tv' : 'hub_titles'))}</span> <small>${all.length}</small>`;
+      const shown = tOpen ? all : all.slice(0, TOPN);
       const keep = focusIn ? document.activeElement.getAttribute('data-key') : '';
       if (tDrawn && focusIn && !force) {
         const have = new Set(Array.from(tG.children).map((el) => el.getAttribute('data-key')));
         shown.forEach((T) => { if (!have.has('st:' + T.k)) tG.append(titleCard(T)); });
       } else {
         tG.textContent = '';
-        shown.forEach((T) => tG.append(titleCard(T)));
+        bestB = null;
+        shown.forEach((T, x) => {
+          const el = titleCard(T);
+          tG.append(el);
+          if (x) return;
+          if (isTv) { if (el && el.setAttribute) el.setAttribute('data-autofocus', ''); } else if (T.tier <= 0 && el && el.classList) { el.classList.add('hub_best'); tG.append(bestActs(T)); }
+        });
         if (keep) { const el = Array.from(tG.children).find((x) => x.getAttribute('data-key') === keep); if (el) { try { el.focus({preventScroll: true}); } catch (e) { void e; } } }
       }
-      const rest = titles.length - TOPN;
+      const rest = all.length - TOPN;
       tMore.hidden = rest <= 0;
       tMore.textContent = tOpen ? TN.t('hub_grp_less') : TN.t('hub_titles_more', Math.max(0, rest));
       tMore.setAttribute('aria-expanded', tOpen ? 'true' : 'false');
       rematch();
+      drawBar();
     }
     function titleDone() {
       titleLeft--;
@@ -806,6 +942,7 @@
       C.h.innerHTML = `<span dir="auto">${TN.esc(TN.t(COMPACT_LABEL[cls]))}</span> <small>${C.items.length}</small>`;
       if (C.more && C.more.repaint) C.more.repaint();
       if (!secOf[i]) secOf[i] = C.sec;
+      drawBar();
     }
     function hideCompact(cls, rows) {                  // 11.4.x: the junk filter can be wrong - one tap shows what it hid
       const C = comp[cls];
@@ -820,8 +957,8 @@
     }
 
     // ---- single files: always last, closed by default; its header counts every file / single link found
-    const files = [], filesHid = [];
-    let fOpen = false, fBroken = 0, fn = 0;
+    const files = [], filesHid = [], byName = new Map();
+    let fOpen = false, fBroken = 0, fn = 0, ff = '';
     const fH = TN.button('morebtn hub_fh', '', () => { fOpen = !fOpen; paintFiles(true); });
     fH.setAttribute('aria-expanded', 'false');
     fH.setAttribute('data-key', 'more:files');
@@ -832,13 +969,35 @@
     fH.setAttribute('aria-controls', fB.id);
     const fT = document.createElement('h2');
     secF.append(fT, fH, fB);
+    const srcOf = (f) => [f.label].concat((f.same || []).map((x) => x.label)).filter((x, k, l) => l.indexOf(x) === k).join(' + ');
+    // 11.15.4: the open group has its own line: Hebrew subtitles, the picture, the source
+    const FF = [['', () => true, () => TN.t('hub_all')], ['he', (f) => f.he, () => TN.t('hub_he_sub')], ['4k', (f) => f.info.q >= 2000, () => TN.t('hub_f_q4k')], ['fhd', (f) => f.info.q >= 1080, () => TN.t('hub_f_fhd')]];
+    const ffOf = () => FF.concat([...new Set(files.reduce((l, f) => l.concat(srcOf(f).split(' + ')), []))].map((s) => ['s:' + s, (f) => srcOf(f).split(' + ').includes(s), () => s]));
+    const fits = (f) => { const x = ffOf().find((y) => y[0] === ff); return !x || x[1](f); };
+    const fBar = document.createElement('div');
+    fBar.className = 'chips hub_bar hub_fbar';
+    fBar.setAttribute('role', 'group');
+    fBar.setAttribute('aria-label', TN.t('hub_f_lab'));
+    function drawFBar() {
+      const l = ffOf().map((x) => [x[0], x[2](), files.filter(x[1]).length]).filter((x) => !x[0] || x[0] === ff || (x[2] && x[2] < files.length)), at = document.activeElement, k0 = fBar.contains(at) ? at.getAttribute('data-key') : '';
+      fBar.hidden = files.length < 4 || l.length < 2;
+      fBar.textContent = '';
+      l.forEach(([k, name, n]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip' + (k === ff ? ' on' : ''); b.setAttribute('aria-pressed', String(k === ff)); b.setAttribute('data-key', 'ff:' + k);
+        b.textContent = name + ' ' + n;
+        b.onclick = () => { ff = ff === k ? '' : k; paintFiles(true); const b2 = Array.from(fBar.children).find((x) => x.getAttribute('data-key') === 'ff:' + k) || fBar.firstChild; if (b2) b2.focus({preventScroll: true}); };
+        fBar.append(b);
+        if (k0 === 'ff:' + k) b.focus({preventScroll: true});
+      });
+    }
     function fileRow(f, label) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'hub_frow';
       b.setAttribute('data-key', 'f:' + f.src + ':' + (f.it.raw || f.it.title));
       const parts = String(f.it.sub || '').split(/\s*·\s*/).filter(Boolean);
-      const chipsH = [f.label].concat(f.he ? [TN.t('hub_he_sub')] : [], parts).map((x, k) => `<span class="hub_fchip${k === 0 ? ' src' : ''}" dir="auto">${TN.esc(x)}</span>`).join('');
+      const chipsH = [srcOf(f)].concat(f.he ? [TN.t('hub_he_sub')] : [], parts).map((x, k) => `<span class="hub_fchip${k === 0 ? ' src' : ''}" dir="auto">${TN.esc(x)}</span>`).join('');
       b.innerHTML = `<span class="hub_fi" aria-hidden="true">▶</span><span class="hub_ft"><b dir="auto">${TN.esc(label || f.it.title)}</b><span class="hub_fcs">${chipsH}</span></span>`;
       if (f.it.raw || label) b.title = f.it.raw || f.it.title;
       b.onclick = () => f.it.open();
@@ -853,6 +1012,7 @@
     function paintFiles(toggled) {
       if (!ctx.current()) return;
       const n = files.length;
+      drawBar();
       secF.hidden = !n && !filesHid.length;
       if (secF.hidden) return;
       fT.innerHTML = `<span dir="auto">${TN.esc(TN.t('hub_files'))}</span> <small>${n}</small>`;
@@ -862,16 +1022,20 @@
       if (!fOpen) { if (toggled) fB.textContent = ''; return; }
       if (!toggled && fB.firstChild) {                 // open: a late file joins at the end of the list (nothing moves)
         const end = fB.querySelector('.hub_fend');
-        if (RG) { const add = files.filter((f) => !f.rg); if (add.length) { add.forEach((f) => { f.rg = true; }); RG.add(add.map(rgItem)); } else RG.rematch(); }
-        else files.filter((f) => !f.el || !f.el.isConnected).forEach((f) => fB.insertBefore(fileRow(f), end));
+        drawFBar();
+        if (RG) { const add = files.filter((f) => !f.rg && fits(f)); if (add.length) { add.forEach((f) => { f.rg = true; }); RG.add(add.map(rgItem)); } else RG.rematch(); }
+        else files.filter((f) => fits(f) && (!f.el || !f.el.isConnected)).forEach((f) => fB.insertBefore(fileRow(f), end));
         tail();
         return;
       }
       fB.textContent = '';
       RG = null;
+      files.forEach((f) => { f.rg = false; });
+      drawFBar();
+      fB.append(fBar);
       if (self.TNResGroup) {                           // 11.15.1 (owner): folders - a series, a film
-        RG = self.TNResGroup.mount(fB, {row: (x, label) => fileRow(x.f, label), match: (info) => { const k = matchFile(info, titles, MT); return k ? titles.find((T) => T.k === k) : null; }, on: () => { if (RG && fT.lastElementChild) fT.lastElementChild.textContent = RG.files(); }});
-        const all = sortFiles(files, titles);
+        RG = self.TNResGroup.mount(fB, {row: (x, label) => fileRow(x.f, label), match: (info) => { const k = matchFile(info, titles, MT); return k ? titles.find((T) => T.k === k) : null; }, on: () => { if (RG && !ff && fT.lastElementChild) fT.lastElementChild.textContent = RG.files(); }});
+        const all = sortFiles(files.filter(fits), titles);
         all.forEach((f) => { f.rg = true; });
         RG.add(all.map(rgItem));
         const end = document.createElement('div');
@@ -881,7 +1045,7 @@
         return;
       }
       let last = null;
-      for (const f of sortFiles(files, titles)) {
+      for (const f of sortFiles(files.filter(fits), titles)) {
         const T = f.tk ? titles.find((x) => x.k === f.tk) : null, g = T ? T.k : '';
         if (g !== last) {
           const n2 = files.filter((x) => (x.tk || '') === g && (!g || titles.some((t2) => t2.k === g))).length;
@@ -921,7 +1085,17 @@
     const toFile = (it0, j, i) => { const it = classOf(j.name, it0) === 'file' && !it0.raw ? cleanItem(it0, MT, 'mysrc') : it0; return toFile0(it, j, i); };
     const toFile0 = (it, j, i) => ({it, src: j.name, label: j.label, ji: i, n: fn++, he: !!(heSub && heSub(it)), info: fileInfo(it, MT), tk: ''});
     function addFiles(rows, j, i) {
-      rows.forEach((it) => { const f = toFile(it, j, i); if (!real(f)) return; f.tk = matchFile(f.info, titles, MT); files.push(f); });
+      rows.forEach((it) => { const f = toFile(it, j, i); if (!real(f)) return;
+        // the same file from another source: one row, both sources named; the one that comes first in the sources' order plays
+        const k = sameKey(f.it), twin = k && (byName.get(k) || []).find((x) => x.src !== f.src && sameFile(x.it, f.it));
+        if (twin) {
+          if (f.ji < twin.ji) { const a = {it: twin.it, label: twin.label, src: twin.src}; twin.it = f.it; twin.label = f.label; twin.src = f.src; twin.ji = f.ji; twin.same = [a].concat(twin.same || []); } else (twin.same = twin.same || []).push({it: f.it, label: f.label, src: f.src});
+          const c = twin.el && twin.el.querySelector('.hub_fchip.src');
+          if (c) c.textContent = srcOf(twin);
+          return;
+        }
+        if (k) { if (!byName.has(k)) byName.set(k, []); byName.get(k).push(f); }
+        f.tk = matchFile(f.info, titles, MT); files.push(f); });
       badges();
       paintFiles(false);
       if (!secOf[i]) secOf[i] = secF;
@@ -936,7 +1110,15 @@
 
     const groups = [];
     let left = jobs.length, total = 0;
-    status.textContent = TN.t('hub_wait', left);
+    // 11.15.4: who is still searching, by name; at the end how much was searched and found
+    const busy = jobs.map(() => 1);
+    const say = () => {
+      if (!ctx.current()) return;
+      const l = [...new Set(jobs.filter((j, i) => busy[i] > 0).map((j) => j.label))];
+      status.textContent = l.length === jobs.length ? TN.t('hub_wait', jobs.length) : l.length ? TN.t('hub_still', l.length > 3 ? TN.t('hub_and', l.slice(0, 3).join(', '), l.length - 3) : l.join(', ')) : total ? TN.t('hub_all_done', jobs.length, total) : '';
+    };
+    const free1 = (i) => { busy[i]--; say(); };
+    say();
     const ctl = new AbortController();
     // 11.2 (searchiq.js): query understanding + junk filter + re-rank; the AI part never holds a source back
     let SIQ = self.TNSearchIQ || null;
@@ -947,15 +1129,17 @@
     let nFailed = 0;
     // 11.15.1 (owner: every source, in full): Telegram answers at once with what its search over all chats gives; then every
     // chat is searched by itself and the bots are asked, and what they find joins the page here
-    const doneJ = {}, wait = {}, seenTg = new Set();
+    const seenTg = new Set();
     let emptyEl = null, smart = null;
-    const tgKeys = (it) => (it.tg ? ['m' + it.tg.chat_id + ':' + it.tg.msg_id].concat(it.tg.doc_id ? ['d' + it.tg.doc_id] : []) : ['t' + (it.raw || it.title) + '|' + (it.sub || '')]);
-    const fresh = (rows) => rows.filter((it) => { const k = tgKeys(it); if (k.some((x) => seenTg.has(x))) return false; k.forEach((x) => seenTg.add(x)); return true; });
+    const tgKeys = (it, i) => (it.tg ? ['m' + it.tg.chat_id + ':' + it.tg.msg_id].concat(it.tg.doc_id ? ['d' + it.tg.doc_id] : []) : ['t' + i + '|' + (it.raw || it.title) + '|' + (it.sub || '')]);
+    const isNew = (it, i) => !tgKeys(it, i).some((x) => seenTg.has(x)), note = (rows, i) => rows.filter((it) => { const n = isNew(it, i); tgKeys(it, i).forEach((x) => seenTg.add(x)); return n; });
+    // the typed words, and every other name the results may carry: a file called "Fauda" is no stray result of "פאודה"
+    const qx = () => (SIQ && (also.length || aka.length) ? SIQ.mergeAi(qiq, {alt: also.concat(aka)}) : qiq);
     function lateRows(j, i, rows) {
       if (!ctx.current() || !rows) return;
-      if (!doneJ[i]) { wait[i] = rows; return; }
-      let add = rank(cleanItems(fresh(rows.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name))), MT, j.name), q);
-      if (SIQ && add.length && CLASS_SRC[j.name] !== 'title') { const vid = VID.test(j.name); try { add = SIQ.refine(add, also.length ? SIQ.mergeAi(qiq, {alt: also}) : qiq, {video: vid, dropOff: vid}); } catch (e) { void e; } }
+      let add = rank(cleanItems(rows.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name) && isNew(it, i)), MT, j.name), q);
+      if (SIQ && add.length && CLASS_SRC[j.name] !== 'title') { const vid = VID.test(j.name); try { add = SIQ.refine(add, qx(), {video: vid, dropOff: vid}); } catch (e) { void e; } }
+      add = note(add, i);
       if (!add.length) return;
       if (emptyEl) { emptyEl.remove(); emptyEl = null; }
       total += add.length;
@@ -965,6 +1149,7 @@
       const by = {};
       add.forEach((it) => { const c = classOf(j.name, it); (by[c] = by[c] || []).push(it); });
       Object.keys(by).forEach((c) => { if (c === 'title') { tPool.push(...by[c]); drawTitles(); } else if (c === 'file') addFiles(by[c], j, i); else addCompact(c, by[c], j, i); });
+      say();
     }
     const VID = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/;
     // what was probably meant: at once from the typed letters, else from the AI (one cheap call, kept a week)
@@ -989,15 +1174,31 @@
     });
     const meantP = !MN || beside.length ? Promise.resolve(null) : smartP.then((a) => (a && a.kind !== 'key' ? (seen && seen.end(), {exact: false, items: SM.names(a).map((title) => ({title, score: 1}))}) : !ctx.current() ? (seen && seen.end(), null) : MN.show(want.show || q, {signal: ctl.signal, watch: seen, current: () => ctx.current(), holder: mnP, go: (v) => TN.go('#/search/' + encodeURIComponent(v))}))).catch(() => null);
     const moreP = beside.length ? Promise.resolve(beside) : meantP.then((r) => { also = MN && r ? MN.names(r) : []; if (also.length && tDrawn) drawTitles(); return also; });
-    // the other sources are asked for those names as well, after their first answer
-    const askMore = (j, i, opts) => moreP.then((l) => Promise.all((j.name === 'tgsearch' ? [] : l).map((n) => Promise.resolve().then(() => j.run(opts(n + (CLASS_SRC[j.name] !== 'title' && want.season != null ? ' ' + seLabel(want) : '')))).then((rows) => lateRows(j, i, rows), () => {})))).catch(() => {});
+    // 11.15.4 (owner: every source, in full): the title's own other names. "פאודה" is a well known title, so no other name was
+    // looked for, and a library full of "Fauda.S01E01" files answered "nothing"
+    const akaP = beside.length || !self.TNNames ? Promise.resolve([]) : self.TNNames.of(qy.text).then((r) => {
+      if (!r || !ctx.current()) return [];
+      akaT = r; aka = r.names || [];
+      if (tDrawn && aka.length) drawTitles();
+      return aka;
+    }).catch(() => []);
+    // how many of them a source is asked for: a library is searched on the spot; YouTube has a daily allowance
+    const akaMax = (j) => (['title', 'radio', 'live'].includes(CLASS_SRC[j.name]) || j.name === 'tgsearch' ? 0 : j.name === 'yt' || j.name === 'topics' ? 1 : /^(?:rd|tblib|gdfiles|shelf)$/.test(j.name) ? 6 : 3);
+    // the other sources are asked for those names as well, beside the typed words
+    const askMore = (j, i, opts) => {
+      const had = new Set([key0(q)]);
+      const each = (P, max) => { busy[i]++; return P.then((l) => Promise.all((j.name === 'tgsearch' ? [] : l).filter((n) => !had.has(key0(n)) && had.add(key0(n))).slice(0, max)
+        .map((n) => Promise.resolve().then(() => j.run(opts(n + (CLASS_SRC[j.name] !== 'title' && want.season != null ? ' ' + seLabel(want) : '')))).then((rows) => lateRows(j, i, rows), () => {})))).catch(() => {}).then(() => free1(i)); };
+      return Promise.all([each(moreP, 6), akaMax(j) ? each(akaP, akaMax(j)) : null]);
+    };
     const tgJob = jobs.some((j) => j.name === 'tgsearch');
     if (tgJob) TN.provider('tgsearch').then((S) => { if (S && S.showCover) S.showCover(covP, q, () => ctx.current()); }).catch(() => {});
     await Promise.all(jobs.map(async (j, i) => {
       // (another name than the typed one: the sources that go by want.show get that name)
       const opts = (query) => Object.assign({query: j.name === 'tgsearch' && query === q ? qAll : query, signal: ctl.signal, limit: FILE_SRC[j.name] ? 120 : 30, want: query === q ? want : Object.assign({}, want, {show: parseQuery(query).show || query}),
         season: want.season, episode: want.episode, show: query === q ? want.show : parseQuery(query).show || query},
-        j.name === 'tgsearch' ? {ask: true, names: moreP, onLate: (rows) => lateRows(j, i, rows)} : {});
+        j.name === 'tgsearch' ? {ask: true, names: moreP, onLate: (rows) => lateRows(j, i, rows), onPartial: (rows) => lateRows(j, i, rows)} : {}, forced ? {refresh: true} : {});
+      askMore(j, i, opts);
       let items = [], late = false, failed = false;
       const isT = CLASS_SRC[j.name] === 'title';
       // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
@@ -1010,35 +1211,37 @@
       if (failed || late) nFailed++;                           // 11.5.2: every source failed -> say so, not 'nothing found' (11.6.0: a source past its hard deadline did not answer either)
       // 11.2: nothing under the typed words -> once more under the understood names (typo fixed, original / other title)
       if (SIQ && !late && (!items || !items.length) && ctx.current() && !(MN && j.name === 'tgsearch')) {      // (Telegram gets the other names with its one search)
-        const alt = SIQ.expand((await qiqAi) || qiq, j.name).filter((x) => x !== q)[0];
+        // (11.15.4: a title whose real names are known is asked by them, askMore, and not by a guess of its spelling)
+        const [qa, known] = await Promise.all([qiqAi, isT ? [] : akaP]);
+        const alt = known.length ? '' : SIQ.expand(qa || qiq, j.name).filter((x) => x !== q)[0];
         if (alt) { try { items = await Promise.race([j.run(opts(alt)), timer]) || []; } catch (e) { items = []; } }
       }
       clearTimeout(soft); clearTimeout(hardT);
       left--;
       if (!ctx.current()) return;
-      status.textContent = left ? TN.t('hub_wait', left) : '';
+      busy[i]--;
       const hid = items && items.hidden && items.hidden.n ? items.hidden : null;   // 7.1: rows a provider hid (My sources: broken links)
       items = rank(cleanItems(items.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name)), MT, j.name), q);
       let junkRows = [];
       if (SIQ && items.length && !isT) {                       // (titles are ranked by the page's own title rules)
         const vid = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/.test(j.name);
-        try { const r = SIQ.refine(items, qiq, {video: vid, dropOff: vid}); junkRows = r.hidden && r.hidden.rows ? r.hidden.rows : []; items = r; } catch (e) { void e; }
+        try { const r = SIQ.refine(items, qx(), {video: vid, dropOff: vid}); junkRows = r.hidden && r.hidden.rows ? r.hidden.rows : []; items = r; } catch (e) { void e; }
       }
       if (EXACT[j.name] && heSub) items = pinFirst(items, null, heSub);      // 11.6.0 (owner): Hebrew subtitles inside the file first
       if (hid) fBroken += hid.n;
-      fresh(items.concat(junkRows));
-      doneJ[i] = true;
-      setTimeout(() => askMore(j, i, opts), 0);
-      if (wait[i]) setTimeout(() => lateRows(j, i, wait[i]), 0);
+      items = note(items, i); junkRows = note(junkRows, i);      // (what came as a first part of this answer is on the page already)
+      const had = groups[i] ? groups[i].items : [];
       if (!items.length && !junkRows.length) {
-        mark(i, (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none', 0);
+        if (had.length) mark(i, 'ok', had.length);
+        else { const st = (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none'; if (!groups[i]) mark(i, st, 0); }
         if (isT) titleDone();
         if (hid) paintFiles(false);
+        say();
         return;
       }
-      mark(i, 'ok', items.length);
+      mark(i, had.length + items.length ? 'ok' : 'none', had.length + items.length);
       total += items.length;
-      groups[i] = {items, name: j.name};             // 11.6.0: the name (24/12: the page's own record of what each source gave)
+      groups[i] = {items: had.concat(items), name: j.name};             // 11.6.0: the name (24/12: the page's own record of what each source gave)
       // 24/12: every row to its place by what it is
       const by = {title: [], person: [], live: [], radio: [], video: [], file: []};
       items.forEach((it) => by[classOf(j.name, it)].push(it));
@@ -1055,10 +1258,13 @@
       if (by.title.length) { by.title.forEach((it) => tPool.push(it)); if (!secOf[i]) secOf[i] = secT; }
       if (isT) titleDone();
       else if (by.title.length) drawTitles();
+      say();
     }));
     offRoute();
     if (tSk.parentNode) tSk.remove();
     if (ctx.current() && titleJobs && !tDrawn) drawTitles();
+    if (!total) await akaP;
+    if (ctx.current() && !titles.length && files.length && !fOpen) { fOpen = true; paintFiles(true); }      // 11.15.4: only files were found: they are the answer, not a closed line
     if (!total) await smartP;
     if (ctx.current() && !total && !smart) {
       const allFailed = jobs.length > 0 && nFailed >= jobs.length;
@@ -1066,8 +1272,8 @@
       emptyEl = holder;
       view.insertBefore(holder, srcHead);
       let drawn = false;
-      if (typeof TN.state === 'function') { try { TN.state(holder, {kind: 'empty', title: TN.t(allFailed ? 'hub_fail' : 'hub_none'), text: '', action: {label: TN.t('hub_retry'), onClick: () => TN.route()}}); drawn = true; } catch (e) { holder.textContent = ''; } }
-      if (!drawn) { holder.innerHTML = `<p class="msg">${TN.esc(TN.t(allFailed ? 'hub_fail' : 'hub_none'))}</p>`; holder.append(TN.button('btn ghost', TN.t('hub_retry'), () => TN.route())); }
+      if (typeof TN.state === 'function') { try { TN.state(holder, {kind: 'empty', title: TN.t(allFailed ? 'hub_fail' : 'hub_none'), text: '', action: {label: TN.t('hub_retry'), onClick: () => research()}}); drawn = true; } catch (e) { holder.textContent = ''; } }
+      if (!drawn) { holder.innerHTML = `<p class="msg">${TN.esc(TN.t(allFailed ? 'hub_fail' : 'hub_none'))}</p>`; holder.append(TN.button('btn ghost', TN.t('hub_retry'), () => research())); }
     }
   });
   // the grouped page's styles (one <style>, theme colours; 44 px rows on touch, a TV size)
@@ -1075,7 +1281,12 @@
     if (document.getElementById('hub_grp_css')) return;
     const st = document.createElement('style');
     st.id = 'hub_grp_css';
-    st.textContent = '.hub_sec[hidden],.hub_off{display:none}.hub_sec_files{margin-top:18px}.hub_sec_files>h2{margin-bottom:4px}' +
+    st.textContent = '.hub_sec[hidden],.hub_off,.hub_no{display:none}.hub_sec_bar .chips{margin-top:0}.hub_fbar{margin:0 0 4px;padding-inline:4px}.hub_again{margin:0 0 18px}' +
+      // 11.15.4: the exact title: a wide card with a larger poster and the whole description, its actions under it
+      'html:not([data-shell="tv"]) .hub_tcard.hub_best{grid-column:1/-1;grid-template-columns:clamp(116px,16vw,176px) minmax(0,1fr);column-gap:16px;padding:12px;border:1px solid var(--line,rgba(127,127,127,.3))}' +
+      'html:not([data-shell="tv"]) .hub_tcard.hub_best .t{font-size:clamp(20px,2.2vw,28px);line-height:1.25;-webkit-line-clamp:3}html:not([data-shell="tv"]) .hub_tcard.hub_best .hub_ov{-webkit-line-clamp:9;font-size:var(--fs-3,16px);max-width:75ch}' +
+      '.hub_bact{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px}.hub_bact .btn[hidden]{display:none}.hub_bar .chip[hidden]{display:none}' +
+      '.hub_sec_files{margin-top:18px}.hub_sec_files>h2{margin-bottom:4px}' +
       '.hub_fh{width:100%;max-width:none;justify-content:space-between}.hub_srch{margin-top:22px}' +
       '.hub_nf{background:var(--accent,#ffc857);color:var(--on-accent,#111)}.hub_tcard .img{position:relative}' +
       '.hub_rt{position:absolute;bottom:6px;inset-inline-start:6px;z-index:1;padding:0 6px;border-radius:6px;background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;font-weight:700;line-height:1.6}' +
