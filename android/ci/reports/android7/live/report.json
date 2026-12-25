@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4097",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1061\nTotalTime: 1061\nWaitTime: 1107\nComplete",
+    "pid": "4028",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1556\nTotalTime: 1556\nWaitTime: 1562\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.14.2",
+    "web": "11.15.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.14.2-debug BNStream/11.14.2-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.14.3-debug BNStream/11.14.3-debug",
     "dataShell": "phone",
-    "dev": "phone",
+    "dev": "",
     "bigint": true,
     "ws": true,
     "w": 412,
@@ -43,39 +43,39 @@
     "reachable": [
      3,
      1,
-     4,
+     2,
      5,
-     2
+     4
     ],
     "dcs": [
      [
       1,
       true,
-      574,
+      529,
       ""
      ],
      [
       2,
       true,
-      1129,
+      589,
       ""
      ],
      [
       3,
       true,
-      392,
+      317,
       ""
      ],
      [
       4,
       true,
-      660,
+      1055,
       ""
      ],
      [
       5,
       true,
-      1073,
+      902,
       ""
      ]
     ],
@@ -98,7 +98,7 @@
      [
       "tg",
       true,
-      "3,1,4,5,2"
+      "3,1,2,5,4"
      ]
     ]
    }
@@ -109,11 +109,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2690,
+    "connectMs": 2886,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2815
+    "ms": 3046
    }
   },
   {
@@ -130,7 +130,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-22 21:43:13",
+    "body": "2026-12-25 01:54:40",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -138,7 +138,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.5,
+    "time": 3.7,
     "native": false
    }
   },
@@ -160,17 +160,17 @@
      [
       "movies",
       "movies",
-      904
+      1392
      ],
      [
       "tv",
       "tv",
-      1169
+      1141
      ],
      [
       "live",
       "live",
-      3061
+      3046
      ],
      [
       "radio",
@@ -180,12 +180,12 @@
      [
       "youtube",
       "youtube",
-      1754
+      1511
      ],
      [
       "telegram",
       "telegram",
-      210
+      258
      ],
      [
       "library",
@@ -245,7 +245,7 @@
      [
       "gdrive",
       "gdrive",
-      194
+      174
      ],
      [
       "services",
@@ -270,17 +270,17 @@
      [
       "devcheck",
       "devcheck",
-      2041
+      2127
      ],
      [
       "status",
       "status",
-      1143
+      1144
      ],
      [
       "stats",
       "stats",
-      2502
+      2516
      ],
      [
       "info",
@@ -305,7 +305,7 @@
      [
       "faults",
       "faults",
-      338
+      413
      ],
      [
       "tglogin",
@@ -339,12 +339,12 @@
    "info": ""
   },
   {
-   "name": "smoke run",
-   "ok": false,
-   "info": "Command '['adb', 'install', '-r', 'apks/TeleNova.apk']' timed out after 300 seconds"
+   "name": "release APK installs and starts",
+   "ok": true,
+   "info": "Performing Streamed Install\nSuccess\n"
   }
  ],
- "ok": false,
+ "ok": true,
  "net": {
   "online": true,
   "how": "validated",
