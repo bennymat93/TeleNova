@@ -217,8 +217,9 @@ class Page:
 
 
 # --- the checks run inside the page ---------------------------------------------------------------------------------
+# (an old WebView gets the app's bridge a little after the page itself: waited for within the same minute)
 JS_READY = """
-for (let i = 0; i < 120; i++) { if (window.TN && TN.tg && document.body && document.body.innerText.length > 20) break; await new Promise(r => setTimeout(r, 500)); }
+for (let i = 0; i < 120; i++) { if (window.TN && TN.tg && window.TeleNovaAndroid === true && document.body && document.body.innerText.length > 20) break; await new Promise(r => setTimeout(r, 500)); }
 return {ready: !!(window.TN && TN.tg), web: self.WEB_VERSION || '', android: window.TeleNovaAndroid === true,
         native: !!window.TeleNovaNative, shell: !!(window.TNShell && TNShell.android), ua: navigator.userAgent,
         dataShell: document.documentElement.getAttribute('data-shell') || '', dev: document.documentElement.getAttribute('data-dev') || '',
