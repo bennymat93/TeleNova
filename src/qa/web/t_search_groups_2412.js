@@ -112,8 +112,8 @@ function pageState() {
   const fsec = document.querySelector('#view .hub_sec_files');
   const n = fsec ? Number((fsec.querySelector('h2 small') || {}).textContent || 0) : 0;
   const srcAfter = !!(fsec && document.querySelector('#view .hub_srcs') && (fsec.compareDocumentPosition(document.querySelector('#view .hub_srcs')) & 4));
-  return {secs, cards, files: n, open: fh ? fh.getAttribute('aria-expanded') : '', bodyHidden: fb ? fb.hidden : null, rows: fb ? fb.querySelectorAll('.hub_frow').length : 0,
-    groups: fb ? Array.from(fb.querySelectorAll('.hub_fg')).map((h) => h.textContent) : [], skel: !!document.querySelector('#view .hub_sec_titles .skelgrid'), srcAfter,
+  return {secs, cards, files: n, open: fh ? fh.getAttribute('aria-expanded') : '', bodyHidden: fb ? fb.hidden : null, rows: fb ? fb.querySelectorAll('.hub_frow').length : 0, desc: Array.from(document.querySelectorAll('#view .hub_tgrid .hub_ov')).filter((d) => d.offsetHeight > 0).length,
+    groups: fb ? Array.from(fb.querySelectorAll('.rg_h')).map((h) => h.querySelector('b').textContent + ' · ' + h.querySelector('small').textContent) : [], skel: !!document.querySelector('#view .hub_sec_titles .skelgrid'), srcAfter,
     best: !!Array.from(document.querySelectorAll('#view h2')).find((h) => /hub_best|ההתאמות הטובות/.test(h.textContent))};
 }
 
@@ -165,6 +165,7 @@ function pageState() {
       await p.waitForTimeout(2400);
       const s3 = await p.evaluate(pageState);
       ok(!s3.best, at('no mixed "best matches" row'));
+      ok(name === 'tv' ? s3.desc === 0 : s3.desc >= 1, at('11.15.1: the description beside the poster, not on a TV (' + s3.desc + ')'));
       eq(s3.secs, ['hub_sec_titles', 'hub_sec_people', 'hub_sec_video', 'hub_sec_files'], at('the places: titles, people, videos, single files last'));
       ok(s3.srcAfter, at('the sources line comes after the single files'));
       eq(s3.cards.map((c) => c.k), ['st:t:tv:61950', 'st:t:movie:70001', 'st:t:tv:70003'], at('the series itself first, then the others'));
@@ -192,19 +193,32 @@ function pageState() {
       await p.waitForTimeout(300);
       const s4 = await p.evaluate(pageState);
       const foc = await p.evaluate(() => document.activeElement && document.activeElement.className);
-      ok(s4.open === 'true' && !s4.bodyHidden && s4.rows === s4.files, at('open: every single file is listed (' + s4.rows + ' of ' + s4.files + ')'));
+      const inF = s4.groups.reduce((a, g) => a + Number((/קבצים:\s(\d+)/.exec(g) || [])[1] || 0), 0);
+      ok(s4.open === 'true' && !s4.bodyHidden && s4.rows === 0 && inF === s4.files, at('11.15.1: open: folders, every file is in one (' + inF + ' of ' + s4.files + ')'));
       ok(/hub_fh/.test(foc || ''), at('the focus stays on the header after opening (' + foc + ')'));
-      ok(/^פאודה \(2015\)/.test(s4.groups[0] || '') && s4.groups[s4.groups.length - 1] === 'קבצים נוספים', at('files under their title, the rest last ' + JSON.stringify(s4.groups)));
+      ok(/^פאודה · סדרה · 2015/.test(s4.groups[0] || '') && !s4.groups.some((g) => /Random|לא זוהו/.test(g)), at('files under their title, an unknown home video is not shown ' + JSON.stringify(s4.groups)));
       if (name === 'tv') {
         await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
         const f2 = await p.evaluate(() => document.activeElement && document.activeElement.className);
-        ok(/hub_frow/.test(f2 || ''), at('Down from the header goes into the list (' + f2 + ')'));
+        ok(/rg_h/.test(f2 || ''), at('Down from the header goes to the first folder (' + f2 + ')'));
+        await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+        for (let k = 0; k < 4 && !(await p.evaluate(() => /hub_frow/.test(document.activeElement.className))); k++) { await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150); }
+        ok(await p.evaluate(() => /hub_frow/.test(document.activeElement.className)), at('... and into the folder'));
         await p.keyboard.press('Enter'); await p.waitForTimeout(200);
-      } else await p.click('#view .hub_frow');
+      } else { await p.click('#view .rg_h'); await p.click('#view .hub_frow'); }
       ok((await p.evaluate(() => (window.__opened || []).length)) === 1, at('a file row opens its file'));
       if (SHOTS) await p.screenshot({path: path.join(SHOTS, 'test-' + name + '-open.png'), fullPage: name === 'phone'});
       await p.evaluate(() => { try { TN.closeModal(); } catch (e) { void e; } });
 
+      // ---- 11.15.1: what Telegram's sweep of every chat finds later joins the open group, once
+      const late = await p.evaluate(async () => {
+        const it = {title: 'Fauda.S04E06.1080p.WEB-DL.mkv', sub: '2 GB', kind: 'tg', tg: {chat_id: '-1009', msg_id: 5, doc_id: 'x5', duration: 2400, size: 2e9}, open() {}};
+        const n = () => +document.querySelector('.hub_sec_files h2 small').textContent, a = n(), so = window.__tgLate;
+        so.onLate([it]); so.onLate([it, Object.assign({}, it, {tg: Object.assign({}, it.tg, {chat_id: '-1010'})})]);
+        await new Promise((r) => setTimeout(r, 200));
+        return [a, n(), so.ask, so.limit];
+      });
+      ok(late[1] === late[0] + 1 && late[2] === true && late[3] === 120, at('late Telegram files join the page, no copies ' + JSON.stringify(late)));
       // ---- 3. English, a typo, "name season 2"
       for (const [q, want] of [['Fauda', 'st:t:tv:61950'], ['Faudda', 'st:t:tv:61950'], ['פאודה עונה 2', 'st:t:tv:61950']]) {
         await search(q);

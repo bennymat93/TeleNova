@@ -456,7 +456,7 @@
     if (layout !== 'full') head.appendChild(bTree);
     if (mode !== 'page') head.appendChild(ib(t('tnh_close'), '✕', () => onClose()));
     const tools = el('form', 'tnh-tools'); tools.setAttribute('role', 'search');
-    const inp = el('input'); inp.type = 'search'; inp.placeholder = t('tnh_search'); inp.setAttribute('aria-label', t('tnh_search'));
+    const inp = el('input'); inp.type = 'search'; inp.setAttribute('data-sug', 'off'); inp.placeholder = t('tnh_search'); inp.setAttribute('aria-label', t('tnh_search'));
     inp.dir = 'auto'; inp.autocomplete = 'off'; inp.setAttribute('enterkeyhint', 'search');
     tools.appendChild(inp);
     const status = el('p', 'tnh-msg'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
@@ -681,7 +681,7 @@
     const p = TN.params(arg);
     if (!gLang || !core.LANGS.includes(gLang)) gLang = core.LANGS.includes(TN.lang()) ? TN.lang() : 'en';
     const bar = el('form', 'hp_bar'); bar.setAttribute('role', 'search');
-    const inp = el('input'); inp.type = 'search'; inp.placeholder = tt('hp_search'); inp.value = p.q || ''; inp.dir = 'auto';
+    const inp = el('input'); inp.type = 'search'; inp.setAttribute('data-sug', 'off'); inp.placeholder = tt('hp_search'); inp.value = p.q || ''; inp.dir = 'auto';
     inp.setAttribute('aria-label', tt('hp_search')); inp.setAttribute('enterkeyhint', 'search'); inp.autocomplete = 'off';
     bar.append(inp);
     view.append(bar);

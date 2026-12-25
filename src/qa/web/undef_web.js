@@ -20,7 +20,9 @@ const ALLOW = {'app.js': ['bn_'], 'player.js': ['ico', 'm3uText', 'sizeText'], '
   'tgplay.js': ['USERNAME_'], 'aisearch.js': ['status'],
   // V10 (checked by hand 2026-12-09): both are text inside a regular expression - /^MessageMedia(?:Photo|...)$/ in
   // archscan.js and /[mda]vo(?![a-z])/ in matcher.js
-  'archscan.js': ['MessageMedia'], 'matcher.js': ['vo']};  // aisearch: /status(?:es)?/ in the X link regex      // inside regular expressions, or defined where the crude scan does not look (checked by hand 2026-11-19)
+  'archscan.js': ['MessageMedia'], 'matcher.js': ['vo'],
+  // 11.15 (checked by hand): error names in regular expressions, and /^DialogFilter(?:Chatlist)?$/
+  'tglive.js': ['LIVE_', 'GROUPCALL_'], 'tgshelf.js': ['DialogFilter']};  // aisearch: /status(?:es)?/ in the X link regex      // inside regular expressions, or defined where the crude scan does not look (checked by hand 2026-11-19)
 let bad = 0;
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js')).sort()) {
   const src = fs.readFileSync(path.join(dir, f), 'utf8')

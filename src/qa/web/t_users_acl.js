@@ -83,6 +83,28 @@ function storage() { const m = new Map(); return {getItem: (k) => (m.has(k) ? m.
   check(!inc.users.find((u) => u.id === b).deleted, 'filterIncoming undoes an unstamped delete');
   check(UI.TNUsersAcl.can('create', '') === false && UI.TNUsersAcl.isOwner() === false, 'contract can / isOwner');
   check(/^[A-Z2-9]{12}$/.test(UI.TNUsersAcl.recoveryCode()), 'recovery code 12 base32');
+  // 11.15: the PINs taken off (one, the owner's, all), and the removal wins in the sync over a device that still has them
+  {
+    let t2 = 1800000000;
+    const mk = () => Store.make(storage(), SD, {now: () => t2, session: storage()});
+    const x = mk(), o = x.live()[0].id, p = x.create('Dan'), q = x.create('Eve');
+    const pin = await UI.TNUsersAcl.hash('123456', null, 1000);
+    x.ensureAcl(); x.setOwner(o, pin, pin, {by: 'x', name: 'x'}); x.setPin(p, pin); x.setPin(q, pin);
+    const other = SD.copy(x.acl());
+    x.lock();
+    check(throws(() => x.clearPins(''), 'locked') && throws(() => x.clearPins(o), 'locked') && throws(() => x.clearPins(p), 'locked'), 'removing PINs needs the owner PIN');
+    x.grantOwner(); t2 += 5;
+    x.clearPins(p);
+    check(!x.hasPin(p) && x.hasPin(q) && x.ownerLocked(), 'one PIN removed, the others stay');
+    x.clearPins(o);
+    check(!x.ownerLocked() && x.hasPin(q) && !(x.acl().recovery || [])[0] && x.ownerId() === o, 'the owner PIN removed with its recovery code; the owner stays');
+    x.clearPins('');
+    check(![o, p, q].some((u) => x.hasPin(u)), 'all PINs removed');
+    const m = SD.merge_acl(other, x.acl());
+    check(![o, p, q].some((u) => SD.acl_pin(m, u)) && !SD.acl_locked(m) && !(m.recovery || [])[0], 'sync: the removal reaches a device that still had them');
+    x.lock();
+    check(x.can('create', '') && x.can('switch', q) && x.current(), 'afterwards everything opens without a PIN');
+  }
   for (const x of bad) console.log('FAIL', x);
   console.log(bad.length ? 'USERS ACL: ' + bad.length + ' problems' : 'USERS ACL OK');
   process.exit(bad.length ? 1 : 0);

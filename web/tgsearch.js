@@ -41,7 +41,7 @@
   const CACHE_MS = 30 * 60 * 1000;
   // 11.0.2: every name (up to 8), more query forms, a time budget instead of small caps; flood waits are waited out
   // when short and counted as skipped when long, never silently dropped
-  const S = {max_aliases: 8, max_queries: 16, max_results: 40, rd_max: 15, per_query: 60, per_chat: 40, bot_max: 3, bot_timeout: 14,
+  const S = {max_aliases: 8, max_queries: 16, max_results: 150, rd_max: 15, per_query: 60, names: 4, cover_pages: 4, per_chat: 40, bot_max: 3, bot_timeout: 14,
     budget_ms: 45000, flood_max: 12, par_global: 3, par_chats: 4, saved_q: 16, forum_chats: 3, forum_topics: 8, forum_q: 2, links_each: 8};
   // extra spellings the matcher's plan does not make: other episode forms, a season pack, the year after the name
   function extraForms(target, names) {
@@ -323,10 +323,11 @@
   }
 
   // ------------------------------------------------------------ Telegram calls (tgclient.py search / _global_page)
+  const MEDIA = ['InputMessagesFilterVideo', 'InputMessagesFilterDocument'];
   // one messages.searchGlobal request. cur = {rate, peer, id} of the last message of the page before
-  async function globalPage(c, Api, q, cur, limit) {
+  async function globalPage(c, Api, q, cur, limit, filter) {
     cur = cur || {rate: 0, peer: null, id: 0};
-    const r = await c.invoke(new Api.messages.SearchGlobal({q, filter: new Api.InputMessagesFilterEmpty(), minDate: 0, maxDate: 0,
+    const r = await c.invoke(new Api.messages.SearchGlobal({q, filter: new Api[filter || 'InputMessagesFilterEmpty'](), minDate: 0, maxDate: 0,
       offsetRate: cur.rate || 0, offsetPeer: cur.peer || new Api.InputPeerEmpty(), offsetId: cur.id || 0, limit: Math.max(1, Math.min(50, limit || 50))}));
     rememberEntities(r.chats); rememberEntities(r.users);
     const ms = r.messages || [], cands = [];
@@ -340,12 +341,12 @@
     }
     return {cands, next};
   }
-  async function searchGlobal(c, Api, q, limit, signal, state) {
+  async function searchGlobal(c, Api, q, limit, signal, state, filter) {
     const out = [];
     let cur = (state && state.cur) || null, more = true;
     // always whole pages: asking for "the 3 that are missing" gave a 3-message page, which read as "the end"
     for (let n = 0; n < 6 && out.length < limit && !(signal && signal.aborted); n++) {
-      const pg = await floodRetry(() => globalPage(c, Api, q, cur, 50), signal, state && state.until);
+      const pg = await floodRetry(() => globalPage(c, Api, q, cur, 50, filter), signal, state && state.until);
       for (const cd of pg.cands) out.push(cd);
       cur = pg.next;
       if (!cur) { more = false; break; }
@@ -750,7 +751,7 @@
   // tgbots.ask: one request to one bot. Never throws for a bot that misbehaves.
   // o: {timeout (s), clicks, rank, autojoin, speed (tests: every wait divided by it), onStep(res)}
   // o.auto: a search asks, not the viewer himself: a sensitive chat is not written to, also when the bot is switched on
-  // o.pool: an archived bot asked by itself: it stays archived, and a request another device sent lately is not repeated
+  // o.pool: a bot asked by itself: a request another device sent lately is not repeated; o.keep: it was archived and stays so
   async function botAskRaw(bot, query, o) {
     o = o || {};
     const speed = o.speed || 1, sec = (s) => (s * 1000) / speed;
@@ -960,7 +961,7 @@
       if (!res.answered && !res.error) res.error = 'no_answer';   // the deadline came before the idle check (slow timers)
       await seen(ent);
       // an answer takes a chat that is not muted (quiet mode off, or unmuted by hand) out of the archive: back to where the viewer put it
-      if (o.pool && res.answered) {
+      if (o.pool && o.keep && res.answered) {
         try { if (!(await stillArchived(c, Api, ent))) await c.invoke(new Api.folders.EditPeerFolders({folderPeers: [new Api.InputFolderPeer({peer: await c.getInputEntity(ent), folderId: 1})]})); } catch (e) { /* the next search sees it outside */ }
       }
       return done();
@@ -1005,19 +1006,21 @@
   }
   const isOff = (username, id) => (!!username && offNow().has(botKey(username))) || (id !== undefined && id !== null && offNow().has(String(id)));
   const candOff = (cd) => isOff(cd.chat_username, cd.chat_id);
-  // ---- the pool: archived = searched ("V10 POOL"). Membership is read from the account itself (folder 1), so every device
+  // ---- the pool (11.15.1: the bots of the main list belong to it as well, settings tgsearch_bots_main / tgsearch_bots_archive;
+  // out of it = switched off by hand). First written as: archived = searched ("V10 POOL"). Membership is read from the account itself (folder 1), so every device
   // agrees; this store holds only what this device saw:
   //   src {id: [since (-1 = not archived, 0 = archived when first looked, else the time it came in), last asked, files that fitted, error]}
-  //   used {bot id: [time, 1 | 0 = never written to | 2 = not seen to be a film bot, newest message]}   bots [{id, username, title}]: the archived bots of the last list
+  //   used {bot id: [time, 1 | 0 = never written to | 2 = not seen to be a film bot, newest message]}   bots [{id, username, title, main}]: the bots of the last list
   const inArchive = (d) => !!(d && (d.archived || d.folderId === 1 || (d.dialog && d.dialog.folderId === 1)));
   const dict = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const inPool = (b) => b.why === 'archive' || b.why === 'main';
   let poolMem = null;
   function poolGet() {
     if (!poolMem) { const p = dict(TN.get('tg_pool', null)); poolMem = {src: dict(p.src), used: dict(p.used), bots: Array.isArray(p.bots) ? p.bots : []}; }
     return poolMem;
   }
   const poolSave = () => { if (poolMem) TN.put('tg_pool', poolMem); };
-  // a new chat list: what came in, what left, which bots are archived. -> the archived bots
+  // a new chat list: what came in, what left, which bots there are. -> the bots, main = 1 outside the archive
   function poolSee(ds) {
     const p = poolGet(), now = Date.now(), src = {}, list = [];
     const known = (ds || []).some((d) => p.src[entityId(d && d.entity)]);       // (nothing known: the first look, or another account)
@@ -1026,11 +1029,11 @@
       if (!id || !['channel', 'group', 'bot'].includes(chatKind(e)) || (e.bot && e.deleted)) continue;
       const arch = inArchive(d), old = p.src[id];
       src[id] = [!arch ? -1 : old && old[0] >= 0 ? old[0] : known ? now : 0].concat(old ? old.slice(1) : [0, 0, '']);
-      if (arch && e.bot) list.push({id, username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || id, guard: guarded(e), top: (d.message && d.message.id) || 0, out: !!(d.message && d.message.out), entity: e});
+      if (e.bot && !e.self && !isSystemBot(e.username)) list.push({id, main: arch ? 0 : 1, username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || id, guard: guarded(e), top: (d.message && d.message.id) || 0, out: !!(d.message && d.message.out), entity: e});
     }
     p.src = src;
     for (const id of Object.keys(p.used)) if (!src[id]) delete p.used[id];
-    p.bots = list.filter((b) => !b.guard).map((b) => ({id: b.id, username: b.username, title: b.title}));
+    p.bots = list.filter((b) => !b.guard).map((b) => ({id: b.id, username: b.username, title: b.title, main: b.main}));
     poolSave();
     return list;
   }
@@ -1046,40 +1049,43 @@
     poolSave();
     return yes === 1;
   }
-  // right before a bot is written to by itself: is its chat still in the archive (one small request)
-  async function stillArchived(c, Api, ent) {
+  // right before a bot is written to by itself: where is its chat now (one small request). 1 = archive, 0 = main list, -1 = gone
+  async function folderNow(c, Api, ent) {
     const r = await c.invoke(new Api.messages.GetPeerDialogs({peers: [new Api.InputDialogPeer({peer: await c.getInputEntity(ent)})]}));
     const d = r && r.dialogs && r.dialogs[0];
-    return !!d && d.folderId === 1;
+    return !d || d.topMessage === 0 ? -1 : d.folderId === 1 ? 1 : 0;
   }
+  const stillArchived = async (c, Api, ent) => (await folderNow(c, Api, ent)) === 1;
   // it never brought a file: 3 requests without any answer, or 6 answered without one = it rests for 30 days (or until woken)
   const resting = (st) => !!st && !st.hits && ((st.silent || 0) >= 3 || (st.asked || 0) >= 6) && Date.now() / 1000 - (st.last || 0) < 30 * 86400;
   async function poolAsk(b, queries, opts) {
     const no = (error) => ({files: [], join: [], notes: [], answered: false, clicked: 0, bot: null, took: 0, error});
     if (b.why === 'auto' && guarded(await resolve(b.ref).catch(() => null))) return no('not_in_pool');
-    if (b.why !== 'archive') return botAskMany(b.ref, queries, Object.assign({}, opts, {auto: true}));
+    if (!inPool(b)) return botAskMany(b.ref, queries, Object.assign({}, opts, {auto: true}));
     try {
       const {c, Api} = await client();
       const ent = b.entity || await resolve(b.id, b.username);
-      if (!bots.enabled() || !bots.archiveOn() || isOff(b.username, b.id) || guarded(ent)) return no('not_in_pool');
+      if (!bots.enabled() || isOff(b.username, b.id) || guarded(ent)) return no('not_in_pool');
       if (pace.wait() > 0) return no(pace.blocked() || 'no_check');
-      if (!(await stillArchived(c, Api, ent)) || !(await botUsed(c, Object.assign({}, b, {entity: ent})))) return no('not_in_pool');
+      const at = await folderNow(c, Api, ent);
+      if (at < 0 || !(at ? bots.archiveOn() : bots.mainOn()) || !(await botUsed(c, Object.assign({}, b, {entity: ent})))) return no('not_in_pool');
       const k = scriptOf(b.title || '');           // a Hebrew bot first in Hebrew ...
       const qs = queries.slice().sort((x, y) => Number(scriptOf(y) === k) - Number(scriptOf(x) === k));
-      return await botAskMany(ent, qs, Object.assign({}, opts, {pool: true, autojoin: false}));
+      return await botAskMany(ent, qs, Object.assign({}, opts, {pool: true, keep: at === 1, autojoin: false}));
     } catch (e) { const f = floodOf(e); return no(f ? 'flood_wait_' + f : 'no_check'); }
   }
   // does a title search really ask this chat? Read anew from Telegram: '' = yes, else why not ('none' not in the chat list,
-  // 'archive' not archived, 'off', 'system', 'guard', 'unused', 'unsure' = not seen to be a film bot, 'bots' = asking bots is off)
+  // 'archive' = a bot outside the archive while those are not asked, 'off', 'system', 'guard', 'unused', 'unsure' = not seen to be a film bot, 'bots' = asking bots is off)
   async function poolWhy(chatId) {
     const {c} = await client(), ds = await allDialogs(c, true), arch = poolSee(ds), id = String(chatId);
     const d = ds.find((x) => x && x.entity && entityId(x.entity) === id), e = d && d.entity;
     if (!e || !['channel', 'group', 'bot'].includes(chatKind(e)) || e.deleted || e.left) return 'none';
     if (e.bot && isSystemBot(e.username)) return 'system';
     if (isOff(e.username, id)) return 'off';
-    if (!inArchive(d)) return 'archive';
-    if (!e.bot) return '';
-    if (!bots.enabled() || !bots.archiveOn()) return 'bots';
+    if (!e.bot) return '';                       // every channel and group is read, in the archive or not
+    if (!bots.enabled()) return 'bots';
+    if (!inArchive(d) && !bots.mainOn()) return 'archive';
+    if (inArchive(d) && !bots.archiveOn()) return 'bots';
     const b = arch.find((x) => x.id === id);
     if (!b || b.guard) return 'guard';
     return (await botUsed(c, b)) ? '' : (poolGet().used[id] || [])[1] === 2 ? 'unsure' : 'unused';
@@ -1095,6 +1101,8 @@
     autoOn: () => TN.settings.get('tgsearch_bots_auto', false) === true,
     // every archived bot that was used once is asked by itself (the pool); 'tgsearch_bots_archive' off = none of them
     archiveOn: () => TN.settings.get('tgsearch_bots_archive', true) !== false,
+    // the same for the bots of the main list
+    mainOn: () => TN.settings.get('tgsearch_bots_main', true) !== false,
     autojoin: () => TN.settings.get('tgsearch_bot_autojoin', false) === true,
     isSystem: isSystemBot, key: botKey, ref: botRef, tme, defaultRank, buttonRank, linksIn,
     // on: true = always ask, false = never ask, null = forget the choice
@@ -1176,9 +1184,9 @@
         seenKeys.add(key);
         let state = botState(d.cfg, e.username, e.id);
         const p = arch.get(String(e.id));
-        if (!state) state = listed.has(key) ? 'on' : p && bots.archiveOn() ? (p.guard ? 'guard' : used[p.id] && used[p.id][1] === 2 ? 'unsure' : !p.out && used[p.id] && !used[p.id][1] ? 'unused' : resting(d.stats[key]) ? 'rest' : 'archive') : auto.has(String(e.id)) ? 'auto' : '';
+        if (!state) state = listed.has(key) ? 'on' : p && (p.main ? bots.mainOn() : bots.archiveOn()) ? (p.guard ? 'guard' : used[p.id] && used[p.id][1] === 2 ? 'unsure' : !p.out && used[p.id] && !used[p.id][1] ? 'unused' : resting(d.stats[key]) ? 'rest' : p.main ? 'main' : 'archive') : auto.has(String(e.id)) ? 'auto' : '';
         rows.push({id: String(e.id), username: e.username || '', title: [e.firstName, e.lastName].filter(Boolean).join(' ') || e.username || String(e.id),
-          state, inline: !!e.botInlinePlaceholder, stats: d.stats[key] || {}, mine: true, archived: !!p, added: (src[String(e.id)] || [0])[0]});
+          state, inline: !!e.botInlinePlaceholder, stats: d.stats[key] || {}, mine: true, archived: !!p && !p.main, added: (src[String(e.id)] || [0])[0]});
       }
       for (const [key, v] of Object.entries(d.cfg)) {
         if (seenKeys.has(key) || (v.id && rows.some((r) => r.id === String(v.id))) || v.state !== 'on') continue;
@@ -1186,7 +1194,7 @@
         rows.push({id: v.id || '', username: v.username || key, title: v.title || key, state: 'on', inline: false, stats: d.stats[key] || {}, mine: false});
       }
       for (const key of listed) if (!seenKeys.has(key)) rows.push({id: '', username: key, title: key, state: 'on', inline: false, stats: d.stats[key] || {}, mine: false});
-      const order = {on: 0, archive: 1, auto: 1, rest: 2, unused: 2, unsure: 2, '': 2, guard: 2, off: 3};
+      const order = {on: 0, archive: 1, main: 1, auto: 1, rest: 2, unused: 2, unsure: 2, '': 2, guard: 2, off: 3};
       rows.sort((a, b) => order[a.state] - order[b.state] || (b.stats.hits || 0) - (a.stats.hits || 0) || a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
       return rows;
     },
@@ -1213,12 +1221,13 @@
           add((e && e.username) || id, (e && e.firstName) || String(id), 'auto');
         }
       }
-      // archived bots, as the last chat list showed them (each is checked again right before it is written to)
-      for (const b of bots.archiveOn() ? list || poolGet().bots : []) {
+      // the other bots of the account, as the last chat list showed them (each is checked again right before it is written to)
+      for (const b of list || poolGet().bots) {
+        if (!(b.main ? bots.mainOn() : bots.archiveOn())) continue;
         const key = botKey(b.username || b.id);
         if (b.guard || seenKeys.has(key) || seenKeys.has(String(b.id)) || isSystemBot(key) || botState(d.cfg, b.username, b.id) || resting(d.stats[key])) continue;
         seenKeys.add(key);
-        out.push({ref: key, title: b.title, why: 'archive', key, id: String(b.id), username: b.username, entity: b.entity, top: b.top, out: b.out});
+        out.push({ref: key, title: b.title, why: b.main ? 'main' : 'archive', key, id: String(b.id), username: b.username, entity: b.entity, top: b.top, out: b.out});
       }
       const hits = (b) => (b.hits = (d.stats[b.key] || {}).hits || 0);
       out.forEach(hits);
@@ -1269,8 +1278,8 @@
   // paced, waiting when Telegram asks to and while a film plays. One search at a time; a newer search stops it and the
   // same search goes on later from where it stopped (30 minutes, also after a reload). A search inside a forum covers
   // all its topics. Beside it, one at a time and paced (PACE, COVER.botGap), the bots are written to that were not asked
-  // in the first round: the ones the viewer switched on and every archived one (the pool). 'tgsearch_cover' (default on)
-  // is the reading; 'tgsearch_bots' and 'tgsearch_bots_archive' are the bots.
+  // in the first round: the ones the viewer switched on and every other film bot, archived or not (the pool). 'tgsearch_cover' (default on)
+  // is the reading; 'tgsearch_bots', 'tgsearch_bots_archive' and 'tgsearch_bots_main' are the bots.
   //   coverage() -> {key, total, asked, left, skipped, why: {no_access, error}, state: 'run' | 'wait' | 'done' | 'stopped',
   //                  stop, bots_silent, failed, found}; event 'tgcover' {status, target, rows}: rows = the new whole
   //                  list when something was added, null at the end
@@ -1281,7 +1290,7 @@
   const scriptOf = (x) => (/[\u0590-\u05ff]/.test(x) ? 'he' : /[\u0400-\u04ff]/.test(x) ? 'ru' : /[\u1100-\u11ff\uac00-\ud7af]/.test(x) ? 'ko' : /[\u3040-\u30ff]/.test(x) ? 'ja' : /[\u4e00-\u9fff]/.test(x) ? 'zh' : 'la');
   const rowKey = (cd) => cd.chat_id + ':' + cd.msg_id;
   function coverNew(key, names, rankAll, fits, refresh) {
-    return {key, names, rankAll, fits, refresh: !!refresh, save: key, at: Date.now(), base: [], found: [], askedIds: new Set(), skip: new Map(), written: new Set(), dropped: new Set(), queue: 0, rescan: false, read: true, readDone: false,
+    return {key, names, rankAll, fits, refresh: !!refresh, save: key, at: Date.now(), base: [], found: [], askedIds: new Set(), names2: new Set(), skip: new Map(), written: new Set(), dropped: new Set(), queue: 0, rescan: false, read: true, readDone: false,
       total: 0, silent: 0, state: 'run', stop: '', failed: 0, full: null, target: null};
   }
   function coverage() {
@@ -1299,7 +1308,17 @@
       c.skipped ? TN.t('tgs_cov_skip', c.skipped) + ' (' + Object.keys(c.why).map((w) => TN.t('tgs_cov_' + w, c.why[w])).join(', ') + ')' : '',
       c.bots_left ? TN.t('tgs_cov_wait_bots', c.bots_left) : '', c.bots_silent ? TN.t('tgs_cov_bots', c.bots_silent) : ''].filter(Boolean).join(' · ');
   }
-  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], skip: [...s.skip], written: [...s.written], lead: [...(s.lead || [])], need: s.need || []});
+  // a line that follows the sweep of a typed search, as long as alive() says so
+  function showCover(node, q, alive) {
+    const tick = () => {
+      if (!alive()) return;
+      const c = coverage();
+      if (c && c.key === freeKey(q)) node.textContent = coverText(c);
+      setTimeout(tick, 1500);
+    };
+    tick();
+  }
+  const coverData = (s) => ({at: s.at, asked: [...s.askedIds], names2: [...s.names2], skip: [...s.skip], written: [...s.written], lead: [...(s.lead || [])], need: s.need || []});
   const coverKeep = (s) => cachePut('c' + s.key, coverData(s));
   function coverStart(s, base) {
     s.read = TN.settings.get('tgsearch_cover', true) !== false;
@@ -1348,6 +1367,7 @@
       s.at = old.at;
       for (const x of old.asked) s.askedIds.add(x);
       for (const x of old.written) s.written.add(x);
+      for (const x of old.names2 || []) s.names2.add(x);
       if (old.need) { s.lead = new Set(old.lead); s.need = old.need; }
       for (const x of old.skip) if (x[1] === 'no_access') s.skip.set(x[0], x[1]);
     }
@@ -1441,10 +1461,20 @@
     const wording = (e) => { const k = scriptOf(e.title || e.firstName || ''); return names.find((x) => scriptOf(x) === k) || names.find((x) => scriptOf(x) === 'la') || names[0]; };
     // the second try: the Latin name when the first was in another script, else the first name in another script
     const otherWording = (q) => { const k = scriptOf(q); return (k !== 'la' && names.find((x) => scriptOf(x) === 'la')) || names.find((x) => scriptOf(x) !== k) || ''; };
-    const ask = async (ent, q) => {
+    const ask = async (ent, q, offsetId) => {
       let t;
-      try { return (await Promise.race([c.getMessages(ent, {search: q, limit: COVER.page}), new Promise((ok, no) => { t = setTimeout(() => no(new Error('TIMEOUT')), COVER.timeout); })])) || []; } finally { clearTimeout(t); }
+      try { return (await Promise.race([c.getMessages(ent, Object.assign({search: q, limit: COVER.page}, offsetId ? {offsetId} : {})), new Promise((ok, no) => { t = setTimeout(() => no(new Error('TIMEOUT')), COVER.timeout); })])) || []; } finally { clearTimeout(t); }
     };
+    // 11.15.1: a typed search has no exact wording: the older hits of a chat that holds more than one page
+    const deeper = async (ent, q, ms) => {
+      for (let n = 1, last = ms; n < S.cover_pages && last.length >= COVER.page; n++) {
+        await sleep(gap);
+        last = [...await ask(ent, q, last[last.length - 1].id)];
+        ms = ms.concat(last);
+      }
+      return ms;
+    };
+    const did = new Map();                       // chat -> the wordings it was asked by
     for (let round = 0; round < 2 && queue.length; round++) {
       const again = [];
       for (let i = 0; i < queue.length; i++) {
@@ -1457,7 +1487,8 @@
           let ms = [...await ask(ent, q)];
           // a chat with more hits than one page holds: once more with the exact wording
           if (ms.length >= COVER.page && s.full) { await sleep(gap); ms = ms.concat([...await ask(ent, s.full(q))]); }
-          s.askedIds.add(id); bad = 0;
+          else ms = await deeper(ent, q, ms);
+          s.askedIds.add(id); did.set(id, [q]); bad = 0;
           const seen1 = ms.map((m) => toCand(m, ent, true));
           if (formsOn()) ms.forEach((m, i) => leadNote(m, seen1[i]));
           // only files that fit are kept in the playback memory (500 messages)
@@ -1467,6 +1498,7 @@
           // (only where it pays: a chat asked in a non-Latin name, or one that gave files before - one request more)
           const q2 = !fit.length && (scriptOf(q) !== 'la' || good[id] > 0) && otherWording(q);
           if (q2) {
+            did.get(id).push(q2);
             await sleep(gap);
             const ms2 = [...await ask(ent, q2)], seen2 = ms2.map((m) => toCand(m, ent, true));
             if (formsOn()) ms2.forEach((m, i) => leadNote(m, seen2[i]));
@@ -1488,6 +1520,41 @@
         if (rest > 0) await sleep(rest);
       }
       queue = again;
+    }
+    // 11.15.1 (owner: every source, in full): after the quick round every chat is asked under the title's name in each other
+    // script as well, whatever it gave before (one channel holds Hebrew and English file names side by side)
+    const perScript = names.filter((x, i) => s.every || names.findIndex((y) => scriptOf(y) === scriptOf(x)) === i);
+    const rest2 = perScript.length < 2 ? [] : [...list.keys()].filter((id) => s.askedIds.has(id) && !s.skip.has(id) && !s.names2.has(id)).sort((a, b) => score(b) - score(a));
+    bad = 0;
+    for (const id of rest2) {
+      const ent = list.get(id);
+      if (!ent) continue;
+      const done = did.get(id) || [wording(ent)];
+      let whole = true;
+      for (const q of perScript.filter((x) => !done.includes(x))) {
+        for (let tries = 0; tries < 3; tries++) {
+          if (!(await coverReady(s))) return;
+          try {
+            let ms = await ask(ent, q);
+            if (ms.length >= COVER.page) { await sleep(gap); ms = s.full ? [...ms, ...await ask(ent, s.full(q))] : await deeper(ent, q, [...ms]); }
+            const seen = ms.map((m) => toCand(m, ent, true));
+            const fit = ms.filter((m, i) => seen[i] && coverFits(s, seen[i])).map((m) => toCand(m, ent));
+            fit.push(...ms.map((m) => driveCands(m, ent).filter((cd) => coverFits(s, cd))).flat());
+            if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
+            bad = 0;
+            break;
+          } catch (e) {
+            const f = floodOf(e);
+            if (f) { coverGate = Date.now() + f * 1000 + 300; gap = Math.min(5000, gap * 2); continue; }
+            whole = false;
+            if (++bad >= 8) { s.stop = 'offline'; return; }
+            break;
+          }
+        }
+        await sleep(gap);
+      }
+      if (whole) s.names2.add(id);
+      if (s.names2.size % 50 === 0) await coverKeep(s);
     }
     const top = Object.entries(good).sort((a, b) => b[1] - a[1]).slice(0, 200);
     if (top.length) TN.put('tg_cover_good', Object.fromEntries(top));
@@ -1521,15 +1588,15 @@
   async function find(target, {signal, refresh, strict = true, onProgress, onPartial, onLate} = {}) {
     await libs();
     if (formsOn()) await TN.provider('tgforms').catch(() => null);
-    const key = (formsOn() ? 'fp:' : 'f:') + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
+    const key = (formsOn() ? 'fp2:' : 'f2:') + JSON.stringify([target.kind, target.aliases, target.year, target.season, target.episode, strict]);
     const queries = mergeQueries(M.planQueries(target, S), extraForms(target, target.aliases), S.max_queries);
     const cov = coverNew(key, target.aliases || [], (cands) => rank(cands, target, strict), (cd) => M.evaluate(fitted(cd, target), target, strict)[0] !== 'reject', refresh);
     cov.target = target; cov.onLate = onLate && ((rows, st) => { if (!(signal && signal.aborted)) onLate(rows, st); });
     if (target.kind === 'episode') cov.full = (w) => `${w} S${String(parseInt(target.season, 10)).padStart(2, '0')}E${String(parseInt(target.episode, 10)).padStart(2, '0')}`;
     else if (target.year) cov.full = (w) => w + ' ' + target.year;
     const askable = await bots.content(Infinity).catch(() => []);
-    // at once: the bots the viewer switched on and archived ones that brought files before; the list does not wait for the rest
-    const asked = askable.filter((b) => b.why !== 'archive' || b.hits).slice(0, S.bot_max);
+    // at once: the bots the viewer switched on and pool ones that brought files before; the list does not wait for the rest
+    const asked = askable.filter((b) => !inPool(b) || b.hits).slice(0, S.bot_max);
     const askBot = (b) => poolAsk(b, bots.queries(target, queries), {rank: buttonRank(target), autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
     cov.askBot = askBot;                         // the others, one by one in the background
     if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit.filter((r) => !candOff(r)); } }
@@ -1553,6 +1620,8 @@
       globalTasks.push(timed('global:' + q, () => searchGlobal(c, Api, q, S.per_query, signal, {until}).catch((e) => { failed++; throw e; })));
       for (const p of pins) chatTasks.push(timed('chat:' + (p.username || p.id), async () => floodRetry(async () => searchChat(c, Api, await resolve(p.id, p.username), q, S.per_chat), signal, until)));
     }
+    // 11.15.1 (owner): a page of the plain search is mostly talk; the first names are also asked for videos and files only
+    for (const q of queries.slice(0, 3)) for (const f of MEDIA) globalTasks.push(timed('media:' + q, () => searchGlobal(c, Api, q, 100, signal, {until}, f)));
     for (const q of queries.slice(0, S.saved_q)) chatTasks.push(timed('saved', () => floodRetry(() => searchChat(c, Api, 'me', q, S.per_chat), signal, until)));
     // global and per-chat requests interleaved, so a slow chat never holds back the global answers
     const tasks = [];
@@ -1655,7 +1724,7 @@
   // free text (sources.py find_free): every video file the search gives; S/E in the text must match exactly.
   // The place each wording stopped at is remembered (this visit), so freeMore() goes on from there.
   const freeState = new Map();                 // key -> {qs, states: [{cur, more}], seen: Set, want, show}
-  const freeKey = (q) => 'q:' + String(q).toLowerCase().trim();
+  const freeKey = (q) => 'q2:' + String(q).toLowerCase().trim();
   function freeFilter(st, q, cands) {
     const rows = [];
     for (const cd of cands) {
@@ -1665,8 +1734,8 @@
       withParsed(cd);
       if (!M.isVideoFile(cd) || cd.parsed.is_junk || cd.parsed.is_archive || cd.parsed.is_trailer) continue;
       if (!E.matches(st.want, cd.file, cd.caption)) continue;
-      if (st.want[0] !== null || st.want[1] !== null) { if (st.show && !E.mentions(st.show, cd.file, cd.caption)) continue; }
-      const [score] = M.bestTitleScore(cd.parsed.titles, [st.show || q]);
+      if (st.want[0] !== null || st.want[1] !== null) { if (st.show && ![st.show].concat(st.names).some((x) => E.mentions(x, cd.file, cd.caption))) continue; }
+      const [score] = M.bestTitleScore(cd.parsed.titles, [st.show || q].concat(st.names));
       cd.score = score * 50 + (cd.parsed.quality ? 5 : 0) + M.languageBonus(cd.parsed.langs, langPref());
       rows.push(cd);
     }
@@ -1676,36 +1745,73 @@
   // 11.6.0: no look-behind (iOS 15 / macOS 12 WebKit throws on it: this file did not load) - the edge before is group 1, kept
   const SE_WORDS = new RegExp('(^|[^\\p{L}\\p{N}])(?:s\\d{1,2}[\\s._-]*e(?:p(?:isode)?)?[\\s._-]*\\d{1,3}|\\d{1,2}x\\d{1,3}|(?:season|episode|ep\\.?)[\\s._-]*\\d{1,3}|[se]\\d{1,3}' +
     '|(?:עונה|פרק|ע|פ)[\\s\'"׳._-]*\\d{1,3}|(?:сезон|сери[яийю]|эпизод)[\\s._-]*\\d{1,3}|\\d{1,3}[\\s-]*(?:й|ой|я|ая)?[\\s-]*(?:сезон[а-яё]*|сери[яийю]|эпизод))(?![\\p{L}\\p{N}])', 'giu');
-  function freeStart(q, apart) {
+  // 11.15.1 (owner): what was typed is searched under the title's other names too (Hebrew, English, Russian, original): most
+  // files carry the English name, so a Hebrew search found few. No key, no such title or a slow answer: only the typed words
+  async function otherNames(show) {
+    if (!show || !TN.hasTmdbKey()) return [];
+    const bare = show.replace(/[\s(]+(?:19|20)\d{2}\)?$/, '').trim() || show;
+    const work = (async () => {
+      const r = await TN.tmdb('/search/multi', {query: bare, include_adult: 'false'});
+      const l = ((r && r.results) || []).filter((x) => x && /^(movie|tv)$/.test(x.media_type));
+      const like = (x) => [x.title, x.name, x.original_title, x.original_name].some((n) => n && M.titleSimilarity(bare, n) >= 0.9);
+      const x = l.find(like) || (l.length === 1 ? l[0] : null);
+      if (!x) return [];
+      const k = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), had = new Set([k(bare), k(show)]);
+      return (await targetFor({type: x.media_type, id: x.id, title: bare})).aliases.filter((n) => k(n).length > 1 && !had.has(k(n)) && had.add(k(n))).slice(0, S.names);
+    })().catch(() => []);
+    return Promise.race([work, sleep(4000).then(() => [])]);
+  }
+  // 'A | B' (several titles chosen in "did you mean", meant.js): the first is the text, the others are searched beside it
+  const partsOf = (q) => String(q).split(/\s\|\s/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+  // every name to search beside the text; more = a promise of titles the AI read out of it
+  async function namesFor(q, more) {
+    const p = partsOf(q), show = freeStart(p[0] || q, true).show || q;
+    const own = await otherNames(show);
+    let extra = p.slice(1);
+    if (!extra.length && !own.length && more) extra = (await Promise.race([Promise.resolve(more).catch(() => []), sleep(6000).then(() => [])])) || [];
+    const of = extra.length ? await Promise.all(extra.map((x) => otherNames(x).then((l) => [x].concat(l.slice(0, 2))))) : [];
+    const had = new Set([show.toLowerCase()]), all = own.slice(0, extra.length ? 2 : S.names).concat(...of).filter((x) => !had.has(x.toLowerCase()) && had.add(x.toLowerCase())).slice(0, 8);
+    all.beside = extra.length > 0; all.read = extra.length > 0 && p.length < 2;
+    return all;
+  }
+  function freeStart(q, apart, names) {
+    const key = freeKey(q);
+    q = partsOf(q)[0] || q;
     const want = E.wanted(q);
     // 11.6.0: every season / episode wording E.wanted reads leaves the show name ("Season 2 Episode 4", "ep 3",
     // "ע2 פ3", "сезон 2 серия 3" stayed in it, and the files had to carry those words to pass E.mentions)
     const show = want[0] !== null || want[1] !== null ? q.replace(SE_WORDS, '$1 ').replace(/\s+/g, ' ').trim() : q.trim();
     const qs = [q];
     if (show && show !== q) qs.push(show);
-    const st = {qs, states: qs.map(() => ({cur: null, more: true})), seen: new Set(), want, show, rest: []};
+    const ep = want[0] !== null && want[1] !== null ? ' S' + String(want[0]).padStart(2, '0') + 'E' + String(want[1]).padStart(2, '0') : '';
+    const asks = qs.map((x) => ({q: x})), more = names || [];
+    for (const x of [show || q].concat(more).slice(0, 5)) for (const f of MEDIA) asks.push({q: x + (x === show || x === q ? '' : ep), f});
+    const st = {asks, names: more, states: asks.map(() => ({cur: null, more: true})), seen: new Set(), want, show, rest: []};
     if (apart) return st;
-    freeState.set(freeKey(q), st);
+    freeState.set(key, st);
     while (freeState.size > 20) freeState.delete(freeState.keys().next().value);
     return st;
   }
   async function freeRun(q, st, limit, signal) {
     const {c, Api} = await client();
-    const lists = await pool(st.qs.map((x, i) => () => (st.states[i].more ? searchGlobal(c, Api, x, limit, signal, st.states[i]).catch((e) => { st.failed = (st.failed || 0) + 1; throw e; }) : [])), 2);
+    const lists = await pool(st.asks.map((x, i) => () => (st.states[i].more ? searchGlobal(c, Api, x.q, limit, signal, st.states[i], x.f).catch((e) => { if (!x.f) st.failed = (st.failed || 0) + 1; throw e; }) : [])), 3);
     return freeFilter(st, q, lists.flat());
   }
   // ask: the viewer sent this text (not one typed so far): the bots are asked for it too, in the background
-  async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate} = {}) {
+  async function free(q, {signal, limit = 60, refresh = false, ask = false, onLate, names: more} = {}) {
     await libs();
     const key = freeKey(q);
-    const fit = freeStart(q, true);
-    const cov = coverNew(key, [fit.show || q], (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
+    const names = await namesFor(q, more), text = partsOf(q)[0] || q;
+    const fit = freeStart(q, true, names);
+    // (names the AI read out of the text are asked in every chat before the text itself, which is probably not a name)
+    const cov = coverNew(key, names.read ? names.concat(fit.show) : [fit.show].concat(names), (cands) => { fit.seen.clear(); return freeFilter(fit, q, cands).map(slim); },
       (cd) => { fit.seen.clear(); return freeFilter(fit, q, [cd]).length > 0; }, refresh);
-    if (fit.show && fit.show !== q) cov.full = () => q;
+    cov.every = names.beside;
+    if (fit.show !== text) cov.full = (w) => (w === fit.show ? text : w + ' ' + text.replace(fit.show, '').trim());
     cov.onLate = onLate;
-    if (ask) cov.askBot = (b) => poolAsk(b, [q], {autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
+    if (ask) cov.askBot = (b) => poolAsk(b, (names.beside ? (names.read ? [] : [text]).concat(names) : [text].concat(names.filter((x) => scriptOf(x) !== scriptOf(text)))).slice(0, 2), {autojoin: bots.autojoin(), timeout: S.bot_timeout, speed: bots._speed || 1});
     if (!refresh) { const hit = await cacheGet(key); if (hit) { coverStart(cov, hit); return hit.filter((r) => !candOff(r)); } }
-    const st = freeStart(q), rows = await freeRun(q, st, limit, signal);
+    const st = freeStart(q, false, names), rows = await freeRun(q, st, limit, signal);
     st.rest = rows.slice(limit);                 // found already, shown by freeMore (they were lost)
     const out = rows.slice(0, limit).map(slim);
     if (!(signal && signal.aborted) && !st.failed) await cachePut(key, out);
@@ -1720,7 +1826,7 @@
     await libs();
     let st = freeState.get(freeKey(q));
     if (!st) {
-      st = freeStart(q);
+      st = freeStart(q, false, await namesFor(q));
       st.rest = await freeRun(q, st, limit, signal);
     }
     for (const r of have) st.seen.add(r.chat_id + ':' + r.msg_id);
@@ -1840,17 +1946,21 @@
     const rest = (ctx.rows || []).slice((ctx.rows || []).indexOf(r) + 1).filter((x) => x && x !== r && x.msg_id);
     const alt = rest.length ? () => play(rest[0], title, Object.assign({}, ctx, {tries: (ctx.tries || 0) + 1})) : null;
     noteRecent(r);
-    const ep = d.episode !== null ? {season: d.season === null ? 1 : Number(d.season), episode: Number(d.episode)} : {};
+    const ep = ctx.ep ? {season: ctx.ep.season, episode: ctx.ep.episode} : d.episode !== null ? {season: d.season === null ? 1 : Number(d.season), episode: Number(d.episode)} : {};
     return pl.open({
       tg: Object.assign({}, r, {peer: isJoin(r) ? r.chat_id : r.chat_username || r.chat_id, msg: r.msg_id}),
       title: label, mime: r.mime || '', size: r.size || 0, resumeKey: key,
-      sub: [d.episode !== null ? 'S' + String(ep.season).padStart(2, '0') + 'E' + String(ep.episode).padStart(2, '0') : '', r.chat_title || ''].filter(Boolean).join(' · '),
-      meta: Object.assign({type: d.episode !== null ? 'tv' : 'movie', title: d.title || label, year: d.year || undefined, release: r.file || ''}, ep, ctx.req || {}),
+      sub: [ep.episode !== undefined ? 'S' + String(ep.season).padStart(2, '0') + 'E' + String(ep.episode).padStart(2, '0') : '', r.chat_title || ''].filter(Boolean).join(' · '),
+      meta: Object.assign({type: ep.episode !== undefined ? 'tv' : 'movie', title: (ctx.ep && ctx.ep.title) || d.title || label, year: d.year || undefined, release: r.file || ''}, ep, ctx.req || {}),
       history: {key, label, thumb: '', plot: [r.chat_title, r.size ? sizeText(r.size) : ''].filter(Boolean).join(' · '), play: kodiPlay(r)},
       back: ctx.back || (() => { if (TN.closeModal) TN.closeModal(); }),
       alt, autoAlt: false,
       // the player opens the next request through the sources service: the row travels inside it (sources() below)
-      next: d.episode !== null ? async () => {
+      // 11.15: an episode opened from a channel shown as a series: the next one of that series (tgshelf.js)
+      next: ctx.nextOf ? async () => {
+        const n = ctx.nextOf();
+        return n ? {type: 'tv', title: n.title, season: n.season, episode: n.episode, resumeKey: histKey(n.row), tgRow: n.row, open: n.play} : null;
+      } : d.episode !== null ? async () => {
         const n = await nextInChat(r).catch(() => null);
         if (!n) return null;
         const nd = describe(n);
@@ -1904,12 +2014,13 @@
     const kind = req.type === 'tv' || req.season ? 'episode' : 'movie';
     const t = {kind, aliases: [...new Set([req.title].concat(req.alts || []).filter(Boolean))].slice(0, 8), year: req.year, season: req.season, episode: req.episode, runtime: 0, total_seasons: 1};
     if (req.id && TN.hasTmdbKey()) {
+      const more = ['ar', 'es'].filter((l) => TN.settings.get('tg_lang_' + l, false) === true), langs = ['he', 'ru', 'en'].concat(more);      // 11.15: extra search languages (Telegram settings)
       try {
         const m = req.type === 'tv' ? 'tv' : 'movie';
         const d = await TN.tmdb(`/${m}/${req.id}`, {append_to_response: 'translations'});
         const names = [d.title || d.name, d.original_title || d.original_name];
         for (const tr of (d.translations && d.translations.translations) || []) {
-          if (['he', 'ru', 'en'].includes(tr.iso_639_1)) names.push((tr.data || {}).title || (tr.data || {}).name);
+          if (langs.includes(tr.iso_639_1)) names.push((tr.data || {}).title || (tr.data || {}).name);
         }
         // 6.7.1: the core names (title, TMDb title, original, he/ru/en) first, the alternative titles last
         t.aliases = [...new Set([req.title].concat(names, req.alts || []).filter(Boolean))];
@@ -1922,11 +2033,12 @@
   }
   TN.registerProvider('tgsearch', {
     kinds: ['search', 'source'], label: TN.t('tgs_label'),
-    async search(q, {signal, limit = 40} = {}) {
+    // onLate(items): the whole list again, each time the background sweep of every chat (and, with ask, the bots) found more
+    async search(q, {signal, limit = 40, onLate, ask, names} = {}) {
       if (!q || !(await loggedIn())) return [];
-      const rows = await free(q, {signal, limit});
-      return rows.map((r) => ({title: r.file, sub: noEngine(r) ? [TN.t('tgs_noformat_s'), rowSub(r)].filter(Boolean).join(' · ') : rowSub(r), img: '', kind: 'tg', score: r.score, tg: r,
+      const items = (rows) => rows.map((r) => ({title: r.file, sub: noEngine(r) ? [TN.t('tgs_noformat_s'), rowSub(r)].filter(Boolean).join(' · ') : rowSub(r), img: '', kind: 'tg', score: r.score, tg: r,
         noplay: noEngine(r) ? 'format' : '', open: () => play(r, '', {rows})}));
+      return items(await free(q, {signal, limit, ask, names, onLate: onLate ? (rows) => { if (rows) onLate(items(rows)); } : undefined}));
     },
     // onLate(rows | null, status): the whole list again when the background sweep added files; null = the sweep ended
     async sources(req, {signal, onPartial, onLate} = {}) {
@@ -1934,19 +2046,29 @@
       if (!(await loggedIn())) { const e = new Error('TG_NO_LOGIN'); e.code = 'TG_NO_LOGIN'; throw e; }
       const SP = await TN.provider('sources').catch(() => null);
       const toRows = (rows) => rows.map((r) => (r.link ? Object.assign({quality: r.quality, lang: (r.langs || []).join(','), size: r.size}, linkRow(r, SP), {tglink: r}) : Object.assign({label: r.file, quality: r.quality, lang: (r.langs || []).join(','), size: r.size},
-        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})})));
+        r.drive ? driveRow(r) : {tg: r, open: () => play(r, req.title, {req, rows})}, r.tagged ? {tagged: true} : {})));
       // "next episode" of a file played straight from a chat: the row is already known
       let rows;
+      // 11.15: the files tied to this title come first, whatever the search says (tgshelf.js); the /tag replies written in
+      // Telegram are read beside the search and waited for 2.5 s after it
+      const Sh = req.tgRow ? null : await TN.load('tgshelf').then(() => self.TNShelf || null, () => null);
+      let mine = Sh ? await Sh.tagged(req).catch(() => []) : [];
+      const mix = (l) => (Sh ? Sh.mix(mine, l) : l);
+      const told = Sh ? Sh.readTags(req).then((l) => { mine = mine.concat(l); }).catch(() => {}) : null;
+      if (mine.length && onPartial) onPartial(toRows(mix([])));
       try {
-        rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(part)) : null,
-          onLate: onLate ? (late, st) => onLate(late && toRows(late), st) : null});
+        rows = req.tgRow ? [req.tgRow] : await find(Object.assign(await targetFor(req), {req: {id: req.id, title: req.title, season: req.season, episode: req.episode}}), {signal, onPartial: onPartial ? (part) => onPartial(toRows(mix(part))) : null,
+          onLate: onLate ? (late, st) => onLate(late && toRows(mix(late)), st) : null});
       } catch (e) {
         const m = errCode(e);
         if (/TG_NO_LOGIN/.test(m)) { const x = new Error('TG_NO_LOGIN'); x.code = 'TG_NO_LOGIN'; throw x; }
         const code = /TG_OTHER_TAB/.test(m) ? 'SKIP_TG_OTHER_TAB' : /TG_OFFLINE/.test(m) ? 'SKIP_TG_OFFLINE' : /TG_LOGIN_RUNNING/.test(m) ? 'SKIP_TG_LOGIN_RUNNING' : '';
         if (code) { const x = new Error(code); x.code = code; throw x; }
-        throw e;
+        if (!mine.length) throw e;                // a tied file is still a link when the search itself failed
+        rows = [];
       }
+      if (told) await Promise.race([told, sleep(2500)]);
+      rows = mix(rows);
       // nothing found and every query was refused (flood / time): said as a skip with its reason, not an empty answer
       const sk = rows.skipped || [];
       if (!rows.length && sk.length && rows.queries && sk.filter((x) => /^global:/.test(x.where)).length >= rows.queries) {
@@ -1959,7 +2081,7 @@
     // for telegram.js / tgplay / the player
     toCand, message, peer, resolve, chatVideos, find, free, freeMore, freeHasMore, aiTitles, geminiKey, bots, play, rowSub, sizeText, targetFor,
     rememberEntities, allDialogs, entityId, markedId, tme, linkInfo, parseJoin, join, hush, seen, quiet, pinnedChats, stateOf, histKey, kodiPlay, tgLink, noEngine,
-    botMay, codeOk, known, leads: leadList, _leads: LEADS, coverage, coverText, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
+    botMay, codeOk, known, leads: leadList, _leads: LEADS, coverage, coverText, showCover, _cover: COVER, _pace: PACE, pace, guarded, pressOk, isPick, inArchive, poolSee, poolWhy, forget, poolSrc: () => poolGet().src, POOL_TTL,
     nextInChat, openHistory, isVideoCand, describe, linkCands, linkRow,
     planQueries: (t) => (M ? mergeQueries(M.planQueries(t, S), extraForms(t, t.aliases), S.max_queries) : []), libs, extraForms, floodRetry, _S: S,
   });

@@ -366,7 +366,7 @@
     const f = document.createElement('form');
     f.className = 'hubform cat-form';
     f.setAttribute('role', 'search');
-    f.innerHTML = `<input type="search" dir="auto" enterkeyhint="search" class="input" autocomplete="off" aria-label="${esc(t('cat_search'))}" placeholder="${esc(t('cat_q', t(m === 'movie' ? 'cat_movies' : 'cat_series')))}">` +
+    f.innerHTML = `<input type="search" data-sug="${m === 'movie' ? 'movie' : 'tv'}" dir="auto" enterkeyhint="search" class="input" autocomplete="off" aria-label="${esc(t('cat_search'))}" placeholder="${esc(t('cat_q', t(m === 'movie' ? 'cat_movies' : 'cat_series')))}">` +
                   `<button class="btn">${esc(t('cat_search'))}</button>`;
     const inp = f.querySelector('input');
     inp.value = q || '';

@@ -158,7 +158,7 @@
         if (a.fail) { map[ti.i] = 'x'; if (++fails >= 6) run.limited = true; return; }      // it stopped answering: leave it alone
         fails = 0;
         ms.push(a.ms);
-        ti.rows = ((a.j && a.j.streams) || []).filter((s) => s && (s.url || /^[a-f0-9]{40}$/i.test(str(s.infoHash)))).map((s) => rowOf(s, P));
+        ti.rows = ((a.j && a.j.streams) || []).filter((s) => s && !(P.actionStream && P.actionStream(s)) && (s.url || /^[a-f0-9]{40}$/i.test(str(s.infoHash)))).map((s) => rowOf(s, P));
         map[ti.i] = ti.rows.length ? '1' : '0';
         if (ti.rows.length) per.push(ti.rows.length);
         ti.rows.forEach((r) => all.push(r));

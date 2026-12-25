@@ -59,7 +59,7 @@ S.bestRows([], '', 0, 0);
 }
 {
   const src = rd('sources.js');
-  ok(/const hePool = ar\.one \? ar\.top \|\| \[\] : cardPool;/.test(src) && /const heBest = heCardPick\(hePool, usable\);\s*\n\s*const best = heBest \|\| \(/.test(src), 'the card: the Hebrew rule first, the old choice when none qualifies');
+  ok(/const hePool = ar\.one \? ar\.top \|\| \[\] : cardPool;/.test(src) && /const heBest = heCardPick\(hePool, usable\);\s*\n\s*const best = (?:hePool\.find\(\(r\) => r\.tagged && usable\(r\)\) \|\| )?heBest \|\| \(/.test(src), 'the card: the Hebrew rule first, the old choice when none qualifies');
   ok(/cardPool = bestRowsNow\.concat\(rest\.filter/.test(src), 'the pool: the rows on the screen first, then the ones behind "show more"');
   ok(/const early = heWait\.length \? null : heBest \? \(heBest\.probe && heBest\.probe\.ok === true \? heBest : null\) : shown\.find/.test(src), 'automatic play follows the card (11.14.1: not while it waits on a check)');
   ok(src.indexOf('// 11.14.0') > 0, 'the change is marked');
