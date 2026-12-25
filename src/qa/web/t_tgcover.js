@@ -138,6 +138,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   worded.length = 0;
   await S.search('Parasite | Memories'); await until(ended);
   ok(cnt('Parasite') >= 990 && cnt('Memories') >= 990, 'several chosen names: ' + [cnt('Parasite'), cnt('Memories')]);
+  // 11.15.2: "what have I got": the number of files that carry the name, of that year
+  ok(await S.have(['Other Film'], 2001) > 0 && await S.have(['Other Film'], 1990) === 0 && await S.have(['סרט אחר', 'Other Film'], 2001) > 0 && await S.have(['Missing Name'], 2001) === 0, 'which titles are in the account');
   globalFail = true;
   await S.find(Object.assign({}, target, {year: 2017}));
   ok(S.coverage().failed > 0, 'a refused global query is reported');

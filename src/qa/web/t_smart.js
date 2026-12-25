@@ -23,6 +23,21 @@ is('комедии 90-х', 'genres from to', 'comedy|1990|1999');
 is('фильмы с Том Хэнкс', 'names', 'Том Хэнкс');
 is('סדרות דומות לפאודה', 'like type', 'פאודה|tv');
 is('movies like Inception', 'like', 'Inception');
+// 11.15.2
+is("כל סרטי ג'יימס בונד", 'saga', "ג'יימס בונד");
+is('סרטי הארי פוטר לפי הסדר', 'saga', 'הארי פוטר');
+is('all the Rocky movies', 'saga', 'Rocky');
+is('סדרות של נטפליקס', 'service type rest', 'netflix|tv|');
+is('סרטי מארוול', 'studio saga', 'marvel|');
+is('קומדיות בנטפליקס בלי רומנטי', 'genres not service rest', 'comedy|romance|netflix|');
+is('סרטי אימה דירוג מעל 7', 'genres rate rest', 'horror|7|');
+is('סדרות הכי נצפות השבוע', 'trend type rest', 'true|tv|');
+is('מי שיחק בסרט טיטאניק', 'who', 'טיטאניק');
+is('cast of Friends', 'who', 'Friends');
+for (const q of ['Netflix', 'Marvel', 'All the Money in the World', 'All About Eve', 'Not Okay', 'לא קל', 'No Country for Old Men']) { const w = C.parse(q); ok(w.rest === q && !w.saga && !w.who && !w.not.length && !w.service && !w.studio, 'an ordinary name is left alone: ' + q); }
+{ const R = [{media: 'movie', genres: [35, 18], rating: 8}, {media: 'movie', genres: [35], rating: 5}, {media: 'movie', genres: [18, 27], rating: 7}, {media: 'tv', genres: [9648], rating: 7}, {media: 'movie', genres: [27], rating: 6}];
+  ok(C.facets(R, {}).map((x) => x.join(':')).join() === 'comedy:2,horror:2,drama:2', 'what the rows can be narrowed by ' + C.facets(R, {}));
+  ok(C.keep(R, {not: ['horror']}).length === 3 && C.keep(R, {rate: 7}).length === 3, 'without a genre, from a rating up'); }
 // names stay names
 for (const q of ['Dune 2021', 'Like Crazy', 'מלחמת הכוכבים', 'The Crown', 'Gone with the Wind', 'הילדה עם קעקוע הדרקון', 'בית הנייר', 'Lord of the Rings', 'ואדים']) { const w = C.parse(q); ok(w.rest === q && !w.cue && !w.like && !w.n, 'an ordinary name is left alone: ' + q + ' ' + JSON.stringify(w)); }
 const H = {id: 1, name: 'Tom Hanks', popularity: 50, known_for: [{}]};
@@ -61,6 +76,11 @@ function tmdb(u) {
   if (p === '/search/multi') return {results: M.concat([FAUDA]).filter((x) => [x.title, x.name, x.original_name].some((s) => s && s.includes(q))).concat(people().map((x) => Object.assign({media_type: 'person'}, x)))};
   if (p === '/search/keyword') return {results: [{id: 4344, name: q}]};
   if (/^\/search\/(movie|tv)$/.test(p)) return {results: M.filter((x) => x.title.includes(q) || (q === 'Groundhog Day' && x.id === 137))};
+  if (p === '/search/collection') return {results: /הארי/.test(q) ? [{id: 1241, name: 'הארי פוטר - האוסף'}] : []};
+  if (p === '/collection/1241') return {name: 'הארי פוטר - האוסף', parts: [cr(672, 'הארי פוטר 2', '2002-11-13', [12, 14], ''), cr(671, 'הארי פוטר 1', '2001-11-16', [12, 14], ''), cr(673, 'הארי פוטר 3', '2004-05-31', [12, 14], '')]};
+  if (p === '/watch/providers/movie') return {results: [{provider_id: 8, provider_name: 'Netflix'}]};
+  if (p === '/tv/600/aggregate_credits') return {cast: [{id: 31, name: 'Tom Hanks', profile_path: '/h.jpg', roles: [{character: 'דורון'}]}, {id: 5344, name: 'Meg Ryan', roles: [{character: 'שירין'}]}], crew: []};
+  if (/^\/trending\/tv\/week/.test(p)) return {results: u.searchParams.get('page') === '1' ? [FAUDA, SHOW] : []};
   let m = /^\/person\/(\d+)(\/combined_credits)?$/.exec(p);
   if (m) return m[2] ? CREDITS[m[1]] : PEOPLE[m[1]];
   if (/^\/discover\/movie/.test(p)) return {results: u.searchParams.get('page') === '1' ? M.slice(0, 3) : []};
@@ -82,7 +102,7 @@ const srv = http.createServer((q, r) => {
   try { b = await pw.chromium.launch(process.env.CHROME_BIN ? {executablePath: process.env.CHROME_BIN} : {}); } catch (e) { console.log('t_smart: browser part SKIPPED (no Chromium)'); return done(); }
   await Promise.all([['phone', 390, 844], ['tv', 1280, 720]].map(async ([name, width, height]) => {
     const phone = name === 'phone', cx = await b.newContext({viewport: {width, height}, serviceWorkers: 'block', bypassCSP: true, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce'});
-    await cx.addInitScript((sh) => { if (!localStorage.getItem('bn_cfg')) { localStorage.setItem('bn_cfg', JSON.stringify({lang: 'he', tmdb: '0'.repeat(32), shell: sh})); localStorage.setItem('bn_fit_offer', '1'); } }, name);
+    await cx.addInitScript((sh) => { if (!localStorage.getItem('bn_cfg')) { localStorage.setItem('bn_cfg', JSON.stringify({lang: 'he', tmdb: '0'.repeat(32), shell: sh})); localStorage.setItem('bn_fit_offer', '1'); localStorage.setItem('bn_player_resume', JSON.stringify({'movie:13': {t: 100, d: 100, at: 1}})); } }, name);
     const pg = await cx.newPage(), errs = [], at = (m) => name + ': ' + m, J = (o) => ({body: JSON.stringify(o), contentType: 'application/json', headers: {'access-control-allow-origin': '*'}});
     pg.setDefaultTimeout(8000);
     pg.on('pageerror', (e) => errs.push(String(e)));
@@ -146,6 +166,38 @@ const srv = http.createServer((q, r) => {
       await search('סדרות דומות לפאודה');
       await pg.waitForFunction(() => /דומים ל/.test((document.querySelector('.sm h2') || {}).textContent || ''));
       ok((await cards()).join() === 'אחים לנשק', at('like a series'));
+      ok(await pg.evaluate(() => window.__ai) === 0, at('all of it with no AI'));
+      // ---- 11.15.2: a series of films in order, a service, the week, who is in it
+      await search('כל סרטי הארי פוטר');
+      await pg.waitForFunction(() => /לפי הסדר/.test((document.querySelector('.sm h2') || {}).textContent || ''));
+      ok((await cards()).join() === 'הארי פוטר 1,הארי פוטר 2,הארי פוטר 3', at('all of them in order ' + await cards()));
+      await shot('saga');
+      calls.length = 0;
+      await search('קומדיות בנטפליקס בלי רומנטי דירוג מעל 7');
+      await pg.waitForFunction(() => /לפי מה שביקשת/.test((document.querySelector('.sm h2') || {}).textContent || ''));
+      ok(calls.some((c) => /discover\/movie/.test(c) && /with_watch_providers=8/.test(c) && /watch_region=IL/.test(c) && /without_genres=10749/.test(c) && /vote_average.gte=7/.test(c)), at('a service, without a genre, a rating ' + calls.filter((c) => /discover/.test(c)).slice(0, 1)));
+      await shot('service');
+      await search('סדרות הכי נצפות השבוע');
+      await pg.waitForFunction(() => /נצפים השבוע/.test((document.querySelector('.sm h2') || {}).textContent || ''));
+      ok((await cards()).join() === 'פאודה,אחים לנשק', at('the week'));
+      await search('מי שיחק בפאודה');
+      await pg.waitForFunction(() => /מי משתתף/.test((document.querySelector('.sm h2') || {}).textContent || ''));
+      ok((await pg.$$eval('.sm .card', (l) => l.map((x) => x.textContent).join())).includes('דורון'), at('the cast with their parts'));
+      await shot('cast');
+      await pg.locator('.sm .card').first().click();
+      await pg.waitForSelector('.sm_head');
+      ok((await cards()).length === 7, at('a press on an actor: everything they made'));
+      // ---- narrowing, seen, what is in Telegram
+      ok(await pg.$$eval('.sm .hub_tcard .badge', (l) => l.map((x) => x.textContent + x.parentNode.querySelector('.t').textContent).join()) === 'נצפהפורסט גאמפ', at('what was seen is marked'));
+      await chip('עוד לא ראיתי');
+      ok(!(await cards()).includes('פורסט גאמפ') && (await cards()).length === 6, at('only what was not seen'));
+      await chip('קומדיה (');
+      ok((await cards()).join() === 'יש לך הודעה,נדודי שינה בסיאטל', at('narrowed by a press ' + await cards()));
+      await pg.evaluate(async () => { const S = await TN.provider('tgsearch'); S.have = async (names) => (names[0] === 'יש לך הודעה' ? 2 : 0); });
+      await chip('יש לי בטלגרם');
+      await pg.waitForFunction(() => /נמצאו 1 מתוך 2/.test(document.querySelector('.sm').textContent));
+      ok(await pg.$$eval('.sm .hub_nf', (l) => l.map((x) => x.parentNode.querySelector('.t').textContent).join()) === 'יש לך הודעה', at('what is in Telegram is marked'));
+      await shot('tools');
       ok(await pg.evaluate(() => window.__ai) === 0, at('all of it with no AI'));
       // ---- a plot
       await search('אדם מתעורר כל בוקר באותו יום');

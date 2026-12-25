@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4651",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1371\nWaitTime: 1385\nComplete",
+    "pid": "4862",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1684\nWaitTime: 1687\nComplete",
     "log": ""
    }
   },
@@ -22,11 +22,11 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.15.1",
+    "web": "11.15.2",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.14.3-debug BNStream/11.14.3-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.15.1-debug BNStream/11.15.1-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -39,8 +39,8 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.15.1",
-    "got": "11.15.1"
+    "want": "11.15.2",
+    "got": "11.15.2"
    }
   },
   {
@@ -50,40 +50,40 @@
     "reason": null,
     "reachable": [
      3,
-     2,
-     5,
+     4,
      1,
-     4
+     5,
+     2
     ],
     "dcs": [
      [
       1,
       true,
-      911,
+      499,
       ""
      ],
      [
       2,
       true,
-      681,
+      853,
       ""
      ],
      [
       3,
       true,
-      558,
+      315,
       ""
      ],
      [
       4,
       true,
-      1219,
+      477,
       ""
      ],
      [
       5,
       true,
-      785,
+      759,
       ""
      ]
     ],
@@ -106,7 +106,7 @@
      [
       "tg",
       true,
-      "3,2,5,1,4"
+      "3,4,1,5,2"
      ]
     ]
    }
@@ -117,11 +117,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2407,
+    "connectMs": 2011,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2626
+    "ms": 2131
    }
   },
   {
@@ -138,7 +138,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-25 03:28:00",
+    "body": "2026-12-25 03:52:22",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -146,7 +146,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.4,
+    "time": 3.5,
     "native": false
    }
   },
@@ -163,12 +163,12 @@
      [
       "search",
       "hub",
-      516
+      602
      ],
      [
       "movies",
       "movies",
-      1352
+      883
      ],
      [
       "tv",
@@ -178,7 +178,7 @@
      [
       "live",
       "live",
-      3148
+      3099
      ],
      [
       "radio",
@@ -188,7 +188,7 @@
      [
       "youtube",
       "youtube",
-      1595
+      1582
      ],
      [
       "telegram",
@@ -223,7 +223,7 @@
      [
       "hub",
       "hub",
-      516
+      602
      ],
      [
       "find",
@@ -283,7 +283,7 @@
      [
       "status",
       "status",
-      1169
+      1168
      ],
      [
       "stats",
