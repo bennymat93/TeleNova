@@ -2238,8 +2238,15 @@ const HOME = {
     recent.forEach((q) => { const b = labelButton('chip', 'searchhist', q, () => doSearch(q)); b.dir = 'auto'; sc.append(b); });
   },
   telegram(root) {
-    const pins = get('tg_pins', []);
-    if (!get('tg_session', '') || !Array.isArray(pins) || !pins.length) return;
+    const pins = get('tg_pins', []), sh = (get('tg_shelf', null) || {}).items;
+    if (!get('tg_session', '')) return;
+    // 11.15: channels, folders and series the viewer put on Home (tgshelf.js)
+    if (sh && Object.keys(sh).some((k) => /^[scfl]:/.test(k))) {
+      const slot = document.createElement('div');
+      root.append(slot);
+      provider('tgshelf').then((S) => { if (S && slot.isConnected) S.homeRows(slot); }).catch(() => {});
+    }
+    if (!Array.isArray(pins) || !pins.length) return;
     const sc = row(N('m_telegram'), {into: root, shape: 'square', more: '#/telegram'});
     pins.slice(0, 20).forEach((p) => { if (p && p.id) sc.append(card('', String(p.title || p.username || p.id), p.username ? '@' + p.username : '', null, 'square', '', {href: '#/telegram/' + new URLSearchParams({v: 'chat', c: String(p.id)}), key: 'tg:' + p.id})); });
   },
@@ -2252,6 +2259,15 @@ const HOME = {
       if (!M || typeof M.homeSources !== 'function' || !slot.isConnected) return;
       M.homeSources().slice(0, 12).forEach((s) => {
         const live = s.type === 'm3u';
+        // 11.15: a Stremio add-on: a row for each catalog that opens (it used to be the first one only)
+        if (s.type === 'stremio' && M.homeCats) {
+          const own = document.createElement('div');
+          slot.append(own);
+          M.homeCats(s).then((cats) => cats.forEach((cat) => row(String(s.name || s.type) + (cats.length > 1 ? ' · ' + String(cat.name || cat.id) : ''), {into: own, more: '#/settings/sources', load: async (sc) => {
+            (await M.homeItems(s, {cat})).forEach((x) => sc.append(card(x.img || '', x.title, '', x.open, x.kind === 'live' || !x.img ? 'wide' : '', '', {key: x.key})));
+          }}))).catch(() => {});
+          return;
+        }
         row(String(s.name || s.type), {into: slot, shape: live ? 'wide' : '', more: '#/settings/sources', load: async (sc) => {
           (await M.homeItems(s)).forEach((x) => sc.append(card(x.img || '', x.title, x.kind === 'radio' ? N('hr_radio') : '', x.open,
             x.kind === 'radio' ? 'square' : x.kind === 'live' || !x.img ? 'wide' : '', '', {key: 'ms:' + s.id + ':' + (x.url || x.title)})));
@@ -3498,15 +3514,15 @@ function drawSug(rows, typed) {
   lb.id = 'sug_list';
   lb.setAttribute('role', 'listbox');
   lb.setAttribute('aria-label', N('nav_search'));
-  rows.forEach(([q, src], i) => {
+  rows.forEach(([q, src, sub], i) => {
     const row1 = document.createElement('div');
     row1.className = 'sugrow';
     row1.setAttribute('role', 'presentation');
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'sugitem'; b.dir = 'auto'; b.id = 'sug_' + i; b.tabIndex = -1;
+    b.type = 'button'; b.className = 'sugitem'; b.id = 'sug_' + i; b.tabIndex = -1;
     b.setAttribute('role', 'option'); b.setAttribute('aria-selected', 'false');
     b.setAttribute('data-q', q); b.setAttribute('data-src', src || '');
-    b.innerHTML = icon(src === 'history' ? 'searchhist' : 'search') + '<span>' + esc(q) + '</span>';
+    b.innerHTML = icon(src === 'history' ? 'searchhist' : 'search') + '<span dir="auto">' + esc(q) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '');
     b.onclick = () => doSearch(q);
     row1.append(b);
     if (src === 'history') {
@@ -3528,35 +3544,39 @@ function drawSug(rows, typed) {
   sugAt = -1;
   qEl.removeAttribute('aria-activedescendant');
 }
-// 6.7.1: the request of the previous keystroke is aborted (not only ignored) and answers are kept 10 minutes per
+// 6.7.1: a late answer of an earlier keystroke is ignored and answers are kept 10 minutes per
 // typed text and language, so typing back or refocusing shows the suggestions without a new request
+let sugLib = null;
+const suggestLib = () => sugLib || (sugLib = loadScript('suggest.js').then(() => self.TNSuggest, (e) => { sugLib = null; throw e; }));
+// every other search box (a form's search field) gets its suggestions at its first focus
+document.addEventListener('focusin', (e) => {
+  const i = e.target;
+  if (!i || i.tagName !== 'INPUT' || i.type !== 'search' || i === qEl || i._sug || !i.closest('form')) return;
+  const typed = () => { i._sugTyped = true; };
+  i.addEventListener('input', typed, {once: true});
+  suggestLib().then((L) => L.attach(i)).catch(() => {});
+});
 function refreshSug() {
   const text = qEl.value, typed = store.clean(text), mine = store.match(store.searches(), text);
   clearTimeout(sugTimer);
   const seq = ++sugSeq;
-  if (refreshSug.ctl) { try { refreshSug.ctl.abort(); } catch (e) { /* done */ } refreshSug.ctl = null; }
   const cache = refreshSug.cache || (refreshSug.cache = new Map());
   const ck = tmdbLang() + '|' + typed.toLowerCase();
+  const withTitles = (l) => store.mergeSuggest(mine.slice(0, 4), l.map((x) => x.name), text).map(([q, src]) => [q, src, src === 'title' ? (l.find((x) => x.name === q) || {}).sub : '']);
   const hit = cache.get(ck);
-  if (hit && Date.now() - hit.t < 600000) { drawSug(store.mergeSuggest(mine, store.titlesOf(hit.v, text), text), typed); return; }
+  if (hit && Date.now() - hit.t < 600000) { drawSug(withTitles(hit.v), typed); return; }
   drawSug(store.mergeSuggest(mine, [], text), typed);
-  if (Array.from(typed).length < 2 || !tmdbKey()) return;
+  if (Array.from(typed).length < 2) return;
   sugTimer = setTimeout(() => {
-    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    refreshSug.ctl = ctl;
-    const key = tmdbKey(), bearer = key.length > 40;
-    const qs = new URLSearchParams({language: tmdbLang(), query: typed, include_adult: 'false'});
-    if (!bearer) qs.set('api_key', key);
-    fetch('https://api.themoviedb.org/3/search/multi?' + qs, Object.assign({signal: ctl ? ctl.signal : undefined}, bearer ? {headers: {Authorization: 'Bearer ' + key}} : {}))
-      .then((r) => { if (!r.ok) throw new Error('TMDb ' + r.status); return r.json(); }).then((d) => {
-        const res = (d && d.results) || [];
-        cache.set(ck, {t: Date.now(), v: res});
-        if (cache.size > 60) cache.delete(cache.keys().next().value);
-        if (seq !== sugSeq || document.activeElement !== qEl) return;        // the viewer typed on, or moved away
-        const at = sugAt;
-        drawSug(store.mergeSuggest(mine, store.titlesOf(res, text), text), typed);
-        if (at >= 0) sugMark(at);
-      }).catch(() => {}).then(() => { if (refreshSug.ctl === ctl) refreshSug.ctl = null; });
+    // 11.15.1 (owner): suggest.js also finds a name that is typed roughly (its own answers are kept 10 minutes)
+    suggestLib().then((L) => L.titles(typed)).then((l) => {
+      cache.set(ck, {t: Date.now(), v: l});
+      if (cache.size > 60) cache.delete(cache.keys().next().value);
+      if (seq !== sugSeq || document.activeElement !== qEl) return;        // the viewer typed on, or moved away
+      const at = sugAt;
+      drawSug(withTitles(l), typed);
+      if (at >= 0) sugMark(at);
+    }).catch(() => {});
   }, 250);
 }
 qEl.addEventListener('focus', refreshSug);
@@ -3614,6 +3634,7 @@ const MODULES = {
   tglogin: {pages: ['tglogin'], kinds: []},                                     // WP-1
   matcher: {pages: [], kinds: []}, epmatch: {pages: [], kinds: []},             // WP-2 (libraries)
   tgforms: {pages: [], kinds: []}, tgsearch: {pages: [], kinds: ['search', 'source']}, telegram: {pages: ['telegram'], kinds: []},
+  tgshelf: {pages: ['shelf'], kinds: ['service']}, tglive: {pages: [], kinds: []},      // 11.15: a channel as a series, folders, tied files (#/shelf); live broadcasts
   tgplay: {pages: [], kinds: ['service']},                                      // WP-3
   catalog: {pages: ['movies', 'tv', 'catalog'], kinds: []},                     // WP-4
   linklist: {pages: [], kinds: []}, sources: {pages: [], kinds: ['service']}, player: {pages: [], kinds: ['service']}, rd: {pages: [], kinds: ['source', 'search']},     // WP-5
@@ -4052,7 +4073,7 @@ const TN = Object.freeze({
   },
   // 5.0 interface: icons, rows, hero, states, toasts, confirmation, context menu, the player stage
   trailer: openTrailer,                         // 11.2: (youtubeKey, title) -> our player, ad-free first (trailer.js)
-  icon, row, hero, state, toast, confirm: confirmBox, menu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
+  icon, row, hero, state, toast, confirm: confirmBox, menu, attachMenu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
   shell: () => shellName, input: () => inputMode, focus: (el) => focusEl(el), setTitle,
   // 11.15: the screen fit of this device (web/fit.js decide) and a fresh decision after a calibration change (fitcal.js)
   fit: () => fitRes, refit: () => { const was = shellName; applyCfg(); if (was !== shellName) emit('shell', shellName); return fitRes; }, fitName,

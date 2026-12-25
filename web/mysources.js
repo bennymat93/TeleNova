@@ -536,11 +536,25 @@
   function rowsOf(index, q, content, source) {
     return matchIndex(index, q, content).map((x) => (x.b ? {title: x.n, url: x.u, kind: x.k, source, dead: true, why: ['failed']} : {title: x.n, url: x.u, kind: x.k, source}));
   }
+  // 11.15: a stream row whose address does something when it is read (StreamGram's tag assistant writes a message to the
+  // account's Saved Messages): never listed, tested or played. The same rule as sources.js actionStream
+  const actionStream = (s) => !!s && (/^https?:\/\/[^?#]*\/tag\/(?:tt\d+|tmdb(?::|%3a)\d+)(?:(?::|%3a)\d+){0,2}\/?(?:[?#]|$)/i.test(str(s.url)) || /^streamgram-tag-assistant\b/i.test(str(s.behaviorHints && s.behaviorHints.filename)));
+  // 11.15: the catalogs of an add-on that open without asking anything (every one, not only the first), and the seasons /
+  // episodes of a /meta answer in order (season 0 = specials, last)
+  const CATS_MAX = 4;
+  function browseCats(j) {
+    return ((j && j.catalogs) || []).filter((c) => c && c.id && c.type && !((c.extra || []).some((e) => e && e.isRequired)) && !(c.extraRequired || []).length).slice(0, CATS_MAX);
+  }
+  function metaEpisodes(meta) {
+    const n = (v) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : null);
+    return ((meta && meta.videos) || []).filter((v) => v && v.id).map((v, i) => ({id: str(v.id), s: n(v.season) === null ? 1 : n(v.season), e: n(v.episode) === null ? (n(v.number) === null ? i + 1 : n(v.number)) : n(v.episode), title: str(v.title || v.name), img: str(v.thumbnail)}))
+      .sort((a, b) => (a.s === 0) - (b.s === 0) || a.s - b.s || a.e - b.e);
+  }
   // 7.1: a Stremio meta + its /stream answer -> playable rows (direct urls only)
   function stremioRows(meta, streams, source, n) {
     const kind = meta.type === 'series' ? 'series' : meta.type === 'tv' || meta.type === 'channel' ? 'live' : 'movie';
     // 7.2 (4יב): an info-hash stream is kept as its magnet (it used to be dropped silently)
-    return (streams || []).filter((s) => s && (/^(https?:\/\/|magnet:\?)/i.test(str(s.url)) || /^[a-f0-9]{40}$/i.test(str(s.infoHash)))).slice(0, n || 3).map((s) => {
+    return (streams || []).filter((s) => s && !actionStream(s) && (/^(https?:\/\/|magnet:\?)/i.test(str(s.url)) || /^[a-f0-9]{40}$/i.test(str(s.infoHash)))).slice(0, n || 3).map((s) => {
       const extra = str(s.title || s.name).split(/[\r\n]/)[0];
       return {title: str(meta.name) + (extra ? ' - ' + extra : ''), url: s.url ? str(s.url) : magnetOf(s), kind, source, img: meta.poster || '', id: str(meta.id)};
     });
@@ -792,7 +806,7 @@
 
   // ------------------------------------------------------------------ the pure API
   const pure = {sniff, fullUrl, countM3u, maskSecrets, hasSecrets, magnetOf, staleSources, STALE_MAX: 3, TYPES, KINDS, CONTENTS, FACADE, NEEDS_TOKEN, LIM, detectInput, detectContent, parseM3u, parseDir, parseRss, parseJsonList, parseList, parseXmltv, parseItems,
-    kindOfName, makeProbe, gather, deepCheck, sanitize, stripSecrets, makeEntry,
+    actionStream, browseCats, metaEpisodes, kindOfName, makeProbe, gather, deepCheck, sanitize, stripSecrets, makeEntry,
     tokenOf, upsert, remove, move, toggle, migrate, ruleClassify, aiPayload, aiReview, aiFix, redact, addonBase, normUrl, matchIndex, contentMatches, xtreamM3u, hash, titleOf, videoKind, rowsOf, stremioRows, splitDead, SURFACES, surfacesOf, chipsOf, rowsFor, serverRow, plexRow, keyedUrl, scrubKeys,
     titleForms, normName, epHit, nameHit, yearOff, matchFor, jfUrl, xtApi, xtPlay, xtKeyed, xtEpisodes, linkSearch};
 
@@ -1076,7 +1090,7 @@
   function section(title) { const s0 = el('section', 'ms-sec'); s0.style.cssText = 'margin:10px 0;padding:10px 12px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:10px'; s0.append(el('h3', '', title)); s0.firstChild.style.cssText = 'margin:0 0 6px;font-size:1em'; return s0; }
   // ---- the source card (9.5): the numbers come only from srcstat.js, the words of a verdict too
   TN.i18n.add({
-    he: {ms_more: 'עוד', ms_details: 'פרטים', ms_details_x: 'סגירת הפרטים', ms_stop: 'עצירה', ms_all: 'בדיקת הכול', ms_all_stop: 'עצירת הבדיקה', ms_sort_own: 'הסדר שלי', ms_sort_score: 'לפי ציון', ms_sort: 'סדר',
+    he: {ms_nolink: 'אין לפריט הזה קישור שאפשר לנגן.', ms_season: 'עונה %s', ms_specials: 'מיוחדים', ms_ep: 'פרק %s', ms_more: 'עוד', ms_details: 'פרטים', ms_details_x: 'סגירת הפרטים', ms_stop: 'עצירה', ms_all: 'בדיקת הכול', ms_all_stop: 'עצירת הבדיקה', ms_sort_own: 'הסדר שלי', ms_sort_score: 'לפי ציון', ms_sort: 'סדר',
       ms_today: 'היום %s', ms_yday: 'אתמול %s', ms_at: 'נבדק %s', ms_sum_h: 'כל המקורות יחד', ms_sum_n: '%s מקורות פעילים, %s נבדקו', ms_sum_old: '%s עם בדיקה ישנה (לא נספרים כאן)', ms_sum_err: '%s לא ענו לבדיקה',
       ms_sum_dup: 'הרשימות נספרות יחד, כולל כפילויות ביניהן', ms_rep: 'מוכנים לפי דיווח המקור, הניגון לא נבדק', ms_sum_set: 'כותרים', ms_best_movie: 'הכי טוב לסרטים', ms_best_series: 'הכי טוב לסדרות', ms_run_t: 'שואל על כותרים: %s מתוך %s', ms_run_l: 'בודק קישורים: %s מתוך %s', ms_run_c: 'קורא קטלוגים: %s כותרים', ms_run_0: 'מתחיל לבדוק…', ms_wait: 'ממתין בתור…',
       ms_pt_time: 'תוצאה חלקית: נגמר הזמן לבדיקה', ms_pt_stop: 'תוצאה חלקית: הבדיקה נעצרה', ms_pt_play: 'תוצאה חלקית: הבדיקה נעצרה כי התחיל ניגון', ms_pt_limit: 'תוצאה חלקית: המקור הפסיק לענות או ביקש להאט', ms_weak: 'במכשיר הזה נבדק מדגם קטן יותר',
@@ -1087,7 +1101,7 @@
       ms_p_h: 'ממה מורכב הציון', ms_p_works: 'קישורים שעובדים', ms_p_size: 'כמות', ms_p_cover: 'כותרים עם קישור', ms_p_ready: 'מוכן לניגון', ms_p_right: 'התאמה לכותר', ms_p_none: 'לא ידוע, לא נספר', ms_conf: 'מידת הביטחון בציון', ms_conf_high: 'גבוהה', ms_conf_mid: 'בינונית', ms_conf_low: 'נמוכה',
       ms_cap_notest: 'הציון מוגבל: שום קישור לא נבדק בפועל.', ms_cap_few: 'הציון מוגבל: נבדקו מעט קישורים.', ms_cap_partial: 'הציון מוגבל: הבדיקה חלקית.', ms_cap_some: 'הציון מוגבל: חלק מהקישורים שנבדקו שבורים.', ms_cap_broken: 'הציון מוגבל: רוב הקישורים שנבדקו שבורים.', ms_cap_narrow: 'הציון מוגבל: לרוב הכותרים אין קישור.', ms_cap_none: 'אין כאן קישור שעובד.', ms_old_n: 'הבדיקה נעשתה בשיטה הקודמת, שניפחה מספרים. היא לא מוצגת ולא נספרת. בדיקה חוזרת תציג נתונים מדויקים.',
       ms_why_uncached: 'דבריד: עדיין לא מוכן', ms_why_cached: 'דבריד: מסומן כמוכן', ms_why_verified: 'דבריד: אומת מול השירות', ms_why_scheme: 'שידור שנפתח רק ב-Kodi', ms_g_h: 'לפי סוג כותר', ms_g_new: 'חדשים', ms_g_pop: 'פופולריים', ms_g_classic: 'קלאסיים', ms_g_kids: 'ילדים', ms_g_doc: 'תיעודי', ms_g_il: 'ישראלי', ms_g_ru: 'רוסי', ms_g_ko: 'קוריאני', ms_g_zh: 'סיני', ms_g_anime: 'אנימה', ms_t_stremio: 'תוסף Stremio', ms_t_m3u: 'רשימת M3U', ms_t_xtream: 'Xtream', ms_t_xmltv: 'לוח שידורים', ms_t_tg: 'ערוץ Telegram', ms_t_radio: 'תחנת רדיו', ms_t_direct: 'קישור ישיר', ms_t_dir: 'תיקייה', ms_t_rss: 'פיד', ms_t_json_catalog: 'קטלוג JSON', ms_t_json_list: 'רשימת JSON', ms_t_list: 'רשימת קישורים', ms_e_nosample: 'התוסף דורש בחירה או חיפוש, ולכן אי אפשר לדגום אותו.'},
-    en: {ms_more: 'More', ms_details: 'Details', ms_details_x: 'Close details', ms_stop: 'Stop', ms_all: 'Check all', ms_all_stop: 'Stop checking', ms_sort_own: 'My order', ms_sort_score: 'By score', ms_sort: 'Order',
+    en: {ms_nolink: 'This item has no link that can be played.', ms_season: 'Season %s', ms_specials: 'Specials', ms_ep: 'Episode %s', ms_more: 'More', ms_details: 'Details', ms_details_x: 'Close details', ms_stop: 'Stop', ms_all: 'Check all', ms_all_stop: 'Stop checking', ms_sort_own: 'My order', ms_sort_score: 'By score', ms_sort: 'Order',
       ms_today: 'today %s', ms_yday: 'yesterday %s', ms_at: 'Checked %s', ms_sum_h: 'All sources together', ms_sum_n: '%s active sources, %s checked', ms_sum_old: '%s with an old check (not counted here)', ms_sum_err: '%s did not answer the check',
       ms_sum_dup: 'Lists are added up, titles in several lists are counted each time', ms_rep: 'Ready as reported by the source, playback not tested', ms_sum_set: 'Titles with a link', ms_best_movie: 'Best for films', ms_best_series: 'Best for series', ms_run_t: 'Asking for titles: %s of %s', ms_run_l: 'Testing links: %s of %s', ms_run_c: 'Reading catalogues: %s titles', ms_run_0: 'Starting…', ms_wait: 'Waiting its turn…',
       ms_pt_time: 'Partial result: the check ran out of time', ms_pt_stop: 'Partial result: the check was stopped', ms_pt_play: 'Partial result: stopped because something started playing', ms_pt_limit: 'Partial result: the source stopped answering or asked to slow down', ms_weak: 'This device tests a smaller sample',
@@ -1098,7 +1112,7 @@
       ms_p_h: 'What the score is made of', ms_p_works: 'Links that work', ms_p_size: 'Quantity', ms_p_cover: 'Titles with a link', ms_p_ready: 'Ready to play', ms_p_right: 'Right title', ms_p_none: 'not known, not counted', ms_conf: 'Confidence in the score', ms_conf_high: 'high', ms_conf_mid: 'medium', ms_conf_low: 'low',
       ms_cap_notest: 'Score limited: no link was really tested.', ms_cap_few: 'Score limited: only a few links were tested.', ms_cap_partial: 'Score limited: the check is partial.', ms_cap_some: 'Score limited: some of the tested links are broken.', ms_cap_broken: 'Score limited: most tested links are broken.', ms_cap_narrow: 'Score limited: most titles have no link.', ms_cap_none: 'No working link here.', ms_old_n: 'This check was made the previous way, which inflated the numbers. It is not shown or counted. Check again for exact data.',
       ms_why_uncached: 'debrid: not ready yet', ms_why_cached: 'debrid: marked ready', ms_why_verified: 'debrid: confirmed by the service', ms_why_scheme: 'stream that only Kodi opens', ms_g_h: 'By kind of title', ms_g_new: 'New', ms_g_pop: 'Popular', ms_g_classic: 'Classic', ms_g_kids: 'Kids', ms_g_doc: 'Documentary', ms_g_il: 'Israeli', ms_g_ru: 'Russian', ms_g_ko: 'Korean', ms_g_zh: 'Chinese', ms_g_anime: 'Anime', ms_t_stremio: 'Stremio add-on', ms_t_m3u: 'M3U list', ms_t_xtream: 'Xtream', ms_t_xmltv: 'TV guide', ms_t_tg: 'Telegram channel', ms_t_radio: 'Radio station', ms_t_direct: 'Direct link', ms_t_dir: 'Folder', ms_t_rss: 'Feed', ms_t_json_catalog: 'JSON catalogue', ms_t_json_list: 'JSON list', ms_t_list: 'Link list', ms_e_nosample: 'The add-on needs a choice or a search, so it cannot be sampled.'},
-    ru: {ms_more: 'Ещё', ms_details: 'Подробно', ms_details_x: 'Скрыть', ms_stop: 'Стоп', ms_all: 'Проверить все', ms_all_stop: 'Остановить', ms_sort_own: 'Мой порядок', ms_sort_score: 'По оценке', ms_sort: 'Порядок',
+    ru: {ms_nolink: 'Для этого пункта нет ссылки для просмотра.', ms_season: 'Сезон %s', ms_specials: 'Спецвыпуски', ms_ep: 'Серия %s', ms_more: 'Ещё', ms_details: 'Подробно', ms_details_x: 'Скрыть', ms_stop: 'Стоп', ms_all: 'Проверить все', ms_all_stop: 'Остановить', ms_sort_own: 'Мой порядок', ms_sort_score: 'По оценке', ms_sort: 'Порядок',
       ms_today: 'сегодня %s', ms_yday: 'вчера %s', ms_at: 'Проверено %s', ms_sum_h: 'Все источники вместе', ms_sum_n: 'Активных источников: %s, проверено: %s', ms_sum_old: 'Со старой проверкой: %s (здесь не учтены)', ms_sum_err: 'Не ответили на проверку: %s',
       // 11.10.0: a count as 'label: n' - the Russian noun after a number changes with it (21 названий, 22 оценок were wrong)
       ms_sum_dup: 'Списки сложены вместе, с повторами между ними', ms_rep: 'Готово по данным источника, воспроизведение не проверено', ms_sum_set: 'Названия', ms_best_movie: 'Лучший для фильмов', ms_best_series: 'Лучший для сериалов', ms_run_t: 'Запрос названий: %s из %s', ms_run_l: 'Проверка ссылок: %s из %s', ms_run_c: 'Чтение каталогов, названий: %s', ms_run_0: 'Начинаем…', ms_wait: 'Ждёт очереди…',
@@ -1557,12 +1571,17 @@
           const hasStream = (j.resources || []).some((r) => (typeof r === 'string' ? r : r && r.name) === 'stream');
           const name = s.name && s.name !== hostOf(s.url) ? s.name : str(j.name) || s.name;
           const metas = [];
-          for (const cat of (j.catalogs || []).filter((x) => (x.extra || []).some((e) => e && e.name === 'search') || (x.extraSupported || []).indexOf('search') >= 0).slice(0, 2)) {
-            const r = JSON.parse(await fetchText(base + '/catalog/' + cat.type + '/' + cat.id + '/search=' + encodeURIComponent(q) + '.json', {signal: o.signal}));
-            (r.metas || []).slice(0, 10).forEach((m) => { if (m && m.id && metas.length < 10) metas.push(Object.assign({type: cat.type}, m)); });
+          let catErr = null;
+          for (const cat of (j.catalogs || []).filter((x) => (x.extra || []).some((e) => e && e.name === 'search') || (x.extraSupported || []).indexOf('search') >= 0).slice(0, 5)) {      // 11.15: a failing catalog never hides the others
+            const r = await fetchText(base + '/catalog/' + encodeURIComponent(cat.type) + '/' + encodeURIComponent(cat.id) + '/search=' + encodeURIComponent(q) + '.json', {signal: o.signal}).then(JSON.parse).catch((e) => { catErr = e; return {}; });
+            (r.metas || []).slice(0, 30).forEach((m) => { if (m && m.id && metas.length < 60) metas.push(Object.assign({type: cat.type}, m)); });
           }
+          if (catErr && !metas.length) throw catErr;
           if (!hasStream) return;
-          await Promise.all(metas.slice(0, 4).map(async (m) => {
+          // the first films are opened now (their links are the rows); a series, and every further result, opens at the press
+          const now = metas.filter((m) => m.type !== 'series').slice(0, 4);
+          metas.filter((m) => now.indexOf(m) < 0).forEach((m) => rows.push({title: str(m.name), kind: m.type === 'series' ? 'series' : m.type === 'tv' ? 'live' : 'movie', source: name, img: m.poster || '', id: str(m.id), open: () => openMeta(s, m.type, m)}));
+          await Promise.all(now.map(async (m) => {
             try {
               const r = JSON.parse(await fetchText(base + '/stream/' + encodeURIComponent(m.type) + '/' + encodeURIComponent(m.id) + '.json', {signal: o.signal}));
               stremioRows(m, r.streams, name, LIM.streamsPerTitle).forEach((x) => rows.push(x));
@@ -1650,7 +1669,8 @@
   const HOME_CACHE = new Map();
   async function homeItems(s, o) {
     o = o || {};
-    const hit = HOME_CACHE.get(s.id);
+    const ck = s.id + (o.cat ? '|' + o.cat.type + '|' + o.cat.id : '');
+    const hit = HOME_CACHE.get(ck);
     if (hit && Date.now() - hit.at < 600000) return hit.items;
     const base = str(s.url).replace(/\/+$/, ''), tok = getTokens()[s.id] || {};
     let items = [];
@@ -1663,13 +1683,11 @@
       const j = JSON.parse(await fetchText(base + '/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=20', {headers: {'X-Plex-Token': tok.token, Accept: 'application/json'}, signal: o.signal}));
       items = ((j.MediaContainer || {}).Metadata || []).map((m) => plexRow(s, m)).filter(Boolean);
     } else if (s.type === 'stremio') {
-      const j = JSON.parse(await fetchText(addonBase(s.url) + '/manifest.json', {signal: o.signal}));
-      const cat = (j.catalogs || []).find((c) => c && c.id && !((c.extra || []).some((e) => e && e.isRequired)));
+      const cat = o.cat || (await homeCats(s, o))[0];
       if (!cat) return [];
-      const r = JSON.parse(await fetchText(addonBase(s.url) + '/catalog/' + cat.type + '/' + cat.id + '.json', {signal: o.signal}));
-      items = (r.metas || []).slice(0, 20).filter((m) => m && m.id).map((m) => ({title: str(m.name), img: m.poster || '', source: s.name, sid: s.id, kind: cat.type === 'series' ? 'series' : 'movie',
-        open: async () => { const st = JSON.parse(await fetchText(addonBase(s.url) + '/stream/' + encodeURIComponent(cat.type) + '/' + encodeURIComponent(m.id) + '.json'));
-          const rr = stremioRows(Object.assign({type: cat.type}, m), st.streams, s.name, 1); if (rr[0]) return openRow(rr[0]); }}));
+      const r = JSON.parse(await fetchText(addonBase(s.url) + '/catalog/' + encodeURIComponent(cat.type) + '/' + encodeURIComponent(cat.id) + '.json', {signal: o.signal}));
+      items = (r.metas || []).slice(0, 40).filter((m) => m && m.id).map((m) => ({title: str(m.name), img: m.poster || '', source: s.name, sid: s.id, kind: cat.type === 'series' ? 'series' : cat.type === 'tv' || cat.type === 'channel' ? 'live' : 'movie', key: 'ms:' + s.id + ':' + cat.id + ':' + str(m.id),
+        open: () => openMeta(s, cat.type, m)}));
     } else if (s.type === 'm3u') {
       items = (s.rows || parseM3u(await fetchText(fullUrl(s, tok), {signal: o.signal}), s.url)).filter((x) => x.url).slice(0, 20).map((x) => ({title: x.name, url: x.url, kind: x.kind === 'radio' ? 'radio' : 'live', source: s.name, sid: s.id}));
     } else if (surfacesOf(s.type).indexOf('index') >= 0) {
@@ -1677,8 +1695,67 @@
       items = (idx || []).filter((x) => x && x.u && !x.b).slice(0, 20).map((x) => ({title: x.n, url: x.u, kind: x.k, source: s.name, sid: s.id}));
     }
     items.forEach((x) => { if (!x.open) x.open = () => openRow(x); });
-    HOME_CACHE.set(s.id, {at: Date.now(), items});
+    HOME_CACHE.set(ck, {at: Date.now(), items});
     return items;
+  }
+  // 11.15: the browsable catalogs of a Stremio add-on, each a Home row of its own (StreamGram: live, channels, series, folders)
+  const CATS = new Map();
+  async function homeCats(s, o) {
+    const hit = CATS.get(s.id);
+    if (hit && hit.url === s.url && Date.now() - hit.at < 600000) return hit.cats;
+    const cats = browseCats(JSON.parse(await fetchText(addonBase(s.url) + '/manifest.json', {signal: o && o.signal})));
+    CATS.set(s.id, {at: Date.now(), url: s.url, cats});
+    return cats;
+  }
+  // 11.15: one item of an add-on's catalog, opened: a series through /meta (its seasons and episodes), the rest through
+  // /stream; an IMDb title the add-on has no link for opens as a title of the app. A press always ends in something
+  const say = (k) => { if (TN.toast) TN.toast(t(k)); };
+  async function playMeta(s, type, id, m) {
+    const st = JSON.parse(await fetchText(addonBase(s.url) + '/stream/' + encodeURIComponent(type) + '/' + encodeURIComponent(id) + '.json'));
+    const rr = stremioRows(Object.assign({}, m, {type}), st.streams, s.name, 1);
+    if (rr[0]) { openRow(rr[0]); return true; }
+    return false;
+  }
+  async function openMeta(s, type, m) {
+    const id = str(m.id);
+    try {
+      if (type === 'series') {
+        const j = await fetchText(addonBase(s.url) + '/meta/series/' + encodeURIComponent(id) + '.json').then(JSON.parse).catch(() => null);
+        const eps = metaEpisodes(j && j.meta);
+        if (eps.length) return episodeSheet(s, Object.assign({}, m, j.meta), eps);
+      }
+      if (await playMeta(s, type, id, m)) return undefined;
+      if (/^tt\d+$/.test(id) && TN.hasTmdbKey && TN.hasTmdbKey()) {
+        const f = await TN.tmdb('/find/' + id, {external_source: 'imdb_id'}), mv = ((f && f.movie_results) || [])[0], tv = ((f && f.tv_results) || [])[0];
+        if (mv || tv) return TN.openTitle(mv ? 'movie' : 'tv', (mv || tv).id);
+      }
+      say('ms_nolink');
+    } catch (e) { say('ms_nolink'); }
+    return undefined;
+  }
+  function episodeSheet(s, meta, eps) {
+    const box = el('div', 'ms-eps'), h = el('h3', '', str(meta.name)), chips = el('div', 'chips'), list = el('div', 'hlist');
+    h.dir = 'auto';
+    const seasons = eps.map((x) => x.s).filter((x, i, a) => a.indexOf(x) === i);
+    const draw = (sn) => {
+      Array.from(chips.children).forEach((b) => b.setAttribute('aria-pressed', String(b._s === sn)));
+      list.replaceChildren();
+      const of = eps.filter((x) => x.s === sn);
+      const more = (from) => {
+        of.slice(from, from + 100).forEach((x) => {
+          const b = el('button', 'hrow', (x.e ? x.e + '. ' : '') + (x.title || t('ms_ep', x.e)));
+          b.type = 'button'; b.dir = 'auto';
+          b.onclick = () => { b.disabled = true; playMeta(s, 'series', x.id, {name: str(meta.name) + ' S' + String(x.s).padStart(2, '0') + 'E' + String(x.e).padStart(2, '0'), id: x.id}).then((ok) => { if (!ok) say('ms_nolink'); }, () => say('ms_nolink')).then(() => { b.disabled = false; }); };
+          list.append(b);
+        });
+        if (of.length > from + 100) { const mb = btn(t('ms_more'), () => { mb.remove(); more(from + 100); }, true); list.append(mb); }
+      };
+      more(0);
+    };
+    if (seasons.length > 1) seasons.forEach((sn) => { const b = el('button', 'chip', sn ? t('ms_season', sn) : t('ms_specials')); b.type = 'button'; b._s = sn; b.onclick = () => draw(sn); chips.append(b); });
+    box.append(h, chips, list);
+    draw(seasons[0]);
+    TN.modal(box);
   }
   // ---- 11.0.2: the links page's own provider (kind 'source'): every own source for ONE title (films AND episodes),
   // with every name; rows play through their own play (server key / Xtream account at play time, drives, Google Drive)
@@ -1723,6 +1800,6 @@
     return out;
   }
   const homeSources = () => getList().filter((s) => s && s.on !== false && (['jellyfin', 'emby', 'plex', 'stremio', 'm3u'].indexOf(s.type) >= 0 || surfacesOf(s.type).indexOf('index') >= 0));
-  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service', 'source'], sources: sourcesFor, skipped: () => lastSkipped, skipText, content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, playUrl, homeItems, homeSources, settingsPanel, openAdd, list: getList, saveEntry, setOn, deleteEntry, brokenUrls, recheckStale, tokens: () => Object.keys(getTokens())}, pure));
+  TN.registerProvider('mysrc', Object.assign({label: t('ms_title'), kinds: ['search', 'service', 'source'], sources: sourcesFor, skipped: () => lastSkipped, skipText, content: ['movie', 'series', 'live', 'radio', 'mixed'], search, openRow, playUrl, homeItems, homeCats, homeSources, settingsPanel, openAdd, list: getList, saveEntry, setOn, deleteEntry, brokenUrls, recheckStale, tokens: () => Object.keys(getTokens())}, pure));
   TN.registerProvider('mysources', {kinds: ['service'], settingsPanel, openAdd});
 })(typeof self !== 'undefined' ? self : globalThis);

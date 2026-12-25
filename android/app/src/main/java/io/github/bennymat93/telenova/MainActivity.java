@@ -1013,7 +1013,12 @@ public class MainActivity extends Activity {
             if (!docStartScript && isApp(Uri.parse(url))) { injectShell(v, true); }
         }
 
-        @Override public void onPageCommitVisible(WebView v, String url) { ui.removeCallbacks(liveTimeout); }
+        @Override public void onPageCommitVisible(WebView v, String url) {
+            ui.removeCallbacks(liveTimeout);
+            // 11.15.0: an old WebView (no document-start script) had the app's bridge only when everything had loaded:
+            // on a slow device the page was in use without it. The new document is there now, so it gets it already here
+            if (!docStartScript && isApp(Uri.parse(url))) injectShell(v, false);
+        }
 
         @Override public void onPageFinished(WebView v, String url) {
             ui.removeCallbacks(liveTimeout);
@@ -1044,7 +1049,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Old WebView: shell.js + device.js are evaluated (twice per page: start and finish; the script ignores a second run). */
+    /** Old WebView: shell.js + device.js are evaluated (per page: start, first picture, finish; the script ignores a second run). */
     private void injectShell(WebView v, boolean fresh) {
                 String pre = "";
         if (!webMsg) {

@@ -493,7 +493,7 @@
           onStage: (s) => { if (ctx.current() && STAGE[s]) { status.textContent = t(STAGE[s]); if (s === 'verify') { clearTimeout(slow); slow = 0; } } }});
         if (!ctx.current()) return;
         status.textContent = r.cached ? t('ais_cached') : '';
-        draw(r);
+        await draw(r);
       } catch (e) {
         if (!ctx.current() || (e && e.code === 'aborted')) return;
         status.textContent = '';
@@ -529,7 +529,14 @@
       if (p.q && mode !== 'clip') row.appendChild(T.button('btn ghost', t('ais_as_text'), () => T.go('#/search/' + encodeURIComponent(p.q))));
       if (row.children.length) out.appendChild(row);
     }
-    function draw(r) {
+    async function draw(r) {
+      // 11.15.1: a person's page is the one of the search page (by years, with its filters)
+      if (r.person && T.loadScript) {
+        if (!G.TNSmart) { try { await T.loadScript('smart.js'); } catch (e) { /* the plain list below */ } }
+        const a = G.TNSmart && G.TNSmart.byId ? await G.TNSmart.byId(r.person.id, r.person.name).catch(() => null) : null;
+        if (!ctx.current()) return;
+        if (a && a.items.length) { const h = el('div'); out.appendChild(h); G.TNSmart.draw(h, a); chipRow(r.chips || []); return; }
+      }
       if (r.note) out.appendChild(el('p', 'ais-note', t(r.note)));
       if (r.person) {
         const pr = el('div', 'ais-person');

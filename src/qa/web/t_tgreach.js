@@ -74,7 +74,7 @@ const S = provs.tgsearch;
   floodMode = 'short'; asked.length = 0;
   const r2 = await S.find({kind: 'movie', aliases: ['Dark'], year: 0}, {refresh: true});
   ok(r2.skipped.length === 0, 'short flood waited out: ' + JSON.stringify(r2.skipped));
-  ok(asked.filter((q) => q === 'Dark').length === 2, 'query asked again after the wait');
+  ok(asked.filter((q) => q === 'Dark').length === 4, 'query asked again after the wait');
   // ---- a long FLOOD_WAIT: counted as skipped with its reason
   floodMode = 'long';
   const r3 = await S.find({kind: 'movie', aliases: ['Dark2'], year: 0}, {refresh: true});

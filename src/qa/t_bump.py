@@ -34,9 +34,12 @@ def web_ver(s):
     return m and m.group(0).split(m.group(2))[1]
 
 
-# 0. the real tree is consistent now: web/version.js carries the add-ons' version
+# 0. the real tree is consistent now: web/version.js carries the add-ons' version, or a newer one after a web-only
+#    release (10.0.7, 11.15.0: the owner set the Kodi add-ons aside) - never an older one
 real = addon_ver(read(ROOT, os.path.join('src', 'plugin.video.nova', 'addon.xml')), 'plugin.video.nova')
-ok(web_ver(read(ROOT, os.path.join('web', 'version.js'))) == real, 'web/version.js equals addon.xml (%s)' % real)
+web_now = web_ver(read(ROOT, os.path.join('web', 'version.js')))
+nums = lambda v: tuple(int(x) for x in v.split('.'))
+ok(nums(web_now) >= nums(real), 'web/version.js (%s) is not older than addon.xml (%s)' % (web_now, real))
 
 # 1. pure helper
 ok(B.web_version("self.WEB_VERSION = '1.2.3';\n", '7.8.9') == "self.WEB_VERSION = '7.8.9';\n", 'web_version single quotes')
@@ -66,7 +69,7 @@ try:
     js = read(tmp, os.path.join('web', 'version.js'))
     ok(web_ver(js) == new, 'web/version.js WEB_VERSION = %s' % new)
     old_js = before[os.path.join('web', 'version.js')]
-    ok(js.replace(new, real) == old_js and js.count(new) == 1, 'web/version.js: only the version changed')
+    ok(js.replace(new, web_now) == old_js and js.count(new) == 1, 'web/version.js: only the version changed')
     for rel in ('index.html', os.path.join('web', 'app.js')):
         s = read(tmp, rel)
         ok('repository.telenova-%s.zip' % new in s and not re.search(r'repository\.telenova-(?!%s)\d+\.\d+\.\d+\.zip'

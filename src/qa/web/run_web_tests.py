@@ -343,6 +343,10 @@ def main():
         # WebViews (Chrome 69-86), the app player's track list early / on every change / no text track of its own, Menu /
         # Start / Info as the page's keys, RAM in the device profile, renderer priority / pre-raster, app version, Worker preconnect
         run('t_android_2412.js (Node)', [node, os.path.join(HERE, 't_android_2412.js')], quiet=True)
+        # 11.15: the Telegram shelf (ties, a channel as a series, folders, Home rows), the live reader, what a StreamGram
+        # add-on sends, and the pages themselves with a made-up account (browser part SKIPPED without Playwright)
+        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser', 't_resgroup', 't_suggest', 't_meant', 't_smart'):
+            run(name + '.js (Node)', [node, os.path.join(HERE, name + '.js')], quiet=True)
         static_checks()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

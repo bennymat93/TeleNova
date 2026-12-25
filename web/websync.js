@@ -37,6 +37,60 @@
   const SEAL_RX = /(_key$|_keys$|token|secret|_hash$|^hash$|refresh|password|_pass$|cookie)/i;
   const READS = ['tmdb_key', 'tmdb_token', 'content_lang'];      // what a browser can use of the household's settings
 
+  // 11.15: the Telegram shelf (tgshelf.js, store 'tg_shelf'): {v: 1, items: {key: {.., at}}, gone: {key: ms}}, merged item by item
+  const shelf = (() => {
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const KEY_RX = /^(?:t:-?\d+:\d+@(?:movie:\d+|tv:\d+:\d+:\d+)|s:[a-z0-9]{4,16}|c:-?\d+|f:\d+|l:0)$/;
+  const CAP = {items: 500, gone: 300, chars: 60000};      // (websync.js sends at most 65,536 characters of a store)
+  const atOf = (x) => { const n = Number(isObj(x) ? x.at : x); return Number.isFinite(n) && n > 0 ? n : 0; };
+  function clean(st) {
+    const out = {v: 1, items: {}, gone: {}};
+    if (!isObj(st)) return out;
+    for (const k of Object.keys(isObj(st.items) ? st.items : {})) if (KEY_RX.test(k) && isObj(st.items[k])) { const o = {}; Object.keys(st.items[k]).sort().forEach((f) => { o[f] = st.items[k][f]; }); out.items[k] = o; }      // (fields in one order: copies are compared as text)
+    for (const k of Object.keys(isObj(st.gone) ? st.gone : {})) if (KEY_RX.test(k) && atOf(st.gone[k])) out.gone[k] = atOf(st.gone[k]);
+    return out;
+  }
+  function trim(st) {
+    const newest = (o) => Object.keys(o).sort((a, b) => atOf(o[b]) - atOf(o[a]) || (a < b ? -1 : 1));
+    const pick = (o, n) => { const r = {}; newest(o).slice(0, n).sort().forEach((k) => { r[k] = o[k]; }); return r; };
+    let n = CAP.items;
+    const out = {v: 1, items: pick(st.items, n), gone: pick(st.gone, CAP.gone)};
+    while (n > 20 && JSON.stringify(out).length > CAP.chars) { n = Math.floor(n * 0.9); out.items = pick(st.items, n); }
+    return out;
+  }
+  // two copies of the shelf -> one: each item by its own time, a removal wins over an older item
+  function mergeShelf(a, b) {
+    a = clean(a); b = clean(b);
+    const out = {v: 1, items: {}, gone: {}};
+    for (const k of Object.keys(a.gone).concat(Object.keys(b.gone))) out.gone[k] = Math.max(atOf(a.gone[k]), atOf(b.gone[k]));
+    for (const k of Object.keys(a.items).concat(Object.keys(b.items))) {
+      const x = a.items[k], y = b.items[k];
+      // the same time on both sides: one fixed choice, so two browsers never swap copies for ever
+      const w = !x ? y : !y ? x : atOf(x) !== atOf(y) ? (atOf(x) > atOf(y) ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
+      if (atOf(w) > (out.gone[k] || 0)) { out.items[k] = w; }
+    }
+    for (const k of Object.keys(out.gone)) if (out.items[k]) delete out.gone[k];
+    return trim(out);
+  }
+  function withItem(st, key, val, now) {
+    const s = clean(st);
+    if (!KEY_RX.test(key)) return s;
+    s.items[key] = Object.assign({}, val, {at: Math.max(now, (s.gone[key] || 0) + 1)});
+    delete s.gone[key];
+    return trim(s);
+  }
+  function without(st, key, now) {
+    const s = clean(st);
+    const at = atOf(s.items[key]);
+    delete s.items[key];
+    if (KEY_RX.test(key)) s.gone[key] = Math.max(now, at + 1);
+    return trim(s);
+  }
+  // does x hold anything the account's copy y lacks
+  const ahead = (x, y) => JSON.stringify(mergeShelf(x, y)) !== JSON.stringify(mergeShelf(y, y));
+  return {KEY_RX, CAP, atOf, clean, mergeShelf, withItem, without, ahead};
+  })();
+
   function make(SD) {
     function hash(s) {                             // cyrb53: only tells "the local lists changed since the last round"
       let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -216,6 +270,7 @@
       return false;
     }
     const isMk = (u) => u.codec === 'json' && u.kid === 'bn_marks';
+    const isSh = (u) => u.codec === 'json' && u.kid === 'bn_tg_shelf';
     const mkDeleted = (port) => {
       const us = port.get('users');
       return new Set((Array.isArray(us) ? us : []).filter((x) => isDict(x) && Number(x.deleted || 0)).map((x) => String(x.id)));
@@ -257,6 +312,7 @@
       if (v === undefined || v === null) return undefined;
       // 11.8.0: Continue watching: merged with the account's copy (old), then cut under the cap - never left out
       if (isMk(u)) return marksCopy(isDict(old) ? marksMerge(v, old, mkDeleted(port), Date.now()) : v);
+      if (isSh(u)) return shelf.mergeShelf(v, isDict(old) ? old : null);      // 11.15: item by item, as the marks
       if (u.codec === 'json') return SD.canon(v).length > MAXJ ? undefined : v;
       return TW.CODECS[u.codec].enc(v, old, last);
     }
@@ -312,6 +368,7 @@
         // 11.8.0: Continue watching: P is this browser's marks merged with the account's, so P differs from the last round
         // whenever ANOTHER device changed them; it is sent (stamped now) only when this browser holds something newer
         if (isMk(u) && P !== undefined) m = mkAhead(P, R ? R[0] : undefined) ? [c, stampNow] : [c, isPair(ms[u.id]) ? ms[u.id][1] : 0];
+        if (isSh(u) && P !== undefined) m = shelf.ahead(P, R ? R[0] : undefined) ? [c, stampNow] : [c, isPair(ms[u.id]) ? ms[u.id][1] : 0];
         ms[u.id] = m;
         if (P === undefined || (u.flags.includes('m') && !R)) continue;
         const flat = u.codec === 'iptv' ? TW.IPTV.toDoc(P, R && R[0]) : P;
@@ -361,7 +418,7 @@
           const differs = () => forced && forced.has(u.id) && canonOf(docProject(u, M[0])) !== m[0];
           // 11.8.0: + Continue watching: merged in whenever the account has a copy (it may hold what this browser lacks
           // even when this browser's own stamp won the round)
-          if (u.flags.includes('r') ? emptyish(readWeb(port, u.wk)) : st(M) > m[1] || differs() || isMk(u)) newer.push([u, M]);
+          if (u.flags.includes('r') ? emptyish(readWeb(port, u.wk)) : st(M) > m[1] || differs() || isMk(u) || isSh(u)) newer.push([u, M]);
         }
         if (!newer.length) continue;
         let wrote = false;
@@ -387,6 +444,13 @@
               const m = isPair(ms[u.id]) ? ms[u.id] : [NONE, 0];
               if (isDict(cur) && SD.canon(v) === SD.canon(cur)) { v = undefined; wrote = st(M) > m[1]; }   // nothing new here: only the stamp
               else if (root.TN && typeof root.TN.emit === 'function') setTimeout(() => { try { root.TN.emit('marks', null); } catch (e) { /* no page */ } }, 0);
+            }
+          }
+          else if (isSh(u)) {                                      // 11.15: the Telegram shelf, item by item
+            if (okJson(u.kid, M[0], isDict(cur) ? cur : undefined) && isDict(M[0])) {
+              v = shelf.mergeShelf(cur, M[0]);
+              const m = isPair(ms[u.id]) ? ms[u.id] : [NONE, 0];
+              if (isDict(cur) && SD.canon(v) === SD.canon(shelf.clean(cur))) { v = undefined; wrote = st(M) > m[1]; }
             }
           }
           // 11.7.0: a store of this browser too big to travel (project() sends nothing over MAXJ, e.g. a long Continue
@@ -666,7 +730,7 @@
             units, project, stampInto, applyFrom, syncedMap, browserPort, TWINS: TW.TWINS, SESSION_RX: TW.SESSION_RX,
             seal, openEnv, takeSecrets, learnSkew, skewOf, stampFor, browserSleep, marksMerge, marksCopy, mkAhead, MK_CAP};
   }
-  const api = {make};
+  const api = {make, shelf};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WebSync = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

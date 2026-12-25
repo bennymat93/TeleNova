@@ -113,6 +113,15 @@
       write('acl', a);
     }
     function setPin(uid, rec) { gate('pin', uid); aclPut('pin', uid, isDict(rec) ? rec : null); if (!rec && unlockState().uid === uid) grant(uid); }
+    // 11.15: the PINs taken off again. Without `uid` every profile's; the owner's PIN takes its recovery code with it.
+    // Stamped like any other change, so the removal reaches the other devices of the account
+    function clearPins(uid) {
+      if (uid && uid !== ownerId()) { setPin(uid, null); return; }
+      gate('owner', ownerId());
+      const pins = isDict(acl().pin) ? acl().pin : {};
+      (uid ? [uid] : Object.keys(pins)).forEach((id) => { if (hasPin(id)) aclPut('pin', id, null); });
+      if (acl().recovery) aclPut('recovery', null, null);
+    }
     function setAvatar(uid, av) { gate('avatar', uid); aclPut('avatar', uid, isDict(av) ? {c: String(av.c || ''), e: cut(String(av.e || ''), 2)} : null); }
     function avatar(uid) { const p = SD.get(acl().avatar, uid); return Array.isArray(p) && isDict(p[0]) ? p[0] : null; }
     // the owner role: claimed from the Users page with a new PIN (and a recovery hash); `force` = a reclaim checked by
@@ -413,7 +422,7 @@
             favs: () => data(current()).favourites, isFav, addFav, removeFav, clearFavs,
             searches: () => data(current()).searches, addSearch, removeSearch, clearSearches, clean, match, titlesOf, mergeSuggest,
             art, setArt, migrate, onChange: (f) => listeners.push(f),
-            acl, setAcl, ensureAcl, can, grant, grantOwner, lock, hasPin, pinOf, ownerId, ownerLocked, ownerOpen, setPin, setAvatar, avatar, setOwner, setRecovery,
+            acl, setAcl, ensureAcl, can, grant, grantOwner, lock, hasPin, pinOf, ownerId, ownerLocked, ownerOpen, setPin, clearPins, setAvatar, avatar, setOwner, setRecovery,
             unlockState};
   }
   // 7.0.2 (design_harmony 1D): TN.kv - one storage layer over a localStorage-like object.

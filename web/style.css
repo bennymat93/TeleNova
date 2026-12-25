@@ -181,7 +181,8 @@ html.searching[data-shell="phone"] .sug{position:static;flex:0 0 100%;max-height
 .sug{position:absolute;top:100%;left:0;right:0;z-index:40;margin-top:6px;background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:6px;box-shadow:var(--e2);max-height:70vh;overflow:auto}
 .sugrow{display:flex;align-items:center}
 .sugitem{flex:1;min-width:0;display:flex;align-items:center;min-height:var(--ctl);background:none;border:0;color:var(--text);text-align:start;padding:0 12px;border-radius:var(--r-s);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sugitem .ico{width:18px;height:18px;color:var(--text3);margin-inline-end:10px}
+.sugitem small{flex:none;margin-inline-start:auto;padding-inline-start:10px;color:var(--text3)}.sugitem>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.sug_in .sugitem{width:100%}
+.sugitem .ico{flex:none;width:18px;height:18px;color:var(--text3);margin-inline-end:10px}
 .sugitem[aria-selected="true"],html[data-input="pointer"] .sugitem:hover,html[data-input="pointer"] .sugx:hover{background:var(--s2)}
 .sugx{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--ctl);height:var(--ctl);border:0;border-radius:var(--r-s);background:none;color:var(--text3);cursor:pointer}
 .sugclear{width:100%;color:var(--text2);font-size:var(--fs-2);border-top:1px solid var(--line);border-radius:0 0 var(--r-s) var(--r-s);margin-top:4px}

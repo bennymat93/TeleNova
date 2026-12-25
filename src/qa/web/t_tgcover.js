@@ -23,7 +23,7 @@ for (let i = 0; i < 1000; i++) {
   ents.push(e);
 }
 ents.forEach((e, i) => { dialogs.push({entity: e, archived: i >= 400}); if (i % 5 === 0) dialogs.push({entity: {className: 'User', id: 90000 + i, firstName: 'Person'}}); });
-const perChat = new Map(), searches = [], written = [];
+const worded = [], byWord = {}, perChat = new Map(), searches = [], written = [];
 let floodAt = 300, dead = null, down = false, globalFail = false, globalLimits = [];
 const client = {
   async invoke(req) {
@@ -48,7 +48,8 @@ const client = {
     if (floodAt && searches.length === floodAt) { floodAt = 0; const e = new Error('A wait of 1 seconds is required'); e.seconds = 1; throw e; }
     if (ent.id === 5013) throw new Error('CHANNEL_PRIVATE');
     if (ent.id === 5014 && dead === null) { dead = 1; throw new Error('RPC_CALL_FAIL'); }        // answers the second time
-    perChat.set(ent.id, o.search);
+    if (!perChat.has(ent.id)) perChat.set(ent.id, o.search);
+    worded.push(o.search); (byWord[o.search] = byWord[o.search] || new Set()).add(ent.id);
     if (ent.id === 5990 && o.search === '기생충') return [msg(ent, 3, 'Parasite.2019.1080p.KOR.mkv')];
     if (ent.id === 5991) { (perChat.he = perChat.he || []).push(o.search); if (o.search === 'Parasite') return [msg(ent, 6, 'Parasite.2019.720p.HebSub.mkv')]; return []; }
     if (ent.id === 5777) return [msg(ent, 4, 'Parasite.2019.2160p.BluRay.mkv'), msg(ent, 5, 'Something.Else.2011.mkv')];
@@ -88,7 +89,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(c.total === 1000 && c.asked === 998 && c.left === 0 && c.state === 'done', 'asked N of M');
   ok(c.why.no_access === 2 && !c.why.error, 'the skipped ones with the reason; an error is tried again');
   ok(perChat.get(5990) === '기생충' && perChat.get(5777) === 'Parasite', 'a Korean channel is asked by the Korean name');
-  ok(JSON.stringify(perChat.he) === JSON.stringify(['פרזיטים', 'Parasite']), '11.0.1: a Hebrew channel with no hit under the Hebrew name is asked once more by the Latin name: ' + JSON.stringify(perChat.he));
+  ok(JSON.stringify(perChat.he) === JSON.stringify(['פרזיטים', 'Parasite', '기생충']), '11.0.1: a Hebrew channel with no hit under the Hebrew name is asked once more by the Latin name: ' + JSON.stringify(perChat.he));
+  ok(['פרזיטים', 'Parasite', '기생충'].every((w) => byWord[w] && byWord[w].size === 998), '11.15.1: every source is asked under the name in every script: ' + Object.keys(byWord).map((w) => byWord[w].size));
   ok(late.some((x) => x[0] && x[0].some((r) => /HebSub/.test(r.file))), '11.0.1: the file found by the second wording joins the list');
   ok(![...perChat.keys()].some((id) => id >= 90000), 'private chats with people are not searched one by one');
   ok(new Set(written).size === 4, 'every bot that was switched on is written to, no other: ' + [...new Set(written)]);
@@ -102,7 +104,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   searches.length = 0;
   await S.join('newone', false);
   await S.find(target); await until(ended);
-  ok(searches.length === 1 && searches[0] === 7777 && S.coverage().asked === 999, 'the same search later asks only the new source: ' + searches.length);
+  ok(searches.length === 3 && searches.every((x) => x === 7777) && S.coverage().asked === 999, 'the same search later asks only the new source: ' + searches.length);
   // resumable: a newer search stops the sweep, the earlier one is started again; offline does not mark sources as asked
   S._cover.gap = 1;
   const t2 = Object.assign({}, target, {year: 2018});
@@ -110,14 +112,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   down = true; await until(ended);
   const part = S.coverage();
   ok(part.state === 'stopped' && part.stop === 'offline' && part.left > 0, 'no connection: stopped, the rest is left, not skipped ' + JSON.stringify(part));
-  down = false; searches.length = 0; S._cover.gap = 0;
+  down = false; searches.length = 0; worded.length = 0; S._cover.gap = 0;
   await S.find(t2); await until(ended);
-  ok(S.coverage().state === 'done' && searches.length < 1001 - 20, 'goes on from where it stopped: ' + searches.length);
+  ok(S.coverage().state === 'done' && worded.length < 3000 - 20, 'goes on from where it stopped: ' + worded.length);
   // free text
   perChat.clear();
   await S.free('Parasite'); await until(ended);
   ok(perChat.size === 999 && S.coverage().found >= 1, 'the free search asks every source too: ' + perChat.size);
   ok(globalLimits.every((x) => x === 50), 'whole pages of the global search: ' + [...new Set(globalLimits)]);
+  // 11.15.1: a typed Hebrew name is searched under the title's other names too, and what the sweep finds reaches the search page
+  TN.hasTmdbKey = () => true;
+  TN.tmdb = async (p) => (/search\/multi/.test(p) ? {results: [{media_type: 'movie', id: 1, title: 'פרזיטים', original_title: '기생충'}]} : {title: 'פרזיטים', original_title: '기생충', release_date: '2019-05-30', translations: {translations: [{iso_639_1: 'en', data: {title: 'Parasite'}}]}});
+  worded.length = 0;
+  const lateItems = [];
+  await S.search('פרזיטים', {onLate: (l) => lateItems.push(l)}); await until(ended);
+  ok(['פרזיטים', 'Parasite', '기생충'].every((w) => worded.includes(w)), 'a typed name is searched in every language of the title: ' + [...new Set(worded)]);
+  const lastItems = lateItems[lateItems.length - 1] || [];
+  ok(['2160p', 'KOR', 'HebSub'].every((x) => lastItems.some((it) => it.title.includes(x) && typeof it.open === 'function')), 'the search page gets the files of the quiet sources: ' + lastItems.map((x) => x.title));
+  TN.hasTmdbKey = () => false;
+  // names the AI read out of the text ("did you mean"), and several chosen names: one sweep asks every chat for all of them
+  worded.length = 0;
+  await S.search('הסרט הקוריאני עם המרתף', {names: Promise.resolve(['Parasite']), onLate: () => {}}); await until(ended);
+  const cnt = (w) => worded.filter((x) => x === w).length;
+  ok(cnt('Parasite') >= 990 && cnt('הסרט הקוריאני עם המרתף') >= 990 && worded[0] === 'Parasite' && S.coverage().found >= 1, 'every chat is asked for the understood name first and for the typed words as well: ' + [cnt('Parasite'), cnt('הסרט הקוריאני עם המרתף'), S.coverage().found]);
+  worded.length = 0;
+  await S.search('Parasite | Memories'); await until(ended);
+  ok(cnt('Parasite') >= 990 && cnt('Memories') >= 990, 'several chosen names: ' + [cnt('Parasite'), cnt('Memories')]);
+  // 11.15.2: "what have I got": the number of files that carry the name, of that year
+  ok(await S.have(['Other Film'], 2001) > 0 && await S.have(['Other Film'], 1990) === 0 && await S.have(['סרט אחר', 'Other Film'], 2001) > 0 && await S.have(['Missing Name'], 2001) === 0, 'which titles are in the account');
   globalFail = true;
   await S.find(Object.assign({}, target, {year: 2017}));
   ok(S.coverage().failed > 0, 'a refused global query is reported');

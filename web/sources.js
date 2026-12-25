@@ -160,6 +160,7 @@
       }
     }
     if (hash && !url) { row.hash = hash; row.fileIdx = Number.isInteger(s.fileIdx) ? s.fileIdx : -1; row.file = hint.filename || ''; if (TT) row.trackers = TT.trackersOf(s); }
+    if (/^\s*\u{1F3F7}/u.test(title)) { row.tagged = true; row.label = row.label.replace(/^\s*\u{1F3F7}\uFE0F?\s*/u, ''); }      // 11.15: StreamGram: tied to this title by hand
     const ae = addonErrOf(s);
     if (ae) { row.addonErr = ae; row.dead = true; }       // never offered / auto-played as a film: unplayable() says why
     return row;
@@ -352,6 +353,7 @@
   function filterRows(rows, f) {
     f = f || {};
     return rows.filter((r) => {
+      if (r.tagged) return true;
       if (f.minq && r.quality && r.quality < f.minq) return false;
       if (f.hideCam && tags(r.label).cam) return false;
       if (f.strictLang && f.lang && r.lang && !String(r.lang).split(',').some((l) => l === f.lang || l === 'multi')) return false;
@@ -756,7 +758,12 @@
   const epCode = (q) => (q.type === 'tv' ? `S${pad2(q.season)}E${pad2(q.episode)}` : '');
   function clock(s) { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s % 60); }
   // 6.2.1: an add-on answer -> its stream list (an object or a missing list gives none)
-  const streamsOf = (j) => (Array.isArray(j && j.streams) ? j.streams : []);
+  // 11.15: a stream row whose address DOES something when it is read (StreamGram's tag assistant: a GET of
+  // /tag/<title id> writes a message to the account's Saved Messages) is no link: it is never listed, tested or played.
+  // The same rule: mysources.js actionStream (t_streamgram.js compares the two)
+  const actionUrl = (u) => /^https?:\/\/[^?#]*\/tag\/(?:tt\d+|tmdb(?::|%3a)\d+)(?:(?::|%3a)\d+){0,2}\/?(?:[?#]|$)/i.test(String(u || ''));
+  const actionStream = (s) => !!s && (actionUrl(s.url) || /^streamgram-tag-assistant\b/i.test(String((s.behaviorHints && s.behaviorHints.filename) || '')));
+  const streamsOf = (j) => (Array.isArray(j && j.streams) ? j.streams.filter((s) => !actionStream(s)) : []);
   // 6.5.1: the newest episode of a series in the history (newest first; keys 'tv:<id>:<season>:<episode>') - what
   // "Continue S02E05" on the title page starts from. The id is compared as text (12 never matches 123).
   function lastEpisodeOf(history, id) {
@@ -1151,8 +1158,11 @@
     // 11.0.1: the length of the title unknown (no TMDB key): a video far too short to be it (a clip, a scene, a
     // trailer under another name, a "full movie" bait) is still not offered as the film / the episode
     else if (DUR_GROUPS[r.group] && !(run > 0) && d > 0 && d < (tv ? 240 : 2400)) why.push('duration');
-    return why;
+    // 11.15: a file tied to this title by hand (or by a /tag in Telegram): what its name says is no reason against it
+    return r.tagged ? why.filter((w) => !NAME_WHY[w]) : why;
   }
+  const NAME_WHY = {trailer: 1, sample: 1, junk: 1, cam: 1, year: 1, episode: 1, pack: 1, offtopic: 1, duration: 1};
+  const taggedFirst = (rows) => { const a = rows.filter((r) => r.tagged); return a.length ? a.concat(rows.filter((r) => !r.tagged)) : rows; };
   // 7.0.3 (design_linkfilter 3.2): three visibility tiers. rejected = hidden with its reasons ("show hidden");
   // verified = positive evidence (the test answered, a kept good start, cached or an RD ok verdict); pending = shown,
   // never started by itself before a just-in-time check
@@ -1510,7 +1520,7 @@
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
-  const pure = {norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, heCardState, heCardParts, heCardWait, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
@@ -2197,6 +2207,7 @@
     const d = dedup(all);
     if (G.TNLinkList) { const n = d[0].length; d[0] = G.TNLinkList.mergeSame(d[0], tags); d[1] += n - d[0].length; }      // V10 LINKS: the same file under another name
     d[0] = heFirst(d[0]);                          // 11.6.0 (owner): Hebrew subtitles inside the file first, in every group and for the card
+    d[0] = taggedFirst(d[0]);                      // 11.15: then the files tied to this title, before everything
     const by = {};
     for (const r of d[0]) { const b = bucketOf(r); (by[b] = by[b] || []).push(r); }
     // 7.0.3: the group cap is counted (reason 'cap'), never silent; "show hidden" lifts it
@@ -2436,6 +2447,7 @@
   // V10 (debug layer only, a no-op otherwise): a link that failed before the player opened closes its record with the reason
   function perfFail(why) { const P = G.TNPerf; if (P && P.fail) { try { P.fail(why); } catch (e) { /* no timer */ } } }
   async function probeUrl(url, signal, want, opt) {
+    if (actionUrl(url)) return {ok: false, status: 0, why: 'noplay'};     // a row kept from an older version
     const ctl = new AbortController();
     const to = setTimeout(() => ctl.abort(), (opt && opt.ms) || 12000);
     let buf = new Uint8Array(0);
@@ -2651,7 +2663,7 @@
       p2ppend: r.hash && !r.url && r.p2p && r.p2p.state === 'pending' ? bd(t(['src_why_p2p', r.p2p.why].join('_'))) : '',
       why: (r.why || []).map((w) => bd(t(WHY_TEXT[w] || (/^p2p_/.test(w) ? 'src_why_' + w : 'src_why_failed')), 'warn')).join(''),
       from: `<span dir="auto">${esc(r.from || '')}</span>`,
-      name: `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${esc(r.label || r.from)}</b>`,
+      name: `<b dir="auto"${r.full ? ` title="${esc(r.full)}"` : ''}>${r.isNew ? `<span class="badge new">${esc(t('src_new'))}</span> ` : ''}${r.tagged ? '🏷️ ' : ''}${esc(r.label || r.from)}</b>`,
       st: `<span class="src_st ${esc(r.status)}">${esc(t(r.hash && !r.url && r.p2p && r.p2p.state === 'verified' && !TN.get('rd_token', '') ? 'src_p2p_st' : ST[r.status] || 'src_direct'))}</span>`,
     };
   }
@@ -2689,6 +2701,7 @@
     b._mv = Date.now();                           // a row that has just appeared: see tapTooSoon
     b._r = r;                                     // (V10 U3: the ladder's filter chips read the row's facts)
     b.onclick = () => play(r, q, ctx);
+    if (r.tg && !r.tglink && G.TNShelf && TN.attachMenu) TN.attachMenu(b, () => G.TNShelf.menuFor(r.tg, q));      // 11.15: tie the file to a title
     r.el = b;
     return b;
   }
@@ -4099,7 +4112,7 @@
       const heWait = heHold ? [] : heCardWait(hePool, usable, (r) => testable(r) && !r.probe && !heDone.has(rowKey(r)));
       if (heWait.length) tester.add(heWait.filter((r) => !testingKeys.has(rowKey(r))), rowKey);
       const heBest = heCardPick(hePool, usable);
-      const best = heBest || (ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1));
+      const best = hePool.find((r) => r.tagged && usable(r)) || heBest || (ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1));
       // V10 LINKS: after the first touch the card keeps its link while that link still works
       const held = LL && touched && bestNow && !LL.on() ? ladRows.find((r) => rowKey(r) === rowKey(bestNow) && usable(r)) : null;
       bestNow = held || best || null;

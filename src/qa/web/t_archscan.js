@@ -78,7 +78,7 @@ function rig(o) {
   await ja.run();
   const s = ja.st, rep = A.report(s, '9.5.1');
   eq([s.st, s.done.length, s.total, s.unread, s.src], ['done', 100, 100, 1, {channel: 49, group: 25, bot: 25}], 'all sources read, one private');
-  eq(a.acc.log.dialogs, [{archived: true, limit: 3000}], 'only the archive list is asked');
+  eq(a.acc.log.dialogs, [{limit: 10000}], 'the whole chat list is asked: main list and archive');
   eq(a.acc.log.other, [], 'nothing but GetHistory is sent');
   const of = (i) => a.acc.log.history.filter((h) => h[0] === i).map((h) => [h[1], h[2]]), big = a.acc.chats[2].ms.length;
   eq(of(2), [[0, 50], [Math.floor(big / 2) - 25, 50], [big - 50, 50]], 'newest, middle, oldest of a long history');

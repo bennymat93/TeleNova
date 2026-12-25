@@ -13,19 +13,19 @@
   // V10 U3: the new interface is on (theme.js sets <html data-ui="v10"> from the flag ui_v10); off = the 9.4.9 behaviour
   const v10 = () => document.documentElement.getAttribute('data-ui') === 'v10';
   TN.i18n.add({
-    he: {hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'קבצים בודדים', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
+    he: {hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'הקבצים שנמצאו, לפי סדרה וסרט', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_fail: 'המקורות לא ענו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_hidden_failed: 'הוסתרו %s קישורים שנמצאו שבורים', hub_hidden_junk: 'הוסתרו %s תוצאות שאינן התוכן המלא (טריילרים, קטעים, חדשות, ביקורות)', hub_show_hidden: 'הצג מוסתרות (%s)', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, archive.org).'},
-    en: {hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Single files', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
+    en: {hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Files found, by series and film', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_fail: 'The sources did not answer. Check the internet connection and try again.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another source.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_hidden_failed: '%s links hidden: found broken', hub_hidden_junk: '%s results hidden: not the full content (trailers, clips, news, reviews)', hub_show_hidden: 'Show hidden (%s)', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, archive.org).'},
-    ru: {hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Отдельные файлы', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
+    ru: {hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Найденные файлы по сериалам и фильмам', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_fail: 'Источники не ответили. Проверьте подключение к интернету и попробуйте снова.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
       hub_dm_fail: 'Видео Dailymotion не открылось в плеере. Попробуйте другой результат.', hub_dm_pid: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другой источник.', hub_tg: 'Поиск в Telegram', hub_yt: 'YouTube', hub_live_tile: 'Прямой эфир',
@@ -249,6 +249,7 @@
     return (list || []).map((T, i) => {
       const m = T.meta || {};
       let t = tierOf(m.names && m.names.length ? m.names : [T.title], q);
+      if ((o.also || []).some((n) => tierOf(m.names || [T.title], n) === 0)) t = -1;      // 11.15.1: a title chosen or read out of the text (meant.js)
       if (o.full && o.full !== q && tierOf(m.names || [T.title], o.full) === 0) t = -1;   // "Wonder Woman 1984": the number is part of the name
       const yd = o.year ? (m.year ? Math.min(2, Math.abs(+m.year - o.year)) : 2) : 0;
       return [t, yd, o.tv && m.type !== 'tv' ? 1 : 0, -fame(m), -(+m.rating || 0), i, T];
@@ -496,6 +497,9 @@
     try { touch = touch || matchMedia('(pointer:coarse)').matches; } catch (e) { /* a mouse */ }
     if (!touch) f.firstChild.focus();
     TN.view().insertAdjacentHTML('beforeend', `<p class="hint">${TN.esc(TN.t('core_hub_txt'))} ${TN.esc(TN.t('hub_paste'))}</p>`);
+    const exs = document.createElement('div');
+    TN.view().append(exs);
+    Promise.resolve(self.TNSmart || (TN.loadScript && TN.loadScript('smart.js'))).then(() => { if (exs.isConnected && self.TNSmart) self.TNSmart.examples(exs); }, () => {});
     const recent = recentSearches(TN.store.searches(), 12);
     if (recent.length) {
       const c = TN.chips(recent.map((q) => [q, '↺ ' + q]), '', (q) => TN.doSearch(q));
@@ -571,6 +575,11 @@
     const direct = linkTarget(q);                 // a link typed into the search box opens, it is not searched for
     if (direct) { box(q); return go(q); }
     const view = TN.view();
+    // 11.15.1 (owner): "did you mean": several chosen titles in one search ('A | B'), and what the AI understood is
+    // searched beside the typed words - never instead of them
+    const qAll = q, beside = q.split(/\s\|\s/).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+    q = beside.shift() || q;
+    let also = beside.slice();
     const want = parseQuery(q);
     if (want.season != null || want.episode != null) view.insertAdjacentHTML('beforeend', `<p class="hint" dir="auto">${TN.esc(TN.t('hub_ep', (want.show + ' ' + seLabel(want)).trim()))}</p>`);
     // 24/12 (owner): the fixed places of the page, top to bottom - films and series (rich cards), people, channels,
@@ -580,8 +589,13 @@
     status.className = 'hint';
     status.setAttribute('role', 'status');
     view.append(status);
+    const covP = document.createElement('p');          // 11.15.1: how many of the account's Telegram sources were searched so far
+    covP.className = 'hint hub_cov';
+    const mnP = document.createElement('div');
+    view.append(covP, mnP);
     groupCss();
     const place = (cls) => { const d = document.createElement('section'); d.className = 'hub_sec ' + cls; d.hidden = true; view.append(d); return d; };
+    const secS = place('hub_sec_smart');
     const secT = place('hub_sec_titles');
     const secC = {person: place('hub_sec_people'), live: place('hub_sec_live'), radio: place('hub_sec_radio'), video: place('hub_sec_video')};
     const secF = place('hub_sec_files');
@@ -604,8 +618,8 @@
       try { own = MS.chipsOf(MS.list(), wantC); } catch (e) { own = []; }
       if (own.length) {
         const run0 = jobs[mi].run;
-        let shared = null;
-        jobs.splice(mi, 1, ...own.map((c) => ({label: c.name, name: 'mysrc', run: (o) => (shared = shared || Promise.resolve(run0(o)).catch(() => [])).then((r) => MS.rowsFor(r, c.name, c.id))})));
+        const shared = {};
+        jobs.splice(mi, 1, ...own.map((c) => ({label: c.name, name: 'mysrc', run: (o) => (shared[o.query] = shared[o.query] || Promise.resolve(run0(o)).catch(() => [])).then((r) => MS.rowsFor(r, c.name, c.id))})));
       }
     }
     for (const [k, fn, mod] of fallbacks) if (!names.has(mod) && TN.providerOn(mod) && (!only || only.includes(mod))) jobs.push({label: TN.t(k), name: mod, run: (o) => fn(o.query)});
@@ -722,6 +736,7 @@
         hero: m.overview || m.backdrop ? {title: T.title, meta: sub + (rt ? ' · ★ ' + rt : ''), text: m.overview || '', backdrop: m.backdrop || ''} : undefined});
       const im = rt && el && el.querySelector ? el.querySelector('.img') : null;          // the rating on the poster (the line under it stays short)
       if (im) { const r = document.createElement('span'); r.className = 'hub_rt'; r.textContent = '★ ' + rt; r.setAttribute('aria-label', '★ ' + rt); im.append(r); }
+      if (m.overview && el && el.append) { const d = document.createElement('div'); d.className = 'hub_ov'; d.dir = 'auto'; d.textContent = m.overview; el.append(d); }      // 11.15.1: the description beside the poster (not on a TV: the focused card shows it on top)
       const other = (m.names || []).filter((n) => key0(n) !== key0(T.title));
       if (el && el.setAttribute) { el.setAttribute('title', [T.title].concat(other.slice(0, 1)).join(' · ')); el.classList.add('hub_tcard'); }
       return el;
@@ -740,7 +755,7 @@
     function drawTitles(force) {
       clearTimeout(tTimer); tTimer = 0;
       if (!ctx.current()) return;
-      const next = rankTitles(mergeTitles(tPool), qy.text, {year: qy.year, tv: want.season != null || want.episode != null, full});
+      const next = rankTitles(mergeTitles(tPool), qy.text, {year: qy.year, tv: want.season != null || want.episode != null, full, also});
       const focusIn = tG.contains(document.activeElement);
       if (tDrawn && focusIn && !force) {               // the focus is on a card: the new titles join at the end, nothing moves
         const had = new Set(titles.map((T) => T.k));
@@ -817,19 +832,24 @@
     fH.setAttribute('aria-controls', fB.id);
     const fT = document.createElement('h2');
     secF.append(fT, fH, fB);
-    function fileRow(f) {
+    function fileRow(f, label) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'hub_frow';
       b.setAttribute('data-key', 'f:' + f.src + ':' + (f.it.raw || f.it.title));
       const parts = String(f.it.sub || '').split(/\s*·\s*/).filter(Boolean);
       const chipsH = [f.label].concat(f.he ? [TN.t('hub_he_sub')] : [], parts).map((x, k) => `<span class="hub_fchip${k === 0 ? ' src' : ''}" dir="auto">${TN.esc(x)}</span>`).join('');
-      b.innerHTML = `<span class="hub_fi" aria-hidden="true">▶</span><span class="hub_ft"><b dir="auto">${TN.esc(f.it.title)}</b><span class="hub_fcs">${chipsH}</span></span>`;
-      if (f.it.raw) b.title = f.it.raw;
+      b.innerHTML = `<span class="hub_fi" aria-hidden="true">▶</span><span class="hub_ft"><b dir="auto">${TN.esc(label || f.it.title)}</b><span class="hub_fcs">${chipsH}</span></span>`;
+      if (f.it.raw || label) b.title = f.it.raw || f.it.title;
       b.onclick = () => f.it.open();
       f.el = b;
       return b;
     }
+    let RG = null;
+    const sizeIn = (s) => { const m = /([\d.]+)\s*([GM])B/i.exec(String(s || '')); return m ? parseFloat(m[1]) * (/g/i.test(m[2]) ? 1e9 : 1e6) : 0; };      // (a torrent row states its size in words)
+    const rgItem = (f) => { const r = f.it.tg || {}; return {raw: f.it.raw || f.it.title, caption: r.caption, secs: r.duration || (SIQ ? SIQ.secsOf(f.it) : 0), size: r.size || sizeIn(f.it.sub), sub: f.it.sub, he: f.he, f}; };
+    if (!self.TNResGroup && TN.loadScript) await TN.loadScript('resgroup.js').catch(() => {});      // (missing: the flat list below)
+    const real = (f) => !self.TNResGroup || !self.TNResGroup.core.junk(rgItem(f), MT);      // 11.15.1 (owner): no nameless files, no short clips
     function paintFiles(toggled) {
       if (!ctx.current()) return;
       const n = files.length;
@@ -842,11 +862,24 @@
       if (!fOpen) { if (toggled) fB.textContent = ''; return; }
       if (!toggled && fB.firstChild) {                 // open: a late file joins at the end of the list (nothing moves)
         const end = fB.querySelector('.hub_fend');
-        files.filter((f) => !f.el || !f.el.isConnected).forEach((f) => fB.insertBefore(fileRow(f), end));
+        if (RG) { const add = files.filter((f) => !f.rg); if (add.length) { add.forEach((f) => { f.rg = true; }); RG.add(add.map(rgItem)); } else RG.rematch(); }
+        else files.filter((f) => !f.el || !f.el.isConnected).forEach((f) => fB.insertBefore(fileRow(f), end));
         tail();
         return;
       }
       fB.textContent = '';
+      RG = null;
+      if (self.TNResGroup) {                           // 11.15.1 (owner): folders - a series, a film
+        RG = self.TNResGroup.mount(fB, {row: (x, label) => fileRow(x.f, label), match: (info) => { const k = matchFile(info, titles, MT); return k ? titles.find((T) => T.k === k) : null; }, on: () => { if (RG && fT.lastElementChild) fT.lastElementChild.textContent = RG.files(); }});
+        const all = sortFiles(files, titles);
+        all.forEach((f) => { f.rg = true; });
+        RG.add(all.map(rgItem));
+        const end = document.createElement('div');
+        end.className = 'hub_fend';
+        fB.append(end);
+        tail();
+        return;
+      }
       let last = null;
       for (const f of sortFiles(files, titles)) {
         const T = f.tk ? titles.find((x) => x.k === f.tk) : null, g = T ? T.k : '';
@@ -888,7 +921,7 @@
     const toFile = (it0, j, i) => { const it = classOf(j.name, it0) === 'file' && !it0.raw ? cleanItem(it0, MT, 'mysrc') : it0; return toFile0(it, j, i); };
     const toFile0 = (it, j, i) => ({it, src: j.name, label: j.label, ji: i, n: fn++, he: !!(heSub && heSub(it)), info: fileInfo(it, MT), tk: ''});
     function addFiles(rows, j, i) {
-      rows.forEach((it) => { const f = toFile(it, j, i); f.tk = matchFile(f.info, titles, MT); files.push(f); });
+      rows.forEach((it) => { const f = toFile(it, j, i); if (!real(f)) return; f.tk = matchFile(f.info, titles, MT); files.push(f); });
       badges();
       paintFiles(false);
       if (!secOf[i]) secOf[i] = secF;
@@ -912,7 +945,59 @@
     const qiqAi = SIQ ? SIQ.understandAi(q, {signal: ctl.signal, timeout: 5000}).then((v) => { if (v) qiq = v; return qiq; }).catch(() => qiq) : Promise.resolve(null);
     const offRoute = TN.on('route', () => { if (!ctx.current()) { ctl.abort(); offRoute(); } });
     let nFailed = 0;
+    // 11.15.1 (owner: every source, in full): Telegram answers at once with what its search over all chats gives; then every
+    // chat is searched by itself and the bots are asked, and what they find joins the page here
+    const doneJ = {}, wait = {}, seenTg = new Set();
+    let emptyEl = null, smart = null;
+    const tgKeys = (it) => (it.tg ? ['m' + it.tg.chat_id + ':' + it.tg.msg_id].concat(it.tg.doc_id ? ['d' + it.tg.doc_id] : []) : ['t' + (it.raw || it.title) + '|' + (it.sub || '')]);
+    const fresh = (rows) => rows.filter((it) => { const k = tgKeys(it); if (k.some((x) => seenTg.has(x))) return false; k.forEach((x) => seenTg.add(x)); return true; });
+    function lateRows(j, i, rows) {
+      if (!ctx.current() || !rows) return;
+      if (!doneJ[i]) { wait[i] = rows; return; }
+      let add = rank(cleanItems(fresh(rows.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name))), MT, j.name), q);
+      if (SIQ && add.length && CLASS_SRC[j.name] !== 'title') { const vid = VID.test(j.name); try { add = SIQ.refine(add, also.length ? SIQ.mergeAi(qiq, {alt: also}) : qiq, {video: vid, dropOff: vid}); } catch (e) { void e; } }
+      if (!add.length) return;
+      if (emptyEl) { emptyEl.remove(); emptyEl = null; }
+      total += add.length;
+      const g = groups[i] = groups[i] || {items: [], name: j.name};
+      g.items = g.items.concat(add);
+      mark(i, 'ok', g.items.length);
+      const by = {};
+      add.forEach((it) => { const c = classOf(j.name, it); (by[c] = by[c] || []).push(it); });
+      Object.keys(by).forEach((c) => { if (c === 'title') { tPool.push(...by[c]); drawTitles(); } else if (c === 'file') addFiles(by[c], j, i); else addCompact(c, by[c], j, i); });
+    }
+    const VID = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/;
+    // what was probably meant: at once from the typed letters, else from the AI (one cheap call, kept a week)
+    let MN = self.TNMeant || null;
+    if (!MN && TN.loadScript) { try { await TN.loadScript('meant.js'); } catch (e) { void e; } MN = self.TNMeant || null; }
+    // 11.15.1 (owner): an actor, conditions, "like X", a plot: its own answer on top of the page (smart.js). "Did you
+    // mean" is for a name only
+    const seen = MN && MN.watch && !beside.length ? MN.watch() : null;
+    let SM = self.TNSmart || null;
+    if (!SM && TN.loadScript) { try { await TN.loadScript('smart.js'); } catch (e) { void e; } SM = self.TNSmart || null; }
+    const smartP = !SM || beside.length || cat || want.season != null || want.episode != null ? Promise.resolve(null) : SM.run(q, {signal: ctl.signal}).catch(() => null).then((a) => {
+      if (!a || !ctx.current()) return null;
+      const at = document.activeElement;
+      if (a.under) secT.after(secS);
+      SM.draw(secS, a, {q});
+      secS.hidden = false;
+      if (a.kind === 'people') secC.person.classList.add('hub_off');
+      if (emptyEl) { emptyEl.remove(); emptyEl = null; }
+      if (at && at !== document.body && at.scrollIntoView && secT.contains(at)) at.scrollIntoView({block: 'nearest'});      // (what came on top does not push away the card the viewer is on)
+      smart = a;
+      return a;
+    });
+    const meantP = !MN || beside.length ? Promise.resolve(null) : smartP.then((a) => (a && a.kind !== 'key' ? (seen && seen.end(), {exact: false, items: SM.names(a).map((title) => ({title, score: 1}))}) : !ctx.current() ? (seen && seen.end(), null) : MN.show(want.show || q, {signal: ctl.signal, watch: seen, current: () => ctx.current(), holder: mnP, go: (v) => TN.go('#/search/' + encodeURIComponent(v))}))).catch(() => null);
+    const moreP = beside.length ? Promise.resolve(beside) : meantP.then((r) => { also = MN && r ? MN.names(r) : []; if (also.length && tDrawn) drawTitles(); return also; });
+    // the other sources are asked for those names as well, after their first answer
+    const askMore = (j, i, opts) => moreP.then((l) => Promise.all((j.name === 'tgsearch' ? [] : l).map((n) => Promise.resolve().then(() => j.run(opts(n + (CLASS_SRC[j.name] !== 'title' && want.season != null ? ' ' + seLabel(want) : '')))).then((rows) => lateRows(j, i, rows), () => {})))).catch(() => {});
+    const tgJob = jobs.some((j) => j.name === 'tgsearch');
+    if (tgJob) TN.provider('tgsearch').then((S) => { if (S && S.showCover) S.showCover(covP, q, () => ctx.current()); }).catch(() => {});
     await Promise.all(jobs.map(async (j, i) => {
+      // (another name than the typed one: the sources that go by want.show get that name)
+      const opts = (query) => Object.assign({query: j.name === 'tgsearch' && query === q ? qAll : query, signal: ctl.signal, limit: FILE_SRC[j.name] ? 120 : 30, want: query === q ? want : Object.assign({}, want, {show: parseQuery(query).show || query}),
+        season: want.season, episode: want.episode, show: query === q ? want.show : parseQuery(query).show || query},
+        j.name === 'tgsearch' ? {ask: true, names: moreP, onLate: (rows) => lateRows(j, i, rows)} : {});
       let items = [], late = false, failed = false;
       const isT = CLASS_SRC[j.name] === 'title';
       // 6.7.1: soft deadline: the source is marked late but still drawn if it answers before the hard one (2.5x)
@@ -920,13 +1005,13 @@
       let hardT = 0;                                           // 11.6.0: cleared below (a 50 s timer was left behind per source)
       const timer = new Promise((res) => { hardT = setTimeout(() => { late = true; res([]); }, PER_TIMEOUT * 2.5); });
       try {
-        items = await Promise.race([j.run({query: q, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || [];
+        items = await Promise.race([j.run(opts(q)), timer]) || [];
       } catch (e) { items = []; failed = true; }
       if (failed || late) nFailed++;                           // 11.5.2: every source failed -> say so, not 'nothing found' (11.6.0: a source past its hard deadline did not answer either)
       // 11.2: nothing under the typed words -> once more under the understood names (typo fixed, original / other title)
-      if (SIQ && !late && (!items || !items.length) && ctx.current()) {
+      if (SIQ && !late && (!items || !items.length) && ctx.current() && !(MN && j.name === 'tgsearch')) {      // (Telegram gets the other names with its one search)
         const alt = SIQ.expand((await qiqAi) || qiq, j.name).filter((x) => x !== q)[0];
-        if (alt) { try { items = await Promise.race([j.run({query: alt, signal: ctl.signal, limit: 30, want, season: want.season, episode: want.episode, show: want.show}), timer]) || []; } catch (e) { items = []; } }
+        if (alt) { try { items = await Promise.race([j.run(opts(alt)), timer]) || []; } catch (e) { items = []; } }
       }
       clearTimeout(soft); clearTimeout(hardT);
       left--;
@@ -941,6 +1026,10 @@
       }
       if (EXACT[j.name] && heSub) items = pinFirst(items, null, heSub);      // 11.6.0 (owner): Hebrew subtitles inside the file first
       if (hid) fBroken += hid.n;
+      fresh(items.concat(junkRows));
+      doneJ[i] = true;
+      setTimeout(() => askMore(j, i, opts), 0);
+      if (wait[i]) setTimeout(() => lateRows(j, i, wait[i]), 0);
       if (!items.length && !junkRows.length) {
         mark(i, (await isOff(j.name)) ? 'off' : late || failed ? 'late' : 'none', 0);
         if (isT) titleDone();
@@ -957,7 +1046,7 @@
       if (by.file.length) addFiles(by.file, j, i);
       if (junkRows.length) {
         const jf = junkRows.filter((it) => classOf(j.name, it) === 'file'), jo = junkRows.filter((it) => classOf(j.name, it) !== 'file');
-        jf.forEach((it) => filesHid.push(toFile(it, j, i)));
+        jf.forEach((it) => { const f = toFile(it, j, i); if (real(f)) filesHid.push(f); });
         const jc = {};
         jo.forEach((it) => { const c = classOf(j.name, it); (jc[c] = jc[c] || []).push(it); });
         Object.keys(jc).forEach((c) => { if (comp[c]) hideCompact(c, jc[c]); });     // (a group of hidden rows only is not drawn)
@@ -970,9 +1059,11 @@
     offRoute();
     if (tSk.parentNode) tSk.remove();
     if (ctx.current() && titleJobs && !tDrawn) drawTitles();
-    if (ctx.current() && !total) {
+    if (!total) await smartP;
+    if (ctx.current() && !total && !smart) {
       const allFailed = jobs.length > 0 && nFailed >= jobs.length;
       const holder = document.createElement('div');
+      emptyEl = holder;
       view.insertBefore(holder, srcHead);
       let drawn = false;
       if (typeof TN.state === 'function') { try { TN.state(holder, {kind: 'empty', title: TN.t(allFailed ? 'hub_fail' : 'hub_none'), text: '', action: {label: TN.t('hub_retry'), onClick: () => TN.route()}}); drawn = true; } catch (e) { holder.textContent = ''; } }
@@ -984,11 +1075,16 @@
     if (document.getElementById('hub_grp_css')) return;
     const st = document.createElement('style');
     st.id = 'hub_grp_css';
-    st.textContent = '.hub_sec[hidden]{display:none}.hub_sec_files{margin-top:18px}.hub_sec_files>h2{margin-bottom:4px}' +
+    st.textContent = '.hub_sec[hidden],.hub_off{display:none}.hub_sec_files{margin-top:18px}.hub_sec_files>h2{margin-bottom:4px}' +
       '.hub_fh{width:100%;max-width:none;justify-content:space-between}.hub_srch{margin-top:22px}' +
       '.hub_nf{background:var(--accent,#ffc857);color:var(--on-accent,#111)}.hub_tcard .img{position:relative}' +
       '.hub_rt{position:absolute;bottom:6px;inset-inline-start:6px;z-index:1;padding:0 6px;border-radius:6px;background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;font-weight:700;line-height:1.6}' +
       'html[data-shell="tv"] .hub_rt{font-size:.85rem;bottom:.5rem;inset-inline-start:.5rem}html[data-shell="tv"] .hub_tgrid{padding-top:.9rem}' +
+      // 11.15.1 (owner): a title is a row with its poster and description; a TV keeps the poster wall
+      '.hub_ov{display:none}html:not([data-shell="tv"]) .hub_tgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}' +
+      'html:not([data-shell="tv"]) .hub_tcard{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:12px;align-items:start;padding:8px;border-radius:var(--r,14px);background:var(--panel,rgba(127,127,127,.07))}' +
+      'html:not([data-shell="tv"]) .hub_tcard .img{grid-column:1;grid-row:1/4}html:not([data-shell="tv"]) .hub_tcard .t,html:not([data-shell="tv"]) .hub_tcard .s,html:not([data-shell="tv"]) .hub_ov{grid-column:2}' +
+      'html:not([data-shell="tv"]) .hub_tcard .t{margin-top:0;font-size:var(--fs-3,16px)}html:not([data-shell="tv"]) .hub_ov{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin-top:6px;font-size:var(--fs-2,14px);line-height:1.4;opacity:.85}' +
       '.hub_fb{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.hub_fb[hidden]{display:none}.hub_fg{font-size:var(--fs-2,15px);margin:12px 0 2px;opacity:.85}' +
       '.hub_frow{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border-radius:var(--r-s,10px);border:1px solid var(--line,rgba(127,127,127,.3));' +
       'background:var(--panel,rgba(127,127,127,.07));color:inherit;font:inherit;text-align:start;cursor:pointer}' +
