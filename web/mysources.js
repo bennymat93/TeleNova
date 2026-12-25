@@ -1630,6 +1630,7 @@
   const PAGE_RX = /^https:\/\/(www\.youtube\.com\/watch\?|www\.dailymotion\.com\/video\/|archive\.org\/details\/)/i;
   async function openRow(x) {
     if (PAGE_RX.test(str(x.url))) { const V = await TN.provider('services'); return V && V.openPasted(x.url, (m) => TN.toast && TN.toast(m)); }
+    if (/^magnet:\?/i.test(str(x.url))) { const S = await Promise.resolve(TN.provider('sources')).catch(() => null); return S && S.playMagnet ? S.playMagnet(x.url, x.title) : null; }      // 11.16.0: it went to the player as a video address
     if (x.msrc) x = Object.assign({}, x, {url: playUrl(x)});   // 9.4.8: the key joins the link only now, never stored
     { const dl = x.kind !== 'radio' && x.kind !== 'live' && Dr() && Dr().parse(x.url), D = dl && !Dr().FEED.test(dl.name || '') ? await Promise.resolve(TN.provider('drives')).catch(() => null) : null; if (D) { const l = D.parse(x.url); return D.play(l.drive === 'yandex' ? Object.assign(l, {kind: 'file'}) : l, {name: x.title}); } }      // V10 DRIVES
     if (x.kind === 'radio' && TN.playRadio) return TN.playRadio({name: x.title, url: x.url});

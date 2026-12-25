@@ -13,21 +13,21 @@
   // V10 U3: the new interface is on (theme.js sets <html data-ui="v10"> from the flag ui_v10); off = the 9.4.9 behaviour
   const v10 = () => document.documentElement.getAttribute('data-ui') === 'v10';
   TN.i18n.add({
-    he: {hub_f_movie: 'סרטים', hub_f_tv: 'סדרות', hub_f_file: 'קבצים', hub_f_lab: 'סינון התוצאות', hub_f_q4k: '4K', hub_f_fhd: '1080p ומעלה', hub_still: 'עדיין מחפש: %s', hub_and: '%s ועוד %s', hub_all_done: 'נבדקו %s מקורות · %s תוצאות', hub_links: 'קישורים לניגון', hub_eps: 'עונות ופרקים', hub_hisfiles: 'הצגת %s הקבצים שנמצאו',
+    he: {hub_f_movie: 'סרטים', hub_f_tv: 'סדרות', hub_f_file: 'קבצים', hub_f_tor: 'טורנט', hub_tor: 'טורנט', hub_tor_ready: 'מוכן לניגון', hub_tor_seeds: '%s משתפים', hub_tor_more: 'הצגת כל %s הטורנטים', hub_tor_ep: 'מוצגים קבצים של עונה %s פרק %s. לכל פרק אחר: דף הסדרה, או חיפוש כמו S02E05', hub_f_lab: 'סינון התוצאות', hub_f_q4k: '4K', hub_f_fhd: '1080p ומעלה', hub_still: 'עדיין מחפש: %s', hub_and: '%s ועוד %s', hub_all_done: 'נבדקו %s מקורות · %s תוצאות', hub_links: 'קישורים לניגון', hub_eps: 'עונות ופרקים', hub_hisfiles: 'הצגת %s הקבצים שנמצאו',
       hub_t_tv: 'סדרה', hub_t_movie: 'סרט', hub_people: 'שחקנים ואנשים', hub_videos: 'סרטונים', hub_files: 'הקבצים שנמצאו, לפי סדרה וסרט', hub_files_open: 'הצגת כל %s הקבצים', hub_files_close: 'סגירת הקבצים', hub_nfiles: '%s קבצים', hub_nfile1: 'קובץ אחד', hub_files_other: 'קבצים נוספים', hub_titles_more: 'עוד %s סרטים וסדרות', hub_he_sub: 'כתוביות עברית', hub_best: 'ההתאמות הטובות ביותר', hub_titles: 'סרטים וסדרות', hub_ia: 'ארכיון האינטרנט', hub_dm: 'Dailymotion', hub_live: 'ערוצים',
       hub_radio: 'רדיו', hub_topics: 'אקטואליה וידע', hub_srcs: 'מקורות שנבדקו', hub_src_off: 'לא מחובר – לחצו לחיבור', hub_src_late: 'לא ענה', hub_src_none: 'אין', hub_none: 'לא נמצא כלום.', hub_fail: 'המקורות לא ענו. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.', hub_ep: 'מחפש: %s', hub_wait: 'מחפש ב-%s מקורות...',
       hub_yt_need: 'YouTube: צריך מפתח או עוזר כדי לחפש גם שם.', hub_dm_open: 'פתיחה ב-Dailymotion', hub_dm_wait: 'טוען את הסרטון...',
       hub_dm_fail: 'הסרטון של Dailymotion לא נפתח בנגן. נסו תוצאה אחרת.', hub_dm_pid: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו מקור אחר.', hub_tg: 'חיפוש בטלגרם', hub_yt: 'YouTube', hub_live_tile: 'טלוויזיה חיה',
       hub_radio_tile: 'רדיו', hub_movies: 'סרטים', hub_series: 'סדרות', hub_more: 'עוד מקומות לחפש בהם', hub_all: 'הכול', hub_recent: 'חיפושים אחרונים',
       hub_grp_more: 'הצג עוד %s מ-%s', hub_grp_less: 'הצג פחות', hub_hidden_failed: 'הוסתרו %s קישורים שנמצאו שבורים', hub_hidden_junk: 'הוסתרו %s תוצאות שאינן התוכן המלא (טריילרים, קטעים, חדשות, ביקורות)', hub_show_hidden: 'הצג מוסתרות (%s)', hub_retry: 'חיפוש חוזר', hub_paste: 'קישור שהודבק נפתח ישר (t.me, YouTube, archive.org).'},
-    en: {hub_f_movie: 'Movies', hub_f_tv: 'Series', hub_f_file: 'Files', hub_f_lab: 'Filter the results', hub_f_q4k: '4K', hub_f_fhd: '1080p and up', hub_still: 'Still searching: %s', hub_and: '%s and %s more', hub_all_done: '%s sources searched · %s results', hub_links: 'Links to play', hub_eps: 'Seasons and episodes', hub_hisfiles: 'Show the %s files found',
+    en: {hub_f_movie: 'Movies', hub_f_tv: 'Series', hub_f_file: 'Files', hub_f_tor: 'Torrent', hub_tor: 'Torrent', hub_tor_ready: 'Ready to play', hub_tor_seeds: '%s seeds', hub_tor_more: 'Show all %s torrents', hub_tor_ep: 'Shown: season %s episode %s. For another episode open the series page, or search like S02E05', hub_f_lab: 'Filter the results', hub_f_q4k: '4K', hub_f_fhd: '1080p and up', hub_still: 'Still searching: %s', hub_and: '%s and %s more', hub_all_done: '%s sources searched · %s results', hub_links: 'Links to play', hub_eps: 'Seasons and episodes', hub_hisfiles: 'Show the %s files found',
       hub_t_tv: 'Series', hub_t_movie: 'Film', hub_people: 'People', hub_videos: 'Videos', hub_files: 'Files found, by series and film', hub_files_open: 'Show all %s files', hub_files_close: 'Hide the files', hub_nfiles: '%s files', hub_nfile1: '1 file', hub_files_other: 'Other files', hub_titles_more: '%s more films and series', hub_he_sub: 'Hebrew subtitles', hub_best: 'Best matches', hub_titles: 'Movies & series', hub_ia: 'Internet Archive', hub_dm: 'Dailymotion', hub_live: 'Channels',
       hub_radio: 'Radio', hub_topics: 'News & knowledge', hub_srcs: 'Sources searched', hub_src_off: 'not connected - press to connect', hub_src_late: 'no answer', hub_src_none: 'none', hub_none: 'Nothing found.', hub_fail: 'The sources did not answer. Check the internet connection and try again.', hub_ep: 'Looking for: %s', hub_wait: 'Searching %s sources...',
       hub_yt_need: 'YouTube: a key or the helper is needed to search there too.', hub_dm_open: 'Open on Dailymotion', hub_dm_wait: 'Loading the video...',
       hub_dm_fail: 'The Dailymotion video did not open in the player. Try another result.', hub_dm_pid: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another source.', hub_tg: 'Telegram search', hub_yt: 'YouTube', hub_live_tile: 'Live TV',
       hub_radio_tile: 'Radio', hub_movies: 'Movies', hub_series: 'Series', hub_more: 'More places to search', hub_all: 'All', hub_recent: 'Recent searches',
       hub_grp_more: 'Show %s more from %s', hub_grp_less: 'Show less', hub_hidden_failed: '%s links hidden: found broken', hub_hidden_junk: '%s results hidden: not the full content (trailers, clips, news, reviews)', hub_show_hidden: 'Show hidden (%s)', hub_retry: 'Search again', hub_paste: 'A pasted link opens directly (t.me, YouTube, archive.org).'},
-    ru: {hub_f_movie: 'Фильмы', hub_f_tv: 'Сериалы', hub_f_file: 'Файлы', hub_f_lab: 'Фильтр результатов', hub_f_q4k: '4K', hub_f_fhd: '1080p и выше', hub_still: 'Ещё ищу: %s', hub_and: '%s и ещё %s', hub_all_done: 'Проверено источников: %s · результатов: %s', hub_links: 'Ссылки для просмотра', hub_eps: 'Сезоны и серии', hub_hisfiles: 'Показать найденные файлы: %s',
+    ru: {hub_f_movie: 'Фильмы', hub_f_tv: 'Сериалы', hub_f_file: 'Файлы', hub_f_tor: 'Торрент', hub_tor: 'Торрент', hub_tor_ready: 'Готово к просмотру', hub_tor_seeds: 'Раздают: %s', hub_tor_more: 'Показать все торренты (%s)', hub_tor_ep: 'Показаны файлы: сезон %s, серия %s. Другая серия: страница сериала или поиск вида S02E05', hub_f_lab: 'Фильтр результатов', hub_f_q4k: '4K', hub_f_fhd: '1080p и выше', hub_still: 'Ещё ищу: %s', hub_and: '%s и ещё %s', hub_all_done: 'Проверено источников: %s · результатов: %s', hub_links: 'Ссылки для просмотра', hub_eps: 'Сезоны и серии', hub_hisfiles: 'Показать найденные файлы: %s',
       hub_t_tv: 'Сериал', hub_t_movie: 'Фильм', hub_people: 'Люди', hub_videos: 'Видео', hub_files: 'Найденные файлы по сериалам и фильмам', hub_files_open: 'Показать все файлы (%s)', hub_files_close: 'Скрыть файлы', hub_nfiles: 'Файлов: %s', hub_nfile1: '1 файл', hub_files_other: 'Другие файлы', hub_titles_more: 'Ещё фильмов и сериалов: %s', hub_he_sub: 'Субтитры на иврите', hub_best: 'Лучшие совпадения', hub_titles: 'Фильмы и сериалы', hub_ia: 'Интернет-архив', hub_dm: 'Dailymotion', hub_live: 'Каналы',
       hub_radio: 'Радио', hub_topics: 'Новости и знания', hub_srcs: 'Проверенные источники', hub_src_off: 'не подключён - нажмите', hub_src_late: 'нет ответа', hub_src_none: 'нет', hub_none: 'Ничего не найдено.', hub_fail: 'Источники не ответили. Проверьте подключение к интернету и попробуйте снова.', hub_ep: 'Ищем: %s', hub_wait: 'Поиск в %s источниках...',
       hub_yt_need: 'YouTube: для поиска нужен ключ или помощник.', hub_dm_open: 'Открыть в Dailymotion', hub_dm_wait: 'Загрузка видео...',
@@ -151,6 +151,7 @@
     if (/\s/.test(q)) return '';
     if (/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/\S+$/i.test(q)) return TN.link('telegram', {link: /^http/i.test(q) ? q : 'https://' + q});
     if (/^(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\/\S+$/i.test(q)) return TN.link('youtube', {url: /^http/i.test(q) ? q : 'https://' + q});
+    if (/^magnet:\?/i.test(q)) return 'mag:' + q;          // 11.16.0
     const dm = q.match(/^(?:https?:\/\/)?(?:www\.)?(?:dailymotion\.com\/(?:embed\/)?video|dai\.ly)\/([a-zA-Z0-9]{5,12})/i);
     if (dm) return 'dm:' + dm[1];
     const ia = q.match(/^(?:https?:\/\/)?archive\.org\/(?:details|embed)\/([A-Za-z0-9._-]{2,120})/i);
@@ -166,12 +167,14 @@
   // (films / series) on top as rich cards, then people, channels, radio and videos (compact), and every single file /
   // single link at the end in one "Single files" group, closed by default. A file whose release name belongs to a
   // title on the page is counted on that title's card and listed under its name inside the group.
-  const CLASS_SRC = {tmdb: 'title', metaindex: 'title', iptv: 'live', radio: 'radio', yt: 'video', topics: 'video', dailymotion: 'video'};
+  const CLASS_SRC = {torrents: 'torrent', tmdb: 'title', metaindex: 'title', iptv: 'live', radio: 'radio', yt: 'video', topics: 'video', dailymotion: 'video'};
   function classOf(name, it) {
     const k = String((it && it.kind) || '').trim().split(/\s+/)[0].toLowerCase();
     if (k === 'person') return 'person';
     if (k === 'live' || k === 'channel') return 'live';
     if (k === 'radio' || k === 'station') return 'radio';
+    // 11.16.0 (owner): a torrent from any source has its own category; the rules of torlist.js isTor
+    if (it && (it.torrent || (it.tg && it.tg.link && it.tg.link.kind === 'magnet') || /^magnet:/i.test(String(it.url || '')))) return 'torrent';
     if (CLASS_SRC[name]) return CLASS_SRC[name];
     if (it && it.meta && (it.meta.type === 'movie' || it.meta.type === 'tv') && !FILE_SRC[name]) return 'title';
     return 'file';
@@ -493,6 +496,7 @@
     const tgt = linkTarget(q);
     if (!tgt) return TN.doSearch(q);
     if (tgt.startsWith('dm:')) return playDm({id: tgt.slice(3), title: 'Dailymotion'});
+    if (tgt.startsWith('mag:')) return TN.provider('services').then((V) => V.openAppLink(tgt.slice(4), 'magnet')).catch(() => {});
     if (tgt.startsWith('ia:')) return TN.openArchive({identifier: tgt.slice(3), title: tgt.slice(3)});
     TN.go(tgt);
   }
@@ -639,6 +643,7 @@
     const secS = place('hub_sec_smart');
     const secT = place('hub_sec_titles');
     const secC = {person: place('hub_sec_people'), live: place('hub_sec_live'), radio: place('hub_sec_radio'), video: place('hub_sec_video')};
+    const secR = place('hub_sec_tor');
     const secF = place('hub_sec_files');
     const COMPACT_LABEL = {person: 'hub_people', live: 'hub_live', radio: 'hub_radio', video: 'hub_videos'};
 
@@ -790,8 +795,8 @@
     bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', TN.t('hub_f_lab'));
     secB.append(bar);
-    const KINDS = [['', 'hub_all'], ['movie', 'hub_f_movie'], ['tv', 'hub_f_tv'], ['file', 'hub_f_file'], ['video', 'hub_videos'], ['live', 'hub_live'], ['radio', 'hub_radio'], ['person', 'hub_people']];
-    const kindN = (k) => (k === 'movie' || k === 'tv' ? titles.filter((T) => (T.meta || {}).type === k).length : k === 'file' ? files.length : k ? (comp[k] ? comp[k].items.length : 0) : 1);
+    const KINDS = [['', 'hub_all'], ['movie', 'hub_f_movie'], ['tv', 'hub_f_tv'], ['torrent', 'hub_f_tor'], ['file', 'hub_f_file'], ['video', 'hub_videos'], ['live', 'hub_live'], ['radio', 'hub_radio'], ['person', 'hub_people']];
+    const kindN = (k) => (k === 'movie' || k === 'tv' ? titles.filter((T) => (T.meta || {}).type === k).length : k === 'file' ? files.length : k === 'torrent' ? tors.length : k ? (comp[k] ? comp[k].items.length : 0) : 1);
     function drawBar() {
       if (!ctx.current()) return;
       const n = {};
@@ -820,6 +825,8 @@
       secS.classList.toggle('hub_no', !!fil);
       secT.classList.toggle('hub_no', !!fil && !T);
       secF.classList.toggle('hub_no', !!fil && fil !== 'file');
+      secR.classList.toggle('hub_no', !!fil && fil !== 'torrent');
+      if (fil === 'torrent' && !rOpen) { rOpen = true; paintTor(true); }
       Object.keys(secC).forEach((c) => secC[c].classList.toggle('hub_no', !!fil && fil !== c));
       if (tDrawn) drawTitles(true);
       if (comp[fil] && comp[fil].more && comp[fil].more.showAll) comp[fil].more.showAll();
@@ -954,6 +961,65 @@
         C.sec.append(C.hb);
       }
       C.hb.textContent = TN.t('hub_show_hidden', C.hidden.length);
+    }
+
+    // ---- 11.16.0 (owner): torrents, a category of their own: what is ready first, then by picture and seeds; the first few
+    // and one button for all. A late row never moves the list under the viewer's focus
+    const tors = [], RN = 6;
+    let rOpen = false, rf = '';
+    const rH = document.createElement('h2'), rBar = document.createElement('div'), rG = document.createElement('div'), rP = document.createElement('p');
+    const rM = TN.button('morebtn', '', () => { rOpen = !rOpen; paintTor(true); });
+    rM.setAttribute('data-key', 'more:tor');
+    rG.className = 'hub_tb'; rP.className = 'hint'; rBar.className = 'chips hub_bar hub_fbar';
+    rBar.setAttribute('role', 'group'); rBar.setAttribute('aria-label', TN.t('hub_f_lab'));
+    secR.append(rH, rP, rBar, rG, rM);
+    const RF = [['', () => true, 'hub_all'], ['ready', (x) => x.it.ready, 'hub_tor_ready'], ['he', (x) => x.he, 'hub_he_sub'], ['4k', (x) => x.q >= 2000, 'hub_f_q4k'], ['fhd', (x) => x.q >= 1080, 'hub_f_fhd']];
+    function torRow(x) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'hub_frow hub_trow'; b.setAttribute('data-key', x.key);
+      const chip = (s, c) => `<span class="hub_fchip${c || ''}" dir="auto">${TN.esc(s)}</span>`;
+      b.innerHTML = `<span class="hub_fi" aria-hidden="true">▶</span><span class="hub_ft"><b dir="auto">${TN.esc(x.it.title)}</b><span class="hub_fcs">${[x.it.ready ? chip(TN.t('hub_tor_ready'), ' src') : '', x.he ? chip(TN.t('hub_he_sub')) : '',
+        x.it.seeds ? chip(TN.t('hub_tor_seeds', x.it.seeds)) : ''].concat([x.label === TN.t('hub_tor') ? '' : x.label].concat(String(x.it.sub || '').split(/\s*·\s*/)).filter((s, k, l) => s && l.indexOf(s) === k).map((s) => chip(s))).join('')}</span></span>`;
+      if (x.it.raw) b.title = x.it.raw;
+      b.onclick = () => x.it.open();
+      return b;
+    }
+    function paintTor(force) {
+      if (!ctx.current()) return;
+      secR.hidden = !tors.length;
+      if (secR.hidden) return;
+      rH.innerHTML = `<span dir="auto">${TN.esc(TN.t('hub_tor'))}</span> <small>${tors.length}</small>`;
+      const one = tors.find((x) => x.it.ep);              // (a series with no episode typed: its first one was asked for)
+      rP.hidden = !one;
+      if (one) rP.textContent = TN.t('hub_tor_ep', one.it.ep[0], one.it.ep[1]);
+      const L = self.TNTorList, fit = (RF.find((f) => f[0] === rf) || RF[0])[1], l = (L ? L.order(tors.map((x) => ({ready: x.it.ready, q: x.q, seeds: x.it.seeds, x}))).map((o) => o.x) : tors).filter(fit);
+      const show = rOpen ? l : l.slice(0, RN), at = document.activeElement, in0 = secR.contains(at), k0 = in0 ? at.getAttribute('data-key') : '';
+      const cs = RF.map(([k, f, s]) => [k, TN.t(s), tors.filter(f).length]).filter((c) => !c[0] || c[0] === rf || (c[2] && c[2] < tors.length));
+      rBar.hidden = tors.length < 4 || cs.length < 2;
+      rBar.textContent = '';
+      cs.forEach(([k, s, c]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'chip' + (k === rf ? ' on' : ''); b.setAttribute('aria-pressed', String(k === rf)); b.setAttribute('data-key', 'rf:' + k);
+        b.textContent = s + ' ' + c;
+        b.onclick = () => { rf = rf === k ? '' : k; paintTor(true); };
+        rBar.append(b);
+      });
+      rM.hidden = l.length <= RN;
+      rM.textContent = rOpen ? TN.t('hub_grp_less') : TN.t('hub_tor_more', l.length);
+      if (!force && rG.contains(at)) { const had = new Set(Array.from(rG.children).map((e) => e.getAttribute('data-key'))); if (rOpen) l.filter((x) => !had.has(x.key)).forEach((x) => rG.append(torRow(x))); } else { rG.textContent = ''; show.forEach((x) => rG.append(torRow(x))); }
+      if (in0 && !secR.contains(document.activeElement)) { const b = Array.from(secR.querySelectorAll('button')).find((e) => !e.hidden && e.getAttribute('data-key') === k0) || rG.firstChild; if (b) b.focus({preventScroll: true}); }
+    }
+    function addTor(rows, j, i) {
+      rows.forEach((it0) => {
+        const it = it0.raw ? it0 : cleanItem(it0, MT, 'rd'), m = it.tg && it.tg.link, r = it.torrent;
+        const h = String((r && (r.hash || r.ih)) || (m && m.hash) || (/btih:([a-z0-9]{32,40})/i.exec(it.url || '') || [])[1] || '').toLowerCase(), key = 't:' + (h || it.title) + ':' + (r && r.hash ? r.fileIdx : -1);
+        const had = tors.find((x) => x.key === key || (h && x.h === h && (!r || !x.it.torrent)));
+        if (had) { if (it.ready && !had.it.ready) had.it = it; return; }
+        tors.push({it, h, key, src: j.name, label: j.label, he: !!(heSub && heSub(it)), q: it.q || fileInfo(it, MT).q || 0});
+      });
+      paintTor(false);
+      drawBar();
+      if (!secOf[i]) secOf[i] = secR;
     }
 
     // ---- single files: always last, closed by default; its header counts every file / single link found
@@ -1138,7 +1204,7 @@
     function lateRows(j, i, rows) {
       if (!ctx.current() || !rows) return;
       let add = rank(cleanItems(rows.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name) && isNew(it, i)), MT, j.name), q);
-      if (SIQ && add.length && CLASS_SRC[j.name] !== 'title') { const vid = VID.test(j.name); try { add = SIQ.refine(add, qx(), {video: vid, dropOff: vid}); } catch (e) { void e; } }
+      if (SIQ && add.length && CLASS_SRC[j.name] !== 'title' && j.name !== 'torrents') { const vid = VID.test(j.name); try { add = SIQ.refine(add, qx(), {video: vid, dropOff: vid}); } catch (e) { void e; } }
       add = note(add, i);
       if (!add.length) return;
       if (emptyEl) { emptyEl.remove(); emptyEl = null; }
@@ -1148,7 +1214,7 @@
       mark(i, 'ok', g.items.length);
       const by = {};
       add.forEach((it) => { const c = classOf(j.name, it); (by[c] = by[c] || []).push(it); });
-      Object.keys(by).forEach((c) => { if (c === 'title') { tPool.push(...by[c]); drawTitles(); } else if (c === 'file') addFiles(by[c], j, i); else addCompact(c, by[c], j, i); });
+      Object.keys(by).forEach((c) => { if (c === 'title') { tPool.push(...by[c]); drawTitles(); } else if (c === 'file') addFiles(by[c], j, i); else if (c === 'torrent') addTor(by[c], j, i); else addCompact(c, by[c], j, i); });
       say();
     }
     const VID = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/;
@@ -1183,11 +1249,11 @@
       return aka;
     }).catch(() => []);
     // how many of them a source is asked for: a library is searched on the spot; YouTube has a daily allowance
-    const akaMax = (j) => (['title', 'radio', 'live'].includes(CLASS_SRC[j.name]) || j.name === 'tgsearch' ? 0 : j.name === 'yt' || j.name === 'topics' ? 1 : /^(?:rd|tblib|gdfiles|shelf)$/.test(j.name) ? 6 : 3);
+    const akaMax = (j) => (['title', 'radio', 'live', 'torrent'].includes(CLASS_SRC[j.name]) || j.name === 'tgsearch' ? 0 : j.name === 'yt' || j.name === 'topics' ? 1 : /^(?:rd|tblib|gdfiles|shelf)$/.test(j.name) ? 6 : 3);
     // the other sources are asked for those names as well, beside the typed words
     const askMore = (j, i, opts) => {
       const had = new Set([key0(q)]);
-      const each = (P, max) => { busy[i]++; return P.then((l) => Promise.all((j.name === 'tgsearch' ? [] : l).filter((n) => !had.has(key0(n)) && had.add(key0(n))).slice(0, max)
+      const each = (P, max) => { busy[i]++; return P.then((l) => Promise.all((j.name === 'tgsearch' || j.name === 'torrents' ? [] : l).filter((n) => !had.has(key0(n)) && had.add(key0(n))).slice(0, max)
         .map((n) => Promise.resolve().then(() => j.run(opts(n + (CLASS_SRC[j.name] !== 'title' && want.season != null ? ' ' + seLabel(want) : '')))).then((rows) => lateRows(j, i, rows), () => {})))).catch(() => {}).then(() => free1(i)); };
       return Promise.all([each(moreP, 6), akaMax(j) ? each(akaP, akaMax(j)) : null]);
     };
@@ -1197,7 +1263,7 @@
       // (another name than the typed one: the sources that go by want.show get that name)
       const opts = (query) => Object.assign({query: j.name === 'tgsearch' && query === q ? qAll : query, signal: ctl.signal, limit: FILE_SRC[j.name] ? 120 : 30, want: query === q ? want : Object.assign({}, want, {show: parseQuery(query).show || query}),
         season: want.season, episode: want.episode, show: query === q ? want.show : parseQuery(query).show || query},
-        j.name === 'tgsearch' ? {ask: true, names: moreP, onLate: (rows) => lateRows(j, i, rows), onPartial: (rows) => lateRows(j, i, rows)} : {}, forced ? {refresh: true} : {});
+        j.name === 'tgsearch' ? {ask: true, names: moreP, onLate: (rows) => lateRows(j, i, rows), onPartial: (rows) => lateRows(j, i, rows)} : j.name === 'torrents' ? {onLate: (rows) => lateRows(j, i, rows)} : {}, forced ? {refresh: true} : {});
       askMore(j, i, opts);
       let items = [], late = false, failed = false;
       const isT = CLASS_SRC[j.name] === 'title';
@@ -1223,7 +1289,7 @@
       const hid = items && items.hidden && items.hidden.n ? items.hidden : null;   // 7.1: rows a provider hid (My sources: broken links)
       items = rank(cleanItems(items.filter((it) => it && it.title && typeof it.open === 'function' && epOk(it, j.name)), MT, j.name), q);
       let junkRows = [];
-      if (SIQ && items.length && !isT) {                       // (titles are ranked by the page's own title rules)
+      if (SIQ && items.length && !isT && j.name !== 'torrents') {                       // (titles are ranked by the page's own title rules)
         const vid = /^(?:yt|dailymotion|tgsearch|ia|archive|freevid)$/.test(j.name);
         try { const r = SIQ.refine(items, qx(), {video: vid, dropOff: vid}); junkRows = r.hidden && r.hidden.rows ? r.hidden.rows : []; items = r; } catch (e) { void e; }
       }
@@ -1243,15 +1309,16 @@
       total += items.length;
       groups[i] = {items: had.concat(items), name: j.name};             // 11.6.0: the name (24/12: the page's own record of what each source gave)
       // 24/12: every row to its place by what it is
-      const by = {title: [], person: [], live: [], radio: [], video: [], file: []};
+      const by = {title: [], person: [], live: [], radio: [], video: [], file: [], torrent: []};
       items.forEach((it) => by[classOf(j.name, it)].push(it));
       ['person', 'live', 'radio', 'video'].forEach((c) => { if (by[c].length) addCompact(c, by[c], j, i); });
+      if (by.torrent.length) addTor(by.torrent, j, i);
       if (by.file.length) addFiles(by.file, j, i);
       if (junkRows.length) {
         const jf = junkRows.filter((it) => classOf(j.name, it) === 'file'), jo = junkRows.filter((it) => classOf(j.name, it) !== 'file');
         jf.forEach((it) => { const f = toFile(it, j, i); if (real(f)) filesHid.push(f); });
         const jc = {};
-        jo.forEach((it) => { const c = classOf(j.name, it); (jc[c] = jc[c] || []).push(it); });
+        jo.forEach((it) => { const c = classOf(j.name, it); if (c === 'torrent') return; (jc[c] = jc[c] || []).push(it); });
         Object.keys(jc).forEach((c) => { if (comp[c]) hideCompact(c, jc[c]); });     // (a group of hidden rows only is not drawn)
         if (jf.length) paintFiles(false);
       }
@@ -1296,7 +1363,7 @@
       'html:not([data-shell="tv"]) .hub_tcard{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:12px;align-items:start;padding:8px;border-radius:var(--r,14px);background:var(--panel,rgba(127,127,127,.07))}' +
       'html:not([data-shell="tv"]) .hub_tcard .img{grid-column:1;grid-row:1/4}html:not([data-shell="tv"]) .hub_tcard .t,html:not([data-shell="tv"]) .hub_tcard .s,html:not([data-shell="tv"]) .hub_ov{grid-column:2}' +
       'html:not([data-shell="tv"]) .hub_tcard .t{margin-top:0;font-size:var(--fs-3,16px)}html:not([data-shell="tv"]) .hub_ov{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin-top:6px;font-size:var(--fs-2,14px);line-height:1.4;opacity:.85}' +
-      '.hub_fb{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.hub_fb[hidden]{display:none}.hub_fg{font-size:var(--fs-2,15px);margin:12px 0 2px;opacity:.85}' +
+      '.hub_fb,.hub_tb{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}.hub_fb[hidden]{display:none}.hub_fg{font-size:var(--fs-2,15px);margin:12px 0 2px;opacity:.85}' +
       '.hub_frow{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border-radius:var(--r-s,10px);border:1px solid var(--line,rgba(127,127,127,.3));' +
       'background:var(--panel,rgba(127,127,127,.07));color:inherit;font:inherit;text-align:start;cursor:pointer}' +
       '.hub_frow:hover{background:var(--panel-hi,rgba(127,127,127,.14))}.hub_frow:focus-visible,html[data-shell="tv"] .hub_frow:focus{outline:3px solid var(--focus,#ffc857);outline-offset:2px}' +

@@ -5,7 +5,11 @@
 //  - the API answers no browser origin (its CORS check says "Disallowed CORS origin"), so every request goes through the
 //    viewer's OWN helper Worker, never anywhere else and never as a browser address: requestdl takes the key as a
 //    parameter (that is TorBox's API), and here that address travels only in the X-TN-Target header
-//  - a torrent is added with add_only_if_cached: nothing here ever starts a download at TorBox
+//  - a torrent is added with add_only_if_cached: nothing here starts a download at TorBox by itself. 11.16.0: fetchAll() does,
+//    only when the viewer pressed "download at TorBox" (or opened a file-host / nzb link that only TorBox can read)
+//  - 11.16.0 (owner: everything the service has): the account's torrents, Usenet downloads and web downloads (library), and
+//    TorBox's search of torrents and of Usenet (search). Paths and names: https://api-docs.torbox.app/docs/usenet,
+//    /docs/web-downloads (read 2026-12-25). Up to 11.15.4 its search never answered: search-api.torbox.app was on no helper's list
 //  - only torrents this device added (tb_journal) are deleted. Before an add the account's list is read (at most
 //    listMs old): a torrent that was already there is used and left alone
 // Switch: tb_enabled (off until the viewer saves a key or turns it on). Off = no request, nothing else changes.
@@ -242,7 +246,37 @@
     });
     return out;
   }
-  const pure = {CFG, tbError, slim, names, tbStart, tbStep, tbRun, tbDrive, jAdd, jMark, jDue, jFind, both, take, searchPath, searchRows};
+  // 11.16.0: the same for Usenet (search-api.torbox.app/usenet/): only what is ready at TorBox. No info hash: the row keeps what
+  // resolveItem() needs (the nzb address)
+  function usenetPath(q) { return searchPath(q).replace('/torrents/', '/usenet/'); }
+  function usenetRows(body) {
+    const d = body && body.data, list = Array.isArray(d) ? d : d && Array.isArray(d.nzbs) ? d.nzbs : [], seen = new Set(), out = [];
+    list.forEach((x) => {
+      const nzb = String((x && (x.nzb || x.nzb_link)) || ''), h = String((x && x.hash) || nzb);
+      if (!/^https?:\/\//i.test(nzb) || seen.has(h) || !(x.cached === true || x.owned === true)) return;
+      seen.add(h);
+      const label = String(x.raw_title || x.title || h);
+      out.push({label, size: Number(x.size) || 0, status: 'cached', tb: true, addon: 'TorBox Usenet', atext: label, lazy: {by: 'torbox', kind: 'usenet', nzb, name: label}});
+    });
+    return out;
+  }
+  // the three parts of the account -> the name of an item's id in requestdl / control*, and in /stream/createstream
+  const KINDS = {torrents: {id: 'torrent_id', stream: 'torrent', add: 'torrent_id'}, usenet: {id: 'usenet_id', stream: 'usenet', add: 'usenetdownload_id'}, webdl: {id: 'web_id', stream: 'webdownload', add: 'webdownload_id'}};
+  const VID = /\.(mkv|mp4|m4v|avi|mov|ts|m2ts|mts|webm|mpg|mpeg|wmv|flv|ogv|3gp)$/i;
+  // the ready videos of one list -> [{title, pack, size, id, file, kind, hash}] (hash: a torrent's info hash only)
+  function libRows(list, kind) {
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach((x) => {
+      if (!x || x.id == null || !(x.download_present || (x.cached && x.download_finished))) return;
+      const fs = (x.files || []).filter((f) => f && f.id != null);
+      fs.forEach((f) => {
+        const n = String(f.short_name || f.name || '').split('/').pop(), v = VID.test(n) || (/^video\//i.test(String(f.mimetype || '')) && fs.length === 1);
+        if (v && !/\bsample\b/i.test(n)) out.push({title: n, pack: String(x.name || ''), size: Number(f.size) || 0, id: String(x.id), file: String(f.id), kind, hash: kind === 'torrents' ? String(x.hash || '').toLowerCase() : ''});
+      });
+    });
+    return out;
+  }
+  const pure = {usenetPath, usenetRows, libRows, KINDS, CFG, tbError, slim, names, tbStart, tbStep, tbRun, tbDrive, jAdd, jMark, jDue, jFind, both, take, searchPath, searchRows};
 
   // ---------------------------------------------------------------- one account. d = {http(method, path, {json, form}) ->
   // Promise<{status, body}>, key(), load(k, default), save(k, v), now(), sleep(ms), match}
@@ -409,20 +443,26 @@
   const DEV = (() => { try { const h = G.location && G.location.hostname, v = (h === '127.0.0.1' || h === 'localhost') && G.localStorage.getItem('tn_dev_tb'); return v && /^http:\/\/127\.0\.0\.1:\d+$/.test(v) ? v : ''; } catch (e) { return ''; } })();
   TN.i18n.add({
     he: {tb_key: 'מפתח API של TorBox', tb_save: 'שמירה', tb_clear: 'ניתוק ומחיקה', tb_on: 'להשתמש ב-TorBox', tb_none: 'לא מחובר. הדביקו את המפתח מהגדרות החשבון באתר torbox.app.', tb_saved: 'המפתח נשמר.',
-      tb_bad: 'זה לא נראה כמו מפתח', tb_checking: 'בודק את המפתח…', tb_user: 'מחובר: %s · מנוי עד %s', tb_note: 'רק קבצים שכבר מוכנים ב-TorBox מתנגנים; שום הורדה לא מתחילה מכאן. אם גם Real-Debrid מחובר, נבחר מי שהקובץ מוכן אצלו.',
+      tb_bad: 'זה לא נראה כמו מפתח', tb_checking: 'בודק את המפתח…', tb_user: 'מחובר: %s · מנוי עד %s', tb_note: 'נסרקים הטורנטים, ה-Usenet וההורדות מקישורים שבחשבון, וגם החיפוש של TorBox. הורדה חדשה מתחילה רק כשבוחרים בה. אם גם Real-Debrid מחובר, נבחר מי שהקובץ מוכן אצלו.',
       tb_e_helper: 'TorBox לא עונה לדפדפן ישירות. צריך להגדיר את העוזר (Worker) במסך השירותים.', tb_e_old: 'העוזר (Worker) עוד לא מכיר את TorBox. עדכנו אותו לגרסה החדשה.', tb_e_auth: 'TorBox דחה את המפתח. העתיקו אותו שוב מהאתר.',
       tb_e_plan: 'המנוי ב-TorBox לא כולל את זה', tb_e_limit: 'הגעתם למגבלה של חשבון TorBox', tb_e_rate: 'יותר מדי בקשות ל-TorBox. נסו שוב בעוד חצי דקה.', tb_e_notcached: 'הקובץ לא מוכן ב-TorBox', tb_e_gone: 'הקובץ כבר לא נמצא ב-TorBox',
-      tb_e_removed: 'TorBox לא מאפשר את הקובץ הזה', tb_e_dead: 'הקישור לא תקין', tb_e_pack: 'הפרק הזה לא נמצא בחבילה', tb_e_error: 'TorBox לא ענה כראוי'},
+      tb_e_removed: 'TorBox לא מאפשר את הקובץ הזה', tb_e_dead: 'הקישור לא תקין', tb_e_pack: 'הפרק הזה לא נמצא בחבילה', tb_e_error: 'TorBox לא ענה כראוי',
+      tb_scan: 'סורק את החשבון…', tb_scope: 'מוכן לניגון בחשבון: %s מטורנטים, %s מ-Usenet, %s מהורדות מקישורים.', tb_scope_old: 'חלק מהשירות (%s) חסום בעוזר (Worker) הישן. באפליקציות הוא פעיל; באתר צריך לעדכן את ה-Worker.', tb_scope_plan: 'לא כלול במנוי: %s',
+      tb_k_torrents: 'טורנטים', tb_k_usenet: 'Usenet', tb_k_webdl: 'הורדות מקישורים', tb_k_search: 'חיפוש', tb_dl: 'להוריד ב-TorBox ולנגן כשמוכן', tb_dl_add: 'מוסיף ל-TorBox…', tb_dl_p: 'TorBox מוריד: %s% · %s MB/s', tb_dl_wait: 'TorBox מכין את הקובץ…'},
     en: {tb_key: 'TorBox API key', tb_save: 'Save', tb_clear: 'Sign out and remove', tb_on: 'Use TorBox', tb_none: 'Not signed in. Paste the key from your account settings at torbox.app.', tb_saved: 'The key is saved.',
-      tb_bad: 'That does not look like a key', tb_checking: 'Checking the key…', tb_user: 'Signed in: %s · plan until %s', tb_note: 'Only files TorBox already has ready are played; no download is started from here. With Real-Debrid connected too, the one that has the file ready is used.',
+      tb_bad: 'That does not look like a key', tb_checking: 'Checking the key…', tb_user: 'Signed in: %s · plan until %s', tb_note: 'The account\'s torrents, Usenet and web downloads are read, and TorBox\'s own search. A new download starts only when you choose it. With Real-Debrid connected too, the one that has the file ready is used.',
       tb_e_helper: 'TorBox does not answer a browser directly. Set the helper (Worker) on the Services page.', tb_e_old: 'The helper (Worker) does not know TorBox yet. Update it to the new version.', tb_e_auth: 'TorBox refused the key. Copy it again from the site.',
       tb_e_plan: 'Your TorBox plan does not include this', tb_e_limit: 'Your TorBox account reached its limit', tb_e_rate: 'Too many requests to TorBox. Try again in half a minute.', tb_e_notcached: 'TorBox does not have the file ready', tb_e_gone: 'The file is no longer at TorBox',
-      tb_e_removed: 'TorBox does not allow this file', tb_e_dead: 'The link is not valid', tb_e_pack: 'This episode is not in the pack', tb_e_error: 'TorBox did not answer properly'},
+      tb_e_removed: 'TorBox does not allow this file', tb_e_dead: 'The link is not valid', tb_e_pack: 'This episode is not in the pack', tb_e_error: 'TorBox did not answer properly',
+      tb_scan: 'Reading the account…', tb_scope: 'Ready to play in the account: %s from torrents, %s from Usenet, %s from web downloads.', tb_scope_old: 'Part of the service (%s) is blocked by the old helper (Worker). It works in the apps; the website needs the Worker updated.', tb_scope_plan: 'Not in your plan: %s',
+      tb_k_torrents: 'torrents', tb_k_usenet: 'Usenet', tb_k_webdl: 'web downloads', tb_k_search: 'search', tb_dl: 'Download at TorBox and play when ready', tb_dl_add: 'Adding to TorBox…', tb_dl_p: 'TorBox is downloading: %s% · %s MB/s', tb_dl_wait: 'TorBox is preparing the file…'},
     ru: {tb_key: 'API-ключ TorBox', tb_save: 'Сохранить', tb_clear: 'Выйти и удалить', tb_on: 'Использовать TorBox', tb_none: 'Вход не выполнен. Вставьте ключ из настроек аккаунта на torbox.app.', tb_saved: 'Ключ сохранён.',
-      tb_bad: 'Это не похоже на ключ', tb_checking: 'Проверяю ключ…', tb_user: 'Вход: %s · подписка до %s', tb_note: 'Играют только файлы, уже готовые в TorBox; загрузки отсюда не запускаются. Если подключён и Real-Debrid, берётся тот, у кого файл готов.',
+      tb_bad: 'Это не похоже на ключ', tb_checking: 'Проверяю ключ…', tb_user: 'Вход: %s · подписка до %s', tb_note: 'Читаются торренты, Usenet и загрузки по ссылкам в аккаунте, а также поиск TorBox. Новая загрузка начинается только по вашему выбору. Если подключён и Real-Debrid, берётся тот, у кого файл готов.',
       tb_e_helper: 'TorBox не отвечает браузеру напрямую. Укажите помощник (Worker) на странице сервисов.', tb_e_old: 'Помощник (Worker) ещё не знает TorBox. Обновите его.', tb_e_auth: 'TorBox отклонил ключ. Скопируйте его с сайта ещё раз.',
       tb_e_plan: 'Ваш тариф TorBox этого не включает', tb_e_limit: 'Достигнут лимит аккаунта TorBox', tb_e_rate: 'Слишком много запросов к TorBox. Повторите через полминуты.', tb_e_notcached: 'Файл не готов в TorBox', tb_e_gone: 'Файла больше нет в TorBox',
-      tb_e_removed: 'TorBox не разрешает этот файл', tb_e_dead: 'Ссылка недействительна', tb_e_pack: 'Этой серии нет в раздаче', tb_e_error: 'TorBox ответил некорректно'},
+      tb_e_removed: 'TorBox не разрешает этот файл', tb_e_dead: 'Ссылка недействительна', tb_e_pack: 'Этой серии нет в раздаче', tb_e_error: 'TorBox ответил некорректно',
+      tb_scan: 'Читаю аккаунт…', tb_scope: 'Готово к просмотру в аккаунте: из торрентов %s, из Usenet %s, из загрузок по ссылкам %s.', tb_scope_old: 'Часть сервиса (%s) блокирует старый помощник (Worker). В приложениях она работает; для сайта нужно обновить Worker.', tb_scope_plan: 'Не входит в тариф: %s',
+      tb_k_torrents: 'торренты', tb_k_usenet: 'Usenet', tb_k_webdl: 'загрузки по ссылкам', tb_k_search: 'поиск', tb_dl: 'Скачать в TorBox и играть, когда готово', tb_dl_add: 'Добавляю в TorBox…', tb_dl_p: 'TorBox скачивает: %s% · %s MB/s', tb_dl_wait: 'TorBox готовит файл…'},
   });
   const t = TN.t, esc = TN.esc;
   const valid = (s) => /^[A-Za-z0-9._-]{20,1000}$/.test(String(s || ''));
@@ -441,7 +481,7 @@
       if (DEV) r = await fetch(DEV + path, {method, headers, body});
       else {
         if (!G.TNHelper) await TN.loadScript('helper.js');
-        r = await G.TNHelper.fetch(host + path, {method, headers, body, via: 'helper', timeout: o.timeout || 8000, signal: o.signal});
+        r = await G.TNHelper.fetch(host + path, {method, headers, body, via: o.host ? 'try' : 'helper', timeout: o.timeout || 8000, signal: o.signal});      // (the search answers some browsers itself)
       }
     } catch (e) { throw Object.assign(new Error('torbox'), {code: e && /^(needs_helper|helper_refused)$/.test(e.code) ? e.code : 'tb_error'}); }   // never the address: it can hold the key
     return {status: r.status, body: await r.json().catch(() => ({}))};
@@ -484,45 +524,147 @@
   async function prepare(row, o) { if (!on() || !row || !row.hash || E().cached(row.hash) !== true) return null; return resolve(row, Object.assign({}, o, {pre: true})).catch(() => null); }
 
   // 11.0.3: TorBox as a link source (sources.js find): a source that cannot run says why (SKIP_ codes)
+  // 11.16.0: three things side by side - its search of torrents, its search of Usenet, and what the account already holds of
+  // this title. One that fails does not take the others with it
   const skipE = (c) => { const e = new Error(c); e.code = 'SKIP_' + c; return e; };
+  const seen = {};                                        // which part answered last: '' | old (the helper does not let it through) | plan | error
+  const note = (part, e) => { seen[part] = !e ? '' : /helper_refused/.test(e.code) ? 'old' : e.code === 'tb_plan' ? 'plan' : 'error'; };
+  async function ask(path, o) {
+    const r = await http('GET', path, {host: DEV || SEARCH_API, timeout: 15000, signal: o && o.signal});
+    if (r.status === 401) throw skipE('TB_AUTH');
+    if (r.status >= 400) throw Object.assign(new Error('TorBox HTTP ' + r.status), {code: r.status === 403 ? 'tb_plan' : tbError(r.body && r.body.error, r.status)});
+    return r.body;
+  }
   async function search(q, o) {
     if (!key()) throw skipE('TB_NO_KEY');
     if (!on()) throw skipE('TB_OFF');
-    const path = searchPath(q);
-    if (!path) throw skipE('NO_IMDB');
-    const r = await http('GET', path, {host: DEV || SEARCH_API, timeout: 15000, signal: o && o.signal});
-    if (r.status === 401 || r.status === 403) throw skipE('TB_AUTH');
-    if (r.status >= 400) throw Object.assign(new Error('TorBox HTTP ' + r.status), {code: tbError(r.body && r.body.error, r.status)});
-    const rows = searchRows(r.body);
-    if (rows.length) E().mark(rows.map((x) => x.hash));
+    const path = searchPath(q), errs = [];
+    const part = (name, p) => p.then((x) => { note(name, null); return x; }, (e) => { note(name, e); errs.push(e); return []; });
+    const [tor, nzb, own] = await Promise.all([
+      path ? part('search', ask(path, o).then(searchRows)) : [],
+      path ? part('search', ask(usenetPath(q), o).then(usenetRows)) : [],
+      ownRows(q, o).catch((e) => { errs.push(e); return []; })]);
+    if (tor.length) E().mark(tor.map((x) => x.hash));
+    const have = new Set(tor.map((x) => x.hash)), rows = tor.concat(nzb, own.filter((x) => !have.has(x.lazy.hash)));
+    if (!rows.length && errs.length) throw errs.find((e) => /^SKIP_/.test(e.code)) || named(errs[0]);
+    if (!rows.length && !path) throw skipE('NO_IMDB');
     return rows;
   }
-  // 11.15.4 (owner: every source): the account's own library in the general search - every video file of every torrent TorBox
-  // holds ready, read once in 10 minutes. (Only the torrents: the helper lets nothing else of the account through)
-  let libList = null;
-  const VID = /\.(mkv|mp4|m4v|avi|mov|ts|m2ts|webm|mpg|mpeg|wmv|flv)$/i;
-  async function library(o) {
-    if (!on()) return [];
-    if (libList && libList.k === key() && Date.now() - libList.at < 600000) return libList.l;
-    await lib();
-    const out = [], PAGE = 1000;
-    for (let p = 0; p < 4; p++) {
-      const a = await E().api('GET', '/torrents/mylist?limit=' + PAGE + '&offset=' + p * PAGE, {signal: o && o.signal}).catch((e) => { if (e.code === 'tb_gone' || p) return []; throw named(e); });
-      (Array.isArray(a) ? a : []).forEach((x) => {
-        if (!x || x.id == null || !x.download_present) return;
-        (x.files || []).forEach((f) => { const n = String((f && (f.short_name || f.name)) || '').split('/').pop(); if (f && f.id != null && VID.test(n) && !/\bsample\b/i.test(n)) out.push({title: n, pack: String(x.name || ''), size: Number(f.size) || 0, id: String(x.id), file: String(f.id), hash: String(x.hash || '').toLowerCase()}); });
-      });
-      if (!Array.isArray(a) || a.length < PAGE) break;
-    }
-    if (!(o && o.signal && o.signal.aborted)) libList = {k: key(), at: Date.now(), l: out};
+  // the account's own files of one title: by its names, and for an episode by the number in the name
+  async function ownRows(q, o) {
+    if (!G.TNMyLib) await TN.load('mylib');
+    const all = await library(o), M = G.TNMyLib, got = new Set(), out = [];
+    [q.title, q.original].concat(q.alts || []).filter(Boolean).slice(0, 12).forEach((n) => M.match(all, n, (x) => [x.title, x.pack], 400).forEach((x) => {
+      const label = M.fullName(x.title, x.pack);
+      if (got.has(x) || (q.type === 'tv' && q.episode != null && !M.isEpisode(label + ' ' + x.title, q))) return;
+      got.add(x);
+      out.push({label, atext: label + ' ' + x.pack, size: x.size, status: 'cached', tb: true, addon: 'TorBox' + (x.kind === 'usenet' ? ' Usenet' : x.kind === 'webdl' ? ' Web' : ''), lazy: {by: 'torbox', kind: x.kind, id: x.id, file: x.file, hash: x.hash, name: x.title}});
+    }));
     return out;
   }
+  // 11.15.4 (owner: every source): the account's own library in the general search - every video file TorBox holds ready, read
+  // once in 10 minutes. 11.16.0: all three parts of the account (torrents, Usenet, web downloads)
+  let libList = null;
+  async function readPart(kind, o) {
+    const out = [], PAGE = 1000;
+    for (let p = 0; p < 4; p++) {
+      const a = await E().api('GET', '/' + kind + '/mylist?limit=' + PAGE + '&offset=' + p * PAGE, {signal: o && o.signal}).catch((e) => { if (e.code === 'tb_gone' || p) return []; throw e; });
+      out.push(...libRows(a, kind));
+      if (!Array.isArray(a) || a.length < PAGE) break;
+    }
+    return out;
+  }
+  async function library(o) {
+    if (!on()) return [];
+    if (!(o && o.fresh) && libList && libList.k === key() && Date.now() - libList.at < 600000) return libList.l;
+    await lib();
+    sweepX();
+    const ks = Object.keys(KINDS), errs = [];
+    const got = await Promise.all(ks.map((k) => readPart(k, o).then((l) => { note(k, null); return l; }, (e) => { note(k, e); errs.push(e); return []; })));
+    if (errs.length === ks.length) throw named(errs[0]);
+    const l = [].concat(...got), cut = !!(o && o.signal && o.signal.aborted);
+    // (a part that failed for a moment is asked again at the next search; one the helper or the plan refuses is not worth it)
+    if (!cut && !ks.some((k) => seen[k] === 'error')) libList = {k: key(), at: Date.now(), l};
+    return l;
+  }
   async function libUrl(x) {
+    const K = KINDS[x.kind] || KINDS.torrents, kind = KINDS[x.kind] ? x.kind : 'torrents', p = {token: key(), file_id: x.file, append_name: 'true'};
+    p[K.id] = x.id;
     let u = '';
-    try { u = String((await E().api('GET', '/torrents/requestdl?' + new URLSearchParams({token: key(), torrent_id: x.id, file_id: x.file, append_name: 'true'}))) || ''); } catch (e) { throw named(e); }
+    try { u = String((await E().api('GET', '/' + kind + '/requestdl?' + new URLSearchParams(p))) || ''); } catch (e) { throw named(e); }
     if (!/^https:\/\//i.test(u)) throw named(Object.assign(new Error(''), {code: 'tb_error'}));
-    try { if (G.TNPlayLadder) G.TNPlayLadder.remember(u, {tb: {id: x.id, file: x.file}}); } catch (e) { /* optional */ }
+    try { if (G.TNPlayLadder) G.TNPlayLadder.remember(u, {tb: {id: x.id, file: x.file, type: K.stream}}); } catch (e) { /* optional */ }
     return u;
+  }
+  // ---------------------------------------------------------------- 11.16.0: one Usenet / web / torrent item -> an address
+  //   x = {kind, id, file}                 a file of the account
+  //     | {kind: 'usenet', nzb, name}      a Usenet result: added only if TorBox has it ready
+  //   o = {want, say, signal}
+  const gone = (o) => !!(o && o.signal && o.signal.aborted);
+  const mylist = (kind, id) => E().api('GET', '/' + kind + '/mylist?bypass_cache=true&id=' + encodeURIComponent(id)).then((a) => (Array.isArray(a) ? a[0] : a) || {});
+  function pickOf(files, want) {
+    const fs = slim(files), m = want && want.type ? G.TNLink.matchFile(fs, want, {}) : null;
+    if (m && !m.error) return {id: m.fileId, name: m.name, size: m.size};
+    if (m && want.type === 'tv' && fs.filter((f) => VID.test(f.name)).length > 1) throw named(Object.assign(new Error(''), {code: 'pack_no_match'}));
+    const v = fs.filter((f) => VID.test(f.name)).sort((a, b) => b.size - a.size)[0] || (fs.length === 1 ? fs[0] : null);
+    if (!v) throw named(Object.assign(new Error(''), {code: 'tb_dead'}));
+    return v;
+  }
+  const idOf = (kind, d) => { const v = d && (d[KINDS[kind].add] != null ? d[KINDS[kind].add] : d[KINDS[kind].id] != null ? d[KINDS[kind].id] : d.id); return v == null ? '' : String(v); };
+  // what this device added by itself (a ready Usenet item, only to play it) leaves the account after 4 hours
+  const X = () => TN.get('tb_xadd', {}) || {};
+  function sweepX() {
+    const j = X(), due = Object.keys(j).filter((k) => j[k] < Date.now());
+    if (!due.length) return;
+    due.forEach((k) => { const [kind, id] = k.split(':'); delete j[k]; if (KINDS[kind]) { const b = {operation: 'delete'}; b[KINDS[kind].id] = Number(id); E().api('POST', '/' + kind + '/control' + (kind === 'usenet' ? 'usenetdownload' : kind === 'webdl' ? 'webdownload' : 'torrent'), {json: b, del: true}).catch(() => null); } });
+    TN.put('tb_xadd', j);
+  }
+  async function openItem(x, o) {
+    await lib();
+    if (x.id != null && x.id !== '' && x.file != null) return {url: await libUrl(x), size: x.size, name: x.name};
+    if (x.link) return fetchAll({link: x.link}, o);          // a link the viewer pasted: a file host page, an .nzb
+    if (x.kind !== 'usenet' || !x.nzb) throw named(Object.assign(new Error(''), {code: 'tb_dead'}));
+    let d;
+    try { d = await E().api('POST', '/usenet/createusenetdownload', {form: {link: x.nzb, name: String(x.name || '').slice(0, 200), add_only_if_cached: 'true', as_queued: 'false'}}); } catch (e) { throw named(e); }
+    const id = idOf('usenet', d);
+    if (!id) throw named(Object.assign(new Error(''), {code: 'tb_error'}));
+    const j = X(); j['usenet:' + id] = Date.now() + 4 * 3600000; TN.put('tb_xadd', j);
+    return follow('usenet', id, Object.assign({}, o, {max: 20000}));
+  }
+  // waits until TorBox has the item ready, and says how far it is
+  async function follow(kind, id, o) {
+    const say = (s) => { try { if (o && o.say) o.say(s); } catch (e) { /* the page's */ } }, end = Date.now() + ((o && o.max) || 900000);
+    for (let n = 0; ; n++) {
+      if (gone(o)) throw Object.assign(new Error('closed'), {code: 'closed'});
+      const m = await mylist(kind, id).catch((e) => { if (/^tb_(rate|error)$/.test(e.code) && n < 200) return null; throw named(e); });
+      if (m && (m.download_present || (m.cached && (m.files || []).length))) {
+        const f = pickOf(m.files, o && o.want);
+        return {url: await libUrl({kind, id, file: f.id}), size: f.size, name: f.name};
+      }
+      if (m && /^(error|failed|missing)/i.test(String(m.download_state || ''))) throw named(Object.assign(new Error(''), {code: 'tb_dead'}));
+      if (Date.now() > end) throw named(Object.assign(new Error(''), {code: 'tb_notcached'}));
+      if (m) { const p = Number(m.progress) || 0; say(p > 0 ? t('tb_dl_p', Math.min(100, Math.floor(p <= 1 ? p * 100 : p)), ((Number(m.download_speed) || 0) / 1048576).toFixed(1)) : t('tb_dl_wait')); }
+      await sleep(n < 5 ? 1000 : 4000);
+    }
+  }
+  // the viewer chose to download at TorBox: x = {hash, trackers} | {link: a file host's address or an .nzb}. It stays in the account
+  async function fetchAll(x, o) {
+    await lib();
+    if (!on()) throw named(Object.assign(new Error(''), {code: 'tb_auth'}));
+    if (o && o.say) o.say(t('tb_dl_add'));
+    const kind = x.hash ? 'torrents' : /\.nzb(?:$|[?#])/i.test(x.link) ? 'usenet' : 'webdl';
+    const form = x.hash ? {magnet: 'magnet:?xt=urn:btih:' + x.hash + (x.trackers || []).map((u) => '&tr=' + encodeURIComponent(u)).join(''), allow_zip: 'false'} : {link: x.link};
+    let d;
+    try { d = await E().api('POST', '/' + kind + '/create' + (kind === 'torrents' ? 'torrent' : kind === 'usenet' ? 'usenetdownload' : 'webdownload'), {form}); } catch (e) { throw named(e); }
+    const id = idOf(kind, d);
+    if (!id) throw named(Object.assign(new Error(''), {code: 'tb_error'}));
+    libList = null;
+    return follow(kind, id, o);
+  }
+  // what of the service this device reaches now -> a line for the settings
+  async function scope() {
+    const l = await library({fresh: true}), n = (k) => l.filter((x) => x.kind === k).length, names = (w) => Object.keys(KINDS).concat('search').filter((k) => seen[k] === w).map((k) => t('tb_k_' + k)).join(', ');
+    return [t('tb_scope', n('torrents'), n('usenet'), n('webdl')), names('old') ? t('tb_scope_old', names('old')) : '', names('plan') ? t('tb_scope_plan', names('plan')) : ''].filter(Boolean).join(' ');
   }
   let said = '';
   function settingsPanel(el) {
@@ -553,12 +695,12 @@
     if (x) x.onclick = () => { x.disabled = true; E().sweep(1e12).catch(() => 0).then(() => { setToken(''); settingsPanel(el); changed(); const i = el.querySelector('#tb_in'); if (i) i.focus(); }); };
     if (sw) sw.onchange = () => { TN.put('tb_enabled', !!sw.checked); changed(); };
     if (said) { st.textContent = said; said = ''; }
-    else if (on()) E().user().then((u) => { if (st.isConnected) st.textContent = t('tb_user', (u && u.email) || '', String((u && u.premium_expires_at) || '').slice(0, 10)); }).catch((e) => { if (st.isConnected) st.textContent = text(e); });
+    else if (on()) E().user().then((u) => { if (!st.isConnected) return; const who = t('tb_user', (u && u.email) || '', String((u && u.premium_expires_at) || '').slice(0, 10)); st.textContent = who + ' ' + t('tb_scan'); scope().then((x) => { if (st.isConnected) st.textContent = who + '. ' + x; }, () => { if (st.isConnected) st.textContent = who; }); }).catch((e) => { if (st.isConnected) st.textContent = text(e); });
   }
   const api = {kinds: [], label: 'TorBox', on, hasToken: () => !!key(), setToken, search, resolve, play, warm, prepare, cached: (h) => (on() ? E().cached(h) : null), ready: (r, w) => (on() ? E().ready(r, w) : null), forget: (r, w) => E().forget(r, w), miss: (h) => E().miss(String(h || '').toLowerCase(), ''),
-    library, libUrl, sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text,
+    library, libUrl, openItem, fetchAll, scope, waitText: () => t('tb_dl'), sweep: (a) => E().sweep(a), user: () => E().user(), settingsPanel, text,
     // 11.2.x: TorBox's own stream of a ready file (HLS, a picture and sound every device decodes) for the play ladder
-    stream: (id, file) => E().api('GET', '/stream/createstream?' + new URLSearchParams({id: String(id), file_id: String(file || 0), type: 'torrent'}))};
+    stream: (id, file, type) => E().api('GET', '/stream/createstream?' + new URLSearchParams({id: String(id), file_id: String(file || 0), type: type || 'torrent'}))};
   G.TNTorBox = api;
   TN.registerProvider('torbox', api);
   // the cleanup: nothing is asked while the journal holds nothing that is past its time

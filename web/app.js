@@ -3670,6 +3670,7 @@ const MODULES = {
   stats: {pages: ['stats'], kinds: []},                                         // V9.4: System stats + credits (#/stats, Settings tab)
   archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
+  torlist: {pages: [], kinds: ['search']},                                      // 11.16.0: torrents of the typed title from the viewer's add-ons, TorBox and Real-Debrid
   mylib: {pages: [], kinds: ['search']},                                        // 11.15.4: TorBox library, Google Drive files, the Telegram shelf in the general search
   freevid: {pages: [], kinds: ['source', 'search']},                            // 11.5.0: PeerTube + Wikimedia Commons (free, no key)
   remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)

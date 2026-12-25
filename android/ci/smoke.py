@@ -263,6 +263,15 @@ const t = document.body.innerText;
 return {hash: location.hash, len: t.length, telegram: /telegram|טלגרם|Телеграм/i.test(t), state: (window.TG && TG.state()) || ''};
 """
 
+JS_TORRENT = """
+const T = window.TeleNovaNative && TeleNovaNative.torrent;
+if (!T) return {v: 0};
+const c = await T.call({do: 'caps'}), h = '0123456789abcdef0123456789abcdef01234567';
+const m = await T.call({do: 'meta', link: 'magnet:?xt=urn:btih:' + h, ms: 6000});
+try { await T.call({do: 'close', hash: h}); } catch (e) {}
+return Object.assign({}, m, {v: c && c.v});
+"""
+
 # every page of the app, one after the other: each must draw, and no new error may appear (page errors, rejected
 # promises, the app's own fault log)
 ROUTES = ["home", "search", "movies", "tv", "live", "radio", "youtube", "telegram", "library", "catalog", "browse", "topics",
@@ -418,6 +427,10 @@ def main():
         netcheck("every page draws, no new errors", lambda: page.js(JS_ROUTES, 200),
                  lambda rt: not D(rt).get("__err") and not D(rt).get("empty") and not D(rt).get("errs") and not D(rt).get("faults") and bool(D(rt).get("pages")))
         shot(outdir, "1b-after-pages")
+        # 11.16.0: the torrent engine inside the app: its library loads, it starts, and an address nobody has ends by itself
+        abi = adb("shell", "getprop", "ro.product.cpu.abi", check=False).strip()
+        tor = page.js(JS_TORRENT, 60)
+        check("torrent engine: loads and answers", tor.get("v") == 1 and tor.get("error") == "timeout" if abi in ("x86_64", "arm64-v8a", "armeabi-v7a") else True, {"abi": abi, "answer": tor})
         lp = page.js(JS_LOGIN_PAGE, 60)
         check("Telegram: sign-in page draws", lp.get("hash", "").startswith("#/tglogin") and lp.get("len", 0) > 80, lp)
         shot(outdir, "2-tglogin")

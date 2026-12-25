@@ -325,7 +325,7 @@ final class NativePlayer {
             if ("referer".equalsIgnoreCase(k)) curRef = v;
         }
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
+                .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(url.startsWith("http://127.0.0.1:") ? 95000 : 20000)      // (this device: a torrent's piece / a Telegram part may take a while)
                 .setDefaultRequestProperties(hd);
         live = o.optBoolean("live");
         if (ua != null) http.setUserAgent(ua);

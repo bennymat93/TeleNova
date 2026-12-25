@@ -409,6 +409,8 @@
     pip: function () { return askV({t: 'pip'}, 5000).then(function (v) { return v === true; }); },
     // 11.5.0: frames of a sound Gemini does not take -> 16 kHz mono PCM (FFmpeg in the APK) for web/audiofetch.js
     audioDecode: function (o) { return askV({t: 'adecode', o: o}, 90000); },
+    // 11.16.0: a torrent played by the app itself (TorrentCore.java); calls: web/p2p.js
+    torrent: {v: 1, call: function (o) { return askV({t: 'tor', o: o || {}}, ((o && o.ms) || 0) + 20000).then(function (r) { return r || {error: 'engine_error'}; }); }},
     // 6.7.6: the app's own player (Media3) under the page; contract in web/nativeplay.js, times in seconds
     player: {
       v: 1,

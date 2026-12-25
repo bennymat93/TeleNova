@@ -52,7 +52,15 @@ android {
             versionNameSuffix '-debug'
         }
     }
-    testOptions { unitTests.returnDefaultValues = true }
+    testOptions {
+        unitTests.returnDefaultValues = true
+        // libtorrent takes over SIGSEGV, which a desktop JVM uses for its own null checks: libjsig chains the two
+        // (on Android the system's libsigchain does the same for every app)
+        unitTests.all {
+            def sig = new File(System.getProperty('java.home'), 'lib/libjsig.so')
+            if (sig.exists()) environment 'LD_PRELOAD', sig.path
+        }
+    }
     buildFeatures { buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -94,6 +102,11 @@ dependencies {
     // no decoder for. Its x86 / x86_64 libraries are left out (packaging below): those are emulators / rare Intel boxes,
     // where Media3 alone plays as before; keeps the one universal APK about 40 MB smaller.
     implementation 'org.videolan.android:libvlc-all:3.7.8'
+    // 11.16.0: torrents inside the app (TorrentCore.java): libtorrent (MIT). No 32-bit x86: the page then uses its own engine
+    implementation 'org.libtorrent4j:libtorrent4j:2.1.0-39'
+    implementation 'org.libtorrent4j:libtorrent4j-android-arm:2.1.0-39'
+    implementation 'org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39'
+    implementation 'org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-39'
     // 10.0.2: fold / hinge posture of foldables (WindowInfoTracker; the Java callback adapter) -> the device profile's "posture"
     implementation 'androidx.window:window:1.4.0'
     implementation 'androidx.window:window-java:1.4.0'
@@ -102,4 +115,5 @@ dependencies {
     // V10: JVM unit tests of the pure classes (DeviceProfile, HrParse); org.json because android.jar only has stubs
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+    testImplementation 'org.libtorrent4j:libtorrent4j-linux:2.1.0-39'      // TorrentCoreTest runs a real download between two sessions
 }

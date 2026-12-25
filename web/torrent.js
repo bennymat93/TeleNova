@@ -22,7 +22,7 @@
   const MIN_PEERS = 3, CHECK_TOP = 3, MAX_SWARMS = 3, META_MS = 10000, META_V10 = 8000, CALL_MS = 5000, KEEP_MS = 300000, ALL_MS = 15000, SIZE_TOL = 0.03;
   // per device, never synced (twins.js LOCAL): the keys and their defaults
   const DEFAULTS = Object.freeze({torrent_p2p: false, torrent_engine: 'auto', torrserver_url: '', torrent_up_kbps: 150,
-    torrent_keep: 'delete', torrent_cache_mb: 2048, torrent_vpn_required: false, torrent_notice_ok: 0, torrent_wt: false});
+    torrent_keep: 'delete', torrent_cache_mb: 2048, torrent_vpn_required: false, torrent_notice_ok: 0, torrent_wt: true});      // 11.16.0: the browser engine plays; it still needs torrent_p2p and the notice
   const KEYS = Object.freeze(Object.keys(DEFAULTS));
   const PENDING = Object.freeze(['p2p_off', 'p2p_notice', 'vpn_needed', 'engine_missing', 'checking', 'p2p_unchecked']);
   const REJECT = Object.freeze(['no_metadata', 'no_peers', 'seeds', 'file_mismatch', 'size_mismatch', 'pack', 'pieces_missing', 'no_browser_peers', 'engine_error']);
@@ -39,16 +39,17 @@
     const s = String(u || '');
     if (!/^magnet:\?/i.test(s)) return null;
     let hash = '', dn = '';
-    const tr = [];
+    const tr = [], ws = [];
     for (const part of s.slice(8).split('&')) {
       const i = part.indexOf('='); if (i < 0) continue;
       const k = part.slice(0, i).toLowerCase();
       let v = part.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { /* raw */ }
       if (k === 'xt' && !hash) { const m = /^urn:btih:([a-z0-9]+)$/i.exec(v); if (m) hash = m[1].length === 40 && /^[0-9a-f]+$/i.test(m[1]) ? m[1].toLowerCase() : m[1].length === 32 ? b32hex(m[1]) : ''; }
       else if (k === 'dn') dn = v;
+      else if (k === 'ws' && /^https?:\/\//i.test(v)) ws.push(v);      // a web seed: the file on a plain web server
       else if (k === 'tr' && /^(udp|https?|wss?):\/\//i.test(v)) tr.push(v);
     }
-    return hash ? {hash, dn, tr} : null;
+    return hash ? Object.assign({hash, dn, tr}, ws.length ? {ws} : {}) : null;
   }
   // a Stremio stream's `sources` (["tracker:udp://...", "dht:<hash>"]) -> tracker urls
   const trackersOf = (s) => ((s && s.sources) || []).map((x) => String(x)).filter((x) => /^tracker:/i.test(x)).map((x) => x.slice(8));

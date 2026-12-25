@@ -50,7 +50,9 @@ final class HelperRelay {
         ALLOW.put("epgshare01.online", any);
         ALLOW.put("www.youtube.com", new String[]{"/youtubei/v1/", "/oembed"});
         // 11.5.2: the same hosts as the Worker (worker/index.js ALLOW): TorBox, the oEmbed checks, t.me public pages
-        ALLOW.put("api.torbox.app", new String[]{"/v1/api/torrents/", "/v1/api/user/me"});
+        // 11.16.0: the whole TorBox service - Usenet, web downloads, its streams, its search
+        ALLOW.put("api.torbox.app", new String[]{"/v1/api/torrents/", "/v1/api/usenet/", "/v1/api/webdl/", "/v1/api/stream/", "/v1/api/user/me"});
+        ALLOW.put("search-api.torbox.app", new String[]{"/torrents/", "/usenet/"});
         ALLOW.put("www.tiktok.com", new String[]{"/oembed"});
         ALLOW.put("publish.twitter.com", new String[]{"/oembed"});
         ALLOW.put("vimeo.com", new String[]{"/api/oembed.json"});
@@ -61,7 +63,7 @@ final class HelperRelay {
         ALLOW.put("subs5.strem.io", any);
         ALLOW.put("subs.strem.io", any);
         ALLOW.put("cdndirector.dailymotion.com", new String[]{"/cdn/manifest/video/"});
-        SECRET_HOSTS.put("authorization", Arrays.asList("api.real-debrid.com", "api.torbox.app", "stremthru.13377001.xyz", "stremthru.elfhosted.com"));
+        SECRET_HOSTS.put("authorization", Arrays.asList("api.real-debrid.com", "api.torbox.app", "search-api.torbox.app", "stremthru.13377001.xyz", "stremthru.elfhosted.com"));
         SECRET_HOSTS.put("x-stremthru-authorization", Arrays.asList("stremthru.13377001.xyz", "stremthru.elfhosted.com"));
         SECRET_HOSTS.put("x-goog-api-key", Arrays.asList("www.youtube.com", "youtubei.googleapis.com"));
     }

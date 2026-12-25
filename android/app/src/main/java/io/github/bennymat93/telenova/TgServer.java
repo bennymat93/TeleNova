@@ -163,7 +163,7 @@ final class TgServer {
         return sb.toString();
     }
 
-    private static String readLine(InputStream in) throws IOException {
+    static String readLine(InputStream in) throws IOException {
         StringBuilder sb = new StringBuilder();
         int c;
         while ((c = in.read()) >= 0) {
@@ -176,7 +176,7 @@ final class TgServer {
 
     private static final String CORS = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Expose-Headers: *\r\n";
 
-    private static void head(OutputStream out, int code, String text, String extra) throws IOException {
+    static void head(OutputStream out, int code, String text, String extra) throws IOException {
         out.write(("HTTP/1.1 " + code + " " + text + "\r\n" + CORS + "Connection: close\r\n" + extra + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
         out.flush();
     }

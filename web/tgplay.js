@@ -430,6 +430,7 @@
   function errCode(e) { return e && typeof e.errorMessage === 'string' ? e.errorMessage : ''; }
 
   async function tgSource(ref) {
+    if (ref && ref.source && typeof ref.source.readPart === 'function') return ref.source;      // 11.16.0: a torrent's file (web/p2p.js): the same pipe, another reader
     // V10 FORMS: a film inside archive volumes / cut into slices, read as one file
     if (ref && String(ref.peer || '').startsWith('tgf:')) { const F = await TN.provider('tgforms').catch(() => null); if (!F) throw fail('TGPLAY_NO_FILE'); return F.source(ref, tgSource); }
     const TG = await TN.tg();
@@ -515,7 +516,7 @@
   }
   // 6.7.5: 'peer:msg' of a Telegram reference ('' when it cannot be named: no head is kept for it)
   function headKey(ref) {
-    if (!ref || typeof ref.readPart === 'function') return '';
+    if (!ref || ref.source || typeof ref.readPart === 'function') return '';
     const m = ref.message || null, msg = Number(ref.msg || (m && m.id)) || 0;
     let p = ref.peer || (m && m.peerId) || '';
     if (p && typeof p === 'object') p = p.username || p.channelId || p.chatId || p.userId || p.id || '';
@@ -554,7 +555,7 @@
       perf('tg_source', {x: kept ? 'reused' : 'fetched'});
       if (o && o.at > 0 && /matroska|webm/.test(src.mime || '')) src.tailCues = true;
       const h = register(src, o);
-      h.tgLink = tgLink(src.peer, src.msg);
+      h.tgLink = src.peer ? tgLink(src.peer, src.msg) : '';
       h.head = null;
       if (kept && kept.head && kept.head.length) {
         remember(h.key + ':0', kept.head);
