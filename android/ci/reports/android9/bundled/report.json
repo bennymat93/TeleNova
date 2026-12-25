@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "6184",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2297\nTotalTime: 2297\nWaitTime: 2379\nComplete",
+    "pid": "6248",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1366\nTotalTime: 1366\nWaitTime: 1491\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.15.4",
+    "web": "11.16.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.2-debug BNStream/11.15.2-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
     "early": true,
-    "appVer": "11.15.2-debug",
+    "appVer": "11.15.4-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -42,15 +42,15 @@
    "ok": true,
    "info": {
     "early": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.2-debug BNStream/11.15.2-debug"
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug"
    }
   },
   {
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.15.4",
-    "got": "11.15.4"
+    "want": "11.16.0",
+    "got": "11.16.0"
    }
   },
   {
@@ -60,8 +60,8 @@
     "reason": null,
     "reachable": [
      3,
-     1,
      4,
+     1,
      5,
      2
     ],
@@ -69,31 +69,31 @@
      [
       1,
       true,
-      770,
+      1058,
       ""
      ],
      [
       2,
       true,
-      1405,
+      1677,
       ""
      ],
      [
       3,
       true,
-      545,
+      712,
       ""
      ],
      [
       4,
       true,
-      904,
+      1017,
       ""
      ],
      [
       5,
       true,
-      1196,
+      1185,
       ""
      ]
     ],
@@ -116,7 +116,7 @@
      [
       "tg",
       true,
-      "3,1,4,5,2"
+      "3,4,1,5,2"
      ]
     ]
    }
@@ -127,11 +127,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3184,
+    "connectMs": 3068,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3330
+    "ms": 3237
    }
   },
   {
@@ -148,7 +148,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-25 23:07:51",
+    "body": "2026-12-26 00:03:53",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -188,17 +188,17 @@
      [
       "live",
       "live",
-      3197
+      3210
      ],
      [
       "radio",
       "radio",
-      7750
+      7758
      ],
      [
       "youtube",
       "youtube",
-      1626
+      95
      ],
      [
       "telegram",
@@ -293,7 +293,7 @@
      [
       "status",
       "status",
-      1164
+      1165
      ],
      [
       "stats",
@@ -342,6 +342,17 @@
    }
   },
   {
+   "name": "torrent engine: loads and answers",
+   "ok": true,
+   "info": {
+    "abi": "x86",
+    "answer": {
+     "error": "engine_error",
+     "v": 0
+    }
+   }
+  },
+  {
    "name": "Telegram: sign-in page draws",
    "ok": true,
    "info": {
@@ -354,7 +365,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-25 22:04:49.533  1899  1899 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-25 22:04:49.533  1899  1899 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-25 22:04:49.533  1899  1899 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-25 22:04:49.533  1899  1899 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-25 22:04:49.533  1899  1899 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-25 22:04:49.533  1899  1899 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
+   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
   }
  ],
  "ok": true,

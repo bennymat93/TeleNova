@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "5046",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1213\nTotalTime: 1213\nWaitTime: 1237\nComplete",
+    "pid": "4891",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1016\nTotalTime: 1016\nWaitTime: 1026\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.15.4",
+    "web": "11.16.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.2-debug BNStream/11.15.2-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
     "early": true,
-    "appVer": "11.15.2-debug",
+    "appVer": "11.15.4-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -42,15 +42,15 @@
    "ok": true,
    "info": {
     "early": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.2-debug BNStream/11.15.2-debug"
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug"
    }
   },
   {
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.15.4",
-    "got": "11.15.4"
+    "want": "11.16.0",
+    "got": "11.16.0"
    }
   },
   {
@@ -60,8 +60,8 @@
     "reason": null,
     "reachable": [
      1,
-     3,
      4,
+     3,
      5,
      2
     ],
@@ -69,31 +69,31 @@
      [
       1,
       true,
-      298,
+      401,
       ""
      ],
      [
       2,
       true,
-      1010,
+      1354,
       ""
      ],
      [
       3,
       true,
-      512,
+      744,
       ""
      ],
      [
       4,
       true,
-      534,
+      706,
       ""
      ],
      [
       5,
       true,
-      887,
+      868,
       ""
      ]
     ],
@@ -116,7 +116,7 @@
      [
       "tg",
       true,
-      "1,3,4,5,2"
+      "1,4,3,5,2"
      ]
     ]
    }
@@ -127,11 +127,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2370,
+    "connectMs": 2738,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2491
+    "ms": 2904
    }
   },
   {
@@ -148,7 +148,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-25 23:07:52",
+    "body": "2026-12-26 00:03:24",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -156,7 +156,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.6,
+    "time": 3.4,
     "native": false
    }
   },
@@ -178,7 +178,7 @@
      [
       "movies",
       "movies",
-      912
+      1400
      ],
      [
       "tv",
@@ -188,7 +188,7 @@
      [
       "live",
       "live",
-      3197
+      3196
      ],
      [
       "radio",
@@ -293,7 +293,7 @@
      [
       "status",
       "status",
-      1143
+      1142
      ],
      [
       "stats",
@@ -339,6 +339,17 @@
     "empty": [],
     "errs": [],
     "faults": []
+   }
+  },
+  {
+   "name": "torrent engine: loads and answers",
+   "ok": true,
+   "info": {
+    "abi": "x86",
+    "answer": {
+     "error": "engine_error",
+     "v": 0
+    }
    }
   },
   {
