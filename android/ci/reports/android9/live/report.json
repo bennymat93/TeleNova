@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3990",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 3026\nTotalTime: 3026\nWaitTime: 3106\nComplete",
+    "pid": "3519",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2892\nTotalTime: 2892\nWaitTime: 3122\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,15 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.15.1",
+    "web": "11.15.3",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.1-debug BNStream/11.15.1-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.2-debug BNStream/11.15.2-debug",
+    "early": true,
+    "appVer": "11.15.2-debug",
     "dataShell": "phone",
-    "dev": "",
+    "dev": "phone",
     "bigint": true,
     "ws": true,
     "w": 412,
@@ -42,40 +44,40 @@
     "reason": null,
     "reachable": [
      1,
-     4,
-     3,
+     2,
      5,
-     2
+     3,
+     4
     ],
     "dcs": [
      [
       1,
       true,
-      908,
+      996,
       ""
      ],
      [
       2,
       true,
-      1736,
+      1149,
       ""
      ],
      [
       3,
       true,
-      1520,
+      1543,
       ""
      ],
      [
       4,
       true,
-      1290,
+      1827,
       ""
      ],
      [
       5,
       true,
-      1735,
+      1401,
       ""
      ]
     ],
@@ -88,7 +90,7 @@
      [
       "clock",
       true,
-      "1"
+      "0"
      ],
      [
       "net",
@@ -98,7 +100,7 @@
      [
       "tg",
       true,
-      "1,4,3,5,2"
+      "1,2,5,3,4"
      ]
     ]
    }
@@ -109,11 +111,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 4858,
+    "connectMs": 6058,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 5005
+    "ms": 6218
    }
   },
   {
@@ -130,7 +132,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-25 03:50:41",
+    "body": "2026-12-25 07:16:09",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -138,7 +140,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.2,
+    "time": 3.5,
     "native": false
    }
   },
@@ -155,7 +157,7 @@
      [
       "search",
       "hub",
-      524
+      610
      ],
      [
       "movies",
@@ -170,7 +172,7 @@
      [
       "live",
       "live",
-      3053
+      3105
      ],
      [
       "radio",
@@ -180,7 +182,7 @@
      [
       "youtube",
       "youtube",
-      1633
+      1550
      ],
      [
       "telegram",
@@ -215,7 +217,7 @@
      [
       "hub",
       "hub",
-      524
+      610
      ],
      [
       "find",
@@ -275,7 +277,7 @@
      [
       "status",
       "status",
-      1165
+      1166
      ],
      [
       "stats",
@@ -336,7 +338,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-25 02:49:42.309  1922  1922 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-25 02:49:42.309  1922  1922 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-25 02:49:42.309  1922  1922 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-25 02:49:42.309  1922  1922 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-25 02:49:42.309  1922  1922 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-25 02:49:42.310  1922  1922 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
+   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-25 06:15:18.386  1925  1925 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-25 06:15:18.386  1925  1925 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-25 06:15:18.386  1925  1925 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-25 06:15:18.386  1925  1925 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-25 06:15:18.386  1925  1925 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-25 06:15:18.386  1925  1925 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
   },
   {
    "name": "release APK installs and starts",
