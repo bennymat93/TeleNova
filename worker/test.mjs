@@ -585,6 +585,9 @@ ok((await pg.json()).app === 'telenova-helper', 'ping');
   ok(st.status === 200 && sj.asr && sj.tr && !sj.lib && sj.cap === 9000 && sj.left === 9000 && st.headers.get('access-control-allow-origin') === O, 'ai: /status with the token, CORS for the app');
   ok((await call('/status', {origin: false})).status === 200, 'ai: no Origin (Kodi / the PC) is allowed with the token');
   ok((await call('/status', {origin: 'https://evil.example'})).status === 403, 'ai: a foreign web page is refused even with the token');
+  { const lo = await call('/status', {origin: 'http://127.0.0.1:47615'});
+    ok(lo.status === 200 && lo.headers.get('access-control-allow-origin') === 'http://127.0.0.1:47615', 'ai: the iPhone / Mac offline copy (127.0.0.1:47615) is allowed on the AI routes'); }
+  ok((await handle(new Request('https://w.dev/p', {headers: {origin: 'http://127.0.0.1:47615', 'x-tn-target': 'https://api.real-debrid.com/'}}), base)).status === 403, 'ai: that origin is still refused by the relay');
   const pf = await call('/asr', {m: 'OPTIONS', tok: null, h: {'access-control-request-method': 'POST', 'access-control-request-headers': 'x-tlib-token,x-tn-prompt,content-type'}});
   ok(pf.status === 204 && /x-tlib-token/.test(pf.headers.get('access-control-allow-headers')) && /x-tn-prompt/.test(pf.headers.get('access-control-allow-headers')), 'ai: preflight names the token and prompt headers');
   const nt = await call('/status', {tok: null});

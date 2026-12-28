@@ -143,7 +143,9 @@ export async function handle(request, env) {
     // 11.15: AI subtitles in the Worker (/status, /asr, /tr) and the shared translation library (/tlib/*): worker/ai.js.
     // Before the origin check because Kodi and the PC send no Origin; the secret TLIB_TOKEN is the gate (a browser's
     // Origin must still be an allowed one). Without the secret: 404 {"error":"off"}.
-    if (AI_PATHS(p)) return aiRoute(request, env, p, {okOrigins: origins(env), preflight, netKey});
+    // 28/12: the iPhone / Mac apps' offline copy is served from http://127.0.0.1:47615 (LocalServer.swift); the AI routes
+    // are gated by the token, so that origin is allowed there only (not on the relay)
+    if (AI_PATHS(p)) return aiRoute(request, env, p, {okOrigins: origins(env).concat(['http://127.0.0.1:47615']), preflight, netKey});
   }
   const okOrigins = origins(env);
   const origin = request.headers.get('origin') || '';
