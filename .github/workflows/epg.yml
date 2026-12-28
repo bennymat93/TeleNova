@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: pages-data       # shared with catalog.yml: the two never push at the same time
+  group: epg              # its own group: a catalogue run of hours kept the guide waiting (the push below retries)
   cancel-in-progress: false
 jobs:
   epg:
@@ -29,5 +29,8 @@ jobs:
           git add web/data/epg_il.json
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "EPG: web/data/epg_il.json refreshed"
-          git pull --rebase --autostash
-          git push
+          for i in 1 2 3; do
+            git pull --rebase --autostash && git push && exit 0
+            echo "push failed, retry $i"; sleep $((i * 15))
+          done
+          exit 1

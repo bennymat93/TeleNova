@@ -87,6 +87,7 @@ jobs:
           python test_botrules.py || failed+=('agentC/test_botrules')     # 11.13.0: never ran
           popd > /dev/null
           python qa/agentB/test_preset.py plugin.video.nova || failed+=('agentB/test_preset')   # 11.13.0: never ran
+          python qa/catalog/t_catalog.py || failed+=('catalog/t_catalog')   # 28/12: never ran
           python qa/t_profiles.py plugin.video.nova/resources/lib || failed+=('t_profiles')
           if [ ${#failed[@]} -ne 0 ]; then echo "FAILED: ${failed[*]}"; exit 1; fi
           echo 'UNIT TESTS OK'

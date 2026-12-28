@@ -52,23 +52,30 @@ def shows(cache_dir, max_pages=1000, fetch=get_json):
     return out
 
 
-def episodes(state, show_ids, budget, fetch=get_json, since_week=True):
-    """Updates state {id: count} for changed shows plus a backlog of at most `budget` shows. Returns state."""
-    todo = []
+def episodes(state, show_ids, budget, fetch=get_json, since_week=True, deadline=None, cursor=None, save=None):
+    """Updates state {id: count} for changed shows plus a backlog of at most `budget` shows. Returns state.
+    deadline: stop there (the backlog of 90,000 shows takes many runs). cursor: {'ts': time of the last changed show
+    counted}, so the next run goes on from it and does not count the same week again. save(state): called every 500
+    shows, so a stopped run keeps its work."""
+    changed = []
     if since_week:
         try:
             upd = fetch(API + '/updates/shows?since=week') or {}
-            todo = [int(k) for k in upd if int(k) in show_ids]
+            last = (cursor or {}).get('ts') or 0
+            changed = sorted((int(v or 0), int(k)) for k, v in upd.items() if int(k) in show_ids and int(v or 0) > last)
             time.sleep(GAP)
         except Exception as e:   # noqa
             log('tvmaze updates failed: %s' % e)
     have = set(int(k) for k in state)
-    todo += [i for i in sorted(show_ids) if i not in have]
+    ts = {i: t for t, i in changed}
+    todo = [i for _, i in changed] + [i for i in sorted(show_ids) if i not in have]
     seen = set()
     n = 0
     for i in todo:
-        if i in seen or n >= budget:
+        if i in seen:
             continue
+        if n >= budget or (deadline and time.time() > deadline):
+            break
         seen.add(i)
         try:
             eps = fetch('%s/shows/%d/episodes' % (API, i), ok404=True)
@@ -76,7 +83,11 @@ def episodes(state, show_ids, budget, fetch=get_json, since_week=True):
             log('  eps %d failed: %s' % (i, e))
             continue
         state[str(i)] = len(eps or [])
+        if cursor is not None and i in ts:
+            cursor['ts'] = max(cursor.get('ts') or 0, ts[i])
         n += 1
+        if save and n % 500 == 0:
+            save(state)
         time.sleep(GAP)
     log('tvmaze episodes: %d shows counted this run, %d in state' % (n, len(state)))
     return state

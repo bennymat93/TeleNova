@@ -99,7 +99,9 @@ def main(argv=None):
     ap.add_argument('--site', action='store_true', help='9.4.3: catalog/v1 layout - frozen order, hashes, changed files only')
     ap.add_argument('--rerank', action='store_true', help='with --site: re-rank every title (rewrites nearly every file)')
     ap.add_argument('--no-state', action='store_true', help='with --site: keep the committed state/ snapshot as it is')
-    ap.add_argument('--wd-minutes', type=float, default=240, help='Wikidata time budget; unfinished ranges wait for the next run')
+    ap.add_argument('--wd-minutes', type=float, default=210, help='Wikidata time budget; unfinished ranges wait for the next run')
+    ap.add_argument('--eps-minutes', type=float, default=60, help='TVmaze episode counts: time budget, the rest waits for the next run')
+    ap.add_argument('--max-age', type=float, default=5, help='--full: cached source data older than this many days is read again')
     a = ap.parse_args(argv)
     build = a.build_time or _now()
     day = build[:10]
@@ -129,9 +131,18 @@ def main(argv=None):
             return 2
         tvm = tvmaze.shows(os.path.join(a.cache, 'tvm'))
     else:
-        wd = wikidata.run(os.path.join(a.cache, 'wd'), years, pause=1.0, deadline=t0 + a.wd_minutes * 60)
+        missing = []
+        wd = wikidata.run(os.path.join(a.cache, 'wd'), years, pause=1.0, deadline=t0 + a.wd_minutes * 60,
+                          max_age=a.max_age, missing=missing)
+        if missing and a.site:
+            # publishing now would drop every title of these years; the chunks read so far wait in the cache
+            log('not finished: %d Wikidata ranges are left, nothing is published - the next run goes on from here' % len(missing))
+            return 3
         dump(wd, os.path.join(a.cache, 'wd_all.json'))
         tvm = tvmaze.shows(os.path.join(a.cache, 'tvm'), max_pages=2 if a.sample else 1000)
+        for old in (os.path.join(a.cache, 'anime', 'animedb.json'), os.path.join(a.cache, 'ia', 'ia.json')):
+            if os.path.exists(old) and time.time() - os.path.getmtime(old) > a.max_age * 86400:
+                os.remove(old)
         anime = animedb.fetch(os.path.join(a.cache, 'anime'))
         if a.sample:
             anime = anime[:3000]
@@ -142,8 +153,12 @@ def main(argv=None):
     if eps is None:
         eps = get_json(LIVE + 'state/tvmaze_eps.json', ok404=True) if not a.sample else {}
         eps = eps or {}
-    eps = tvmaze.episodes(eps, set(s['id'] for s in tvm), 50 if a.sample else a.eps_budget)
-    dump(eps, os.path.join(a.cache, 'tvmaze_eps.json'))
+    epath, cpath = os.path.join(a.cache, 'tvmaze_eps.json'), os.path.join(a.cache, 'tvmaze_cursor.json')
+    cursor = load(cpath, {})
+    eps = tvmaze.episodes(eps, set(s['id'] for s in tvm), 50 if a.sample else a.eps_budget,
+                          deadline=time.time() + a.eps_minutes * 60, cursor=cursor, save=lambda st: dump(st, epath))
+    dump(eps, epath)
+    dump(cursor, cpath)
     tmdb = None if a.no_tmdb else tmdb_exports.run()
     titles, st = merge.merge(wd, tvm, anime, ia)
     srcs = {'wikidata': _src(day, len(set(r['q'] for r in wd)), 'CC0-1.0'), 'tvmaze': _src(day, len(tvm), 'CC-BY-SA-4.0'),
@@ -151,6 +166,9 @@ def main(argv=None):
     if a.site:
         keys, old = ([], None) if a.rerank else pack.prev_order(a.out)
         if keys:
+            if len(titles) < len(keys) * 0.9:
+                log('refused: %d titles, %d are published - a source came back almost empty' % (len(titles), len(keys)))
+                return 4
             titles, start = pack.freeze(titles, keys)
             order, ps = old.get('order') or day, old.get('partSize') or a.part_size
         else:

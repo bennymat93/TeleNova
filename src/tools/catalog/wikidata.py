@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Wikidata (CC0) films and series via WDQS SPARQL, one query at a time, chunked by year, split by month on timeout."""
 import datetime
+from http.client import HTTPException
 import json
 import os
 import time
@@ -62,7 +63,7 @@ def sparql(query, fetch=None):
         if e.code in (500, 502, 503, 504):
             raise Timeout(str(e.code))
         raise
-    except OSError as e:          # socket timeout
+    except (OSError, EOFError, HTTPException) as e:          # socket timeout, an answer cut in the middle
         raise Timeout(str(e))
     txt = raw.decode('utf-8', 'replace')
     if 'java.util.concurrent.TimeoutException' in txt or not txt.lstrip().startswith('{'):
@@ -193,23 +194,49 @@ def chunks(years):
     return out
 
 
-def run(cache_dir, years, kinds=('m', 's'), fetch=None, pause=1.0, deadline=None):
-    """Fetches each (kind, year) once; finished chunks are kept in cache_dir so a stopped build resumes."""
+def run(cache_dir, years, kinds=('m', 's'), fetch=None, pause=1.0, deadline=None, max_age=None, missing=None):
+    """Fetches each (kind, year range) once; finished chunks are kept in cache_dir so a stopped build resumes.
+    max_age (days): chunks older than that are read again, the oldest first, after every missing one; when the time
+    ends or the new answer is much smaller (WDQS gave up on a part), the old chunk stays.
+    missing: a list that receives the ranges with no data at all - the caller must not publish such a build."""
     global TVMAZE_PROP
     TVMAZE_PROP = check_props(fetch)
     os.makedirs(cache_dir, exist_ok=True)
-    allrows = []
     order = sorted(((k, c) for k in kinds for c in chunks(years)), key=lambda x: -x[1][0])   # newest first
+    got, stale = {}, []
+    path = lambda kind, y0, y1: os.path.join(cache_dir, 'wd_%s_%d_%d.json' % (kind, y0, y1))
+    late = lambda: deadline and time.time() > deadline
+
+    def read(kind, y0, y1):
+        rows = fetch_range(kind, '%04d-01-01' % y0, '%04d-01-01' % (y1 + 1), fetch, pause)
+        log('wikidata %s %d-%d: %d' % (kind, y0, y1, len(rows)))
+        return rows
+
     for kind, (y0, y1) in order:
-        if True:
-            path = os.path.join(cache_dir, 'wd_%s_%d_%d.json' % (kind, y0, y1))
-            rows = load(path)
-            if rows is None and deadline and time.time() > deadline:
+        p = path(kind, y0, y1)
+        rows = load(p)
+        if rows is None:
+            if late():
                 log('wikidata %s %d-%d: time budget used, left for the next run' % (kind, y0, y1))
+                if missing is not None:
+                    missing.append('%s %d-%d' % (kind, y0, y1))
                 continue
-            if rows is None:
-                rows = fetch_range(kind, '%04d-01-01' % y0, '%04d-01-01' % (y1 + 1), fetch, pause)
-                dump(rows, path)
-                log('wikidata %s %d-%d: %d' % (kind, y0, y1, len(rows)))
-            allrows.extend(rows)
-    return allrows
+            rows = read(kind, y0, y1)
+            dump(rows, p)
+        elif max_age is not None and time.time() - os.path.getmtime(p) > max_age * 86400:
+            stale.append((os.path.getmtime(p), kind, y0, y1))
+        got[(kind, y0, y1)] = rows
+    for _, kind, y0, y1 in sorted(stale):
+        if late():
+            log('wikidata: time budget used, the other old ranges are read again in the next run')
+            break
+        rows, old = read(kind, y0, y1), got[(kind, y0, y1)]
+        if len(rows) < len(old) * 0.9:
+            log('wikidata %s %d-%d: only %d of %d came back, the old ones stay' % (kind, y0, y1, len(rows), len(old)))
+            continue
+        dump(rows, path(kind, y0, y1))
+        got[(kind, y0, y1)] = rows
+    out = []
+    for kind, (y0, y1) in order:
+        out.extend(got.get((kind, y0, y1), []))
+    return out
