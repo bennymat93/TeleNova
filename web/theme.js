@@ -152,7 +152,7 @@
     var R = t.radius, m = t.motion;
     var ms = function (n) { return Math.round(n * m) + 'ms'; };
     var o = {
-      '--bg': p.bg, '--s1': p.s1, '--s2': p.s2, '--s3': p.s3, '--s4': p.s4, '--line': p.line, '--line-strong': p.lineStrong,
+      '--bg': p.bg, '--cb': rgba(p.bg, 1).slice(5, -3), '--s1': p.s1, '--s2': p.s2, '--s3': p.s3, '--s4': p.s4, '--line': p.line, '--line-strong': p.lineStrong,
       // --rim is a box-shadow layer (style.css uses it after a comma); --rim-c is the plain colour for borders/glows
       '--rim': 'inset 0 1px 0 ' + p.rim, '--rim-c': p.rim,
       '--text': p.text, '--text2': p.text2, '--text3': p.text3,
@@ -307,7 +307,7 @@
   var UIKEY = 'bn_ui_v10', LOOK = 'bn_v10_look';
   var KAV = {name: {he: 'קו', en: 'Kav', ru: 'Кав'},
     desc: {he: 'המראה של V10: משטחים שטוחים, טקסט חם וקו ענבר אחד', en: 'The V10 look: flat planes, warm text, one amber line', ru: 'Вид V10: плоские поверхности, тёплый текст и одна янтарная линия'},
-    bg: {dark: '#0b0f19', light: '#f5f3ef'}};
+    bg: {dark: '#07080b', light: '#f5f3ef'}};
   function uiWanted() {
     var q = ''; try { q = String(root.location.search || ''); } catch (e) {}
     var m = /[?&]ui=([a-z0-9]+)/.exec(q);
@@ -325,9 +325,10 @@
     var d = root.document;
     if (!uiWanted()) return false;
     d.documentElement.setAttribute('data-ui', 'v10');
-    var tags = '<link rel="preload" href="fonts/Rubik-Regular.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="v10.css"><script src="v10.js" defer></' + 'script>';
+    var tags = '<link rel="preload" href="fonts/Heebo-he.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="v10.css"><link rel="stylesheet" href="cinema.css"><script src="v10.js" defer></' + 'script><script src="cinema.js" defer></' + 'script>';
     try { if (d.readyState === 'loading' && d.currentScript) { d.write(tags); return true; } } catch (e) { /* added below */ }
     var l = d.createElement('link'); l.rel = 'stylesheet'; l.href = 'v10.css'; (d.head || d.documentElement).appendChild(l);
+    var c = d.createElement('link'); c.rel = 'stylesheet'; c.href = 'cinema.css'; (d.head || d.documentElement).appendChild(c);
     return true;
   }
   function current() { var v = readKey(KEY); return valid(v) ? v : DEFAULT; }
