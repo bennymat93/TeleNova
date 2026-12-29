@@ -32,6 +32,14 @@ ok(C.plateOf(px((x, y) => (mid(x, y) ? [10, 10, 10, 255] : [0, 0, 0, 0])), S).ki
 ok(C.plateOf(px((x, y) => (mid(x, y) ? [255, 255, 255, 255] : [0, 0, 0, 0])), S).kind === 'deep', 'a white logo stands on a deep plate');
 ok(C.plateOf(px(() => [0, 0, 0, 0]), S) === null, 'an empty picture has no plate');
 
+// ---- the tone of a title logo: only a flat one is redrawn black or white
+ok(C.toneOf(px(() => [8, 8, 8, 255])) === 'inv', 'a black logo is drawn white on the dark look');
+ok(C.toneOf(px(() => [250, 250, 250, 255])) === 'pale', 'a white logo is drawn black on the light look');
+ok(C.toneOf(px((x) => (x < 5 ? [5, 5, 5, 255] : [190, 150, 90, 255]))) === 'dim', 'a dark logo with a drawing in it keeps its picture');
+ok(C.toneOf(px((x) => (x < 3 ? [40, 40, 40, 255] : [240, 240, 240, 255]))) === '', 'a pale logo with a drawing in it keeps its picture');
+ok(C.toneOf(px(() => [220, 40, 30, 255])) === '', 'a coloured logo stays');
+ok(C.toneOf(px(() => [0, 0, 0, 0])) === '', 'an empty logo stays');
+
 // ---- old engines and weak devices
 const js = fs.readFileSync(path.join(W, 'cinema.js'), 'utf8').replace(/^\s*\/\/.*$/gm, ''), css = fs.readFileSync(path.join(W, 'cinema.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 ok(!/\?\.[a-zA-Z(\[]|\?\?|\(\?<[=!]/.test(js), 'cinema.js: no ES2020 syntax');

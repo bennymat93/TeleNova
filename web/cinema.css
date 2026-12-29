@@ -41,6 +41,9 @@ html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="tit
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="page"]{height:78vw;max-height:380px}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-side{display:none}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-foot{background:linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.95) 12%,rgba(var(--cb),.78) 27%,rgba(var(--cb),.48) 42%,rgba(var(--cb),.18) 58%,rgba(var(--cb),0) 74%),linear-gradient(to bottom,rgba(var(--cb),.6) 0,rgba(var(--cb),0) 110px)}
+/* real artwork is often bright or busy where the logo and the facts stand: a soft shade right behind them */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="title"] .cine-foot{background:radial-gradient(72% 40% at 50% 45%,rgba(var(--cb),.62) 0%,rgba(var(--cb),.46) 45%,rgba(var(--cb),0) 100%),linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.95) 12%,rgba(var(--cb),.82) 27%,rgba(var(--cb),.6) 42%,rgba(var(--cb),.3) 58%,rgba(var(--cb),0) 78%),linear-gradient(to bottom,rgba(var(--cb),.6) 0,rgba(var(--cb),0) 110px)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="home"] .cine-foot{background:radial-gradient(72% 30% at 50% 56%,rgba(var(--cb),.5) 0%,rgba(var(--cb),.36) 45%,rgba(var(--cb),0) 100%),linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.95) 12%,rgba(var(--cb),.82) 27%,rgba(var(--cb),.6) 42%,rgba(var(--cb),.3) 58%,rgba(var(--cb),0) 78%),linear-gradient(to bottom,rgba(var(--cb),.6) 0,rgba(var(--cb),0) 110px)}
 @media (orientation:landscape){html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine{height:92vh;max-height:none}html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-side{display:block}}
 /* an upright tablet */
 @media (max-aspect-ratio:1/1){html:root:root:root:root[data-ui="v10"][data-shell="tablet"] #cine[data-mode="home"],html:root:root:root:root[data-ui="v10"][data-shell="tablet"] #cine[data-mode="title"]{height:86vw;min-height:0}}
@@ -85,9 +88,11 @@ html:root:root:root:root[data-ui="v10"][dir="rtl"] .cine-logo{object-position:10
 html:root:root:root:root[data-ui="v10"] .cine-logo[data-r="wide"]{max-width:500px;max-height:112px}
 html:root:root:root:root[data-ui="v10"] .cine-logo[data-r="tall"]{max-width:250px;max-height:210px}
 html:root:root:root:root[data-ui="v10"] .cine-logo.inv{-webkit-filter:brightness(0) invert(1);filter:brightness(0) invert(1)}
+html:root:root:root:root[data-ui="v10"] .cine-logo.dim{-webkit-filter:drop-shadow(0 0 1px rgba(255,255,255,.7));filter:drop-shadow(0 0 1px rgba(255,255,255,.7))}
+html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo{-webkit-filter:drop-shadow(0 0 1px rgba(20,22,28,.9));filter:drop-shadow(0 0 1px rgba(20,22,28,.9))}
 html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo.inv{-webkit-filter:none;filter:none}
 html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo.pale{-webkit-filter:brightness(0);filter:brightness(0)}
-@media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.inv{-webkit-filter:none;filter:none}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.pale{-webkit-filter:brightness(0);filter:brightness(0)}}
+@media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo{-webkit-filter:drop-shadow(0 0 1px rgba(20,22,28,.9));filter:drop-shadow(0 0 1px rgba(20,22,28,.9))}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.inv{-webkit-filter:none;filter:none}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.pale{-webkit-filter:brightness(0);filter:brightness(0)}}
 /* the text title stays for screen readers; with a logo in another language it stays visible as a small line */
 html:root:root:root:root[data-ui="v10"] .has-logo:not(.logo-alt) .hero-t{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 html:root:root:root:root[data-ui="v10"] .has-logo.logo-alt .hero-t{font-size:22px;font-weight:700;letter-spacing:-.005em;line-height:1.25;margin-bottom:10px}
@@ -127,9 +132,9 @@ html:root:root:root:root[data-ui="v10"][data-shell="phone"] .skelhero.hero-home{
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-in{justify-content:center}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-txt{max-width:520px;text-align:center}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-t{font-size:38px;text-align:center;margin-bottom:10px}
-html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .kicker{font-size:13px;margin-bottom:8px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .kicker{font-size:13px;margin-bottom:8px;color:var(--text)}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .kicker::before{display:none}
-html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hmeta{justify-content:center;font-size:13.5px;color:var(--text2)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hmeta{justify-content:center;font-size:13.5px;color:var(--text)}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .actions{justify-content:center;flex-wrap:wrap;margin-top:16px}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo{max-width:70vw;max-height:112px;margin:0 auto 12px;object-position:50% 100%}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo[data-r="tall"]{max-width:46vw;max-height:140px}

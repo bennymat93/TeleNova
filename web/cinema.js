@@ -56,7 +56,20 @@
     const c = [r / w, g / w, b / w], m = Math.max(c[0], c[1], c[2]) || 1;
     return {css: 'rgb(' + c.map((x) => Math.round(16 + (x / m) * 34)).join(',') + ')', kind: 'deep'};
   }
-  const api = {pickLogo, artSize, resize, plateOf};
+  // only a logo of one tone is redrawn: one with a drawing in it (Dune's eclipse, Interstellar's smear) would become a blob
+  function toneOf(p) {
+    let n = 0, L = 0, Q = 0, c = 0;
+    for (let i = 0; i < p.length; i += 4) {
+      if (p[i + 3] < 120) continue;
+      const l = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2];
+      n++; L += l; Q += l * l; c += Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]);
+    }
+    if (!n) return '';
+    L /= n;
+    if (Math.sqrt(Math.max(0, Q / n - L * L)) > 18 || c / n > 30) return L < 80 ? 'dim' : '';
+    return L < 72 ? 'inv' : L > 165 ? 'pale' : '';
+  }
+  const api = {pickLogo, artSize, resize, plateOf, toneOf};
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   if (!doc) return;
 
@@ -136,9 +149,7 @@
       const c = doc.createElement('canvas'), w = c.width = 48, h = c.height = 24, g = c.getContext('2d');
       g.drawImage(im, 0, 0, w, h);
       const p = g.getImageData(0, 0, w, h).data;
-      let n = 0, L = 0;
-      for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 120) { n++; L += 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]; }
-      return !n ? '' : L / n < 72 ? 'inv' : L / n > 165 ? 'pale' : '';
+      return toneOf(p);
     } catch (e) { return ''; }
   }
   function logo(el, t) {
