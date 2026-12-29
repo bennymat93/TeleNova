@@ -34,14 +34,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {variant: fix1, profile: pixel_6}
-          - {variant: fix2, profile: pixel_6}
-          - {variant: fix3, profile: pixel_6}
-          - {variant: nopad, profile: pixel_6}
-          - {variant: padonly, profile: pixel_6}
-          - {variant: fix-tablet1, profile: pixel_c}
-          - {variant: fix-tablet2, profile: pixel_c}
-          - {variant: base-tablet, profile: pixel_c}
+          - {variant: grad-phone1, profile: pixel_6}
+          - {variant: grad-phone2, profile: pixel_6}
+          - {variant: grad-tablet1, profile: pixel_c}
+          - {variant: grad-tablet2, profile: pixel_c}
+          - {variant: grad-tablet3, profile: pixel_c}
+          - {variant: nobars-tablet1, profile: pixel_c}
+          - {variant: nobars-tablet2, profile: pixel_c}
     name: trial ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
