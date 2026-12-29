@@ -1,0 +1,370 @@
+{
+ "device": {
+  "api": "33",
+  "abi": "x86_64",
+  "model": "Android SDK built for x86_64",
+  "characteristics": "automotive",
+  "webview": "123.0.6312.99",
+  "leanback": false
+ },
+ "checks": [
+  {
+   "name": "app starts (debug build)",
+   "ok": true,
+   "info": {
+    "pid": "4587",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 2343\nWaitTime: 2358\nComplete",
+    "log": ""
+   }
+  },
+  {
+   "name": "page loads in the app",
+   "ok": true,
+   "info": {
+    "ready": true,
+    "web": "11.18.0",
+    "android": true,
+    "native": true,
+    "shell": true,
+    "ua": "Mozilla/5.0 (Linux; Android 13; Android SDK built for x86_64 Build/TEA1.250515.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/123.0.6312.99 Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
+    "early": false,
+    "appVer": "11.16.0-debug",
+    "dataShell": "tablet",
+    "dev": "automotive_os",
+    "bigint": true,
+    "ws": true,
+    "w": 1024,
+    "h": 596
+   }
+  },
+  {
+   "name": "Telegram: diagnose() - browser, clock, network, DCs",
+   "ok": true,
+   "info": {
+    "reason": null,
+    "reachable": [
+     1,
+     3,
+     4,
+     5,
+     2
+    ],
+    "dcs": [
+     [
+      1,
+      true,
+      152,
+      ""
+     ],
+     [
+      2,
+      true,
+      1139,
+      ""
+     ],
+     [
+      3,
+      true,
+      430,
+      ""
+     ],
+     [
+      4,
+      true,
+      434,
+      ""
+     ],
+     [
+      5,
+      true,
+      1126,
+      ""
+     ]
+    ],
+    "checks": [
+     [
+      "browser",
+      true,
+      ""
+     ],
+     [
+      "clock",
+      true,
+      "0"
+     ],
+     [
+      "net",
+      true,
+      ""
+     ],
+     [
+      "tg",
+      true,
+      "1,3,4,5,2"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Telegram: MTProto connect + auth key + server answer",
+   "ok": true,
+   "info": {
+    "lib": true,
+    "connected": true,
+    "connectMs": 1978,
+    "authKey": true,
+    "dc": 4,
+    "answer": "ok:US",
+    "ms": 2115
+   }
+  },
+  {
+   "name": "service worker active",
+   "ok": true,
+   "info": {
+    "sw": true,
+    "scope": "https://bennymat93.github.io/TeleNova/web/",
+    "controlled": true
+   }
+  },
+  {
+   "name": "built-in helper (Real-Debrid clock through HelperRelay)",
+   "ok": true,
+   "info": {
+    "status": 200,
+    "body": "2026-12-29 10:25:23",
+    "helper": "https://helper.telenova.invalid"
+   }
+  },
+  {
+   "name": "player plays a public HLS stream",
+   "ok": true,
+   "info": {
+    "time": 3.3,
+    "native": false
+   }
+  },
+  {
+   "name": "every page draws, no new errors",
+   "ok": true,
+   "info": {
+    "pages": [
+     [
+      "home",
+      "home",
+      82
+     ],
+     [
+      "search",
+      "hub",
+      625
+     ],
+     [
+      "movies",
+      "movies",
+      1423
+     ],
+     [
+      "tv",
+      "tv",
+      1107
+     ],
+     [
+      "live",
+      "live",
+      3128
+     ],
+     [
+      "radio",
+      "radio",
+      8109
+     ],
+     [
+      "youtube",
+      "youtube",
+      1691
+     ],
+     [
+      "telegram",
+      "telegram",
+      271
+     ],
+     [
+      "library",
+      "library",
+      1871
+     ],
+     [
+      "catalog",
+      "catalog",
+      1423
+     ],
+     [
+      "browse",
+      "browse",
+      7571
+     ],
+     [
+      "topics",
+      "topics",
+      147
+     ],
+     [
+      "watch",
+      "watch",
+      784
+     ],
+     [
+      "hub",
+      "hub",
+      625
+     ],
+     [
+      "find",
+      "find",
+      138
+     ],
+     [
+      "mysources",
+      "mysources",
+      358
+     ],
+     [
+      "srcedit",
+      "srcedit",
+      759
+     ],
+     [
+      "srccheck",
+      "srccheck",
+      203
+     ],
+     [
+      "drives",
+      "drives",
+      364
+     ],
+     [
+      "gdrive",
+      "gdrive",
+      404
+     ],
+     [
+      "services",
+      "services",
+      894
+     ],
+     [
+      "aio",
+      "aio",
+      275
+     ],
+     [
+      "backup",
+      "backup",
+      1867
+     ],
+     [
+      "device",
+      "device",
+      178
+     ],
+     [
+      "devcheck",
+      "devcheck",
+      1945
+     ],
+     [
+      "status",
+      "status",
+      1176
+     ],
+     [
+      "stats",
+      "stats",
+      2750
+     ],
+     [
+      "info",
+      "info",
+      154
+     ],
+     [
+      "help",
+      "help",
+      2205
+     ],
+     [
+      "sleep",
+      "sleep",
+      531
+     ],
+     [
+      "archscan",
+      "archscan",
+      242
+     ],
+     [
+      "faults",
+      "faults",
+      425
+     ],
+     [
+      "tglogin",
+      "tglogin",
+      528
+     ],
+     [
+      "ha",
+      "ha",
+      281
+     ]
+    ],
+    "empty": [],
+    "errs": [],
+    "faults": []
+   }
+  },
+  {
+   "name": "torrent engine: loads and answers",
+   "ok": true,
+   "info": {
+    "abi": "x86_64",
+    "answer": {
+     "error": "timeout",
+     "hash": "0123456789abcdef0123456789abcdef01234567",
+     "peers": 0,
+     "v": 1
+    }
+   }
+  },
+  {
+   "name": "Telegram: sign-in page draws",
+   "ok": true,
+   "info": {
+    "hash": "#/tglogin",
+    "len": 649,
+    "telegram": true,
+    "state": "off"
+   }
+  },
+  {
+   "name": "no crash in logcat",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "name": "release APK installs and starts",
+   "ok": true,
+   "info": "Performing Streamed Install\nSuccess\n"
+  }
+ ],
+ "ok": true,
+ "net": {
+  "online": true,
+  "how": "validated",
+  "revived": false
+ },
+ "mode": "live",
+ "skipped": []
+}

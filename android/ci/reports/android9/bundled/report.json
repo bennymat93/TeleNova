@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "6248",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1366\nTotalTime: 1366\nWaitTime: 1491\nComplete",
+    "pid": "6279",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2151\nTotalTime: 2151\nWaitTime: 2239\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.16.0",
+    "web": "11.18.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
     "early": true,
-    "appVer": "11.15.4-debug",
+    "appVer": "11.16.0-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -42,15 +42,15 @@
    "ok": true,
    "info": {
     "early": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug"
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug"
    }
   },
   {
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.16.0",
-    "got": "11.16.0"
+    "want": "11.18.0",
+    "got": "11.18.0"
    }
   },
   {
@@ -59,41 +59,41 @@
    "info": {
     "reason": null,
     "reachable": [
+     1,
+     2,
      3,
      4,
-     1,
-     5,
-     2
+     5
     ],
     "dcs": [
      [
       1,
       true,
-      1058,
+      627,
       ""
      ],
      [
       2,
       true,
-      1677,
+      788,
       ""
      ],
      [
       3,
       true,
-      712,
+      857,
       ""
      ],
      [
       4,
       true,
-      1017,
+      1200,
       ""
      ],
      [
       5,
       true,
-      1185,
+      1501,
       ""
      ]
     ],
@@ -106,7 +106,7 @@
      [
       "clock",
       true,
-      "0"
+      "1"
      ],
      [
       "net",
@@ -116,7 +116,7 @@
      [
       "tg",
       true,
-      "3,4,1,5,2"
+      "1,2,3,4,5"
      ]
     ]
    }
@@ -127,11 +127,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3068,
+    "connectMs": 2708,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3237
+    "ms": 2811
    }
   },
   {
@@ -148,7 +148,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-26 00:03:53",
+    "body": "2026-12-29 10:27:52",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -156,7 +156,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.3,
+    "time": 3.2,
     "native": false
    }
   },
@@ -173,32 +173,32 @@
      [
       "search",
       "hub",
-      610
+      615
      ],
      [
       "movies",
       "movies",
-      1400
+      1456
      ],
      [
       "tv",
       "tv",
-      1141
+      1129
      ],
      [
       "live",
       "live",
-      3210
+      3092
      ],
      [
       "radio",
       "radio",
-      7758
+      8198
      ],
      [
       "youtube",
       "youtube",
-      95
+      1806
      ],
      [
       "telegram",
@@ -213,17 +213,17 @@
      [
       "catalog",
       "catalog",
-      1400
+      1456
      ],
      [
       "browse",
       "browse",
-      2025
+      2022
      ],
      [
       "topics",
       "topics",
-      133
+      138
      ],
      [
       "watch",
@@ -233,12 +233,12 @@
      [
       "hub",
       "hub",
-      610
+      615
      ],
      [
       "find",
       "find",
-      100
+      112
      ],
      [
       "mysources",
@@ -288,7 +288,7 @@
      [
       "devcheck",
       "devcheck",
-      1982
+      1983
      ],
      [
       "status",
@@ -298,7 +298,7 @@
      [
       "stats",
       "stats",
-      2778
+      2776
      ],
      [
       "info",
@@ -365,7 +365,7 @@
   {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
+   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-29 09:24:24.734  1923  1923 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-29 09:24:24.734  1923  1923 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-29 09:24:24.734  1923  1923 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-29 09:24:24.734  1923  1923 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-29 09:24:24.734  1923  1923 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-29 09:24:24.734  1923  1923 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
   }
  ],
  "ok": true,

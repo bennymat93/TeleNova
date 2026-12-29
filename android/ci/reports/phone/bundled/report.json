@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4806",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1790\nWaitTime: 1840\nComplete",
+    "pid": "4821",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 2014\nWaitTime: 2101\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.16.0",
+    "web": "11.18.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
     "early": false,
-    "appVer": "11.15.4-debug",
+    "appVer": "11.16.0-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -41,8 +41,8 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.16.0",
-    "got": "11.16.0"
+    "want": "11.18.0",
+    "got": "11.18.0"
    }
   },
   {
@@ -52,40 +52,40 @@
     "reason": null,
     "reachable": [
      1,
-     4,
+     2,
      3,
      5,
-     2
+     4
     ],
     "dcs": [
      [
       1,
       true,
-      454,
+      516,
       ""
      ],
      [
       2,
       true,
-      949,
+      547,
       ""
      ],
      [
       3,
       true,
-      651,
+      709,
       ""
      ],
      [
       4,
       true,
-      560,
+      1184,
       ""
      ],
      [
       5,
       true,
-      764,
+      887,
       ""
      ]
     ],
@@ -98,7 +98,7 @@
      [
       "clock",
       true,
-      "-1"
+      "0"
      ],
      [
       "net",
@@ -108,7 +108,7 @@
      [
       "tg",
       true,
-      "1,4,3,5,2"
+      "1,2,3,5,4"
      ]
     ]
    }
@@ -119,11 +119,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2176,
+    "connectMs": 2167,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2309
+    "ms": 2281
    }
   },
   {
@@ -140,7 +140,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-26 00:04:24",
+    "body": "2026-12-29 10:27:29",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -148,7 +148,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.1,
+    "time": 3,
     "native": false
    }
   },
@@ -165,32 +165,32 @@
      [
       "search",
       "hub",
-      602
+      607
      ],
      [
       "movies",
       "movies",
-      284
+      1416
      ],
      [
       "tv",
       "tv",
-      1112
+      1100
      ],
      [
       "live",
       "live",
-      3215
+      3121
      ],
      [
       "radio",
       "radio",
-      7665
+      8098
      ],
      [
       "youtube",
       "youtube",
-      1679
+      1857
      ],
      [
       "telegram",
@@ -205,17 +205,17 @@
      [
       "catalog",
       "catalog",
-      1360
+      1416
      ],
      [
       "browse",
       "browse",
-      7371
+      7556
      ],
      [
       "topics",
       "topics",
-      125
+      130
      ],
      [
       "watch",
@@ -225,12 +225,12 @@
      [
       "hub",
       "hub",
-      602
+      607
      ],
      [
       "find",
       "find",
-      101
+      113
      ],
      [
       "mysources",
@@ -290,7 +290,7 @@
      [
       "stats",
       "stats",
-      2739
+      2737
      ],
      [
       "info",
@@ -341,7 +341,7 @@
     "answer": {
      "error": "timeout",
      "hash": "0123456789abcdef0123456789abcdef01234567",
-     "peers": 15,
+     "peers": 0,
      "v": 1
     }
    }
