@@ -254,5 +254,9 @@ html.tv .pl-root .pl-card.pl-nextup,html[data-shell=tv] .pl-root .pl-card.pl-nex
 @media (max-width:600px) and (orientation:portrait){
 .pl-root.pl-domcues:not(.pl-idle) .pl-cues{bottom:max(var(--dom-pos,22%),200px)}
 .pl-root:not(.pl-idle) .pl-cues,.pl-root:not(.pl-idle) .np-cues{bottom:max(var(--sub-pos,22%),200px)}
-.pl-root:not(.pl-idle) .pl-card.pl-nextup{bottom:200px}
 }
+/* on a phone the popup stands at the top: at the bottom it lay over the subtitles */
+@media (max-width:600px),(max-height:500px){
+.pl-root .pl-card.pl-nextup,.pl-root:not(.pl-idle) .pl-card.pl-nextup{bottom:auto;top:72px;top:calc(64px + env(safe-area-inset-top))}
+}
+.pl-root .pl-cues,.pl-root .np-cues{z-index:3 !important}      /* over the shade of the control panel (it dimmed the lower line) */

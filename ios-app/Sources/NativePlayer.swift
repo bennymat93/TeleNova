@@ -762,7 +762,7 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
             col.bottomAnchor.constraint(equalTo: nextBox.bottomAnchor, constant: -12),
             nextBox.widthAnchor.constraint(equalToConstant: 260),
             nextBox.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16),
-            nextBox.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -72)
+            nextBox.topAnchor.constraint(equalTo: g.topAnchor, constant: 64)       // (at the bottom it lay over the subtitles)
         ])
     }
 
