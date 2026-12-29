@@ -1424,11 +1424,15 @@ sure: best.phi >= 0.15 && (ws.length === 1 ? best.z >= 5.3 && lead >= 1.45 : ws.
       }
       return sync;
     })();
-    // periodic re-check (silent): once per recheck ms, through TN.every when the shell has it
+    // periodic re-check (silent): once per recheck ms, through TN.every when the shell has it. 11.18.0: at the viewer's
+    // place (near) and not at the first samples again: a release with a part cut out or added in the middle (an advert, a
+    // "previously on") is right until there and wrong after it. When the first run stayed in doubt: once more 2 minutes on
+    let again = null;
     if (o.recheck) {
-      const tick = () => { if (!dead && !manual()) run().then((sy) => { if (sy && !dead && !manual() && (Math.abs(sy.offset - (st.offset || 0)) >= 0.3 || sy.rate !== (st.rate || 1))) apply(sy); }, () => {}); };
+      const tick = () => { if (!dead && !manual() && !video.paused && !video.ended) near((Number(video.currentTime) || 0) + 2).then((sy) => { if (sy && !dead) phase('done'); }, () => {}); };
       try { timer = TN && typeof TN.every === 'function' ? TN.every(tick, o.recheck, {whilePlaying: true}) : null; } catch (e) { timer = null; }
       if (!timer) { const id = setInterval(tick, o.recheck); timer = () => clearInterval(id); }
+      done.then((sy) => { if (!sy && !dead) again = setTimeout(tick, o.again || 120000); }, () => {});
     }
     // 11.6.0 (owner 17/12): after a big seek the stretch the viewer jumped to is checked at once (one sample there, at
     // the rate already found): a shift of 0.3 s or more from the offset on screen is applied, unless the viewer set it
@@ -1453,7 +1457,7 @@ sure: best.phi >= 0.15 && (ws.length === 1 ? best.z >= 5.3 && lead >= 1.45 : ws.
         return sync;
       } finally { nearBusy = false; }
     };
-    return {done, near, stop() { dead = true; if (ctl) { try { ctl.abort(); } catch (e) { /* done */ } } if (typeof timer === 'function') timer(); }};
+    return {done, near, stop() { dead = true; clearTimeout(again); if (ctl) { try { ctl.abort(); } catch (e) { /* done */ } } if (typeof timer === 'function') timer(); }};
   };
 
   // ------------------------------------------------------------ appearance (::cue)

@@ -128,6 +128,28 @@ for (let t = 3, i = 0; t < 7200; i++) { starts.push(Math.round(t * 10) / 10); t 
     ok(S.offset(v) === 0, 'Reset clears the offset (and the drift)');
     run.stop();
   }
+  // ---- 5c (11.18.0) a part added in the middle of the film (+2 s until 3000, +14 s after it): the re-check looks at the
+  // viewer's place, so the lines follow after the cut; paused: nothing is read
+  {
+    const v = mkVideo(), tr = mkTrack(), w = S.out(tr);
+    starts.forEach((s, i) => w.put(s, s + 1.5, 'l' + i));
+    S.adopt(v, tr, {label: 'found'});
+    let asked = 0, cut = 1e9;
+    const listen = async (a, b) => { asked++; return starts.map((x) => x + (x > cut ? 14 : 2)).filter((x) => x >= a && x < b).map((x) => ({s: x, e: x + 1.5})); };
+    let tick = null;
+    const saveEvery = globalThis.setInterval;
+    globalThis.setInterval = (f) => { tick = f; return 1; };
+    const run = S.autoSync(v, {listen, dur: 7200, recheck: 300000});
+    globalThis.setInterval = saveEvery;
+    await run.done;
+    near(S.offset(v), 2, 0.11, 'before the cut: +2');
+    cut = 3000; v.currentTime = 4000; v.paused = true; asked = 0;
+    tick(); await new Promise((res) => setTimeout(res, 20));
+    ok(asked === 0, 'paused: no sound is read');
+    v.paused = false; tick(); await new Promise((res) => setTimeout(res, 50));
+    near(S.offset(v), 14, 0.11, 'after the cut the subtitle follows');
+    run.stop();
+  }
   // ---- 6
   {
     const clip = E._clipTimes;

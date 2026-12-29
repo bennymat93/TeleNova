@@ -98,6 +98,16 @@ public class MainActivity extends Activity {
     private int inT, inR, inB, inL;           // the insets the page is kept inside (px)
     private boolean nativeOpen, nativePlaying; // the app's own player (NativePlayer) is open / plays
     private boolean orientationSet;           // full screen asked for an orientation that must be given back
+    /** 11.18.0: "true" / "false" (the active network runs through a VPN), "null" when the system does not say */
+    private String vpnOn() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null || Build.VERSION.SDK_INT < 23) return "null";
+            android.net.NetworkCapabilities c = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return c == null ? "false" : String.valueOf(c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN));
+        } catch (Exception e) { return "null"; }
+    }
+
     private HeartRate hr;                     // window.TNNativeHR (null: no Bluetooth LE)
     private volatile boolean live;            // true: the site is shown; false: the files inside the APK
     private boolean sslFailed;                // the site's certificate was refused in this run
@@ -1884,6 +1894,7 @@ public class MainActivity extends Activity {
                     else web.evaluateJavascript("window.__tnhrStart&&__tnhrStart(false,{\"error\":\"no_ble\"})", null);
                     return;
                 case "hr-stop": if (hr != null) hr.stop(); return;
+                case "vpn": value(reply, k, vpnOn()); return;                               // 11.18.0: p2p.js "only through a VPN"
                 case "np-open": {
                     JSONObject r = nplay.open(o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o"));
                     value(reply, k, r.toString());

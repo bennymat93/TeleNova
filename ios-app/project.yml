@@ -87,6 +87,8 @@ targets:
         NSLocalNetworkUsageDescription: "הרשת המקומית משמשת לשליטה ב-BN Stream מטלפון בבית (שלט מהטלפון)."
         NSBonjourServices: [_telenova._tcp]
         NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (צימוד, העברה וסנכרון)."
+        # 11.18.0: the sleep watch (HeartRate.swift); without this key the system ends the app at the first Bluetooth use
+        NSBluetoothAlwaysUsageDescription: "החיבור לשעון או לצמיד משמש לקריאת דופק בזמן צפייה, כדי לעצור כשנרדמים. הנתונים נשארים במכשיר הזה."
         # 11.10.0: "Share / save elsewhere" on a saved file (a video in Downloads, an image) offers the system's
         # "Save Video" / "Save Image"; without this key iOS ends the app at that tap (privacy access with no description)
         # 24/12: voice search (Sources/VoiceSearch.swift, web/device.js TeleNovaNative.voice); without these keys iOS ends
@@ -140,6 +142,10 @@ targets:
       # 24/12: the pure rules of the app's own player (tracks, one subtitle renderer, stalls, reopen, cue style)
       - path: Tests/PlayerPolicyTests.swift
       - path: Sources/PlayerPolicy.swift
+      # 11.18.0: the heart-rate packet and the names of tunnel interfaces
+      - path: Tests/HrParseTests.swift
+      - path: Sources/HrParse.swift
+      - path: Sources/VpnCheck.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.bennymat93.telenova.tests

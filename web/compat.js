@@ -500,7 +500,15 @@
     def('videoWidth', {get: () => st.w});
     def('videoHeight', {get: () => st.h});
     def('error', {get: () => st.err});
-    def('buffered', {get: () => ({length: 0, start: () => 0, end: () => 0})});
+    // 11.18.0: what is read ahead of the picture (packets waiting for the decoder / the film's own rate): the seek bar's
+    // lighter part, as with a file the browser plays itself
+    const aheadS = () => {
+      try {
+        const q = player.getStats(), n = (a, b) => (Number(b) > 0 ? Number(a) / Number(b) : 0);
+        return q && st.ready >= 4 ? Math.max(n(q.videoPacketQueueLength, q.videoEncodeFramerate), n(q.audioPacketQueueLength, q.audioEncodeFramerate), 0) || 0 : 0;
+      } catch (e) { return 0; }
+    };
+    def('buffered', {get: () => { const n = aheadS(), a = st.t, b = isFinite(st.dur) ? Math.min(st.dur, a + n) : a + n; return b > a ? {length: 1, start: () => a, end: () => b} : {length: 0, start: () => 0, end: () => 0}; }});
     // 6.6.1: turning the sound up / on while it is held resumes it (the setter runs inside the viewer's tap)
     def('volume', {get: () => st.vol, set: (x) => { st.vol = Math.max(0, Math.min(1, Number(x) || 0)); applyVol(); if (st.vol > 0 && !st.muted && suspended()) resumeAudio(); fire('volumechange'); }});
     def('muted', {get: () => st.muted, set: (x) => { st.muted = !!x; applyVol(); if (!st.muted && st.vol > 0 && suspended()) resumeAudio(); fire('volumechange'); }});

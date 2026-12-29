@@ -35,6 +35,9 @@ targets:
       - path: ../ios-app/Sources/RemoteHost.swift
       - path: ../ios-app/Sources/NowPlaying.swift       # 23/12: the system's media controls for the app's player
       - path: ../ios-app/Sources/PlayerPolicy.swift     # 24/12: the player's pure rules (tracks, stalls, reopen, cue style)
+      - path: ../ios-app/Sources/HeartRate.swift        # 11.18.0: the sleep watch's sensor, VPN question
+      - path: ../ios-app/Sources/HrParse.swift
+      - path: ../ios-app/Sources/VpnCheck.swift
       - path: Resources/bridge.js
         buildPhase: resources
       - path: build/Assets.xcassets
@@ -65,6 +68,8 @@ targets:
         NSSupportsAutomaticGraphicsSwitching: true
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: "המצלמה משמשת רק לסריקת קודי QR שמציג BN Stream במכשיר אחר (העברה וסנכרון)."
+        # 11.18.0: the sleep watch (HeartRate.swift); without this key the system ends the app at the first Bluetooth use
+        NSBluetoothAlwaysUsageDescription: "החיבור לשעון או לצמיד משמש לקריאת דופק בזמן צפייה, כדי לעצור כשנרדמים. הנתונים נשארים במכשיר הזה."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           # 11.7.0: as the iOS app (11.5.0) - Home Assistant over Tailscale MagicDNS (http://<pc>.<tailnet>.ts.net:8123)

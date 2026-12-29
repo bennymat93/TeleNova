@@ -4,4 +4,5 @@
 N="$1"; A=0
 python android/ci/smoke.py apks/debug.apk "reports/$N/live/report.json" apks/TeleNova.apk > "smoke-live.log" 2>&1 || { python android/ci/annotate.py smoke-live.log "smoke $N live"; A=1; }
 python android/ci/smoke.py apks/debug.apk "reports/$N/bundled/report.json" --bundled > "smoke-bundled.log" 2>&1 || { python android/ci/annotate.py smoke-bundled.log "smoke $N bundled"; A=1; }
+grep -hE '^(PASS|FAIL|SKIP|SMOKE|device)' smoke-live.log smoke-bundled.log | cut -c1-300
 exit $A

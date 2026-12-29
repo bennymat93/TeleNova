@@ -129,6 +129,8 @@ jobs:
           # never blocks a release
           - {name: android7, api: 24, target: google_apis, arch: x86, profile: pixel, old: true}
           - {name: android9, api: 28, target: google_apis, arch: x86, profile: pixel, old: true}
+          # 11.18.0: a car's own system (Android Automotive): measured, never blocks a release
+          - {name: car, api: 33, target: android-automotive, arch: x86_64, profile: automotive_1024p_landscape, old: true}
     steps:
       - uses: actions/checkout@v4
         with:

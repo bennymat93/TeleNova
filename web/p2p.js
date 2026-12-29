@@ -24,13 +24,27 @@
   const v10 = () => { try { const o = TN.get('link_v10_p2p', null); return G.TNLink ? G.TNLink.flag('p2p', o) : o === true; } catch (e) { return false; } };   // V10 P8
   const https = () => G.location && G.location.protocol === 'https:';
   let activity = 0;                                // swarm contacts this session (checks + plays)
-  let vpnSeen = null;                              // null = not known (no provider chosen: owner decision)
+  let vpnSeen = null;                              // true | false from the app; null = not known (a page in a browser cannot tell)
+  // 11.18.0: "only through a VPN": the apps ask the system (Android: the active network's transport, iPhone / Mac: a tunnel
+  // interface). That says a VPN is on, not which one. Asked again at every press, and all the time a torrent is open.
+  const canVpn = () => { const N = G.TeleNovaNative; return !!(N && typeof N.vpn === 'function'); };
+  const askVpn = () => (canVpn() ? Promise.resolve().then(() => G.TeleNovaNative.vpn()).then((v) => { vpnSeen = typeof v === 'boolean' ? v : null; return vpnSeen; }, () => { vpnSeen = null; return null; }) : Promise.resolve(null));
+  let vpnT = 0;
+  function guardVpn() {
+    clearInterval(vpnT); vpnT = 0;
+    if (set('torrent_vpn_required') !== true || !openSessions.size) return;
+    vpnT = setInterval(() => {
+      if (!openSessions.size || set('torrent_vpn_required') !== true) { clearInterval(vpnT); vpnT = 0; return; }
+      askVpn().then((v) => { if (v === true || !openSessions.size || set('torrent_vpn_required') !== true) return; closeAll(); if (TN.toast) TN.toast(t('p2p_vpn_lost'), {kind: 'err'}); });
+    }, 4000);
+  }
 
   TN.i18n.add({
     he: {
       p2p_title: 'ניגון טורנטים', p2p_on: 'לנגן טורנטים במכשיר הזה', p2p_srv: 'כתובת TorrServer שלי', p2p_wt: 'מנוע הדפדפן (WebTorrent)',
       p2p_up: 'הגבלת העלאה (KB/s, 0 = ללא)', p2p_cache: 'מטמון (MB)', p2p_keep: 'לשמור אחרי הצפייה', p2p_vpn: 'לנגן רק דרך VPN',
-      p2p_vpn_note: 'בדיקת VPN בדפדפן אינה אמינה; כרגע אין ספק בדיקה, ולכן עם האפשרות הזו שורות טורנט ימתינו',
+      p2p_vpn_note: 'דפדפן לא יכול לזהות VPN, ולכן עם האפשרות הזו טורנטים לא ינוגנו כאן. באפליקציות של BN Stream הזיהוי עובד.',
+      p2p_vpn_app: 'האפליקציה בודקת שפועל VPN במכשיר (לא איזה). אם הוא מתנתק באמצע, הטורנט נעצר.', p2p_vpn_on: 'VPN פועל עכשיו', p2p_vpn_off: 'VPN לא פועל עכשיו', p2p_vpn_lost: 'ה-VPN התנתק, לכן ניגון הטורנט נעצר',
       p2p_notice: 'ניגון טורנט חושף את כתובת ה-IP שלך לעמיתים ומעלה נתונים בזמן הצפייה; האחריות לתוכן עליך.',
       p2p_notice_ok: 'הבנתי', p2p_notice_go: 'אישור', p2p_cancel: 'ביטול', p2p_srv_bad: 'כתובת לא תקינה', p2p_srv_mixed: 'מדף https אפשר רק http://localhost',
       p2p_ai_mkv: 'כתוביות AI לא זמינות לקובץ הזה (MKV)', p2p_count: 'פעולות P2P בהפעלה הזו: %s',
@@ -40,7 +54,8 @@
     en: {
       p2p_title: 'Torrent playback', p2p_on: 'Play torrents on this device', p2p_srv: 'My TorrServer url', p2p_wt: 'Browser engine (WebTorrent)',
       p2p_up: 'Upload limit (KB/s, 0 = none)', p2p_cache: 'Cache (MB)', p2p_keep: 'Keep after watching', p2p_vpn: 'Play only through a VPN',
-      p2p_vpn_note: 'A browser cannot detect a VPN reliably; no check provider is set yet, so with this on torrent rows wait',
+      p2p_vpn_note: 'A browser cannot detect a VPN, so with this on torrents do not play here. In the BN Stream apps the check works.',
+      p2p_vpn_app: 'The app checks that a VPN is on (not which one). If it drops in the middle, the torrent stops.', p2p_vpn_on: 'A VPN is on now', p2p_vpn_off: 'No VPN is on now', p2p_vpn_lost: 'The VPN disconnected, so the torrent was stopped',
       p2p_notice: 'Torrent streaming shares your IP with peers and uploads while you watch; you are responsible for the content.',
       p2p_notice_ok: 'I understand', p2p_notice_go: 'OK', p2p_cancel: 'Cancel', p2p_srv_bad: 'Not a valid url', p2p_srv_mixed: 'An https page can reach only http://localhost',
       p2p_ai_mkv: 'AI subtitles unavailable for this file (MKV)', p2p_count: 'P2P actions this session: %s',
@@ -50,7 +65,8 @@
     ru: {
       p2p_title: 'Воспроизведение торрентов', p2p_on: 'Играть торренты на этом устройстве', p2p_srv: 'Адрес моего TorrServer', p2p_wt: 'Движок браузера (WebTorrent)',
       p2p_up: 'Лимит отдачи (KB/s, 0 = без)', p2p_cache: 'Кэш (MB)', p2p_keep: 'Хранить после просмотра', p2p_vpn: 'Только через VPN',
-      p2p_vpn_note: 'Браузер не может надёжно определить VPN; сервис проверки не выбран, поэтому с этой опцией торрент-строки ждут',
+      p2p_vpn_note: 'Браузер не может определить VPN, поэтому с этой опцией торренты здесь не играют. В приложениях BN Stream проверка работает.',
+      p2p_vpn_app: 'Приложение проверяет, что VPN включён (но не какой). Если он отключится, торрент остановится.', p2p_vpn_on: 'VPN сейчас включён', p2p_vpn_off: 'VPN сейчас выключен', p2p_vpn_lost: 'VPN отключился, торрент остановлен',
       p2p_notice: 'Торрент-стриминг раскрывает ваш IP пирам и отдаёт данные во время просмотра; ответственность за контент на вас.',
       p2p_notice_ok: 'Понимаю', p2p_notice_go: 'OK', p2p_cancel: 'Отмена', p2p_srv_bad: 'Неверный адрес', p2p_srv_mixed: 'Со страницы https доступен только http://localhost',
       p2p_ai_mkv: 'AI-субтитры недоступны для этого файла (MKV)', p2p_count: 'P2P-действий за сеанс: %s',
@@ -390,13 +406,25 @@
   // open(row) -> {url, close} | {why}. A click on a torrent row with the device enabled shows the notice first.
   // o (V10 P8): {q: the request}: a row not checked yet is checked first (flag p2p)
   async function open(row, o) {
+    if (set('torrent_vpn_required') === true) await askVpn();
     let dev = device();
     if (dev.on && !dev.noticeAt) { await askNotice(); dev = device(); }
     const why = T.gate(dev);
     if (why) return {why};
     activity++;
     closeAll();                                                // one stream at a time: the previous one leaves the swarm
-    if (dev.engine.press) return hold(await dev.engine.press(row, o || {}).catch(() => ({why: 'engine_error'})));
+    if (dev.engine.press) {
+      let io = o || {}, tm = 0, lost = false;
+      if (dev.vpnRequired && typeof AbortController === 'function') {       // the VPN may drop while peers are still looked for
+        const ac = new AbortController(), up = io.signal;
+        if (up) { if (up.aborted) ac.abort(); else up.addEventListener('abort', () => ac.abort(), {once: true}); }
+        io = Object.assign({}, io, {signal: ac.signal});
+        tm = setInterval(() => askVpn().then((v) => { if (v !== true) { lost = true; ac.abort(); } }), 4000);
+      }
+      const op = await dev.engine.press(row, io).catch(() => ({why: 'engine_error'}));
+      clearInterval(tm);
+      return lost && !(op && (op.url || op.tg)) ? {why: 'vpn_needed'} : hold(op);
+    }
     let x = row;
     if (v10() && dev.engine.settle && !(row.p2p && row.p2p.state === 'verified')) {
       const c = await T.pressCheck(dev.engine, row, o && o.q);
@@ -413,6 +441,7 @@
       let shut = false;
       op.close = () => { if (shut) return null; shut = true; openSessions.delete(op); try { return c0(); } catch (e) { return null; } };
       openSessions.add(op);
+      guardVpn();
     }
     return op;
   }
@@ -421,7 +450,10 @@
   const openSessions = new Set();
   function closeAll() { Array.from(openSessions).forEach((op) => op.close()); }
   if (typeof addEventListener === 'function') addEventListener('pagehide', () => { closeAll(); if (srvCache && srvCache.eng.release) srvCache.eng.release(); });
-  const gateNow = () => T.gate(device());
+  // the answer for a list that is drawn now; the question goes out again for the next one
+  const gateNow = () => { if (set('torrent_vpn_required') === true) askVpn(); return T.gate(device()); };
+  askVpn();
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden) askVpn(); });   // back from the VPN's own app
   // 11.16.0: can this device play a torrent by itself (whatever the switch says)? inside = the search for peers runs in the player
   const possible = () => !!engine();
   const inside = () => { const e = engine(); return !!(e && e.press); };
@@ -444,7 +476,7 @@
       `<label>${TN.esc(t('p2p_up'))} <input id="p2p_up" type="number" min="0" value="${v('torrent_up_kbps')}"></label>` +
       `<label>${TN.esc(t('p2p_cache'))} <input id="p2p_cache" type="number" min="64" value="${v('torrent_cache_mb')}"></label>` +
       `<label class="rd_sw"><input type="checkbox" id="p2p_keep"${set('torrent_keep') === 'keep' ? ' checked' : ''}><span>${TN.esc(t('p2p_keep'))}</span></label>` +
-      `<label class="rd_sw"><input type="checkbox" id="p2p_vpn"${set('torrent_vpn_required') ? ' checked' : ''}><span>${TN.esc(t('p2p_vpn'))}<br><small class="hint">${TN.esc(t('p2p_vpn_note'))}</small></span></label>` +
+      `<label class="rd_sw"><input type="checkbox" id="p2p_vpn"${set('torrent_vpn_required') ? ' checked' : ''}><span>${TN.esc(t('p2p_vpn'))}<br><small class="hint">${TN.esc(t(canVpn() ? 'p2p_vpn_app' : 'p2p_vpn_note'))}<span id="p2p_vpn_now"></span></small></span></label>` +
       `<p class="hint">${TN.esc(t('p2p_eng', t('p2p_eng_' + ((engine() || {}).name || 'none'))))}<br>${TN.esc(t('p2p_count', activity))}</p>`;
     const q = (id) => el.querySelector('#' + id);
     q('p2p_on').onchange = async (e) => {
@@ -460,8 +492,10 @@
     q('p2p_up').onchange = (e) => TN.put('torrent_up_kbps', Math.max(0, e.target.value | 0));
     q('p2p_cache').onchange = (e) => TN.put('torrent_cache_mb', Math.max(64, e.target.value | 0));
     q('p2p_keep').onchange = (e) => TN.put('torrent_keep', e.target.checked ? 'keep' : 'delete');
-    q('p2p_vpn').onchange = (e) => TN.put('torrent_vpn_required', !!e.target.checked);
+    const vpnNow = () => askVpn().then((v) => { const x = q('p2p_vpn_now'); if (x) x.textContent = v === null ? '' : ' ' + t(v ? 'p2p_vpn_on' : 'p2p_vpn_off') + '.'; });
+    q('p2p_vpn').onchange = (e) => { TN.put('torrent_vpn_required', !!e.target.checked); vpnNow(); guardVpn(); };
+    vpnNow();
   }
 
-  G.TNP2P = {possible, inside, consent, WSS, PieceStore, v10, kick, open, closeAll, gateNow, routeOf, device, askNotice, aiReadable, settingsPanel, activity: () => activity, WT_URL, WT_SRI};
+  G.TNP2P = {possible, inside, consent, WSS, PieceStore, v10, kick, open, closeAll, gateNow, routeOf, device, askNotice, aiReadable, settingsPanel, askVpn, activity: () => activity, WT_URL, WT_SRI};
 })(typeof self !== 'undefined' ? self : globalThis);

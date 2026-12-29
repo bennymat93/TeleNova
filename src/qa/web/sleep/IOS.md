@@ -28,6 +28,7 @@ The shells already have `WKScriptMessageHandlerWithReply`: inject a user script 
 - Never log HR values; nothing leaves the device except hub STATES to the Worker mailbox (`PUT /sleep/<32 hex>`,
   states only, see ANDROID.md "Mailbox").
 
-## Until the bridge ships
-iPhone / iPad can still be the PLAYER with a hub elsewhere (Android phone in Chrome, or a computer in Chrome/Edge,
-running #/sleep/hub). The Setup screen marks the in-app method "Needs an app update" on iOS.
+## Built in 11.18.0
+`ios-app/Sources/HeartRate.swift` + `HrParse.swift` (shared with the Mac app), `window.TNNativeHR` in both `Resources/bridge.js`
+(ops `hrStart` / `hrStop`), tests `ios-app/Tests/HrParseTests.swift` and `t_bridge_sleep.js`. Not tried with a real watch.
+An app older than 11.18.0 still shows "needs an app update"; the hub on another device works as before.

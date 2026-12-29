@@ -19,7 +19,7 @@
       cat_now: 'עכשיו בקולנוע', cat_il_movies: 'סרטים ישראליים', cat_il_series: 'סדרות ישראליות', cat_family: 'משפחה וילדים',
       cat_docu: 'תעודה', cat_on_air: 'משודרות עכשיו', cat_kids_tv: 'סדרות ילדים', cat_genres: 'לפי ז\'אנר', cat_langs: 'לפי שפה',
       cat_years: 'לפי שנה', cat_kukhnya: 'קוכניה (המטבח)', cat_movies: 'סרטים', cat_series: 'סדרות', cat_more: 'עוד',
-      cat_empty: 'אין כאן כלום', cat_season: 'עונה', cat_episode: 'פרק', cat_watched: 'נצפה', cat_seasons: 'עונות',
+      cat_empty: 'אין כאן כלום', cat_specials: 'פרקים מיוחדים', cat_season: 'עונה', cat_episode: 'פרק', cat_watched: 'נצפה', cat_seasons: 'עונות',
       cat_tg: 'קבצים בטלגרם', cat_grp_more: 'הצג עוד %s מ-%s', cat_grp_less: 'הצג פחות', cat_no_key: 'לקטלוג המלא צריך מפתח TMDb (בהגדרות, או מחובר לחשבון). בינתיים - מהארכיון:',
       cat_fav_add: 'הוסף למועדפים', cat_fav_rm: 'הסר ממועדפים', cat_q: 'חפש %s...', cat_plot_tr: 'תורגם אוטומטית',
       cat_settings: 'הגדרות', cat_play: 'נגן',
@@ -36,7 +36,7 @@
       cat_now: 'Now in cinemas', cat_il_movies: 'Israeli films', cat_il_series: 'Israeli series', cat_family: 'Family & kids',
       cat_docu: 'Documentary', cat_on_air: 'On the air now', cat_kids_tv: 'Kids series', cat_genres: 'By Genre', cat_langs: 'By Language',
       cat_years: 'By Year', cat_kukhnya: 'Kukhnya (Kitchen)', cat_movies: 'Movies', cat_series: 'Series', cat_more: 'More',
-      cat_empty: 'Nothing here', cat_season: 'Season', cat_episode: 'Episode', cat_watched: 'Watched', cat_seasons: 'Seasons',
+      cat_empty: 'Nothing here', cat_specials: 'Specials', cat_season: 'Season', cat_episode: 'Episode', cat_watched: 'Watched', cat_seasons: 'Seasons',
       cat_tg: 'Telegram files', cat_grp_more: 'Show %s more from %s', cat_grp_less: 'Show less', cat_no_key: 'The full catalogue needs a TMDb key (in Settings, or a connected account). Meanwhile, from the Archive:',
       cat_fav_add: 'Add to favourites', cat_fav_rm: 'Remove from favourites', cat_q: 'Search %s...', cat_plot_tr: 'machine translated',
       cat_settings: 'Settings', cat_play: 'Play',
@@ -53,7 +53,7 @@
       cat_now: 'Сейчас в кино', cat_il_movies: 'Израильские фильмы', cat_il_series: 'Израильские сериалы', cat_family: 'Для всей семьи',
       cat_docu: 'Документальные', cat_on_air: 'Сейчас в эфире', cat_kids_tv: 'Детские сериалы', cat_genres: 'По жанрам', cat_langs: 'По языку',
       cat_years: 'По году', cat_kukhnya: 'Кухня', cat_movies: 'Фильмы', cat_series: 'Сериалы', cat_more: 'Ещё',
-      cat_empty: 'Здесь пусто', cat_season: 'Сезон', cat_episode: 'Серия', cat_watched: 'Просмотрено', cat_seasons: 'Сезоны',
+      cat_empty: 'Здесь пусто', cat_specials: 'Спецвыпуски', cat_season: 'Сезон', cat_episode: 'Серия', cat_watched: 'Просмотрено', cat_seasons: 'Сезоны',
       cat_tg: 'Файлы в Telegram', cat_grp_more: 'Показать ещё %s: %s', cat_grp_less: 'Показать меньше', cat_no_key: 'Для полного каталога нужен ключ TMDb (в настройках или через аккаунт). Пока - из архива:',
       cat_fav_add: 'В избранное', cat_fav_rm: 'Убрать из избранного', cat_q: 'Искать %s...', cat_plot_tr: 'машинный перевод',
       cat_settings: 'Настройки', cat_play: 'Смотреть',
@@ -916,7 +916,7 @@
     for (const n of nums) {
       // 11.8.1: a season none of whose episodes has aired yet: dimmed, "Airs <day of its first episode>"
       const mk = airMarks(by[n], n, null, 'aired_at'), off = mk.length > 0 && mk.every((x) => x.off);
-      const c = TN.card(show.poster || 'icon.png', `${t('cat_season')} ${n}`, off ? AIR.text(mk[0].day, true) : [by[n].length, (by[n][0].air_date || '').slice(0, 4)].filter(Boolean).join(' · '),   // 11.8.0: no dangling " · " 
+      const c = TN.card(show.poster || 'icon.png', n === 0 ? t('cat_specials') : `${t('cat_season')} ${n}`, off ? AIR.text(mk[0].day, true) : [by[n].length, (by[n][0].air_date || '').slice(0, 4)].filter(Boolean).join(' · '),   // 11.8.0: no dangling " · " 
         () => TN.go(link({m: 'tv', v: 'cepisodes', id, s: String(n)})));
       if (off) c.classList.add('unaired');
       g.append(c);
@@ -934,7 +934,7 @@
     if (!ctx.current()) return;
     sk.remove();
     const show = cineNorm(meta, 'tv') || {name: '', id};
-    retitle(`${show.name || ''} · ${t('cat_season')} ${s}`);
+    retitle(`${show.name || ''} · ${Number(s) === 0 ? t('cat_specials') : t('cat_season') + ' ' + s}`);
     if (typeof window !== 'undefined' && window.TNCine && show.backdrop) TNCine.art(show.backdrop, 'page');
     const eps = cineSeasons(meta)[Number(s)] || [];
     const seen = Object.fromEntries((TN.store.history() || []).filter((h) => h && h.key).map((h) => [h.key, h]));

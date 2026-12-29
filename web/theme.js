@@ -296,7 +296,7 @@
   }
   // the stored pack changed under us (a sync pull in this tab, another tab): show it
   function sync() { var id = current(); var html = root.document && root.document.documentElement;
-    if (html && html.getAttribute('data-theme-pack') !== (kav() ? null : id)) { apply(id); refreshPickers(); } return id; }
+    if (html && (html.getAttribute('data-theme-pack') !== (kav() || tint(id) ? null : id) || html.getAttribute('data-tint') !== tint(id))) { apply(id); refreshPickers(); } return id; }
   function seeded() { return !!readKey(SEED); }
   // ---------------------------------------------------------------- V10 (step U2): the new interface behind a flag
   // Flag (V10 is the default since M+R): localStorage 'bn_ui_v10' = "0" keeps the old interface on this device (never synced), or ?ui=v10 / ?ui=old in the address for one
@@ -308,6 +308,27 @@
   var KAV = {name: {he: 'קו', en: 'Kav', ru: 'Кав'},
     desc: {he: 'המראה של V10: משטחים שטוחים, טקסט חם וקו ענבר אחד', en: 'The V10 look: flat planes, warm text, one amber line', ru: 'Вид V10: плоские поверхности, тёплый текст и одна янтарная линия'},
     bg: {dark: '#07080b', light: '#f5f3ef'}};
+  // 11.18: these packs are colourings of the one V10 look, not a look of their own. With V10 on, <html> carries
+  // data-tint="<id>" instead of data-theme-pack: the same planes, type and spacing as Kav, in the pack's own colours
+  // (tintCss). Classic, Neon, Velvet, Frost and Tiles keep their own drawing.
+  var TINTS = ['nova', 'aurora', 'ocean'];
+  function tint(id) { return uiOn() && !kav() && TINTS.indexOf(id) >= 0 ? id : null; }
+  function tintCss() {
+    var rgb = function (h) { var n = parseInt(h.slice(1), 16); return (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255); };
+    var block = function (p, light) {
+      var g = light ? '255,255,255' : rgb(p.s1), e = light ? '20,24,33' : '255,255,255';
+      return '{--bn-bg:' + p.bg + ';--bn-s1:' + p.s1 + ';--bn-s2:' + (light ? p.s3 : p.s2) + ';--bn-s3:' + p.s4 + ';--bn-line:' + p.s4 +
+        ';--bn-line-strong:' + p.lineStrong + ';--bn-text:' + p.text + ';--bn-text2:' + p.text2 + ';--bn-text3:' + (light ? p.text3 : p.text2) + ';--bn-accent:' + p.accent +
+        ';--bn-on-accent:' + p.onAccent + ';--bn-accent-text:' + p.accentText + ';--bn-focus:' + (light ? p.text : '#ffffff') + ';--bn-on-focus:' + p.bg +
+        ';--bn-ok:' + p.ok + ';--bn-danger:' + p.err + ';--bn-info:' + p.info + ';--cb:' + rgb(p.bg) +
+        ';--dp-edge:rgba(' + e + ',' + (light ? '.09' : '.08') + ');--dp-edge2:rgba(' + e + ',' + (light ? '.17' : '.15') + ');--dp-glass:rgba(' + g + ',.8);--dp-glass-solid:rgba(' + g + ',.97)}\n';
+    };
+    return TINTS.map(function (id) {
+      var S = 'html:root:root:root:root:root:root[data-ui="v10"][data-tint="' + id + '"]', t = BY[id];
+      return S + block(t.dark, false) + S + '[data-theme="light"]' + block(t.lite, true) +
+        '@media (prefers-color-scheme:light){' + S + ':not([data-theme="dark"])' + block(t.lite, true) + '}\n';
+    }).join('');
+  }
   function uiWanted() {
     var q = ''; try { q = String(root.location.search || ''); } catch (e) {}
     var m = /[?&]ui=([a-z0-9]+)/.exec(q);
@@ -346,22 +367,26 @@
     if (styleEl && styleEl.parentNode) return;
     styleEl = doc.getElementById('tn-theme-tokens');
     if (!styleEl) { styleEl = doc.createElement('style'); styleEl.id = 'tn-theme-tokens'; (doc.head || doc.documentElement).appendChild(styleEl); }
-    styleEl.textContent = css();
+    styleEl.textContent = css() + tintCss();
   }
   function apply(id, opt) {
     var doc = root.document; if (!doc) return id;
     id = valid(id) ? id : current();
     ensureStyle(doc);
-    var html = doc.documentElement, prev = html.getAttribute('data-theme-pack');
-    if (kav()) {                // V10: the Kav look = no pack on <html>; tokens.css + v10.css draw it
+    var html = doc.documentElement, prev = html.getAttribute('data-theme-pack') || html.getAttribute('data-tint'), tn = tint(id);
+    if (tn) html.setAttribute('data-tint', tn); else if (html.getAttribute('data-tint')) html.removeAttribute('data-tint');
+    if (tn || kav()) {          // V10: the Kav look = no pack on <html>; tokens.css + v10.css draw it (a tint: in the pack's colours)
       html.removeAttribute('data-theme-pack');
       if (!linkEl) linkEl = doc.getElementById('tn-theme-css');
       if (linkEl && linkEl.parentNode) linkEl.parentNode.removeChild(linkEl);
       linkEl = null;
       var mk = doc.querySelectorAll ? doc.querySelectorAll('meta[name="theme-color"]') : [], th = html.getAttribute('data-theme');
-      for (var k = 0; k < mk.length; k++) mk[k].setAttribute('content', KAV.bg[th === 'light' || th === 'dark' ? th : (/light/.test(mk[k].getAttribute('media') || '') ? 'light' : 'dark')]);
-      if (prev) emit('kav', prev);
-      return 'kav';
+      for (var k = 0; k < mk.length; k++) {
+        var md = th === 'light' || th === 'dark' ? th : (/light/.test(mk[k].getAttribute('media') || '') ? 'light' : 'dark');
+        mk[k].setAttribute('content', tn ? (md === 'light' ? BY[tn].lite : BY[tn].dark).bg : KAV.bg[md]);
+      }
+      if (prev !== tn && (prev || tn)) emit(tn || 'kav', prev);
+      return tn || 'kav';
     }
     if (prev && prev !== id && !(opt && opt.instant)) {
       html.classList.add('tp-switching');
@@ -505,7 +530,7 @@
 
   var API = {KEY: KEY, MIGRATED_KEY: MIG, DEFAULT: DEFAULT, list: list, current: current, set: set, apply: apply, preview: preview, mountPicker: mountPicker,
     on: on, off: off, tokens: tokens, css: css, kodiColors: kodiColors, migrate: migrate, sync: sync, seeded: seeded, SEED_KEY: SEED, _themes: THEMES, _classicOwn: CLASSIC_OWN,
-    UI_KEY: UIKEY, LOOK_KEY: LOOK, uiOn: uiOn, uiWanted: uiWanted, kav: kav};
+    UI_KEY: UIKEY, LOOK_KEY: LOOK, uiOn: uiOn, uiWanted: uiWanted, kav: kav, tint: tint, TINTS: TINTS, tintCss: tintCss};
 
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   if (root && root.document) {
