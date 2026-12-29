@@ -186,7 +186,7 @@
     C.pin(el1, own);
     // no wide picture was kept with this entry: TMDb's, once
     if (!own.backdrop && isT && K.tmdbKey()) K.tmdb('/' + own.tmdb[0] + '/' + tg.id).then((d) => { if (el1.isConnected && d.backdrop_path) { own.backdrop = 'https://image.tmdb.org/t/p/w1280' + d.backdrop_path; if (!el1._shown || el1._shown === own) el1.set(own); } }).catch(() => {});
-    if (cont.length > 1) contRail(root, cont.slice(1), K, K.N('home_continue'));
+    if (cont.length > 1) contRail(root, cont.slice(1), K, L('more_cont'));
   }
   function contRail(root, list, K, name) {
     const sc = K.row(name, {into: root, shape: 'land', more: '#/history'});
