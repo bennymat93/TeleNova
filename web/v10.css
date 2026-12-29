@@ -631,3 +631,98 @@ html[data-ui="v10"][data-shell="tv"] .vtime-tray{padding:.5rem;padding-inline-st
 html[data-ui="v10"][data-shell="tv"] .vtime-q{font-size:var(--bn-fs-body);margin-inline-end:1.5rem}
 html[data-ui="v10"][data-shell="tv"] .vtime>.chip+.chip{margin-inline-start:1rem}
 html[data-ui="v10"][data-shell="tv"] .vtime:not([data-fit="scroll"]){overflow:visible}
+
+/* ================================================================ 28/12 REALISM (owner: "a thorough quality upgrade; a realistic look").
+   Physical materials under one believable light (top-left, as the depth layer above), built on the 23/12 tokens:
+     --rl-rim      the specular edge: a 1 px catch-light on the top edge of a poster / chip / pressed key (inset, no blur)
+     --rl-spring   a damped spring (4 % overshoot) for a lift: linear() where the engine has it, a cubic-bezier before
+     --amb-rgb     the artwork's colour (app.js ambient(): the w92 copy, kept a dim light) - the light a poster spills
+                   on its title card, the tint in a hero's scrim; the house colour (the old scrim's 11,13,18) without it
+     --rl-grain    a film grain tile (app.js: a noise canvas, one grain per device pixel (--rl-grain-s), made only on a
+                   capable, non-TV, non-lite screen) on glass and hero pictures - so a large gradient does not band and a plane reads as a material
+   Pictures (app.js): the size the box really draws (picFit / backFit), decoded before they show (.pic-in fades them in).
+   Cheap paths keep the 23/12 rules: lite = the rim only (no blur, no grain, no tint, no fade, no lift); TV = no grain and
+   no backdrop blur, the lift by transform only; reduced motion = no fade, no spring, no settle. No url() here (t_v10.js):
+   the grain arrives as a custom property. */
+html[data-ui="v10"]{--rl-rim:inset 0 1px 0 rgba(255,255,255,.13);--rl-spring:cubic-bezier(.34,1.3,.64,1);--rl-out:cubic-bezier(.22,1,.36,1);
+  --rl-t:440ms;--amb-rgb:11,13,18;--rl-amb-a:.3}
+@supports (transition-timing-function:linear(0,1)){
+  html[data-ui="v10"]{--rl-spring:linear(0,.145 6.2%,.418 12.5%,.675 18.8%,.861 25%,.971 31.2%,1.023 37.5%,1.038 43.8%,1.035 50%,1.025 56.2%,1.014 62.5%,1.007 68.8%,1.002 75%,1)}
+}
+html[data-ui="v10"][data-theme="light"]{--rl-rim:inset 0 1px 0 rgba(255,255,255,.55);--rl-amb-a:.14}
+html[data-ui="v10"][data-theme-pack]{--rl-rim:inset 0 1px 0 var(--rim-c,rgba(255,255,255,.13))}
+html[data-ui="v10"].reduce-motion{--rl-t:0ms}
+@media (prefers-reduced-motion:reduce){html[data-ui="v10"]{--rl-t:0ms}}
+
+/* ---------------------------------------------------------------- posters: a printed card under a lamp - the catch-light on the top
+   edge in every state (the 23/12 shadows kept), a fade-in once the picture is decoded */
+html[data-ui="v10"] .card .img{box-shadow:var(--dp-2),inset 0 0 0 1px var(--dp-edge),var(--rl-rim)}
+html[data-ui="v10"].lite .card .img{box-shadow:inset 0 0 0 1px var(--dp-edge),var(--rl-rim)}
+@media (hover:hover) and (pointer:fine){
+  html[data-ui="v10"][data-input="pointer"] .card:hover .img{box-shadow:var(--dp-3),inset 0 0 0 1px var(--dp-edge2),var(--rl-rim)}
+}
+html[data-ui="v10"][data-shell="tv"]:not(.lite) .card .img{box-shadow:var(--dp-rest),inset 0 0 0 1px var(--dp-edge),var(--rl-rim)}
+html[data-ui="v10"][data-shell="tv"]:not(.lite) .card:focus .img{box-shadow:0 1.25rem 2.75rem -.25rem rgba(0,0,0,.62),0 .375rem .75rem -.125rem rgba(0,0,0,.45),inset 0 0 0 1px var(--dp-edge2),var(--rl-rim)}
+html[data-ui="v10"] .card .img.noimg{box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html[data-ui="v10"]:not(.lite) .card .img.pic-in,html[data-ui="v10"]:not(.lite) .hero-poster.pic-in{-webkit-animation:tnpicin .38s var(--rl-out) both;animation:tnpicin .38s var(--rl-out) both}
+html[data-ui="v10"].reduce-motion .card .img.pic-in,html[data-ui="v10"].reduce-motion .hero-poster.pic-in{-webkit-animation:none;animation:none}
+@media (prefers-reduced-motion:reduce){html[data-ui="v10"] .card .img.pic-in,html[data-ui="v10"] .hero-poster.pic-in{-webkit-animation:none;animation:none}}
+/* the score chip: a solid enamel badge with a catch-light. Its blur behind (style.css, on every poster of a row) is
+   dropped on the TV and lite: dozens of backdrop blurs repaint on every scroll step of a weak box */
+html[data-ui="v10"] .card .img .rate{font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12)}
+html[data-ui="v10"][data-shell="tv"] .card .img .rate,html[data-ui="v10"].lite .card .img .rate{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:rgba(10,12,18,.86)}
+
+/* ---------------------------------------------------------------- TV: the focused card lifts like a physical card (up and a little
+   larger on a spring, transform only - 60 fps rows), the contact shadow above stays tight under it; full depth only */
+html[data-ui="v10"][data-shell="tv"]:not(.lite) .card{-webkit-transition:-webkit-transform var(--rl-t) var(--rl-spring);transition:transform var(--rl-t) var(--rl-spring)}
+html[data-ui="v10"][data-shell="tv"]:not(.lite) .card:focus{-webkit-transform:translateY(-.3125rem) scale(1.06);transform:translateY(-.3125rem) scale(1.06)}
+html[data-ui="v10"][data-shell="tv"]:not(.lite).reduce-motion .card{-webkit-transition:none;transition:none}
+@media (prefers-reduced-motion:reduce){html[data-ui="v10"][data-shell="tv"]:not(.lite) .card{-webkit-transition:none;transition:none}}
+
+/* ---------------------------------------------------------------- a hero picture: cinematic - a vignette, the scrim tinted by the
+   artwork's own colour (low in the frame; the text's corner stays dark), grain against banding, the picture settles
+   in as it fades (transform only). Lite keeps the plain scrim of style.css. */
+html[data-ui="v10"] .hero:not(.plain){--rl-side:linear-gradient(to right,rgba(11,13,18,.84) 0%,rgba(11,13,18,0) 62%)}
+html[data-ui="v10"][dir="rtl"] .hero:not(.plain){--rl-side:linear-gradient(to left,rgba(11,13,18,.84) 0%,rgba(11,13,18,0) 62%)}
+html[data-ui="v10"]:not(.lite) .hero:not(.plain)::after{background:var(--rl-grain,linear-gradient(transparent,transparent)),
+  radial-gradient(130% 110% at 50% 35%,rgba(0,0,0,0) 52%,rgba(0,0,0,.42) 100%),
+  linear-gradient(to top,rgba(11,13,18,.95) 0%,rgba(11,13,18,.72) 34%,rgba(11,13,18,.08) 70%),var(--rl-side),
+  linear-gradient(to top,rgba(var(--amb-rgb),.5),rgba(var(--amb-rgb),0) 75%);background-size:var(--rl-grain-s,128px) var(--rl-grain-s,128px),auto,auto,auto,auto}
+html[data-ui="v10"]:not(.lite) .hero-bg{-webkit-transform:scale(1.035);transform:scale(1.035);-webkit-transition:opacity var(--t-slow) var(--ease),-webkit-transform 1.4s var(--rl-out);transition:opacity var(--t-slow) var(--ease),transform 1.4s var(--rl-out)}
+html[data-ui="v10"]:not(.lite) .hero-bg.on{-webkit-transform:none;transform:none}
+html[data-ui="v10"].reduce-motion .hero-bg{-webkit-transform:none;transform:none}
+@media (prefers-reduced-motion:reduce){html[data-ui="v10"] .hero-bg{-webkit-transform:none;transform:none}}
+html[data-ui="v10"] .hero:not(.plain) .hero-t{text-shadow:0 1px 1px rgba(0,0,0,.35),0 4px 24px rgba(0,0,0,.45)}
+
+/* ---------------------------------------------------------------- the title card: the poster's colour spills on the card around it
+   and glows under the poster (a light, not a frame); grain on the plane */
+html[data-ui="v10"]:not(.lite)[dir="rtl"] .hero.vtitle.amb{background-image:radial-gradient(70% 120% at 100% 0,rgba(var(--amb-rgb),var(--rl-amb-a)),rgba(var(--amb-rgb),0) 62%),var(--rl-grain,linear-gradient(transparent,transparent)),var(--dp-face);background-size:auto,var(--rl-grain-s,128px) var(--rl-grain-s,128px),auto}
+html[data-ui="v10"]:not(.lite)[dir="ltr"] .hero.vtitle.amb{background-image:radial-gradient(70% 120% at 0 0,rgba(var(--amb-rgb),var(--rl-amb-a)),rgba(var(--amb-rgb),0) 62%),var(--rl-grain,linear-gradient(transparent,transparent)),var(--dp-face);background-size:auto,var(--rl-grain-s,128px) var(--rl-grain-s,128px),auto}
+html[data-ui="v10"]:not(.lite) .vtitle.amb .hero-poster{box-shadow:var(--dp-3),0 1.25rem 3rem -1rem rgba(var(--amb-rgb),.8),0 0 0 1px var(--dp-edge2)}
+
+/* ---------------------------------------------------------------- glass that reads as glass: grain on the frosted sheets and the
+   player's floating bar (capable screens only: the property exists only there) */
+html[data-ui="v10"]:not(.lite):not([data-shell="tv"]) .sheet:not(.sz-player),html[data-ui="v10"]:not(.lite):not([data-shell="tv"]) .dialog,
+html[data-ui="v10"]:not(.lite):not([data-shell="tv"]) .popmenu{background-image:var(--rl-grain,linear-gradient(transparent,transparent)),var(--dp-face);background-size:var(--rl-grain-s,128px) var(--rl-grain-s,128px),auto}
+html[data-ui="v10"]:not(.lite):not([data-shell="tv"]):not([data-shell="phone"]) .pl-root:not(.pl-embed-basic) .pl-bottom{background-image:var(--rl-grain,none);background-size:var(--rl-grain-s,128px) var(--rl-grain-s,128px)}
+
+/* ---------------------------------------------------------------- keys that look pressable: a bevel (catch-light on top, a darker
+   lip below), a pressed key sinks into the panel and springs back */
+html[data-ui="v10"] .btn:not(.ghost):not(.quiet){box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -2px 0 rgba(0,0,0,.16),0 1px 1px rgba(0,0,0,.28),var(--dp-acc)}
+html[data-ui="v10"] .btn.ghost,html[data-ui="v10"] .vtitle .btn.ghost,html[data-ui="v10"] .hero .btn.ghost{box-shadow:var(--dp-in),inset 0 -1px 0 rgba(0,0,0,.22),var(--dp-1)}
+html[data-ui="v10"] .btn:not(.ghost):not(.quiet):active{box-shadow:inset 0 2px 5px rgba(0,0,0,.32),inset 0 -1px 0 rgba(255,255,255,.08)}
+html[data-ui="v10"] .btn.ghost:active{box-shadow:inset 0 2px 4px rgba(0,0,0,.35),inset 0 0 0 1px var(--dp-edge)}
+html[data-ui="v10"] .btn,html[data-ui="v10"] .chip{transition:background-color var(--bn-dur-fast) var(--bn-ease-out),color var(--bn-dur-fast) var(--bn-ease-out),box-shadow var(--dp-t) var(--bn-ease-out),transform calc(var(--dp-t) * 1.6) var(--rl-spring)}
+html[data-ui="v10"][data-shell="tv"] .btn:focus,html[data-ui="v10"][data-shell="tv"] .chip:focus,html[data-ui="v10"][data-shell="tv"] .backbtn:focus{box-shadow:var(--dp-3),var(--dp-glow),var(--rl-rim)}
+html[data-ui="v10"] .pl-root .pl-zc .pl-btn:active,html[data-ui="v10"] .pl-root .pl-zc .pl-play:active{-webkit-transform:scale(.94);transform:scale(.94)}
+html[data-ui="v10"].reduce-motion .pl-root .pl-zc .pl-btn:active,html[data-ui="v10"].reduce-motion .pl-root .pl-zc .pl-play:active{-webkit-transform:none;transform:none}
+
+/* ---------------------------------------------------------------- type: figures that line up (years, scores, times), a display
+   title with tight tracking, a spaced kicker; grayscale smoothing for light text on dark on a computer / phone */
+html[data-ui="v10"] .hmeta,html[data-ui="v10"] .card .s,html[data-ui="v10"] .pl-root .pl-cur,html[data-ui="v10"] .pl-root .pl-dur,html[data-ui="v10"] .vmini small,
+html[data-ui="v10"] .rowh small,html[data-ui="v10"] .gem{font-variant-numeric:tabular-nums lining-nums}
+html[data-ui="v10"] .hero-t{letter-spacing:-.02em;line-height:1.1}
+html[data-ui="v10"] .kicker{letter-spacing:.06em}
+html[data-ui="v10"] .card .t{letter-spacing:-.003em}
+html[data-ui="v10"]:not([data-shell="tv"]) body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+html[data-ui="v10"][data-theme="light"]:not([data-shell="tv"]) body{-webkit-font-smoothing:auto;-moz-osx-font-smoothing:auto}

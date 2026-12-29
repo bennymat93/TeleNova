@@ -327,6 +327,11 @@ def main():
         # boxes, reduced motion) without heavy effects, visible focus, car and phone touch controls >= 44 px on the real
         # screen, nothing wider than the screen (browser part SKIPPED where no headless Chromium / playwright-core is found)
         run('t_design_2312.js (Node + Chromium)', [node, os.path.join(HERE, 't_design_2312.js')], quiet=True)
+        # 28/12 (owner): "a realistic look" - the realism layer in v10.css (catch-light rims, a spring lift on the TV, the
+        # artwork's colour on the title card / hero scrim, grain on glass), pictures at the size their box draws (no
+        # upscaled posters / backdrops, none too large), decoded then faded in; lite / TV / reduced motion stay cheap
+        # (browser part SKIPPED where no headless Chromium / playwright-core is found)
+        run('t_design_2812.js (Node + Chromium)', [node, os.path.join(HERE, 't_design_2812.js')], quiet=True)
         # 23/12 (owner): "how much time do you have?" between Continue watching and Favorites - one compact centred line,
         # the remote's path deck > chips > Favorites, phone / computer / car centred and inside the screen (browser part
         # SKIPPED where no headless Chromium / playwright-core is found)
