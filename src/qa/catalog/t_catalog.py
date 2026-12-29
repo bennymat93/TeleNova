@@ -20,6 +20,7 @@ import build  # noqa: E402
 import merge  # noqa: E402
 import pack  # noqa: E402
 import tmdb_exports  # noqa: E402
+import weeks  # noqa: E402
 import wikidata  # noqa: E402
 from util import norm, tokens  # noqa: E402
 
@@ -300,6 +301,13 @@ class T(unittest.TestCase):
         finally:
             util.urllib.request.urlopen, util.time.sleep = ro, rs
             shutil.rmtree(d, True)
+
+    def test_weeks_since_the_published_build(self):
+        day, t0 = 86400, 1796083200   # 2026-12-01T00:00:00Z
+        for d, w in ((0, 1), (1, 1), (7, 1), (7.5, 2), (23, 4), (-3, 1)):
+            self.assertEqual(weeks.weeks({'build': BT}, t0 + d * day), w, d)
+        for bad in ({}, None, [], {'build': 5}, {'build': 'x'}):
+            self.assertEqual(weeks.weeks(bad), 1)
 
     def test_py38_syntax(self):
         import ast
