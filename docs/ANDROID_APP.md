@@ -95,9 +95,9 @@ is transparent (the picture was hidden by a black view).
 - Heart-rate band (BLE, `HeartRate.java` + `HrParse.java`): `window.TNNativeHR` per `src/qa/web/sleep/ANDROID.md` -
   filter 0x180D, picker, notifications 0x2A37, battery 0x2A19 every 10 min, reconnect 2 s x tries (6). Permissions
   asked only on "Connect" (`BLUETOOTH_SCAN` neverForLocation + `BLUETOOTH_CONNECT`; location only on Android <= 11).
+  Values go to the page only. Phase 3 (foreground service + mailbox) not built.
 - 11.18.0: `TeleNovaNative.vpn()` (shell.js -> MainActivity `vpn`): whether the active network goes through a VPN (`ConnectivityManager`, no permission
   asked). Used only by the "torrents only through a VPN" rule of `web/p2p.js`.
-  Values go to the page only. Phase 3 (foreground service + mailbox) not built.
 - The bridge (`TNAndroid`) answers only the app's own page (`https://bennymat93.github.io/TeleNova/web/...`), main
   frame. No analytics and no data-collecting SDK (dependencies: androidx webkit, Media3, Play services code scanner).
 
