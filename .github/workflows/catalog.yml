@@ -97,7 +97,11 @@ jobs:
           T=$(python -c "import json;print(json.load(open('catalog/v1/manifest.json'))['total'])")
           K=$(git diff --cached --name-only | wc -l)
           ADD=$(git diff --cached --name-only -z | xargs -0 -r git ls-files -s -z 2>/dev/null | tr '\0' '\n' | awk '{print $2}' | git cat-file --batch-check='%(objectsize:disk)' | awk '{s+=$1} END {print int(s/1024)}')
-          LIMIT=25600; [ "$MODE" = rerank ] && LIMIT=122880
+          # 25 MB for each week since the published build, never above a re-rank's 120 MB. 29/12: the first build after
+          # 23 days without one held 27.9 MB of new titles, and a fixed 25 MB would have refused every later run too.
+          WEEKS=$(git show HEAD:catalog/v1/manifest.json | python src/tools/catalog/weeks.py)
+          LIMIT=$((25600 * WEEKS)); { [ "$MODE" = rerank ] || [ "$LIMIT" -gt 122880 ]; } && LIMIT=122880
+          echo "adds ${ADD} KB, limit ${LIMIT} KB (${WEEKS} weeks since the published build)"
           SITE=$(du -sk catalog | cut -f1)
           echo "### catalog $MODE: $T titles, $K files changed, +${ADD} KB (catalog/ $((SITE/1024)) MB)" >> "$GITHUB_STEP_SUMMARY"
           cat catalog/v1/size.json >> "$GITHUB_STEP_SUMMARY"
