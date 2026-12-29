@@ -157,7 +157,7 @@ final class NativePlayer {
                 @Override public void onState(String s) {
                     ui.post(() -> {
                         if (me != id || v == null) return;
-                        if ("ended".equals(s)) ev(me, "ended", null, null);
+                        if ("ended".equals(s)) { lastSt = null; ev(me, "ended", null, null); }      // (11.17.0: the "playing" of a second viewing is told again)
                         else { if (!"buffering".equals(s)) sendReady(me); sendState(me, s); }
                         if ("playing".equals(s) || "paused".equals(s)) { tick(); host.nativeState(true, "playing".equals(s)); }
                         if ("playing".equals(s) && v.wantsPlay()) vlcFocus(true);      // 11.7.0: audio focus (see vlcFocus)
