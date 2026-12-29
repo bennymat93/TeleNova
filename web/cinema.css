@@ -90,6 +90,8 @@ html:root:root:root:root[data-ui="v10"] .cine-logo[data-r="tall"]{max-width:250p
 html:root:root:root:root[data-ui="v10"] .cine-logo.inv{-webkit-filter:brightness(0) invert(1);filter:brightness(0) invert(1)}
 html:root:root:root:root[data-ui="v10"] .cine-logo.dim{-webkit-filter:drop-shadow(0 0 1px rgba(255,255,255,.7));filter:drop-shadow(0 0 1px rgba(255,255,255,.7))}
 html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo{-webkit-filter:drop-shadow(0 0 1px rgba(20,22,28,.9));filter:drop-shadow(0 0 1px rgba(20,22,28,.9))}
+html:root:root:root:root[data-ui="v10"][data-theme="light"] .hero.cine-hero .hero-t{text-shadow:none}
+@media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .hero.cine-hero .hero-t{text-shadow:none}}
 html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo.inv{-webkit-filter:none;filter:none}
 html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo.pale{-webkit-filter:brightness(0);filter:brightness(0)}
 @media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo{-webkit-filter:drop-shadow(0 0 1px rgba(20,22,28,.9));filter:drop-shadow(0 0 1px rgba(20,22,28,.9))}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.inv{-webkit-filter:none;filter:none}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.pale{-webkit-filter:brightness(0);filter:brightness(0)}}

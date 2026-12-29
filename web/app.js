@@ -593,20 +593,27 @@ function loadPic(el) {
   const u = el._pic, css = u && cssUrl(u);
   if (!u) return;
   if (!css) { el.classList.add('noimg'); return; }
-  if (picOk.has(u)) { el.style.backgroundImage = css; if (window.TNCine) TNCine.plate(el, u); return; }
-  if (el._sharp) { loadSharp(el, u); return; }
-  const im = new Image();
-  im.onload = () => { picSeen(u); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = css; if (window.TNCine) TNCine.plate(el, u, im); } };
-  im.onerror = () => { if (el._pic === u) { el.style.backgroundImage = ''; el.classList.add('noimg'); } };
-  try { im.src = new URL(u, document.baseURI).href; } catch (e) { el.classList.add('noimg'); }
+  if (el._sharp) { if (picOk.has(u)) el.style.backgroundImage = css; else loadSharp(el, u); return; }
+  // 28/12: a TMDb poster at the size the box really draws (picFit); the given address is the fallback
+  const list = [picFit(u, el), u].filter((x, i, a) => a.indexOf(x) === i), hit = list.find((x) => picOk.has(x));
+  if (hit) { el.style.backgroundImage = cssUrl(hit); if (window.TNCine) TNCine.plate(el, u); return; }
+  const next = (i) => {
+    if (el._pic !== u) return;
+    if (i >= list.length) { el.style.backgroundImage = ''; el.classList.add('noimg'); return; }
+    const v = list[i], im = new Image();
+    im.onload = () => picShown(im, () => { picSeen(v); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = cssUrl(v); el.classList.add('pic-in'); if (window.TNCine) TNCine.plate(el, u, im); } });
+    im.onerror = () => next(i + 1);
+    try { im.src = new URL(v, document.baseURI).href; } catch (e) { next(i + 1); }
+  };
+  next(0);
 }
-// 9.4.7: the sharpest copy that suits the card: TMDB by box width x dpr (w342 / w500 / w780 / original), YouTube
+// 9.4.7: the sharpest copy that suits the card: TMDB by box width x dpr (picFitW, 28/12: w92 .. w780), YouTube
 // maxres -> sd -> hq (a missing maxres answers a 120 px grey still, so it counts as a miss); the first that loads wins,
 // the given URL is the last resort. A soft pulse shows while it loads.
 function sharpList(u, w) {
   const out = [];
   let m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+(\/.+)$/.exec(u);
-  if (m) { const px = w * (window.devicePixelRatio || 1); out.push(m[1] + (px <= 342 ? 'w342' : px <= 500 ? 'w500' : px <= 780 ? 'w780' : 'original') + m[2]); }
+  if (m) out.push(picFitW(u, w));                    // 28/12: the size the box draws (was: never under w342)
   m = /^(https:\/\/i\d?\.ytimg\.com\/(?:vi_webp|vi)\/[\w-]{11}\/)(?:mq|hq|sd|maxres)?default(\.\w+)/.exec(u);
   if (m) out.push(m[1] + 'maxresdefault.jpg', m[1] + 'sddefault.jpg', m[1] + 'hqdefault.jpg');
   out.push(u);
@@ -616,7 +623,7 @@ function sharpList(u, w) {
 // new source in the hub) shows it at once instead of asking maxres / sd / hq again (a missing maxres = one 404 per card)
 const sharpWon = new Map();
 function loadSharp(el, u) {
-  const list = sharpList(u, el.clientWidth || 200), won = sharpWon.get(list[0] + '|' + u);
+  const list = sharpList(u, (el.getBoundingClientRect && el.getBoundingClientRect().width) || el.clientWidth || 200), won = sharpWon.get(list[0] + '|' + u);
   if (won && picOk.has(won)) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(won); return; }
   el.classList.add('ld');
   const next = (i) => {
@@ -628,7 +635,7 @@ function loadSharp(el, u) {
       picSeen(v);
       if (sharpWon.size >= 500) sharpWon.clear();
       sharpWon.set(list[0] + '|' + u, v);
-      if (el._pic === u) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(v); }
+      if (el._pic === u) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(v); el.classList.add('pic-in'); }
     };
     im.onerror = () => next(i + 1);
     im.src = v;
@@ -643,6 +650,7 @@ function paint(el, u) {
   if (picIO) picIO.unobserve(el);
   u = String(u || '');
   el.style.backgroundImage = '';
+  el.classList.remove('pic-in');
   if (!u || u === 'icon.png') { el._pic = ''; el.classList.add('noimg'); return; }
   el.classList.remove('noimg');
   el._pic = u;
@@ -660,6 +668,87 @@ const posterSize = () => {
   return s;
 };
 const tmdbImg = (p, size) => (p ? IMG + (size === 'auto' ? posterSize() : size || 'w342') + p : '');
+// 28/12 (owner: "a realistic look"): every picture as sharp as its box really draws it (a 145 px phone card at dpr 3 got
+// w342 for 436 device px: soft), never more than that (a 96 px search result needs w154, not w342), decoded off the
+// main thread before it shows (no hitch in a scrolling row), faded in; and the colour of the artwork for the light
+// around it (a title card, a hero's scrim).
+// picFit(u, el): a TMDb w92..w780 address -> the smallest size >= the box's device pixels x 1.1 (the TV focus growth,
+// the hover lean). Caps: the device preset (a 2 GB box: w342), data saver, lite (no larger than posterSize()).
+const TMDB_PW = [92, 154, 185, 342, 500, 780];
+const pxOf = (sz) => Number(String(sz || '').slice(1)) || 780;
+function picCap() {
+  let c = 780;
+  if (fitRes && fitRes.poster) c = Math.min(c, pxOf(fitRes.poster));
+  try { const ff = window.TNFit && TNFit.facts0(); if (ff && ff.saveData) c = Math.min(c, shellName === 'phone' ? 185 : 342); } catch (e) { /* no facts */ }
+  if (HTML.classList.contains('lite')) c = Math.min(c, pxOf(posterSize()));
+  return c;
+}
+function picFit(u, el, cap) { return el && el.getBoundingClientRect ? picFitW(u, el.getBoundingClientRect().width, cap) : u; }
+function picFitW(u, bw, cap) {
+  const m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)w(\d+)(\/.+)$/.exec(String(u || ''));
+  if (!m || TMDB_PW.indexOf(Number(m[2])) < 0 || !(bw > 8)) return u;
+  const need = bw * (window.devicePixelRatio || 1) * 1.1, lim = cap || picCap();
+  let w = TMDB_PW.find((x) => x >= need) || 780;
+  if (w > lim) w = TMDB_PW.filter((x) => x <= lim).pop() || 92;
+  return m[1] + 'w' + w + m[3];
+}
+// a backdrop: w780 / w1280, the full-size original only for a hero wider than 1536 device pixels (w1280 + 20 %) on a capable screen
+// (not the TV: a 4K bitmap per hero swap; not lite / data saver)
+function backFit(u) {
+  const m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w780|w1280)(\/.+)$/.exec(String(u || ''));
+  if (!m) return u;
+  const need = (window.innerWidth || 1280) * (window.devicePixelRatio || 1) * 0.9;     // a hero sits inside the rail / gutters
+  let lean = HTML.classList.contains('lite') || shellName === 'tv';
+  try { const ff = window.TNFit && TNFit.facts0(); if (ff && ff.saveData) lean = true; } catch (e) { /* no facts */ }
+  return m[1] + (need <= 860 ? 'w780' : need <= 1536 || lean ? 'w1280' : 'original') + m[2];
+}
+// the picture is decoded before it is shown (Image.decode where the engine has it)
+function picShown(im, show) {
+  let p = null;
+  try { p = im.decode ? im.decode() : null; } catch (e) { p = null; }
+  if (p && p.then) p.then(show, show); else show();
+}
+// ambMix(rgba bytes) -> "r,g,b": the artwork's colour weighted to its vivid pixels, kept a dim light (saturation
+// .25-.7, lightness .2-.42), so a tint never fights the text over it. ambient(el, url) puts it on el as --amb-rgb
+// (+ .amb) from the w92 copy (CORS; a refused read leaves the house colours). Not on lite / data saver.
+function ambMix(d) {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i + 3 < d.length; i += 4) {
+    if (d[i + 3] < 128) continue;
+    const R = d[i], G = d[i + 1], B = d[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B), sat = mx ? (mx - mn) / mx : 0;
+    const k = 0.12 + sat * sat * (mx / 255);
+    r += R * k; g += G * k; b += B * k; n += k;
+  }
+  if (!n) return '';
+  r /= n * 255; g /= n * 255; b /= n * 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, dl = mx - mn;
+  let h = 0, s = dl ? dl / (1 - Math.abs(2 * l0 - 1)) : 0;
+  if (dl) h = mx === r ? ((g - b) / dl) % 6 : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4;
+  h = (h * 60 + 360) % 360;
+  s = dl ? Math.min(0.7, Math.max(0.25, s)) : 0;
+  const l = Math.min(0.42, Math.max(0.2, l0)), c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const q = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return q.map((v) => Math.round((v + m) * 255)).join(',');
+}
+const ambSeen = new Map();
+function ambient(el, u) {
+  const m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+|original)(\/.+)$/.exec(String(u || ''));
+  if (!el || !m || HTML.classList.contains('lite')) return;
+  try { const ff = window.TNFit && TNFit.facts0(); if (ff && ff.saveData) return; } catch (e) { /* no facts */ }
+  const src = m[1] + 'w92' + m[2];
+  const put = (c) => { if (el._amb === src && c) { el.style.setProperty('--amb-rgb', c); el.classList.add('amb'); } };
+  el._amb = src;
+  if (ambSeen.has(src)) { put(ambSeen.get(src)); return; }
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
+  im.onload = () => {
+    let c = '';
+    try { const cv = document.createElement('canvas'); cv.width = 12; cv.height = 18; const x = cv.getContext('2d'); x.drawImage(im, 0, 0, 12, 18); c = ambMix(x.getImageData(0, 0, 12, 18).data); } catch (e) { c = ''; }
+    if (ambSeen.size >= 300) ambSeen.clear();
+    ambSeen.set(src, c); put(c);
+  };
+  im.src = src;
+}
 
 // ---------------------------------------------------------------- sources
 const tmdbLang = () => CONTENT_LANG[synced.content_lang] || TMDB_LANG[cfg.lang];
@@ -997,8 +1086,22 @@ function hero(o) {
   el.className = 'hero' + (o.backdrop ? '' : ' plain');
   el.innerHTML = '<img class="hero-bg" alt="" hidden><div class="hero-in">' + (o.poster && cssUrl(o.poster) ? `<img class="hero-poster" alt="" src="${esc(new URL(o.poster, document.baseURI).href)}">` : '') +
     '<div class="hero-txt"><div class="kicker"></div><div class="hero-t" dir="auto"></div><div class="hmeta"></div><p class="plot" dir="auto"></p><div class="actions hero-acts"></div></div></div>';
-  const bg = el.querySelector('.hero-bg');
+  const bg = el.querySelector('.hero-bg'), hp = el.querySelector('.hero-poster');
+  bg.decoding = 'async';
   bg.onload = () => { bg.classList.add('on'); };
+  // 28/12: the poster fades in once decoded, then a sharper copy replaces it where the box draws more pixels than it has
+  if (hp) {
+    hp.decoding = 'async';
+    hp.onload = () => {
+      hp.classList.add('pic-in');
+      const cur = hp.currentSrc || hp.src, f = picFit(cur, hp);
+      if (f === cur || hp._up) return;
+      hp._up = 1;
+      const im = new Image();
+      im.onload = () => picShown(im, () => { hp.src = f; });
+      im.src = f;
+    };
+  }
   bg.onerror = () => { bg.hidden = true; el.classList.add('plain'); };
   el.set = (v) => {
     el.querySelector('.kicker').textContent = v.kicker || '';
@@ -1007,9 +1110,11 @@ function hero(o) {
     tt.setAttribute('role', 'heading'); tt.setAttribute('aria-level', '1');
     el.querySelector('.hmeta').innerHTML = bdis(v.meta || [], '');
     el.querySelector('.plot').textContent = v.text || '';
-    const src = v.backdrop && cssUrl(v.backdrop) ? new URL(v.backdrop, document.baseURI).href : '';
+    const raw = v.backdrop && cssUrl(v.backdrop) ? new URL(v.backdrop, document.baseURI).href : '';
     // cinema.js: the page's own full-bleed picture layer draws it (behind the menu and the top bar), and the title's logo
-    if (o.cine && window.TNCine) { bg.hidden = true; el.classList.toggle('plain', !src); TNCine.hero(el, v, src, o.cine); return; }
+    if (o.cine && window.TNCine) { bg.hidden = true; el.classList.toggle('plain', !raw); TNCine.hero(el, v, raw, o.cine); return; }
+    const src = raw ? backFit(new URL(v.backdrop, document.baseURI).href) : '';
+    ambient(el, src || o.poster);
     if (src && bg.getAttribute('src') !== src) { bg.classList.remove('on'); bg.hidden = false; el.classList.remove('plain'); bg.src = src; }
     else if (!src) { bg.hidden = true; bg.removeAttribute('src'); el.classList.add('plain'); }
   };
@@ -2657,7 +2762,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.15.3.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.16.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -4094,6 +4199,7 @@ const TN = Object.freeze({
   },
   // 5.0 interface: icons, rows, hero, states, toasts, confirmation, context menu, the player stage
   trailer: openTrailer,                         // 11.2: (youtubeKey, title) -> our player, ad-free first (trailer.js)
+  pics: {fit: picFit, back: backFit, amb: ambMix, cap: picCap},   // 28/12: picture sizes and the artwork's colour (t_design_2812.js)
   icon, row, hero, state, toast, confirm: confirmBox, menu, attachMenu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
   shell: () => shellName, input: () => inputMode, focus: (el) => focusEl(el), setTitle,
   // 11.15: the screen fit of this device (web/fit.js decide) and a fresh decision after a calibration change (fitcal.js)
@@ -4112,6 +4218,9 @@ const TN = Object.freeze({
   // Telegram (tg.js is loaded on demand: TN.tg() -> window.TG)
   tg: () => loadTg(),
   clearCaches,
+  // 29/12: the ☰ (channels) button of the app's official-player overlay (OfficialPlayer.java) hides the overlay and
+  // calls this: before, nothing answered it, so the button only closed the overlay. Our list of live channels opens.
+  officialList: () => go('#/live'),
 });
 self.TN = TN;
 
@@ -5027,6 +5136,21 @@ setTimeout(() => { loadModule('sources').catch(() => {}); ensureHls(); }, 2500);
 setTimeout(() => { loadModule('startctl').catch(() => {}); }, 300);
 // 6.5.1: the player module too (120 KB), a little later, so the first Play does not wait for it (not on a data saver)
 setTimeout(() => { const c = navigator.connection; if (c && c.saveData) return; calm(() => { loadModule('player').catch(() => {}); }); }, 5000);
+// 28/12: the film grain tile of v10.css (--rl-grain on glass and hero pictures): a noise canvas made once, only on
+// a capable screen (not the TV shell, not lite, not reduced transparency); v10.css names no url() itself
+setTimeout(() => {
+  if (!V10 || shellName === 'tv' || HTML.classList.contains('lite')) return;
+  try { if (matchMedia('(prefers-reduced-transparency: reduce)').matches) return; } catch (e) { /* old engine */ }
+  try {
+    // one grain per device pixel (a 3x phone would show 3 px specks): the tile is drawn at 192 px and shown at 192 / dpr
+    const N = 192, c = document.createElement('canvas'); c.width = N; c.height = N;
+    const x = c.getContext('2d'), im = x.createImageData(N, N), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const v = (Math.random() < 0.5 ? 0 : 255); d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = (Math.random() * 8) | 0; }
+    x.putImageData(im, 0, 0);
+    HTML.style.setProperty('--rl-grain-s', (N / Math.max(1, window.devicePixelRatio || 1)).toFixed(2) + 'px');
+    HTML.style.setProperty('--rl-grain', 'url(' + c.toDataURL('image/png') + ')');
+  } catch (e) { /* no canvas: no grain */ }
+}, 600);
 // 6.7.5: the small modules the first Play needs next (subtitles, the 21 KB compatibility layer - not its engine - and,
 // with Telegram connected, its stream module), one by one while the page is idle; not on a data saver
 setTimeout(() => {

@@ -66,7 +66,7 @@
     }
     if (!n) return '';
     L /= n;
-    if (Math.sqrt(Math.max(0, Q / n - L * L)) > 18 || c / n > 30) return L < 80 ? 'dim' : '';
+    if (Math.sqrt(Math.max(0, Q / n - L * L)) > 18 || c / n > 30) return L < 60 ? 'dim' : '';
     return L < 72 ? 'inv' : L > 165 ? 'pale' : '';
   }
   const api = {pickLogo, artSize, resize, plateOf, toneOf};

@@ -149,6 +149,9 @@ setTimeout(() => {
       const txt = JSON.stringify(g, (k, v) => (k === 'parentElement' || k === 'listeners' ? undefined : v));
       ok(txt.includes('482913') && txt.includes('Pixel 8') && txt.includes('http://192.168.1.20:47900/r/'), 'settings panel: code, address, trusted phone');
       ok(/<svg/.test(txt), 'settings panel: QR drawn');
+      // 29/12: a magnet shared to the app with no TV known plays here instead of being dropped
+      { const RA = require('fs').readFileSync(require('path').join(__dirname, '..', '..', '..', 'web', 'remote_agent.js'), 'utf8');
+        ok(/if \(u\) \{ root\.location\.href = u \+ '\?share='/.test(RA) && /S\.playMagnet\(link\)/.test(RA), 'share target: no TV -> a shared magnet plays in the app'); }
       console.log(fails ? 'PHONE REMOTE AGENT TESTS FAILED ' + fails : 'PHONE REMOTE AGENT TESTS OK');
       process.exit(fails ? 1 : 0);
     }, 20);
