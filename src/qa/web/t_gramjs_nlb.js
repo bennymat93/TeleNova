@@ -1,11 +1,11 @@
 'use strict';
 // node t_gramjs_nlb.js - 11.8.0: the GramJS bundle without its look-behind (src/qa/web/build_gramjs.py postprocess()).
-// 1) web/vendor/gramjs-2.26.21-c69-nlb.min.js has no look-behind and holds the replacement exactly once;
+// 1) web/vendor/gramjs-2.26.21-c69-nlb2.min.js has no look-behind and holds the replacement exactly once;
 // 2) web/tg.js loads that file with the sha384 of its bytes (SRI), and no file still names the old bundle in web/*.js;
 // 3) the replacement gives exactly what the look-behind pattern gave, on fixed edge cases and 20000 random texts.
 const path = require('path'), fs = require('fs'), crypto = require('crypto'), assert = require('assert');
 const WEB = path.join(__dirname, '..', '..', '..', 'web');
-const NAME = 'gramjs-2.26.21-c69-nlb.min.js';
+const NAME = 'gramjs-2.26.21-c69-nlb2.min.js';
 const src = fs.readFileSync(path.join(WEB, 'vendor', NAME));
 const text = src.toString('utf8');
 assert(!/\(\?<[=!]/.test(text), 'no look-behind in the bundle');

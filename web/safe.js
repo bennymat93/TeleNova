@@ -293,6 +293,9 @@
       if (!win || !win.addEventListener) return;
       win.addEventListener('error', (ev) => { capture('error', {message: ev.message, filename: ev.filename, lineno: ev.lineno, error: ev.error}); });
       win.addEventListener('unhandledrejection', (ev) => { capture('rejection', {reason: ev.reason}); });
+      // 11.17.1 (owner's photo: a library's alert() over a film on the TV): a native dialog stops the whole page, and with
+      // it the playing film, until somebody presses OK. The app has no alert() of its own: what a library says goes to the log
+      try { win.alert = (m) => { capture('report', {message: 'alert: ' + String(m == null ? '' : m), filename: 'alert'}); }; } catch (e) { /* a browser that refuses: as before */ }
     }
 
     return {
