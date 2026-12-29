@@ -387,7 +387,10 @@ def main():
                 print("install try %d failed: %s" % (n + 1, str(e)[:200]), flush=True)
                 adb("wait-for-device", check=False, timeout=120)
                 time.sleep(10)
-        adb("shell", "pm", "clear", PKG_DEBUG, check=False)          # every run from a fresh install state
+        # a car's system runs the driver as user 10 beside the system's user 0: the app's data is the driver's
+        user = (re.search(r"\d+", adb("shell", "am", "get-current-user", check=False)) or ["0"])[0]
+        as_user = ["--user", user] if user != "0" else []
+        adb("shell", "pm", "clear", *as_user, PKG_DEBUG, check=False)          # every run from a fresh install state
         rep["mode"] = "bundled" if BUNDLED else "live"
         if BUNDLED:
             xml = os.path.join(outdir, "shell.xml")
@@ -395,8 +398,8 @@ def main():
                 f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"mode\">bundled</string>\n</map>\n")
             adb("push", xml, "/data/local/tmp/tn_shell.xml")
             os.remove(xml)
-            adb("shell", "run-as", PKG_DEBUG, "mkdir", "-p", "shared_prefs", check=False)
-            adb("shell", "run-as", PKG_DEBUG, "cp", "/data/local/tmp/tn_shell.xml", "shared_prefs/shell.xml")
+            adb("shell", "run-as", PKG_DEBUG, *as_user, "mkdir", "-p", "shared_prefs", check=False)
+            adb("shell", "run-as", PKG_DEBUG, *as_user, "cp", "/data/local/tmp/tn_shell.xml", "shared_prefs/shell.xml")
         pid = ""
         for _ in range(3):                                    # a just-booted image can drop the first start
             st = adb("shell", "am", "start", "-W", "-n", PKG_DEBUG + "/" + ACT, check=False, timeout=180)
