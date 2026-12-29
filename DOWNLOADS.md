@@ -4,6 +4,8 @@
 
 **https://github.com/bennymat93/TeleNova/releases**
 
+**השחרור הרשמי האחרון, כל האפליקציות במקום אחד:** https://github.com/bennymat93/TeleNova/releases/latest (תגים שמתחילים ב-`v`).
+
 | אפליקציה | איפה | שם הקובץ | התקנה |
 |---|---|---|---|
 | iPhone / iPad (IPA לא חתום) | גרסאות שהתג שלהן מתחיל ב-`ios-` | `BN-Stream-iOS-<גרסה>.ipa` (2.6.1, 2.6.2, ...) | [ios/README-app.md](ios/README-app.md) - חתימה עצמית (Sideloadly / AltStore) |
@@ -16,11 +18,13 @@
 - Android: https://bennymat93.github.io/TeleNova/apk/TeleNova.apk
 
 איך זה מתעדכן:
+- **שחרור רשמי** - אחרי שהבנייה של iOS ושל Mac לגרסה הסתיימה, ממזגים ל-`gh-pages` קובץ הערות `releases/<גרסה>.md`
+  (מעתיקים את הקודם ומעדכנים גם את הקישורים). `.github/workflows/official-release.yml` יוצר את `v<גרסה>` עם הקבצים.
+  ה-APK מצורף רק אם יש בקובץ שורה `<!-- include-apk -->`, וזה דורש אישור מפורש של בני לאותה גרסה.
 - **iOS** - אוטומטי: כל בנייה ירוקה של `.github/workflows/ios-app.yml` יוצרת Release חדש עם הגרסה הבאה (`ios-2.6.1`, `ios-2.6.2`, ...; הסדרה כתובה ב-`ios-app/VERSION`)
   ומחליפה את הקובץ שב-`ios/`.
-- **Android** - אחרי כל שחרור APK מריצים פעם אחת, מתיקיית הפרויקט, עם מספר הגרסה החדש:
-  `cp apk/TeleNova.apk BN-Stream-Android-X.Y.Z.apk` ואז
-  `gh release create apk-X.Y.Z BN-Stream-Android-X.Y.Z.apk --target gh-pages --latest --title "BN Stream Android X.Y.Z"`
+- **Android** - ההורדה הציבורית נשארת 11.14.3. גרסאות חדשות נשמרות בטיוטה הפרטית `apk-private`
+  (ראו "the APK is private" ב-[docs/ANDROID_APP.md](docs/ANDROID_APP.md)).
 
 האפליקציות מציגות את האתר החי, ולכן רוב העדכונים מגיעים ברענון בלי להתקין קובץ חדש. גרסה ישנה נדרשת רק אם
 גרסה חדשה של האפליקציה עצמה עושה בעיה במכשיר.
