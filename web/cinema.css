@@ -24,7 +24,11 @@ html:root:root:root:root[data-ui="v10"] .btn .ico,html:root:root:root:root[data-
 /* ---------------------------------------------------------------- the picture layer (cinema.js art()) */
 html:root:root:root:root[data-ui="v10"] #cine{position:absolute;top:0;left:0;right:0;z-index:-1;overflow:hidden;pointer-events:none;height:calc(88vh / var(--uiz,1));min-height:480px;max-height:1500px;display:none;contain:strict}
 html:root:root:root:root[data-ui="v10"] #cine[data-mode]{display:block}
-html:root:root:root:root[data-ui="v10"].nplay #cine,html:root:root:root:root[data-ui="v10"].immersive #cine,html:root:root:root:root[data-ui="v10"].pip #cine{display:none}
+html:root:root:root:root[data-ui="v10"].cine-off #cine,html:root:root:root:root[data-ui="v10"].nplay #cine,html:root:root:root:root[data-ui="v10"].immersive #cine,html:root:root:root:root[data-ui="v10"].pip #cine{display:none}
+/* nothing of the banner is painted or animated under an open player (a weak GPU draws the video alone) */
+html:root:root:root:root[data-ui="v10"].cine-off .cine-logo,html:root:root:root:root[data-ui="v10"].cine-off .cine-dots,html:root:root:root:root[data-ui="v10"].nplay .cine-logo,html:root:root:root:root[data-ui="v10"].immersive .cine-logo,html:root:root:root:root[data-ui="v10"].nplay .cine-dots,html:root:root:root:root[data-ui="v10"].immersive .cine-dots{visibility:hidden;-webkit-filter:none;filter:none}
+html:root:root:root:root[data-ui="v10"].cine-off .cine-dots i::before,html:root:root:root:root[data-ui="v10"].nplay .cine-dots i::before,html:root:root:root:root[data-ui="v10"].immersive .cine-dots i::before{animation:none!important}
+html:root:root:root:root[data-ui="v10"].cine-off .top,html:root:root:root:root[data-ui="v10"].nplay .top,html:root:root:root:root[data-ui="v10"].immersive .top{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html:root:root:root:root[data-ui="v10"] .cine-pic,html:root:root:root:root[data-ui="v10"] .cine-pic img,html:root:root:root:root[data-ui="v10"] .cine-side,html:root:root:root:root[data-ui="v10"] .cine-foot{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}
 html:root:root:root:root[data-ui="v10"] .cine-pic img{object-fit:cover;object-position:50% 22%;opacity:0;transition:opacity .8s linear}
 html:root:root:root:root[data-ui="v10"] .cine-pic img.on{opacity:1}

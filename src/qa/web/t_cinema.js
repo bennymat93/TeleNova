@@ -49,6 +49,8 @@ css.replace(/@font-face\{[^}]*\}/g, '').replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{
 ok(sel === true, 'every rule is limited to the V10 interface: ' + sel);
 ok(!/:focus-visible[^,{]*,|,[^,{]*[^(]:focus-visible/.test(css.replace(/:not\(:focus-visible\)/g, '')), ':focus-visible is in no selector list');
 (css.match(/[^{}]*\{[^{}]*backdrop-filter:blur[^{}]*\}/g) || []).forEach((r) => ok(/:not\(\.lite\):not\(\[data-shell="tv"\]\)/.test(r), 'blur never on the lite look or a TV: ' + r.slice(0, 80)));
+ok(/\.immersive \.cine-dots i::before\{animation:none/.test(css) && /doc\.hidden \|\| H\.classList\.contains\('cine-off'\)/.test(js), 'the banner stands still under an open player');
+ok(/\.cine-off #cine/.test(css) && /e\.id === 'pl-root'/.test(js), 'the open player (a layer on <body>) stops the picture');
 ok(/\.nplay #cine/.test(css) && /\.immersive #cine/.test(css), 'the picture is not drawn while a video plays');
 const sw = fs.readFileSync(path.join(W, 'sw.js'), 'utf8');
 ['cinema.css', 'cinema.js', 'fonts/Heebo-he.woff2', 'fonts/Heebo-latin.woff2'].forEach((f) => ok(sw.indexOf(f) > 0 && fs.existsSync(path.join(W, f)), f + ' is kept for offline'));
