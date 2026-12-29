@@ -3297,7 +3297,6 @@
       const R = root.getBoundingClientRect(), vw = v.videoWidth || 16, vh = v.videoHeight || 9;
       const sc = Math.min(R.width / vw, R.height / vh) || 0, ph = vh * sc || R.height, top0 = (R.height - ph) / 2;
       root.style.setProperty('--sub-pos', (top0 + ph * st.pos / 100) + 'px');
-      subPos.grip.style.bottom = (top0 + ph * st.pos / 100) + 'px';
       subPos.grip.hidden = !subsOn();
       if (!masked && !DOMCUES) SP.applyCues(v, st.pos);
       domCues(!masked);
@@ -3845,7 +3844,7 @@
       const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : (s.embed && s.embed.duration ? Number(s.embed.duration()) || 0 : 0);
       s.syncFor = s.linkGen;
       const re = () => { if (alive() && (s.panelKind === 'subs' || s.panelKind === 'ai')) redraw(); };
-      s.autoSync = S.autoSync(v, {listen, asr: hasAi ? heard : null, force: !!force, onPhase: re, dur, points: 3, len: 60, recheck: 600000, near: v.currentTime || 0,
+      s.autoSync = S.autoSync(v, {listen, asr: hasAi ? heard : null, force: !!force, onPhase: re, dur, points: 3, len: 60, recheck: 300000, near: v.currentTime || 0,
         t: (sy) => t('pl_autosync', (sy.offset > 0 ? '+' : '') + sy.offset.toFixed(1)) + (sy.rate !== 1 ? ' · ' + t('pl_autosync_fps') : '')});
       s.autoSync.done.then(re, re);
       // 11.17.0: another link (another release: other cuts, other start) under the same subtitle: looked for again
