@@ -305,6 +305,7 @@ def main():
         run('t_tgreach.js (Node)', [node, os.path.join(HERE, 't_tgreach.js')], quiet=True)
         run('t_mysrc_links.js (Node)', [node, os.path.join(HERE, 't_mysrc_links.js')], quiet=True)
         run('t_tglinks.js (Node)', [node, os.path.join(HERE, 't_tglinks.js')], quiet=True)
+        run('t_tgchat1117.js (Node)', [node, os.path.join(HERE, 't_tgchat1117.js')], quiet=True)
         run('TorBox, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_torbox.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         # 23/12: computers (Linux arrows no TV remote, CSS zoom in old Firefox, help print, keyboard bar in a narrow

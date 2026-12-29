@@ -372,22 +372,24 @@
     for (const m of r || []) { const cd = toCand(m, ent); if (cd) out.push(cd); leadNote(m, cd); out.push(...driveCands(m, ent)); out.push(...linkCands(m, ent)); }
     return out;
   }
-  // chat_videos (tgclient.py): videos, and when few, documents that are videos; newest first; next = offset for more
-  async function chatVideos(ref, {offsetId = 0, limit = 50, q = ''} = {}) {
+  // chat_videos (tgclient.py): videos and documents that are videos; newest first; next = offset for more
+  // 11.17.0: both are always asked, and a page ends where the shorter-reaching of the two ended. The documents were asked
+  // only when there were few videos, and the next page went on from the older of the two ends: the files between were never shown
+  async function chatVideos(ref, {offsetId = 0, limit = 50, q = '', turn = 0} = {}) {
     const {c, Api} = await client();
     const ent = await resolve(ref);
-    let out = [], last = 0;
+    let out = [], next = 0;
     const take = async (filter, keep) => {
-      const r = await c.getMessages(ent, {limit, offsetId, search: q || undefined, filter: new Api[filter]()});
-      for (const m of r || []) {
+      const r = [...await c.getMessages(ent, {limit, offsetId, search: q || undefined, filter: new Api[filter]()}) || []];
+      if (r.length >= limit) next = Math.max(next, Math.min(...r.map((m) => m.id)));      // more of this kind: the page ends here
+      for (const m of r) {
         const cd = toCand(m, ent);
-        last = last ? Math.min(last, m.id) : m.id;
         if (cd && keep(cd) && !out.some((x) => x.msg_id === cd.msg_id)) out.push(cd);
       }
     };
     await take('InputMessagesFilterVideo', () => true);
-    if (out.length < limit / 2) await take('InputMessagesFilterDocument', (cd) => cd.mime.startsWith('video/') || /\.(mkv|mp4|avi|m4v|webm|ts)$/i.test(cd.file));
-    let next = out.length >= Math.floor(limit / 2) ? last : 0;
+    await take('InputMessagesFilterDocument', (cd) => cd.mime.startsWith('video/') || /\.(mkv|mp4|avi|m4v|webm|ts)$/i.test(cd.file));
+    if (next) out = out.filter((cd) => cd.msg_id >= next);
     // V10 DRIVES: messages that hold drive links instead of files, for the stretch this page covers. The address filter
     // finds written and hidden links; links in buttons come from the newest plain messages
     await libs().catch(() => null);
@@ -401,6 +403,7 @@
       }
       out = out.concat([...links.values()].filter((cd) => (cd.from_msg || 0) >= next));
     }
+    if (!out.length && next && turn < 4) return chatVideos(ref, {offsetId: next, limit, q, turn: turn + 1});      // a page of other documents only (PDF ...)
     out.sort((a, b) => (b.from_msg || b.msg_id) - (a.from_msg || a.msg_id));
     return {chat: ent, items: out, next};
   }
@@ -1533,6 +1536,7 @@
       const done = did.get(id) || [wording(ent)];
       let whole = true;
       for (const q of perScript.filter((x) => !done.includes(x))) {
+        let got = false;
         for (let tries = 0; tries < 3; tries++) {
           if (!(await coverReady(s))) return;
           try {
@@ -1542,16 +1546,16 @@
             const fit = ms.filter((m, i) => seen[i] && coverFits(s, seen[i])).map((m) => toCand(m, ent));
             fit.push(...ms.map((m) => driveCands(m, ent).filter((cd) => coverFits(s, cd))).flat());
             if (await coverAdd(s, fit)) good[id] = (good[id] || 0) + 1;
-            bad = 0;
+            bad = 0; got = true;
             break;
           } catch (e) {
             const f = floodOf(e);
             if (f) { coverGate = Date.now() + f * 1000 + 300; gap = Math.min(5000, gap * 2); continue; }
-            whole = false;
             if (++bad >= 8) { s.stop = 'offline'; return; }
             break;
           }
         }
+        if (!got) whole = false;                 // (also when every try met a flood wait: asked again next time)
         await sleep(gap);
       }
       if (whole) s.names2.add(id);
