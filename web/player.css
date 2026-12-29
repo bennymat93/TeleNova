@@ -250,3 +250,9 @@ html.tv .pl-root .pl-card.pl-nextup,html[data-shell=tv] .pl-root .pl-card.pl-nex
 /* 11.17.0: the sync by the sound / by ear */
 .pl-synclines{display:flex;flex-direction:column;gap:2px;max-height:40vh;overflow:auto;margin-top:6px}
 .pl-synclines .pl-prow{min-height:44px;text-align:start;white-space:normal}
+/* 11.17.0: an upright phone: the control panel is about 180 px high there; the lines and the popup stand above it */
+@media (max-width:600px) and (orientation:portrait){
+.pl-root.pl-domcues:not(.pl-idle) .pl-cues{bottom:max(var(--dom-pos,22%),200px)}
+.pl-root:not(.pl-idle) .pl-cues,.pl-root:not(.pl-idle) .np-cues{bottom:max(var(--sub-pos,22%),200px)}
+.pl-root:not(.pl-idle) .pl-card.pl-nextup{bottom:200px}
+}
