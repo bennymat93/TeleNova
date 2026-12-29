@@ -428,7 +428,9 @@
     const isMissed = (hash) => (missed.get(hash) || 0) > d.now();
     // 11.0.3: hashes TorBox's search said are ready count as cached (lookMin), like an answer of checkcached
     const mark = (hs) => (hs || []).forEach((h) => { h = String(h || '').toLowerCase(); if (h && !looks.has(h)) looks.set(h, {at: d.now(), cached: true, files: []}); });
-    return {mark, miss, isMissed, api, check, look, account, resolve, ready, forget, drop, sweep, known, won, journal: J, reset: () => { looks.clear(); missed.clear(); urls.clear(); list = null; pause = 0; },
+    // the viewer chose to download it: no longer this device's to delete
+    const keep = (id) => { id = String(id); if (J()[id]) jw((j) => { delete j[id]; }); };
+    return {keep, mark, miss, isMissed, api, check, look, account, resolve, ready, forget, drop, sweep, known, won, journal: J, reset: () => { looks.clear(); missed.clear(); urls.clear(); list = null; pause = 0; },
       cached: (hash) => { hash = String(hash || '').toLowerCase(); const l = looks.get(hash); return isMissed(hash) ? false : l && d.now() - l.at < CFG.lookMin * MIN ? l.cached : null; },
       user: () => api('GET', '/user/me')};
   }
@@ -542,7 +544,7 @@
     const part = (name, p) => p.then((x) => { note(name, null); return x; }, (e) => { note(name, e); errs.push(e); return []; });
     const [tor, nzb, own] = await Promise.all([
       path ? part('search', ask(path, o).then(searchRows)) : [],
-      path ? part('search', ask(usenetPath(q), o).then(usenetRows)) : [],
+      path ? part('usearch', ask(usenetPath(q), o).then(usenetRows)) : [],
       ownRows(q, o).catch((e) => { errs.push(e); return []; })]);
     if (tor.length) E().mark(tor.map((x) => x.hash));
     const have = new Set(tor.map((x) => x.hash)), rows = tor.concat(nzb, own.filter((x) => !have.has(x.lazy.hash)));
@@ -556,7 +558,7 @@
     const all = await library(o), M = G.TNMyLib, got = new Set(), out = [];
     [q.title, q.original].concat(q.alts || []).filter(Boolean).slice(0, 12).forEach((n) => M.match(all, n, (x) => [x.title, x.pack], 400).forEach((x) => {
       const label = M.fullName(x.title, x.pack);
-      if (got.has(x) || (q.type === 'tv' && q.episode != null && !M.isEpisode(label + ' ' + x.title, q))) return;
+      if (got.has(x) || (q.type === 'tv' && q.episode != null && !M.isEpisode(x.title, q, x.pack))) return;
       got.add(x);
       out.push({label, atext: label + ' ' + x.pack, size: x.size, status: 'cached', tb: true, addon: 'TorBox' + (x.kind === 'usenet' ? ' Usenet' : x.kind === 'webdl' ? ' Web' : ''), lazy: {by: 'torbox', kind: x.kind, id: x.id, file: x.file, hash: x.hash, name: x.title}});
     }));
@@ -564,7 +566,8 @@
   }
   // 11.15.4 (owner: every source): the account's own library in the general search - every video file TorBox holds ready, read
   // once in 10 minutes. 11.16.0: all three parts of the account (torrents, Usenet, web downloads)
-  let libList = null;
+  let libList = null, libRun = null, libGen = 0;
+  const libDrop = () => { libList = null; libRun = null; libGen++; };
   async function readPart(kind, o) {
     const out = [], PAGE = 1000;
     for (let p = 0; p < 4; p++) {
@@ -577,14 +580,24 @@
   async function library(o) {
     if (!on()) return [];
     if (!(o && o.fresh) && libList && libList.k === key() && Date.now() - libList.at < 600000) return libList.l;
+    // 11.17.0: one search asks from several places (its library, its torrents, the names in each language): one reading for all.
+    // It is nobody's to abort: whoever leaves only stops waiting
+    if (libRun && libRun.k === key() && !(o && o.fresh)) return left(libRun.p, o);
+    const run = libRun = {k: key(), p: readAll().finally(() => { if (libRun === run) libRun = null; })};
+    run.p.catch(() => null);
+    return left(run.p, o);
+  }
+  const left = (p, o) => { const s = o && o.signal; if (!s) return p; const no = () => Object.assign(new Error('closed'), {code: 'closed', name: 'AbortError'}); return s.aborted ? Promise.reject(no()) : new Promise((y, n) => { s.addEventListener('abort', () => n(no()), {once: true}); p.then(y, n); }); };
+  async function readAll() {
+    const gen = libGen, k0 = key();
     await lib();
     sweepX();
     const ks = Object.keys(KINDS), errs = [];
-    const got = await Promise.all(ks.map((k) => readPart(k, o).then((l) => { note(k, null); return l; }, (e) => { note(k, e); errs.push(e); return []; })));
+    const got = await Promise.all(ks.map((k) => readPart(k).then((l) => { note(k, null); return l; }, (e) => { note(k, e); errs.push(e); return []; })));
     if (errs.length === ks.length) throw named(errs[0]);
-    const l = [].concat(...got), cut = !!(o && o.signal && o.signal.aborted);
+    const l = [].concat(...got);
     // (a part that failed for a moment is asked again at the next search; one the helper or the plan refuses is not worth it)
-    if (!cut && !ks.some((k) => seen[k] === 'error')) libList = {k: key(), at: Date.now(), l};
+    if (gen === libGen && k0 === key() && !ks.some((k) => seen[k] === 'error')) libList = {k: k0, at: Date.now(), l};
     return l;
   }
   async function libUrl(x) {
@@ -624,11 +637,14 @@
     if (x.id != null && x.id !== '' && x.file != null) return {url: await libUrl(x), size: x.size, name: x.name};
     if (x.link) return fetchAll({link: x.link}, o);          // a link the viewer pasted: a file host page, an .nzb
     if (x.kind !== 'usenet' || !x.nzb) throw named(Object.assign(new Error(''), {code: 'tb_dead'}));
-    let d;
+    // 11.17.0: an item that is in the account already (a search row can be the viewer's own) is played and left alone: only what this
+    // press added goes after 4 hours. No list = nothing is called ours
+    let d, had = null;
+    try { const a = await E().api('GET', '/usenet/mylist?bypass_cache=true&limit=1000&offset=0'); had = Array.isArray(a) && a.length < 1000 ? new Set(a.map((y) => String(y && y.id))) : null; } catch (e) { if (e.code === 'tb_gone') had = new Set(); }
     try { d = await E().api('POST', '/usenet/createusenetdownload', {form: {link: x.nzb, name: String(x.name || '').slice(0, 200), add_only_if_cached: 'true', as_queued: 'false'}}); } catch (e) { throw named(e); }
     const id = idOf('usenet', d);
     if (!id) throw named(Object.assign(new Error(''), {code: 'tb_error'}));
-    const j = X(); j['usenet:' + id] = Date.now() + 4 * 3600000; TN.put('tb_xadd', j);
+    if (had && !had.has(id)) { const j = X(); j['usenet:' + id] = Date.now() + 4 * 3600000; TN.put('tb_xadd', j); }
     return follow('usenet', id, Object.assign({}, o, {max: 20000}));
   }
   // waits until TorBox has the item ready, and says how far it is
@@ -658,8 +674,11 @@
     try { d = await E().api('POST', '/' + kind + '/create' + (kind === 'torrents' ? 'torrent' : kind === 'usenet' ? 'usenetdownload' : 'webdownload'), {form}); } catch (e) { throw named(e); }
     const id = idOf(kind, d);
     if (!id) throw named(Object.assign(new Error(''), {code: 'tb_error'}));
-    libList = null;
-    return follow(kind, id, o);
+    // the viewer asked for it: it stays, also when a press of this device had added it before (its cleanup would delete it)
+    const j = X(); if (j[kind + ':' + id]) { delete j[kind + ':' + id]; TN.put('tb_xadd', j); }
+    if (kind === 'torrents') E().keep(id);
+    libDrop();
+    return follow(kind, id, o).then((f) => { libDrop(); return f; });      // (ready now: the next search finds it)
   }
   // what of the service this device reaches now -> a line for the settings
   async function scope() {

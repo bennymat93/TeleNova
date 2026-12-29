@@ -87,6 +87,7 @@ jobs:
           python test_botrules.py || failed+=('agentC/test_botrules')     # 11.13.0: never ran
           popd > /dev/null
           python qa/agentB/test_preset.py plugin.video.nova || failed+=('agentB/test_preset')   # 11.13.0: never ran
+          python qa/catalog/t_catalog.py || failed+=('catalog/t_catalog')   # 28/12: never ran
           python qa/t_profiles.py plugin.video.nova/resources/lib || failed+=('t_profiles')
           if [ ${#failed[@]} -ne 0 ]; then echo "FAILED: ${failed[*]}"; exit 1; fi
           echo 'UNIT TESTS OK'
@@ -103,3 +104,41 @@ jobs:
       - name: Remote / touch / keyboard gate of the shells and the Kodi windows (code part; no device)
         if: always()
         run: python qa/v10/gate_native_nav.py
+  # 29/12: these need a real browser and skipped themselves here ("set CHROME_BIN"), so a broken page passed the job unseen
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            web
+            src
+            ios-app
+            android/app/src/main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Playwright (drives the runner's own Chrome), WebTorrent, ffmpeg
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null && npm i --no-audit --no-fund playwright-core@1.66.1 webtorrent@1.9.7 --ignore-scripts > /dev/null
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          printf '#!/bin/sh\nexec /usr/bin/google-chrome --no-sandbox "$@"\n' > chrome.sh && chmod +x chrome.sh
+          { echo "PW_DIR=$RUNNER_TEMP/pw"; echo "CHROME_BIN=$RUNNER_TEMP/pw/chrome.sh"; echo "WT_JS=$RUNNER_TEMP/pw/node_modules/webtorrent/webtorrent.min.js"; } >> "$GITHUB_ENV"
+      - name: Every web test that opens a browser
+        run: |
+          set +e
+          failed=(); mkdir -p "$RUNNER_TEMP/log"
+          for f in $(grep -lE 'CHROME_BIN' src/qa/web/*.js); do n=$(basename "$f" .js); echo "$n"; done |
+            xargs -P 3 -I{} sh -c 'timeout 300 node src/qa/web/{}.js > "$RUNNER_TEMP/log/{}" 2>&1; echo $? > "$RUNNER_TEMP/log/{}.code"'
+          for c in "$RUNNER_TEMP"/log/*.code; do
+            n=$(basename "$c" .code); l="$RUNNER_TEMP/log/$n"; echo "$n: $(tail -1 "$l" | cut -c1-200)"
+            if [ "$(cat "$c")" != 0 ] || grep -q '^FAIL' "$l" || grep -q SKIPPED "$l"; then failed+=("$n"); echo "::error::$n"; grep -m 20 -E 'FAIL|SKIPPED|Error' "$l" | cut -c1-600; fi
+          done
+          if [ ${#failed[@]} -ne 0 ]; then echo "FAILED: ${failed[*]}"; exit 1; fi
+          echo "BROWSER TESTS OK"

@@ -31,6 +31,7 @@ final class VlcEngine {
     private boolean wantPlay = true, first, ended;
     private volatile boolean buffering;     // 11.14.11: waits for data now (between a Buffering < 100 and its 100 / Playing)
     private long startAt;
+    private boolean begun;                  // 11.17.0: this run of the file has reported Playing (libVLC drops a seek made before)
 
     /** throws when the native library is missing for this ABI (x86 builds leave it out): the caller shows the error */
     VlcEngine(Context c, SurfaceView sv, Listener l) {
@@ -64,6 +65,7 @@ final class VlcEngine {
                     else if (buffering) { buffering = false; l.onState(wantPlay ? "playing" : "paused"); }
                     break;
                 case MediaPlayer.Event.Playing:
+                    begun = true;
                     if (startAt > 0) { mp.setTime(startAt); startAt = 0; }
                     buffering = false;
                     l.onState("playing"); break;
@@ -85,14 +87,27 @@ final class VlcEngine {
         mp.setMedia(m);
         m.release();
         startAt = atMs;
+        begun = ended = false;
         wantPlay = play;
         mp.play();
         if (!play) mp.pause();
     }
 
-    void play() { wantPlay = true; ended = false; mp.play(); }
+    void play() { wantPlay = true; if (ended) again(0); else mp.play(); }
+    /** 11.17.0: a film that reached its end stays in libVLC's "ended" state: play() and setTime() did nothing there ("Watch
+     *  again" and a seek back after the end of a WMV / RealVideo file). It has to be stopped and started once more. */
+    private void again(long ms) {
+        ended = false; begun = false; startAt = Math.max(0, ms);
+        mp.stop();
+        mp.play();
+        if (!wantPlay) mp.pause();
+    }
     void pause() { wantPlay = false; mp.pause(); }
-    void seek(long ms) { ended = false; mp.setTime(Math.max(0, ms)); }
+    void seek(long ms) {
+        if (ended) { again(ms); return; }
+        if (!begun) { startAt = Math.max(0, ms); return; }      // before the first picture: where it will start (the old start place won)
+        mp.setTime(Math.max(0, ms));
+    }
     void rate(float r) { mp.setRate(r); }
     void volume(float v) { mp.setVolume(Math.round(Math.max(0, Math.min(1, v)) * 100)); }
     boolean wantsPlay() { return wantPlay; }

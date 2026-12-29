@@ -1,0 +1,4 @@
+# build output of the preview tests (src/qa/web/t_preview_isolation.js, src/qa/t_preview_build.py)
+.preview_out/
+__pycache__/
+node_modules/

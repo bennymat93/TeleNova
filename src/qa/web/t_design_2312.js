@@ -220,9 +220,10 @@ function contrastOf(el) {
           if (c !== null) ok(c >= 4.5, at + ': the selected chip text reads (contrast ' + (c && c.toFixed(2)) + ')');
         }
         if (r === 'title/movie/1003') {
-          const t = await p.evaluate(() => { const c = document.querySelector('.hero.vtitle'), pf = document.querySelector('.plotfull'); return {card: !!c, inCard: !!(c && pf && c.contains(pf)), sh: c ? getComputedStyle(c).boxShadow : ''}; });
+          const t = await p.evaluate(() => { const c = document.querySelector('.hero.vtitle'), pf = document.querySelector('.plotfull'); return {card: !!c, inCard: !!(c && pf && c.contains(pf)), sh: c ? getComputedStyle(c).boxShadow : '', cine: !!(c && c.classList.contains('cine-title') && document.documentElement.getAttribute('data-cine') === 'title' && document.querySelector('#cine .cine-pic img'))}; });
           ok(t.card && t.inCard, at + ': the plot is inside the title card');
-          ok(t.sh && t.sh !== 'none', at + ': the title card is raised');
+          // 29/12 (owner: a far more realistic look): the title stands on its own wide picture (cinema.js) instead of a raised card
+          ok(t.cine || (t.sh && t.sh !== 'none'), at + ': the title stands on its picture, or on a raised card');
         }
         // focus is visible: the remote on a TV, Tab on a computer
         if (name === 'gtv' && r === '') {

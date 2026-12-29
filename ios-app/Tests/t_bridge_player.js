@@ -118,9 +118,20 @@ function video(doc) {
   p.cueEl.innerHTML = '<span dir="auto">שלום<br>עולם &amp; <i>x</i></span>';
   p.intervals.forEach((f) => { try { f(); } catch (e) { /* other timers */ } });
   p.intervals.forEach((f) => { try { f(); } catch (e) { /* other timers */ } });
-  const cues = p.posted.filter((o) => o.op === 'npCues');
+  const cues = p.posted.filter((o) => o.op === 'npCues' && o.text);
   assert.strictEqual(cues.length, 1); n++;
   assert.strictEqual(cues[0].text, 'שלום\nעולם & x'); n++;
+
+  // 11.17.0: a line that changed is mirrored at once, without the timer
+  p.cueEl.innerHTML = '<span dir="rtl">עכשיו.</span>';
+  p.win.dispatchEvent(new p.ctx.Event('tn-np-cue'));
+  assert.strictEqual(p.posted.filter((o) => o.op === 'npCues').pop().text, 'עכשיו.'); n++;
+  // 11.17.0: the popup of the next episode over the film
+  await TNN.player.next({text: 'הפרק הבא', name: 'S01E02', play: 'נגן עכשיו', close: 'ביטול'});
+  const nx = p.posted.filter((o) => o.op === 'npNext').pop();
+  assert.deepStrictEqual([nx.text, nx.name, nx.play, nx.close].join('|'), 'הפרק הבא|S01E02|נגן עכשיו|ביטול'); n++;
+  await TNN.player.next(null);
+  assert.strictEqual(p.posted.filter((o) => o.op === 'npNext').pop().text, ''); n++;
 
   // the end of the file and the close
   p.send({id: 7, ev: 'ended'});

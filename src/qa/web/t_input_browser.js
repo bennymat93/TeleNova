@@ -245,7 +245,7 @@ const SAY = () => { const a = document.activeElement; return a ? (a.title || a.i
       const FAKE = () => {
         window.__sr = [];
         class SR { constructor() { window.__sr.push(this); this.lang = ''; } start() { this.started = true; } stop() { this.stopped = true; setTimeout(() => this.onend && this.onend(), 10); } abort() {} }
-        window.webkitSpeechRecognition = SR;
+        window.SpeechRecognition = window.webkitSpeechRecognition = SR;      // (a new Chrome has the name without the prefix too)
       };
       const p = await open({route: '#/hub', init: FAKE});
       ok(await p.evaluate(() => !!document.getElementById('qvoice')), 'F: a browser with speech recognition gets the search microphone');

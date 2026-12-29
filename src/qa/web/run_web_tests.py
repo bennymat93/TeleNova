@@ -141,7 +141,7 @@ def main():
                      # 7.1: start within 5 s, Transfer & Sync, Users owner lock, and the cross-impact checks between them
                      't_faststart', 't_scout', 't_transfer', 't_users_acl', 't_cross701',
                      # 7.0.2: RD verdicts + link eval, subtitle sync, shared infra (net / clock / kv / Telegram line), cross-impact
-                     't_rdv', 't_rd_press', 't_linkeval', 't_subsync', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702',
+                     't_rdv', 't_rd_press', 't_linkeval', 't_subsync', 't_next1117', 't_netsched', 't_clock', 't_kv', 't_tgline', 't_cross702',
                      # 7.0.3: A AI search, R resilience, M My sources
                      't_aisearch', 't_imgnorm', 't_searchui', 't_safe', 't_faults', 't_mysources', 't_drives', 't_gdrive_device', 't_gdrive_signin', 't_srcstat', 't_iptv_inputs', 't_mysrc_detect', 't_mysrc_fix71', 't_mysrc_registry', 't_leftovers703', 't_cross703', 't_fixes703',
                      # 7.1.1: RD pre-check of the top 3 rows (owner decision 03/12) + V7.1 leftovers
@@ -179,6 +179,8 @@ def main():
         run('design token generator (Python)', [sys.executable, os.path.join(HERE, '..', 't_tokens.py')], quiet=True)
         # V10 U2: the new shell behind the flag ui_v10 (6-entry menu, PLAN 7b "nothing is lost", Home deck / chips)
         run('t_v10.js (Node)', [node, os.path.join(HERE, 't_v10.js')], quiet=True)
+        # the cinema look (cinema.js / cinema.css): logo and picture choice, logo plates, old engines and weak devices
+        run('t_cinema.js (Node)', [node, os.path.join(HERE, 't_cinema.js')], quiet=True)
         # 11.5: Home Assistant - tiles core and the user-name sign-in / discovery / Smart home bar entry
         run('t_ha.js (Node)', [node, os.path.join(HERE, 't_ha.js')], quiet=True)
         run('t_ha_login.js (Node)', [node, os.path.join(HERE, 't_ha_login.js')], quiet=True)
@@ -305,6 +307,7 @@ def main():
         run('t_tgreach.js (Node)', [node, os.path.join(HERE, 't_tgreach.js')], quiet=True)
         run('t_mysrc_links.js (Node)', [node, os.path.join(HERE, 't_mysrc_links.js')], quiet=True)
         run('t_tglinks.js (Node)', [node, os.path.join(HERE, 't_tglinks.js')], quiet=True)
+        run('t_tgchat1117.js (Node)', [node, os.path.join(HERE, 't_tgchat1117.js')], quiet=True)
         run('TorBox, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_torbox.py')], quiet=True)
         run('helper Worker (Node)', [node, os.path.join(WEB, '..', 'worker', 'test.mjs')], quiet=True)
         # 23/12: computers (Linux arrows no TV remote, CSS zoom in old Firefox, help print, keyboard bar in a narrow

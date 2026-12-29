@@ -16,7 +16,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: pages-data        # shared with epg.yml: the two never push at the same time
+  group: catalog           # not shared with epg.yml any more: it waited hours for this one (both pushes retry)
   cancel-in-progress: false
 jobs:
   catalog:
@@ -31,10 +31,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'   # the builder is Python 3.8 compatible
-      - uses: actions/cache@v4
+      # 28/12: no run had succeeded since 06/12. A first full read takes hours, the run passed the 6-hour limit, and
+      # actions/cache saves only after a job that succeeded: every run began from nothing. Now the cache is saved
+      # whatever happened, each stage has a time budget, and an unfinished read goes on in the next run.
+      - uses: actions/cache/restore@v4
         with:
           path: .cache
-          key: catalog-cache-${{ github.run_id }}
+          key: catalog-cache-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: catalog-cache-
       - name: Pick the mode
         id: mode
@@ -52,15 +55,32 @@ jobs:
           if [ "$M" = light ] && [ ! -f .cache/wd_all.json ]; then echo "no cache yet - full run instead"; M=full; fi
           echo "mode=$M" >> "$GITHUB_OUTPUT"
       - name: Build catalog/v1
+        id: build
+        timeout-minutes: 330       # below the job's limit, so the cache below is always saved
         run: |
+          mkdir -p .cache
           M="${{ steps.mode.outputs.mode }}"
+          C=0
           case "$M" in
-            light)  python src/tools/catalog/build.py --light --site --no-state --out catalog/v1 --cache .cache ;;
-            full)   python src/tools/catalog/build.py --full  --site --out catalog/v1 --cache .cache ;;
-            rerank) python src/tools/catalog/build.py --full  --site --rerank --out catalog/v1 --cache .cache ;;
+            light)  python src/tools/catalog/build.py --light --site --no-state --out catalog/v1 --cache .cache || C=$? ;;
+            full)   python src/tools/catalog/build.py --full  --site --out catalog/v1 --cache .cache || C=$? ;;
+            rerank) python src/tools/catalog/build.py --full  --site --rerank --out catalog/v1 --cache .cache || C=$? ;;
             *) echo "unknown mode $M"; exit 1 ;;
           esac
+          if [ "$C" = 3 ]; then
+            echo "::notice::the sources are not read to the end yet; nothing published, the next run goes on"
+            echo "ready=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          [ "$C" = 0 ] || exit "$C"
+          echo "ready=yes" >> "$GITHUB_OUTPUT"
+      - name: Keep what was read
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache
+          key: catalog-cache-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Commit the changed files
+        if: steps.build.outputs.ready == 'yes'
         env:
           MODE: ${{ steps.mode.outputs.mode }}
         run: |
@@ -81,6 +101,7 @@ jobs:
           SITE=$(du -sk catalog | cut -f1)
           echo "### catalog $MODE: $T titles, $K files changed, +${ADD} KB (catalog/ $((SITE/1024)) MB)" >> "$GITHUB_STEP_SUMMARY"
           cat catalog/v1/size.json >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_REF_NAME" != gh-pages ]; then echo "a try on $GITHUB_REF_NAME: nothing is published"; exit 0; fi
           if [ "$ADD" -gt "$LIMIT" ]; then echo "refused: this commit adds ${ADD} KB > ${LIMIT} KB"; exit 1; fi
           if [ "$SITE" -gt 460800 ]; then echo "refused: catalog/ ${SITE} KB > 450 MB (site budget 900 MB)"; exit 1; fi
           git commit -q -m "Catalog: $MODE $(date -u +%F) - $T titles, $K files changed, +${ADD}KB"

@@ -302,14 +302,14 @@
   async function scanNow(R, ent, id, o) {
     const was = await idxGet(id), have = new Map(((was && was.rows) || []).map((r) => [r.m, r]));
     const top = have.size ? Math.max.apply(null, [...have.keys()]) : 0;
-    let flood = 0, more = false;
+    let flood = 0, more = false, cut = false;
     const stopped = () => !!(o.signal && o.signal.aborted);
     for (const filter of ['InputMessagesFilterVideo', 'InputMessagesFilterDocument']) {
       let offsetId = 0, n = 0;
-      while (!stopped() && !flood) {
+      while (!stopped() && !flood && !cut) {
         let ms;
         try { ms = await R.S.floodRetry(() => R.c.getMessages(ent, Object.assign({limit: PAGE, offsetId, filter: new R.Api[filter]()}, was && was.done ? {minId: top} : {}))); }
-        catch (e) { if (e && e.flood) { flood = e.flood; break; } if (!have.size) throw e; break; }
+        catch (e) { if (e && e.flood) { flood = e.flood; break; } if (!have.size) throw e; cut = true; break; }
         ms = [...(ms || [])];
         for (const m of ms) { const cd = R.S.toCand(m, ent, true); if (cd && R.S.isVideoCand(cd)) have.set(cd.msg_id, rowOf(cd)); }
         n += ms.length;
@@ -320,9 +320,9 @@
       }
     }
     const rows = [...have.values()].sort((a, b) => b.m - a.m).slice(0, SCAN_MAX);
-    const v = {at: Date.now(), done: !stopped() && !flood ? true : !!(was && was.done), more: more || !!(was && was.more), rows};
-    // a stopped refresh keeps no hole: what is between the old top and the new pages is asked again next time
-    if (was && was.done && (stopped() || flood)) v.rows = was.rows;
+    const v = {at: Date.now(), done: !stopped() && !flood && !cut ? true : !!(was && was.done), more: more || !!(was && was.more), rows};
+    // a stopped or broken-off read keeps no hole (11.17.0: a lost connection half way counted as a whole read): what is between the old top and the new pages is asked again next time
+    if (was && was.done && (stopped() || flood || cut)) v.rows = was.rows;
     await idxPut(id, v);
     return Object.assign({flood}, v);
   }

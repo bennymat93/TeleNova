@@ -1,5 +1,0 @@
-/* Aurora Glass - frosted panels over a soft aurora backdrop (tokens only). */
-html[data-theme-pack="aurora"] .top,html[data-theme-pack="aurora"] .tabs,html[data-theme-pack="aurora"] .rail,html[data-theme-pack="aurora"] .modal,html[data-theme-pack="aurora"] .sheet,html[data-theme-pack="aurora"] .toast,html[data-theme-pack="aurora"] .tile{background:var(--glass);-webkit-backdrop-filter:blur(var(--blur)) saturate(170%);backdrop-filter:blur(var(--blur)) saturate(170%);box-shadow:var(--e2),var(--rim-in);border:1px solid var(--line)}
-html[data-theme-pack="aurora"] .card{border-radius:var(--r-card);box-shadow:var(--e2),var(--rim-in)}
-html[data-theme-pack="aurora"] .chip{border-radius:var(--r-pill,999px);background:var(--glass);border:1px solid var(--line)}
-html[data-theme-pack="aurora"] .btn.primary,html[data-theme-pack="aurora"] .btn-primary{background:linear-gradient(135deg,var(--accent-hi),var(--accent) 50%,var(--alt-hi));color:var(--on-accent);box-shadow:var(--glow-accent)}

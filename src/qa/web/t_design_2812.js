@@ -224,7 +224,13 @@ function picsOnScreen() {
             const mix = base.slice(0, 3).map((v, i) => amb[i] * a + v * (1 - a));
             const Lm = (cc) => { const v = cc.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
             const l1 = Lm(nums(fg)), l2 = Lm(mix);
-            return {amb: c.classList.contains('amb'), rgb, contrast: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05), bgi: getComputedStyle(c).backgroundImage.slice(0, 60),
+            // 29/12 (cinema.js): with a wide picture the title stands on the picture itself; the poster's colour lights the
+            // title where there is none (html without data-cine), so that is what is measured here
+            const H = document.documentElement, cine = H.getAttribute('data-cine'), pic = !!document.querySelector('#cine .cine-pic img');
+            if (cine) H.removeAttribute('data-cine');
+            const spill = getComputedStyle(c).backgroundImage.slice(0, 60);
+            if (cine) H.setAttribute('data-cine', cine);
+            return {amb: c.classList.contains('amb'), cine, pic, spill, rgb, contrast: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05), bgi: getComputedStyle(c).backgroundImage.slice(0, 60),
               poster: hp ? (hp.currentSrc || hp.src).split('/')[5] : '', need: hp ? Math.round(hp.getBoundingClientRect().width * devicePixelRatio) : 0};
           });
           ok(!!t, at + ': the title card is there');
@@ -232,7 +238,8 @@ function picsOnScreen() {
             if (st.lite || o.save) ok(!t.amb, at + ': lite / data saver: no artwork colour (' + t.rgb + ')');
             else {
               ok(t.amb && /^\d+,\d+,\d+$/.test(t.rgb) && t.rgb !== '11,13,18', at + ': the title card is lit by the poster colour (' + t.rgb + ')');
-              ok(/radial-gradient/.test(t.bgi), at + ': the colour spills as a radial light (' + t.bgi + ')');
+              ok(/radial-gradient/.test(t.spill), at + ': without a wide picture the colour spills as a radial light (' + t.spill + ')');
+              ok(t.cine === 'title' ? t.pic : /radial-gradient/.test(t.bgi), at + ': the title stands on its picture, or on the poster colour');
               ok(t.contrast >= 7, at + ': the title still reads over the light (contrast ' + t.contrast.toFixed(2) + ')');
             }
             if (t.poster && t.need) ok(t.need <= (PX[t.poster] || 0) * 1.15 || st.lite || o.save, at + ': the title poster is sharp (' + t.poster + ' for ' + t.need + ' px)');

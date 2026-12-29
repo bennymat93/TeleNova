@@ -176,6 +176,7 @@ const srv = http.createServer((q, r) => {
       calls.length = 0;
       await search('קומדיות בנטפליקס בלי רומנטי דירוג מעל 7');
       await pg.waitForFunction(() => /לפי מה שביקשת/.test((document.querySelector('.sm h2') || {}).textContent || ''));
+      for (let x = 0; x < 40 && !calls.some((c) => /discover\/movie/.test(c)); x++) await pg.waitForTimeout(50);      // (as above: the last answer's heading)
       ok(calls.some((c) => /discover\/movie/.test(c) && /with_watch_providers=8/.test(c) && /watch_region=IL/.test(c) && /without_genres=10749/.test(c) && /vote_average.gte=7/.test(c)), at('a service, without a genre, a rating ' + calls.filter((c) => /discover/.test(c)).slice(0, 1)));
       await shot('service');
       await search('סדרות הכי נצפות השבוע');

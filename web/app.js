@@ -596,12 +596,12 @@ function loadPic(el) {
   if (el._sharp) { if (picOk.has(u)) el.style.backgroundImage = css; else loadSharp(el, u); return; }
   // 28/12: a TMDb poster at the size the box really draws (picFit); the given address is the fallback
   const list = [picFit(u, el), u].filter((x, i, a) => a.indexOf(x) === i), hit = list.find((x) => picOk.has(x));
-  if (hit) { el.style.backgroundImage = cssUrl(hit); return; }
+  if (hit) { el.style.backgroundImage = cssUrl(hit); if (window.TNCine) TNCine.plate(el, u); return; }
   const next = (i) => {
     if (el._pic !== u) return;
     if (i >= list.length) { el.style.backgroundImage = ''; el.classList.add('noimg'); return; }
     const v = list[i], im = new Image();
-    im.onload = () => picShown(im, () => { picSeen(v); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = cssUrl(v); el.classList.add('pic-in'); } });
+    im.onload = () => picShown(im, () => { picSeen(v); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = cssUrl(v); el.classList.add('pic-in'); if (window.TNCine) TNCine.plate(el, u, im); } });
     im.onerror = () => next(i + 1);
     try { im.src = new URL(v, document.baseURI).href; } catch (e) { next(i + 1); }
   };
@@ -1110,7 +1110,10 @@ function hero(o) {
     tt.setAttribute('role', 'heading'); tt.setAttribute('aria-level', '1');
     el.querySelector('.hmeta').innerHTML = bdis(v.meta || [], '');
     el.querySelector('.plot').textContent = v.text || '';
-    const src = v.backdrop && cssUrl(v.backdrop) ? backFit(new URL(v.backdrop, document.baseURI).href) : '';
+    const raw = v.backdrop && cssUrl(v.backdrop) ? new URL(v.backdrop, document.baseURI).href : '';
+    // cinema.js: the page's own full-bleed picture layer draws it (behind the menu and the top bar), and the title's logo
+    if (o.cine && window.TNCine) { bg.hidden = true; el.classList.toggle('plain', !raw); TNCine.hero(el, v, raw, o.cine); return; }
+    const src = raw ? backFit(new URL(v.backdrop, document.baseURI).href) : '';
     ambient(el, src || o.poster);
     if (src && bg.getAttribute('src') !== src) { bg.classList.remove('on'); bg.hidden = false; el.classList.remove('plain'); bg.src = src; }
     else if (!src) { bg.hidden = true; bg.removeAttribute('src'); el.classList.add('plain'); }
@@ -1151,7 +1154,7 @@ const tmdbCard0 = (r, o) => {
   const type = r.media_type || (r.title ? 'movie' : 'tv'), title = r.title || r.name || '', year = (r.release_date || r.first_air_date || '').slice(0, 4);
   return card(r.poster_path ? tmdbImg(r.poster_path, 'auto') : '', title, year, null, '', '', Object.assign({
     href: '#/title/' + type + '/' + r.id, key: type + ':' + r.id,
-    hero: {title, meta: [year, r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '', backdrop: r.backdrop_path ? IMG + SC.backdropSize(shellName) + r.backdrop_path : ''}}, o || {}));
+    hero: {title, tmdb: [type, r.id], meta: [year, r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '', backdrop: r.backdrop_path ? IMG + SC.backdropSize(shellName) + r.backdrop_path : ''}}, o || {}));
 };
 // 11.0: the TMDb score on the poster (only with enough votes to mean something)
 function rated(c, r) {
@@ -2196,12 +2199,13 @@ function marksFill(root) {
     sc.append(el);
   });
 }
-function tmdbRow(root, title, path, params, type, more) {
+function tmdbRow(root, title, path, params, type, more, rank) {
   if (!tmdbKey()) return;
   row(title, {into: root, more, load: async (sc) => {
     const d = await tmdb(path, params);
     if (V10) V10.note(type, d.results);              // V10 U2: the time chips filter what Home already loaded
     (d.results || []).filter((r) => r.poster_path).slice(0, 20).forEach((r) => sc.append(tmdbCard(Object.assign({media_type: type}, r))));
+    if (rank && window.TNCine) TNCine.rank(sc);      // the week's first ten carry their number
   }});
 }
 // 7.0: phone/tablet/desktop show "continue watching" as one compact strip at the very top of Home (small thumb,
@@ -2311,8 +2315,8 @@ const HOME = {
     root.append(slot);
     loadModule('ha').then(() => { if (slot.isConnected && self.TNHa && self.TNHa.homeRow) self.TNHa.homeRow(slot, row); }).catch(() => slot.remove());
   },
-  trend_movie(root) { tmdbRow(root, t('trendM'), '/trending/movie/week', {}, 'movie', '#/movies'); },
-  trend_tv(root) { tmdbRow(root, t('trendT'), '/trending/tv/week', {}, 'tv', '#/tv'); },
+  trend_movie(root) { tmdbRow(root, t('trendM'), '/trending/movie/week', {}, 'movie', '#/movies', true); },
+  trend_tv(root) { tmdbRow(root, t('trendT'), '/trending/tv/week', {}, 'tv', '#/tv', true); },
   popular(root) { tmdbRow(root, t('popular'), '/movie/popular', {}, 'movie', '#/movies'); },
   il_movies(root) { tmdbRow(root, N('home_il_movies'), '/discover/movie', {with_original_language: 'he', sort_by: 'popularity.desc'}, 'movie', '#/movies'); },
   il_series(root) { tmdbRow(root, N('home_il_series'), '/discover/tv', {with_original_language: 'he', sort_by: 'popularity.desc'}, 'tv', '#/tv'); },
@@ -2467,20 +2471,30 @@ function featuredHero(root, ctx) {
   const slot = document.createElement('div');
   slot.innerHTML = '<div class="skelbox skelhero hero-home"></div>';
   root.append(slot);
-  const tv = isTvShell();
+  const tv = isTvShell(), cine = window.TNCine;
   tmdb('/trending/all/week').then((d) => {
     if (!ctx.current() || !slot.isConnected) return;
-    const r = (d.results || []).find((x) => x.backdrop_path && (x.media_type === 'movie' || x.media_type === 'tv'));
-    if (!r) { slot.remove(); return; }
-    const title = r.title || r.name || '', kind = r.media_type === 'movie' ? 'movie' : 'series';
-    const open = linkBtn('btn', N('home_details'), '#/title/' + r.media_type + '/' + r.id);
-    const el = hero({kicker: N('home_trending'), title, meta: [(r.release_date || r.first_air_date || '').slice(0, 4), r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '',
-               backdrop: IMG + SC.backdropSize(shellName) + r.backdrop_path,
-               actions: tv ? [] : [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})]});
+    const list = (d.results || []).filter((x) => x.backdrop_path && (x.media_type === 'movie' || x.media_type === 'tv')), r0 = list[0];
+    if (!r0) { slot.remove(); return; }
+    const titleOf = (r) => r.title || r.name || '', yearOf = (r) => (r.release_date || r.first_air_date || '').slice(0, 4);
+    const facts = (r) => ({kicker: N('home_trending'), title: titleOf(r), tmdb: [r.media_type, r.id], meta: [yearOf(r), r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '',
+      backdrop: IMG + SC.backdropSize(shellName) + r.backdrop_path});
+    let shown = r0;
+    // details, trailer (11.2: asked of TMDb / YouTube only when pressed), my list
+    const buttons = (r) => {
+      const title = titleOf(r), kind = r.media_type === 'movie' ? 'movie' : 'series';
+      const open = linkBtn('btn', N('home_details'), '#/title/' + r.media_type + '/' + r.id);
+      if (!tv) loadModule('trailer').then(() => { if (open.isConnected && shown === r) open.after(self.TNTrailer.button({type: r.media_type, id: r.id, title, original: r.original_title || r.original_name || '', year: yearOf(r)})); }).catch(() => {});
+      return [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})];
+    };
+    const own = facts(r0), el = hero(Object.assign({cine: cine ? 'home' : '', actions: tv ? [] : buttons(r0)}, own));
     el.classList.add('hero-home');
-    // 11.2: Trailer on the banner (asked of TMDb / YouTube only when pressed)
-    if (!tv && el.acts) loadModule('trailer').then(() => { if (el.isConnected) el.acts.insertBefore(self.TNTrailer.button({type: r.media_type, id: r.id, title, original: r.original_title || r.original_name || '', year: (r.release_date || r.first_air_date || '').slice(0, 4)}), el.acts.children[1] || null); }).catch(() => {});
-    slot.replaceChildren(el);
+    slot.replaceWith(el);
+    if (cine) {
+      cine.pin(el, own);
+      // the banner turns through the week's first titles (cinema.js: never under a pointer / focus, not on a TV or the lite look)
+      cine.billboard(el, list.slice(0, 6), (r) => { shown = r; el.set(facts(r)); el.acts.replaceChildren(...buttons(r)); });
+    }
     if (!tv) homeHero = null;
   }).catch(() => { if (slot.isConnected) slot.remove(); });
 }
@@ -2768,8 +2782,8 @@ async function pageTitle(arg, ctx) {
   const sk = skeleton(1, 'detail');
   let d;
   try {
-    d = await tmdb(`/${type}/${id}`, {append_to_response: 'videos,credits,recommendations,external_ids,' + (type === 'movie' ? 'release_dates' : 'content_ratings'),
-                                      include_video_language: `${cfg.lang},en,null`});
+    d = await tmdb(`/${type}/${id}`, {append_to_response: 'videos,credits,recommendations,external_ids,images,' + (type === 'movie' ? 'release_dates' : 'content_ratings'),
+                                      include_video_language: `${cfg.lang},en,null`, include_image_language: `${cfg.lang},en,null`});
   } catch (e) {
     if (!ctx.current()) return;
     // v8 (AUDIT S1#1): no TMDb key -> the key-less Cinemeta meta (TMDb id -> IMDb id through Wikidata), with episodes
@@ -2811,6 +2825,8 @@ async function pageTitle(arg, ctx) {
   // V10 U3: the Kav title page has no backdrop picture (no scrim, one large image less): poster + type (v10.css .vtitle)
   const h = hero({title, meta, text: d.overview || '', backdrop: d.backdrop_path && !V10 ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '', poster});
   if (V10) h.classList.add('vtitle');
+  // the cinema look: the picture fills the top of the page behind the title block (cinema.js), with the title's logo
+  if (V10 && window.TNCine) TNCine.title(h, {type, id, title, images: d.images, original: d.original_language}, d.backdrop_path ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '');
   const acts = h.acts;
   acts.id = 'acts';
   addGem(h, d.vote_average, d.vote_count);
@@ -2842,6 +2858,7 @@ async function pageTitle(arg, ctx) {
   // 23/12 (design pass): on the V10 title card the whole plot sits inside the card (beside the title block on a wide
   // screen, under it on a narrow one: v10.css), instead of under an empty half of the card
   if (d.overview) { const p = document.createElement('p'); p.className = 'plotfull'; p.dir = 'auto'; p.textContent = d.overview; (V10 ? h : view).append(p); }
+  if (V10 && window.TNCine) { const wb = h.querySelector('.w-box'); if (wb) h.append(wb); }      // "where to watch" reads after the plot
   view.append(iaBox);
   if (type === 'tv' && (d.seasons || []).length) {
     const sc = row(N('title_seasons'), {more: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'seasons', id})});
@@ -2955,7 +2972,9 @@ function drawCineTitle(type, id, m, head) {
   setTitle(title);
   const score = parseFloat(m.imdbRating) || 0;
   const genres = (m.genres || m.genre || []).slice(0, 2).map((g) => { try { const k = 'g_' + String(g).toLowerCase().replace(/[^a-z]/g, ''); const x = N(k); return x && x !== k ? x : g; } catch (e) { return g; } });
-  const h = hero({title, meta: [year, cineRuntime(m.runtime), m.certification || ''].concat(genres), text: m.description || '', backdrop: m.background || '', poster: m.poster || ''});
+  const cine = V10 && window.TNCine && httpsOnly(m.background || '');
+  const h = hero({title, meta: [year, cineRuntime(m.runtime), m.certification || ''].concat(genres), text: m.description || '', backdrop: cine ? '' : m.background || '', poster: m.poster || ''});
+  if (cine) { h.classList.add('vtitle'); TNCine.title(h, {type, id: ''}, m.background); }      // the cinema look here too (no TMDb logo without a key)
   addGem(h, score, 0);
   view.append(h);
   const acts = h.acts;
@@ -4652,7 +4671,11 @@ function move(dir) {
     }
   }
   const groupOf = (el) => { const g = el.closest(GROUP_SEL); return g && scope.contains(g) && g !== scope ? g : null; };
-  const g = groupOf(cur), cr = cur.getBoundingClientRect();
+  // the TV's Home banner stays on the screen while the rows scroll under it (cinema.css, sticky): for the arrows it is
+  // where it belongs, above the first row - or Up from any row would jump to its buttons over all the rows between
+  const ban = isTvShell() ? view.querySelector('.cine-hero.hero-home') : null, stuck = ban ? ban.getBoundingClientRect().top - ban.parentNode.getBoundingClientRect().top : 0;
+  const rectOf = (el) => { const r = el.getBoundingClientRect(); return stuck > 2 && ban.contains(el) && (r.width || r.height) ? {left: r.left, right: r.right, top: r.top - stuck, bottom: r.bottom - stuck, width: r.width, height: r.height} : r; };
+  const g = groupOf(cur), cr = rectOf(cur);
   const horiz = dir === 'left' || dir === 'right';
   // a control drawn over another one (the actions button on a user card, show / hide in a key field): Left / Right switch
   if (horiz) {
@@ -4698,8 +4721,8 @@ function move(dir) {
     if (el.contains(cur) || el.tabIndex < 0 || el.classList.contains('skip')) continue;
     const gg = groupOf(el);
     if (gg && (gg === g || (bars && (gg.id === 'rail' || gg.id === 'tabs')) || (isTvShell() && gg.classList.contains('toasts')))) continue;
-    if (gg && !gg.contains(cur)) { if (!buckets.has(gg)) { const r = gg.getBoundingClientRect(); buckets.set(gg, []); cands.push(gg); rects.push(r.width || r.height ? r : null); } buckets.get(gg).push(el); continue; }
-    const r = el.getBoundingClientRect();           // loose (or of a group around the current one): only near the screen
+    if (gg && !gg.contains(cur)) { if (!buckets.has(gg)) { const r = rectOf(gg); buckets.set(gg, []); cands.push(gg); rects.push(r.width || r.height ? r : null); } buckets.get(gg).push(el); continue; }
+    const r = rectOf(el);           // loose (or of a group around the current one): only near the screen
     if ((r.width || r.height) && r.bottom > -vh && r.top < 2 * vh) { cands.push(el); rects.push(r); }
   }
   // 7.1: Up from the centred Transfer box: the tile of the last row whose centre is nearest its centre

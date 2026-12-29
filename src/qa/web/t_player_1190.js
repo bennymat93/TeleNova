@@ -55,9 +55,9 @@ const SRC = fs.readFileSync(path.join(WEB, 'player.js'), 'utf8');
 
 // ---------------------------------------------------------------- 2. the auto-sync reader follows the link
 {
-  const i = SRC.indexOf('function autoSyncFor(x)');
+  const i = SRC.indexOf('function autoSyncFor(x');
   const body = SRC.slice(i, SRC.indexOf('s.autoSync = S.autoSync(v,', i));
-  ok(i > 0 && /const heard = async \(a, b, signal\) => \{[\s\S]*?const cx = aiCtx\(0\);/.test(body), 'the sound is read with the context of now');
+  ok(i > 0 && /const soundOf = async \(a, b, signal\) => \{[\s\S]*?const cx = aiCtx\(0\);/.test(body), 'the sound is read with the context of now');
   ok(/if \(reader && readFor !== cx\.src\) \{ try \{ reader\.close\(\); \}/.test(body) && /readFor = cx\.src; reader = await AF\.open\(cx\);/.test(body), 'another link: a new reader, the old one closed');
   ok(!/const cx = aiCtx\(0\);\s*let reader = null;/.test(body), 'no reader bound to the first link');
 }

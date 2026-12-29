@@ -432,6 +432,10 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
             }
             replyHandler(true, nil)
         case "npCues": nplayer?.showCues((body["text"] as? String) ?? "", style: (body["style"] as? [String: Any]) ?? [:]); replyHandler(true, nil)
+        case "npNext":                                   // 11.17.0: the small popup of the next episode
+            nplayer?.showNext(text: (body["text"] as? String) ?? "", name: (body["name"] as? String) ?? "",
+                              play: (body["play"] as? String) ?? "", close: (body["close"] as? String) ?? "")
+            replyHandler(true, nil)
         default: replyHandler(nil, "unknown op")
         }
     }
@@ -462,6 +466,9 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
             let p = NativePlayerView(frame: self.view.bounds, id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
             p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: media keys / AirPods next, previous, stop
+            p.onNext = { [weak self] play in             // 11.17.0: the popup's button / its x, for web/player.js
+                self?.webView.evaluateJavaScript("try{window.dispatchEvent(new CustomEvent('tn-nplayer-next',{detail:{play:" + (play ? "true" : "false") + "}}))}catch(e){}", completionHandler: nil)
+            }
             p.onBack = { [weak self] in
                 guard let self = self else { return }
                 self.nplayer = nil

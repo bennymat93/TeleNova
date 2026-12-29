@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """Shared helpers for the open-catalogue builder (Python 3.8). No keys, generic User-Agent, polite back-off."""
 import gzip
+import http.client as http_client   # (http is this module's own function)
 import io
 import json
+import os
 import sys
 import time
 import unicodedata
@@ -60,7 +62,7 @@ def http(url, data=None, headers=None, timeout=90, tries=6, ok404=False):
             wait = float(ra) if ra and ra.isdigit() else delay
             log('  http %s -> retry in %.0fs' % (e.code, wait))
             time.sleep(wait)
-        except (urllib.error.URLError, OSError) as e:
+        except (urllib.error.URLError, OSError, http_client.HTTPException, EOFError) as e:   # an answer cut in the middle too
             if i == tries - 1:
                 raise
             log('  net error %s -> retry in %.0fs' % (e, delay))
@@ -74,8 +76,10 @@ def get_json(url, **kw):
 
 
 def dump(obj, path):
-    with io.open(path, 'w', encoding='utf-8') as f:
+    tmp = path + '.tmp'                  # a run stopped in the middle of a write leaves the old file whole
+    with io.open(tmp, 'w', encoding='utf-8') as f:
         json.dump(obj, f, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+    os.replace(tmp, path)
 
 
 def load(path, default=None):

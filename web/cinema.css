@@ -1,0 +1,365 @@
+/* BN Stream - the cinema look (2026-12-29). Loaded by theme.js after v10.css, only with the V10 interface; the code is
+   cinema.js. What it is: the title's own wide picture behind the whole top of the page, its own logo, one type family with
+   real weights (Heebo), flat neutral planes with hairlines instead of gloss, and one accent used only where it means something.
+   Every rule starts with html:root:root:root:root[data-ui="v10"]: heavier than v10.css and the theme packs, no !important.
+   Rules without :not([data-theme-pack]) take their colours from the pack's names (--bg, --s1, --accent ...; --cb = --bg as r,g,b).
+   Old engines: no :has / :is / clamp / inset / aspect-ratio / flex gap; no blur on the lite look and on a TV. */
+@font-face{font-family:"BN Heebo";font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/Heebo-he.woff2) format("woff2");unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
+@font-face{font-family:"BN Heebo";font-style:normal;font-weight:100 900;font-display:swap;src:url(fonts/Heebo-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+/* ---------------------------------------------------------------- colour and type */
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]){--bn-font:"BN Heebo","BN Rubik",Rubik,"Noto Sans Hebrew",system-ui,sans-serif;
+  --bn-bg:#07080b;--bn-s1:#111318;--bn-s2:#1a1d23;--bn-s3:#282c34;--bn-line:#343943;--bn-line-strong:#7e848f;--bn-text:#f5f5f3;--bn-text2:#b9bdc5;--bn-text3:#949aa4;--bn-on-focus:#0a0b0e;--bn-focus:#ffffff;
+  --dp-hi:rgba(255,255,255,0);--dp-edge:rgba(255,255,255,.075);--dp-edge2:rgba(255,255,255,.14);--dp-face:none;--dp-gloss:none;--dp-gloss-q:none;--dp-acc:0 0 0 0 transparent;
+  --dp-in:inset 0 0 0 1px var(--dp-edge);--dp-glass:rgba(14,16,20,.72);--dp-glass-solid:rgba(14,16,20,.96);--dp-glow:0 0 0 0 transparent;--cb:7,8,11}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack])[data-theme="light"]{--bn-bg:#f6f5f2;--bn-s1:#ffffff;--bn-s2:#ebeae6;--bn-s3:#dcdad4;--bn-line:#d2d0ca;--bn-line-strong:#70757e;--bn-text:#14161b;--bn-text2:#454a54;--bn-text3:#565b66;--bn-on-focus:#ffffff;--bn-focus:#14161b;
+  --dp-edge:rgba(20,24,33,.09);--dp-edge2:rgba(20,24,33,.17);--dp-glass:rgba(255,255,255,.8);--dp-glass-solid:rgba(255,255,255,.97);--cb:246,245,242}
+@media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]){--bn-bg:#f6f5f2;--bn-s1:#ffffff;--bn-s2:#ebeae6;--bn-s3:#dcdad4;--bn-line:#d2d0ca;--bn-line-strong:#70757e;--bn-text:#14161b;--bn-text2:#454a54;--bn-text3:#565b66;--bn-on-focus:#ffffff;--bn-focus:#14161b;
+  --dp-edge:rgba(20,24,33,.09);--dp-edge2:rgba(20,24,33,.17);--dp-glass:rgba(255,255,255,.8);--dp-glass-solid:rgba(255,255,255,.97);--cb:246,245,242}}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) body{background-image:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-feature-settings:"kern"}
+html:root:root:root:root[data-ui="v10"] .hmeta,html:root:root:root:root[data-ui="v10"] .rate,html:root:root:root:root[data-ui="v10"] .card .s,html:root:root:root:root[data-ui="v10"] .pl-root .pl-time{font-variant-numeric:tabular-nums}
+html:root:root:root:root[data-ui="v10"] .ico{stroke-width:1.75}
+html:root:root:root:root[data-ui="v10"] .btn .ico,html:root:root:root:root[data-ui="v10"] .rail-i[aria-current="page"] .ico{stroke-width:2}
+
+/* ---------------------------------------------------------------- the picture layer (cinema.js art()) */
+html:root:root:root:root[data-ui="v10"] #cine{position:absolute;top:0;left:0;right:0;z-index:-1;overflow:hidden;pointer-events:none;height:calc(88vh / var(--uiz,1));min-height:480px;max-height:1500px;display:none;contain:strict}
+html:root:root:root:root[data-ui="v10"] #cine[data-mode]{display:block}
+html:root:root:root:root[data-ui="v10"].cine-off #cine,html:root:root:root:root[data-ui="v10"].nplay #cine,html:root:root:root:root[data-ui="v10"].immersive #cine,html:root:root:root:root[data-ui="v10"].pip #cine{display:none}
+/* nothing of the banner is painted or animated under an open player (a weak GPU draws the video alone) */
+html:root:root:root:root[data-ui="v10"].cine-off .cine-logo,html:root:root:root:root[data-ui="v10"].cine-off .cine-dots,html:root:root:root:root[data-ui="v10"].nplay .cine-logo,html:root:root:root:root[data-ui="v10"].immersive .cine-logo,html:root:root:root:root[data-ui="v10"].nplay .cine-dots,html:root:root:root:root[data-ui="v10"].immersive .cine-dots{visibility:hidden;-webkit-filter:none;filter:none}
+html:root:root:root:root[data-ui="v10"].cine-off .cine-dots i::before,html:root:root:root:root[data-ui="v10"].nplay .cine-dots i::before,html:root:root:root:root[data-ui="v10"].immersive .cine-dots i::before{animation:none!important}
+html:root:root:root:root[data-ui="v10"].cine-off .top,html:root:root:root:root[data-ui="v10"].nplay .top,html:root:root:root:root[data-ui="v10"].immersive .top{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html:root:root:root:root[data-ui="v10"] .cine-pic,html:root:root:root:root[data-ui="v10"] .cine-pic img,html:root:root:root:root[data-ui="v10"] .cine-side,html:root:root:root:root[data-ui="v10"] .cine-foot{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}
+html:root:root:root:root[data-ui="v10"] .cine-pic img{object-fit:cover;object-position:50% 22%;opacity:0;transition:opacity .8s linear}
+html:root:root:root:root[data-ui="v10"] .cine-pic img.on{opacity:1}
+html:root:root:root:root[data-ui="v10"].lite .cine-pic img,html:root:root:root:root[data-ui="v10"].reduce-motion .cine-pic img{transition:none}
+html:root:root:root:root[data-ui="v10"] #cine[data-mode="page"]{height:calc(64vh / var(--uiz,1))}
+html:root:root:root:root[data-ui="v10"] #cine[data-mode="page"] .cine-pic{opacity:.42}
+/* the scrims: eased steps (a two-stop gradient shows its edge on a dark picture) */
+html:root:root:root:root[data-ui="v10"] .cine-foot{background:linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.93) 9%,rgba(var(--cb),.76) 20%,rgba(var(--cb),.48) 34%,rgba(var(--cb),.2) 49%,rgba(var(--cb),.05) 62%,rgba(var(--cb),0) 72%),linear-gradient(to bottom,rgba(var(--cb),.62) 0,rgba(var(--cb),.3) 60px,rgba(var(--cb),0) 150px)}
+html:root:root:root:root[data-ui="v10"][dir="rtl"] .cine-side{background:linear-gradient(to left,rgba(var(--cb),.94) 0%,rgba(var(--cb),.86) 17%,rgba(var(--cb),.66) 33%,rgba(var(--cb),.36) 48%,rgba(var(--cb),.12) 61%,rgba(var(--cb),0) 72%)}
+html:root:root:root:root[data-ui="v10"][dir="ltr"] .cine-side{background:linear-gradient(to right,rgba(var(--cb),.94) 0%,rgba(var(--cb),.86) 17%,rgba(var(--cb),.66) 33%,rgba(var(--cb),.36) 48%,rgba(var(--cb),.12) 61%,rgba(var(--cb),0) 72%)}
+/* a phone: the picture is the top of the page, the text sits centred on its foot */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine{height:124vw;min-height:0;max-height:660px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="title"]{height:92vw;max-height:520px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="page"]{height:78vw;max-height:380px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-side{display:none}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-foot{background:linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.95) 12%,rgba(var(--cb),.78) 27%,rgba(var(--cb),.48) 42%,rgba(var(--cb),.18) 58%,rgba(var(--cb),0) 74%),linear-gradient(to bottom,rgba(var(--cb),.6) 0,rgba(var(--cb),0) 110px)}
+/* real artwork is often bright or busy where the logo and the facts stand: a soft shade right behind them */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="title"] .cine-foot{background:radial-gradient(72% 40% at 50% 45%,rgba(var(--cb),.62) 0%,rgba(var(--cb),.46) 45%,rgba(var(--cb),0) 100%),linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.95) 12%,rgba(var(--cb),.82) 27%,rgba(var(--cb),.6) 42%,rgba(var(--cb),.3) 58%,rgba(var(--cb),0) 78%),linear-gradient(to bottom,rgba(var(--cb),.6) 0,rgba(var(--cb),0) 110px)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="home"] .cine-foot{background:radial-gradient(72% 30% at 50% 56%,rgba(var(--cb),.5) 0%,rgba(var(--cb),.36) 45%,rgba(var(--cb),0) 100%),linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.95) 12%,rgba(var(--cb),.82) 27%,rgba(var(--cb),.6) 42%,rgba(var(--cb),.3) 58%,rgba(var(--cb),0) 78%),linear-gradient(to bottom,rgba(var(--cb),.6) 0,rgba(var(--cb),0) 110px)}
+@media (orientation:landscape){html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine{height:92vh;max-height:none}html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-side{display:block}}
+/* an upright tablet */
+@media (max-aspect-ratio:1/1){html:root:root:root:root[data-ui="v10"][data-shell="tablet"] #cine[data-mode="home"],html:root:root:root:root[data-ui="v10"][data-shell="tablet"] #cine[data-mode="title"]{height:86vw;min-height:0}}
+
+/* ---------------------------------------------------------------- the menu and the top bar float over the picture */
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]):not([data-shell="phone"]) .rail,html:root:root:root:root[data-ui="v10"][data-cine]:not([data-shell="tv"]):not([data-shell="phone"]) .rail{background:transparent;box-shadow:none;border-color:transparent}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]):not([data-shell="phone"]).cine-scrolled .rail{background:rgba(var(--cb),.9)}
+html:root:root:root:root[data-ui="v10"].cine-scrolled[data-cine][data-theme-pack]:not([data-shell="tv"]):not([data-shell="phone"]) .rail{background:rgba(var(--cb),.92)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .brand span,html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .rail-brand span{border-bottom:0;padding-bottom:0;font-weight:800;letter-spacing:-.01em}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .rail-i{font-weight:500}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .rail-i[aria-current="page"]{--plate:transparent;--ink:var(--text);font-weight:700}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .rail-i[aria-current="page"]:not(:focus) .ico{color:var(--accent-text)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .rail-i:hover:not(:focus){background-color:rgba(127,130,140,.14)}
+html:root:root:root:root[data-ui="v10"] .top{background:transparent;border-bottom-color:transparent;box-shadow:none;transition:background-color .2s linear}
+html:root:root:root:root[data-ui="v10"].cine-scrolled .top{background:rgba(var(--cb),.95)}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  html:root:root:root:root[data-ui="v10"].cine-scrolled:not(.lite):not([data-shell="tv"]) .top{background:rgba(var(--cb),.74);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .top .search input{border-color:transparent;background-color:rgba(130,136,148,.2);box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .top .search input:focus{background-color:var(--s1);border-color:var(--focus)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .top .ais-mbtn{border-color:transparent;background-color:rgba(130,136,148,.2)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .tabs{box-shadow:0 -1px 0 var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack])[data-shell="phone"] .tab[aria-current="page"] .ico{background:none;color:var(--accent-text)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack])[data-shell="phone"] .tab .ico{padding:0}
+
+/* ---------------------------------------------------------------- the banner (Home, title page) */
+html:root:root:root:root[data-ui="v10"] .hero.cine-hero{background:none;overflow:visible;box-shadow:none;border:0;border-radius:0}
+html:root:root:root:root[data-ui="v10"] .hero.cine-hero::after{display:none}
+html:root:root:root:root[data-ui="v10"] .cine-hero .hero-in{color:var(--text);width:100%}
+html:root:root:root:root[data-ui="v10"] .cine-hero .hero-txt{max-width:620px;width:100%}
+html:root:root:root:root[data-ui="v10"] .cine-hero .kicker{color:var(--text2);font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;margin-bottom:10px}
+html:root:root:root:root[data-ui="v10"] .cine-hero .kicker::before{content:"";display:inline-block;width:18px;height:3px;margin-inline-end:10px;border-radius:2px;background:var(--accent);vertical-align:.24em}
+html:root:root:root:root[data-ui="v10"] .cine-hero .hero-t{font-size:60px;line-height:1.04;font-weight:800;letter-spacing:-.022em;margin:0 0 14px;padding-bottom:.06em;text-wrap:balance}
+html:root:root:root:root[data-ui="v10"] .cine-hero .hmeta{align-items:center;color:var(--text);font-size:15px;font-weight:500}
+html:root:root:root:root[data-ui="v10"] .cine-hero .hmeta bdi+bdi{margin:0;padding:0;border:0}
+html:root:root:root:root[data-ui="v10"] .cine-hero .hmeta bdi+bdi::before{content:"";display:inline-block;width:3px;height:3px;margin:0 11px;border-radius:50%;background:currentColor;opacity:.55;vertical-align:middle}
+html:root:root:root:root[data-ui="v10"] .cine-hero .plot{color:var(--text2);font-size:16px;line-height:1.55;margin-top:12px;max-width:54ch}
+html:root:root:root:root[data-ui="v10"] .cine-hero .actions{margin-top:22px}
+html:root:root:root:root[data-ui="v10"] .cine-hero .vkav{width:320px;max-width:100%;height:4px;margin-top:18px;background:rgba(130,136,148,.42)}
+html:root:root:root:root[data-ui="v10"] .cine-logo{display:block;width:auto;height:auto;max-width:420px;max-height:136px;margin:0 0 18px;object-fit:contain}
+html:root:root:root:root[data-ui="v10"][dir="rtl"] .cine-logo{object-position:100% 100%}html:root:root:root:root[data-ui="v10"][dir="ltr"] .cine-logo{object-position:0 100%}
+html:root:root:root:root[data-ui="v10"] .cine-logo[data-r="wide"]{max-width:500px;max-height:112px}
+html:root:root:root:root[data-ui="v10"] .cine-logo[data-r="tall"]{max-width:250px;max-height:210px}
+html:root:root:root:root[data-ui="v10"] .cine-logo.inv{-webkit-filter:brightness(0) invert(1);filter:brightness(0) invert(1)}
+html:root:root:root:root[data-ui="v10"] .cine-logo.dim{-webkit-filter:drop-shadow(0 0 1px rgba(255,255,255,.7));filter:drop-shadow(0 0 1px rgba(255,255,255,.7))}
+html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo{-webkit-filter:drop-shadow(0 0 1px rgba(20,22,28,.9));filter:drop-shadow(0 0 1px rgba(20,22,28,.9))}
+html:root:root:root:root[data-ui="v10"][data-theme="light"] .hero.cine-hero .hero-t{text-shadow:none}
+@media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .hero.cine-hero .hero-t{text-shadow:none}}
+html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo.inv{-webkit-filter:none;filter:none}
+html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-logo.pale{-webkit-filter:brightness(0);filter:brightness(0)}
+@media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo{-webkit-filter:drop-shadow(0 0 1px rgba(20,22,28,.9));filter:drop-shadow(0 0 1px rgba(20,22,28,.9))}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.inv{-webkit-filter:none;filter:none}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-logo.pale{-webkit-filter:brightness(0);filter:brightness(0)}}
+/* the text title stays for screen readers; with a logo in another language it stays visible as a small line */
+html:root:root:root:root[data-ui="v10"] .has-logo:not(.logo-alt) .hero-t{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html:root:root:root:root[data-ui="v10"] .has-logo.logo-alt .hero-t{font-size:22px;font-weight:700;letter-spacing:-.005em;line-height:1.25;margin-bottom:10px}
+/* Home */
+html:root:root:root:root[data-ui="v10"] .hero.cine-hero.hero-home{height:calc(72vh / var(--uiz,1) - var(--top-h));min-height:400px;max-height:860px;margin:0;padding:0 0 26px;align-items:flex-end}
+html:root:root:root:root[data-ui="v10"] .hero.cine-hero.hero-home.plain{height:auto;min-height:0;padding-top:28px}
+html:root:root:root:root[data-ui="v10"] .skelhero.hero-home{height:calc(72vh / var(--uiz,1) - var(--top-h));background:none;animation:none}
+@media (max-aspect-ratio:1/1){html:root:root:root:root[data-ui="v10"][data-shell="tablet"] .hero.cine-hero.hero-home{height:62vw;min-height:380px}}
+@media (min-width:1700px){html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .cine-hero .hero-t{font-size:76px}html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .cine-hero .hero-txt{max-width:760px}html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .cine-hero .plot{font-size:18px}html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .cine-logo{max-width:560px;max-height:190px}}
+@media (max-height:620px){html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .hero.cine-hero.hero-home{min-height:0;height:calc(78vh / var(--uiz,1) - var(--top-h))}html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .cine-hero .hero-t{font-size:38px}html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .hero-home .plot{display:none}}
+/* which of the week's titles: thin bars; the current one fills while it stays */
+html:root:root:root:root[data-ui="v10"] .cine-dots{display:flex;margin-top:20px}
+html:root:root:root:root[data-ui="v10"] .cine-dots button{flex:none;width:34px;height:28px;margin:0;margin-inline-end:6px;padding:12px 0;border:0;background:none;cursor:pointer;border-radius:4px}
+html:root:root:root:root[data-ui="v10"] .cine-dots i{display:block;width:100%;height:3px;border-radius:2px;background:rgba(140,146,158,.45);overflow:hidden;position:relative}
+html:root:root:root:root[data-ui="v10"] .cine-dots button:hover i{background:rgba(160,166,178,.8)}
+html:root:root:root:root[data-ui="v10"] .cine-dots button[aria-current="true"] i{background:var(--text)}
+html:root:root:root:root[data-ui="v10"] .cine-dots.run button[aria-current="true"] i{background:rgba(140,146,158,.45)}
+html:root:root:root:root[data-ui="v10"] .cine-dots.run button[aria-current="true"] i::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:var(--text);transform:scaleX(0);animation:cineRun 9s linear forwards}
+html:root:root:root:root[data-ui="v10"][dir="rtl"] .cine-dots i::before{transform-origin:100% 50%}html:root:root:root:root[data-ui="v10"][dir="ltr"] .cine-dots i::before{transform-origin:0 50%}
+@keyframes cineRun{to{transform:scaleX(1)}}
+/* the title page: no box; the text block stands on the picture, the plot under it at a readable width */
+html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-end;min-height:calc(62vh / var(--uiz,1) - var(--top-h) - 60px);height:auto;margin:0;padding:0 0 12px;background:none;box-shadow:none;border-radius:0}
+/* no wide picture for this title: the poster's own colour lights the banner instead (app.js ambient()) */
+html:root:root:root:root[data-ui="v10"]:not(.lite)[dir="rtl"]:not([data-cine]) .hero.vtitle.cine-title.amb{background-image:radial-gradient(90% 130% at 100% 0,rgba(var(--amb-rgb),.42),rgba(var(--amb-rgb),0) 68%)}
+html:root:root:root:root[data-ui="v10"]:not(.lite)[dir="ltr"]:not([data-cine]) .hero.vtitle.cine-title.amb{background-image:radial-gradient(90% 130% at 0 0,rgba(var(--amb-rgb),.42),rgba(var(--amb-rgb),0) 68%)}
+html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title>.hero-in{width:100%;max-width:none;flex:none;align-items:flex-end}
+html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title>.plotfull{flex:none;width:auto;max-width:66ch;min-width:0;margin:18px 0 0;padding:0;border:0;color:var(--text2);font-size:17px;line-height:1.65;align-self:auto}
+html:root:root:root:root[data-ui="v10"] .vtitle.cine-title .hero-poster{display:none}
+html:root:root:root:root[data-ui="v10"] .vtitle.cine-title .hero-txt{max-width:760px}
+html:root:root:root:root[data-ui="v10"] .vtitle.cine-title .hero-acts{margin-top:16px;margin-bottom:0}
+html:root:root:root:root[data-ui="v10"] .vtitle.cine-title .btn.ghost:not(:focus){background-color:rgba(130,136,148,.28)}
+html:root:root:root:root[data-ui="v10"] .vtitle .w-box{background:none;box-shadow:none;border:0;border-top:1px solid var(--dp-edge2);border-radius:0;padding:12px 0 0;margin-top:18px;max-width:60ch}
+/* the page's name is already in the banner */
+html:root:root:root:root[data-ui="v10"][data-cine="title"]:not([data-shell="phone"]) .pagehead h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* phone */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.cine-hero.hero-home{height:calc(124vw - var(--top-h) - 26px);min-height:0;max-height:calc(660px - var(--top-h));padding-bottom:12px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.cine-hero.hero-home.plain{height:auto}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .skelhero.hero-home{height:calc(124vw - var(--top-h) - 26px);max-height:calc(660px - var(--top-h))}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-in{justify-content:center}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-txt{max-width:520px;text-align:center}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-t{font-size:38px;text-align:center;margin-bottom:10px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .kicker{font-size:13px;margin-bottom:8px;color:var(--text)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .kicker::before{display:none}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hmeta{justify-content:center;font-size:13.5px;color:var(--text)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .actions{justify-content:center;flex-wrap:wrap;margin-top:16px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo{max-width:70vw;max-height:112px;margin:0 auto 12px;object-position:50% 100%}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo[data-r="tall"]{max-width:46vw;max-height:140px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .has-logo.logo-alt .hero-t{font-size:18px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots{justify-content:center;margin-top:10px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots button{margin:0}
+/* a finger: the whole control is a full touch size, the line in it stays thin */
+html:root:root:root:root[data-ui="v10"]:not([data-input="pointer"]) .cine-dots button,html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots button{width:44px;min-width:var(--ctl);height:44px;min-height:var(--ctl);margin-inline-end:0;padding:0 8px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.vtitle.cine-title{min-height:calc(92vw - var(--top-h) - 10px)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.vtitle.cine-title>.plotfull{font-size:15.5px;line-height:1.6;margin-top:14px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .vtitle .w-box{text-align:start}
+
+/* TV: the banner stays in place above the rows and shows the focused title; its picture fills the end side and melts into the page */
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .hero-txt{max-width:47rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .hero-t{font-size:4.5rem;margin-bottom:1rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .kicker{font-size:1.5rem;margin-bottom:.75rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .kicker::before{width:1.75rem;height:.25rem;margin-inline-end:.875rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .hmeta{font-size:1.625rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .hmeta bdi+bdi::before{width:.3rem;height:.3rem;margin:0 .9rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .plot{font-size:1.625rem;line-height:1.5;margin-top:1rem;-webkit-line-clamp:3}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .actions{margin-top:1.5rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-hero .vkav{width:28rem;height:.375rem;margin-top:1.25rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-logo{max-width:34rem;max-height:10rem;margin-bottom:1.25rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-logo[data-r="wide"]{max-width:38rem;max-height:8rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cine-logo[data-r="tall"]{max-width:18rem;max-height:13rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .has-logo.logo-alt .hero-t{font-size:2rem;margin-bottom:.75rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-home{position:-webkit-sticky;position:sticky;top:0;z-index:3;height:47vh;min-height:0;max-height:none;padding-top:3.375rem;padding-bottom:1rem;background:var(--bg)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-home.plain{height:47vh}
+html:root:root:root:root[data-ui="v10"][dir="rtl"][data-shell="tv"] .hero.cine-hero.hero-home{margin:-3.375rem -2rem 0 calc(-1 * var(--gutter));padding-left:var(--gutter);padding-right:2rem}
+html:root:root:root:root[data-ui="v10"][dir="ltr"][data-shell="tv"] .hero.cine-hero.hero-home{margin:-3.375rem calc(-1 * var(--gutter)) 0 -2rem;padding-left:2rem;padding-right:var(--gutter)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .skelhero.hero-home{height:47vh}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero-home .cine-pic{top:0;bottom:0;width:78%;height:100%;overflow:hidden}
+html:root:root:root:root[data-ui="v10"][dir="rtl"][data-shell="tv"] .hero-home .cine-pic{right:auto;left:0}
+html:root:root:root:root[data-ui="v10"][dir="ltr"][data-shell="tv"] .hero-home .cine-pic{left:auto;right:0}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-home::after{display:block;content:"";position:absolute;top:0;bottom:0;width:78%;height:auto;pointer-events:none}
+html:root:root:root:root[data-ui="v10"][dir="rtl"][data-shell="tv"] .hero.cine-hero.hero-home::after{right:auto;left:0;background:linear-gradient(to left,rgba(var(--cb),1) 0%,rgba(var(--cb),.92) 12%,rgba(var(--cb),.7) 26%,rgba(var(--cb),.38) 42%,rgba(var(--cb),.12) 58%,rgba(var(--cb),0) 72%),linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.8) 10%,rgba(var(--cb),.36) 26%,rgba(var(--cb),0) 44%)}
+html:root:root:root:root[data-ui="v10"][dir="ltr"][data-shell="tv"] .hero.cine-hero.hero-home::after{left:auto;right:0;background:linear-gradient(to right,rgba(var(--cb),1) 0%,rgba(var(--cb),.92) 12%,rgba(var(--cb),.7) 26%,rgba(var(--cb),.38) 42%,rgba(var(--cb),.12) 58%,rgba(var(--cb),0) 72%),linear-gradient(to top,rgba(var(--cb),1) 0%,rgba(var(--cb),.8) 10%,rgba(var(--cb),.36) 26%,rgba(var(--cb),0) 44%)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-home.following .actions,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-home.following .vkav{visibility:hidden}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"].cine-pinned{scroll-padding-top:calc(47vh + 5rem)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .v10home .vpeek{display:none}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.vtitle.cine-title{min-height:58vh;padding-bottom:1rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.vtitle.cine-title>.hero-in{max-width:none}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.vtitle.cine-title>.plotfull{font-size:1.75rem;margin-top:1.25rem;max-width:62rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .vtitle.cine-title .hero-txt{max-width:62rem}
+
+/* ---------------------------------------------------------------- buttons, chips: flat, exact */
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .btn{font-weight:700;letter-spacing:0;text-shadow:none}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .btn:not(.ghost):not(.quiet){text-shadow:none;box-shadow:none}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .btn{border-radius:8px}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .btn.iconbtn,html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .actions .moreacts{border-radius:50%}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .btn.ghost{font-weight:600;box-shadow:none}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .cine-hero .btn.ghost{--plate:rgba(130,136,148,.28);background-color:var(--plate);box-shadow:none;color:var(--ink)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .cine-hero .btn.ghost:focus{background-color:var(--focus);color:var(--v-on-focus)}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-theme-pack]) .cine-hero .btn.ghost:focus:not(:focus-visible){background-color:var(--plate);color:var(--ink)}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-screen~="car"]) .hero-home .actions .btn{min-height:46px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .hero-home .actions .btn{padding-left:22px;padding-right:22px;font-size:16px}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .chip{font-weight:500;box-shadow:none}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip{border-radius:999px}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .chip.on,html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .chip[aria-pressed="true"]{--plate:var(--text);--ink:var(--bg);font-weight:600;box-shadow:none}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip.on:focus:not(:focus-visible),html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip[aria-pressed="true"]:focus:not(:focus-visible){box-shadow:none}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .vtime-tray{background:none;box-shadow:none}
+
+/* ---------------------------------------------------------------- rows and cards */
+html:root:root:root:root[data-ui="v10"] .rowh{padding-bottom:0;background-image:none}
+html:root:root:root:root[data-ui="v10"] .rowh .rowt::before{display:none}
+html:root:root:root:root[data-ui="v10"] .rowh .rowt{font-weight:700;letter-spacing:-.01em}
+html:root:root:root:root[data-ui="v10"] .setgroup>h2{background-image:none}
+html:root:root:root:root[data-ui="v10"] .setgroup>h2::before{display:none}
+html:root:root:root:root[data-ui="v10"] .card .img:not(.noimg)::before,html:root:root:root:root[data-ui="v10"] .card:not(.land) .img::after{content:none}
+html:root:root:root:root[data-ui="v10"] .card .img{box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"]:not(.lite) .card .img:not(.noimg){box-shadow:0 .375rem 1rem -.25rem rgba(0,0,0,.45),inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"] .card .t{font-weight:600;margin-top:10px}
+html:root:root:root:root[data-ui="v10"] .card .rate{top:8px;border:0;border-radius:5px;padding:3px 6px;background:rgba(8,9,12,.78);box-shadow:none;color:#fff;font-size:11.5px;font-weight:700;line-height:1.2}
+@media (hover:hover) and (pointer:fine){
+  html:root:root:root:root[data-ui="v10"][data-input="pointer"]:not(.lite) .card:hover .img,html:root:root:root:root[data-ui="v10"][data-input="pointer"]:not(.lite):not(.reduce-motion) .row>.card:hover .img,html:root:root:root:root[data-ui="v10"][data-input="pointer"]:not(.lite):not(.reduce-motion) .grid>.card:hover .img{-webkit-transform:scale(1.045);transform:scale(1.045);box-shadow:0 14px 34px rgba(0,0,0,.5),inset 0 0 0 1px var(--dp-edge2)}
+}
+html:root:root:root:root[data-ui="v10"].reduce-motion .card:hover .img{-webkit-transform:none;transform:none}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .row{padding-top:10px;padding-bottom:16px}
+/* progress: a rounded line inside the picture */
+html:root:root:root:root[data-ui="v10"] .card .img>.prog,html:root:root:root:root[data-ui="v10"] .himg>.prog{left:8px;right:8px;bottom:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.34)}
+html:root:root:root:root[data-ui="v10"] .card.land .img::after{opacity:1;background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0) 40%)}
+/* weekly lists: the place in the list, beside the poster */
+html:root:root:root:root[data-ui="v10"] .row.ranked>.card[data-rank]{flex-basis:calc(var(--card-w) + 74px);width:calc(var(--card-w) + 74px);padding-inline-start:74px}
+html:root:root:root:root[data-ui="v10"] .row.ranked>.card[data-rank="10"]{flex-basis:calc(var(--card-w) + 118px);width:calc(var(--card-w) + 118px);padding-inline-start:118px}
+html:root:root:root:root[data-ui="v10"] .card[data-rank]::before{content:attr(data-rank);position:absolute;top:calc(var(--card-w) * 1.5);width:auto;height:0;line-height:0;margin-top:-52px;font-size:172px;font-weight:800;letter-spacing:-.09em;font-variant-numeric:lining-nums;color:var(--bg);-webkit-text-stroke:3px rgba(150,156,168,.75);pointer-events:none;direction:ltr;transition:color .2s linear}
+html:root:root:root:root[data-ui="v10"][dir="rtl"] .card[data-rank]::before{right:4px}html:root:root:root:root[data-ui="v10"][dir="ltr"] .card[data-rank]::before{left:-2px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .row.ranked>.card[data-rank]{flex-basis:176px;width:176px;max-width:none;padding-inline-start:54px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .row.ranked>.card[data-rank="10"]{flex-basis:204px;width:204px;padding-inline-start:82px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .card[data-rank]::before{top:183px;margin-top:-38px;font-size:122px;-webkit-text-stroke-width:2px}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .row.ranked>.card[data-rank]{flex-basis:calc(var(--card-w) + 6.5rem);width:calc(var(--card-w) + 6.5rem);padding-inline-start:6.5rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .row.ranked>.card[data-rank="10"]{flex-basis:calc(var(--card-w) + 10rem);width:calc(var(--card-w) + 10rem);padding-inline-start:10rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .card[data-rank]::before{margin-top:-4.5rem;font-size:15rem;-webkit-text-stroke-width:.2rem}
+html:root:root:root:root[data-ui="v10"] .card[data-rank]:hover::before,html:root:root:root:root[data-ui="v10"] .card[data-rank]:focus::before{-webkit-text-stroke-color:var(--text)}
+/* channel logos */
+html:root:root:root:root[data-ui="v10"] .card.logo .img:not(.noimg){background-color:#1b1e25}
+html:root:root:root:root[data-ui="v10"] .card.logo .img[data-plate]{background-size:contain}
+
+/* ---------------------------------------------------------------- the rating: a thin ring and a number, in the meta line's size */
+html:root:root:root:root[data-ui="v10"] .cine-hero .gemrow{margin:14px 0 0}
+html:root:root:root:root[data-ui="v10"] .gem{flex-direction:row;align-items:center}
+html:root:root:root:root[data-ui="v10"] .gem svg{width:44px;height:44px;-webkit-filter:none;filter:none}
+html:root:root:root:root[data-ui="v10"] .gem .gem-face,html:root:root:root:root[data-ui="v10"] .gem .gem-orbit,html:root:root:root:root[data-ui="v10"] .gem .gem-spec{display:none}
+html:root:root:root:root[data-ui="v10"] .gem .gem-bezel{fill:rgba(var(--cb),.55)}
+html:root:root:root:root[data-ui="v10"] .gem .gem-track{stroke:rgba(140,146,158,.32);stroke-width:6}
+html:root:root:root:root[data-ui="v10"] .gem .gem-arc{stroke-width:6}
+html:root:root:root:root[data-ui="v10"] .gem .gem-n{fill:var(--text);stroke:none;font-size:34px;font-weight:700}
+html:root:root:root:root[data-ui="v10"] .gem .gem-v{margin-inline-start:10px;color:var(--text2);font-size:14px;font-weight:500}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .gem svg{width:4.25rem;height:4.25rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"] .gem .gem-v{font-size:1.5rem;margin-inline-start:1rem}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .gemrow{display:flex;justify-content:center}
+
+/* ---------------------------------------------------------------- lists, panels, settings: hairlines, no boxes in boxes */
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .setlist,html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .panel{box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .tile{box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .tile .ic{background:none;box-shadow:none}
+html:root:root:root:root[data-ui="v10"] .cat-ep{padding-top:16px;padding-bottom:16px;border-radius:0;box-shadow:none}
+@media (min-width:821px){html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) .cat-ep{grid-template-columns:240px 1fr;gap:20px}}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .cat-ep{grid-template-columns:18rem 1fr;gap:2rem;border-radius:var(--dp-r)}
+html:root:root:root:root[data-ui="v10"] .cat-ep p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-width:78ch;line-height:1.55;color:var(--text2);opacity:1}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .osk{box-shadow:0 -1px 0 var(--dp-edge2)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .card .rate{font-size:1.25rem;padding:.25rem .5rem;border-radius:.4rem;top:.6rem}
+html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title>.w-box{flex:none;width:100%;margin-top:22px}
+html:root:root:root:root[data-ui="v10"] .vtitle.cine-title .hero-acts .btn[data-autofocus]{min-width:132px;justify-content:center;font-size:16px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-screen~="car"]) .vtitle.cine-title .hero-acts .btn:not(.iconbtn):not(.moreacts){min-height:46px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .vtitle.cine-title .hero-acts .btn:not(.iconbtn):not(.moreacts){padding-left:20px;padding-right:20px;font-size:15.5px}
+/* TV: the ring of a numbered card goes round the poster alone, the number stands free beside it */
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .row.ranked>.card[data-rank]:focus{outline-color:transparent;background:none;box-shadow:none}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .row.ranked>.card[data-rank]:focus .img{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .vtitle.cine-title .hero-acts .btn[data-autofocus]{font-size:var(--bn-fs-body)}
+
+/* ---------------------------------------------------------------- menus: icon and name on one low line (More, Movies, Series, Search) */
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .menu:not(.mainmenu):not(.compact){grid-template-columns:repeat(auto-fill,minmax(208px,1fr));grid-gap:10px;gap:10px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .menu:not(.mainmenu):not(.compact)>.tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-column-gap:14px;column-gap:14px;align-items:center;justify-content:start;min-height:56px;padding:10px 16px;text-align:start}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .menu:not(.mainmenu):not(.compact)>.tile .ic{grid-row:1 / span 2;width:26px;height:26px;margin:0}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .menu:not(.mainmenu):not(.compact)>.tile .ic .ico{width:24px;height:24px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .menu:not(.mainmenu):not(.compact)>.tile b{align-self:end;font-size:15px;line-height:1.25}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .menu:not(.mainmenu):not(.compact)>.tile b:last-child{grid-row:1 / span 2;align-self:center}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .menu:not(.mainmenu):not(.compact)>.tile small{align-self:start;max-width:100%;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .menu:not(.mainmenu):not(.compact){grid-template-columns:repeat(auto-fill,minmax(21rem,1fr));grid-gap:1.25rem;gap:1.25rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .menu:not(.mainmenu):not(.compact)>.tile{min-height:5.5rem;padding:1rem 1.5rem;grid-column-gap:1.25rem;column-gap:1.25rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .menu:not(.mainmenu):not(.compact)>.tile .ic{width:2.5rem;height:2.5rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .menu:not(.mainmenu):not(.compact)>.tile .ic .ico{width:2.25rem;height:2.25rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .menu:not(.mainmenu):not(.compact)>.tile b{font-size:1.625rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .menu:not(.mainmenu):not(.compact)>.tile small{font-size:1.375rem}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .menuh{color:var(--text2);font-size:15px;font-weight:600;letter-spacing:0;text-transform:none}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack])[data-shell="tv"] .menuh{font-size:1.625rem}
+html:root:root:root:root[data-ui="v10"] .hub-tiles{grid-template-columns:repeat(auto-fill,minmax(208px,1fr));grid-gap:10px;gap:10px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hub-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles{grid-template-columns:repeat(auto-fill,minmax(21rem,1fr));grid-gap:1.25rem;gap:1.25rem}
+html:root:root:root:root[data-ui="v10"] .hub-tiles>.card{flex-direction:row;align-items:center;min-height:60px;padding:8px 14px;border-radius:var(--dp-r);background:var(--s1);box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"] .hub-tiles>.card:hover{background:var(--s2)}
+html:root:root:root:root[data-ui="v10"] .hub-tiles>.card .img{flex:none;width:42px;height:42px;padding:0;background-color:transparent;background-size:contain;box-shadow:none;border-radius:8px}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"]:not(.lite):not(.reduce-motion) .hub-tiles.grid>.card:hover .img{-webkit-transform:none;transform:none;box-shadow:none}
+html:root:root:root:root[data-ui="v10"] .hub-tiles>.card .t{flex:1;min-width:0;margin:0;margin-inline-start:12px;font-size:15px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hub-tiles>.card .t{font-size:14px}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card{min-height:5.5rem;padding:.75rem 1.25rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card .img,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card:focus .img{width:3.75rem;height:3.75rem;box-shadow:none}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card .t{font-size:1.625rem;margin-inline-start:1.25rem}
+/* settings: the sections are a list beside the page, not a column of pills */
+/* the light look: the picture is lighter altogether, so dark text reads on every part of it */
+html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-pic{opacity:.72}html:root:root:root:root[data-ui="v10"][data-theme="light"] #cine[data-mode="page"] .cine-pic{opacity:.3}
+@media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-pic{opacity:.72}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) #cine[data-mode="page"] .cine-pic{opacity:.3}}
+html:root:root:root:root[data-ui="v10"] .xferrow{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .xferrow .tile{min-height:5.5rem;padding:1rem 1.5rem}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .xferrow{grid-template-columns:minmax(0,1fr)}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .xferrow .tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-column-gap:14px;column-gap:14px;justify-content:start;text-align:start;min-height:56px;padding:10px 16px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]):not([data-shell="tablet"]) .xferrow .tile .ic{grid-row:1 / span 2;width:26px;height:26px;margin:0}
+/* phone Home: the heart alone (its name stays for screen readers), so the two words fit one line each */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home .actions .favbtn{flex:none;width:48px;min-width:48px;padding:0;justify-content:center}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home .actions .favlabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home .actions .favbtn .ico{margin:0}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home .actions{flex-wrap:nowrap}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home .actions .btn:not(.favbtn){flex:1 1 0}
+
+/* a theme pack paints a coloured light on the page: not under a picture (it showed as a seam at the picture's edge) */
+html:root:root:root:root[data-ui="v10"][data-theme-pack][data-cine] body,html:root:root:root:root[data-ui="v10"][data-theme-pack].cine-pinned body{background-image:none}
+html:root:root:root:root[data-ui="v10"][data-theme-pack][data-shell="tv"].cine-pinned:not(.rail-open) .rail,html:root:root:root:root[data-ui="v10"][data-theme-pack][data-shell="tv"][data-cine]:not(.rail-open) .rail{background:transparent;box-shadow:none;border-color:transparent}
+
+/* ---------------------------------------------------------------- the player: the picture to the edges, a thin line, one white key */
+/* the two bars keep the gradients of v10.css, stop for stop: with black ones of four stops the Android 15 emulator (phone
+   and tablet) hung the moment a video started (CI, android/ci/smoke.py, compared group by group on 29/12) */
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) .pl-root .pl-top{padding-bottom:44px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root:not(.pl-embed-basic) .pl-bottom{left:0;right:0;bottom:0;padding:72px 32px 18px;border-radius:0;box-shadow:none;background:linear-gradient(to top,rgba(8,11,18,.9),rgba(8,11,18,.72) 72%,rgba(8,11,18,0));-webkit-backdrop-filter:none;backdrop-filter:none}
+html:root:root:root:root[data-ui="v10"].fit-safe:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root:not(.pl-embed-basic) .pl-bottom{padding-left:calc(32px + var(--fit-l));padding-right:calc(32px + var(--fit-r));padding-bottom:calc(18px + var(--fit-b))}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-top{padding-left:24px;padding-right:24px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-titles b{font-size:19px;font-weight:700}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-seek::before,html:root:root:root:root[data-ui="v10"] .pl-root .pl-buf,html:root:root:root:root[data-ui="v10"] .pl-root .pl-pos{top:12px;height:4px;border-radius:2px;transition:height .12s linear,top .12s linear}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-seek::before{background:rgba(255,255,255,.26)}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-buf{background:rgba(255,255,255,.34)}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-pos{box-shadow:none}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-knob{top:7px;width:14px;height:14px;margin-left:-7px;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"] .pl-root .pl-seek:hover::before,html:root:root:root:root[data-ui="v10"][data-input="pointer"] .pl-root .pl-seek:hover .pl-buf,html:root:root:root:root[data-ui="v10"][data-input="pointer"] .pl-root .pl-seek:hover .pl-pos,
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-seek.pl-drag::before,html:root:root:root:root[data-ui="v10"] .pl-root .pl-seek.pl-drag .pl-buf,html:root:root:root:root[data-ui="v10"] .pl-root .pl-seek.pl-drag .pl-pos{top:11px;height:6px;border-radius:3px}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .pl-root .pl-seek::before,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .pl-root .pl-buf,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .pl-root .pl-pos{top:11px;height:6px}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-zc .pl-btn:not(:focus){background-color:transparent;background-image:none;box-shadow:none}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-zc .pl-play:not(:focus){background-color:#fff;color:#0a0b0e}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-zc .pl-btn:focus:not(:focus-visible){background-color:transparent;background-image:none;box-shadow:none}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .pl-root .pl-zc .pl-play:focus:not(:focus-visible){background-color:#fff;color:#0a0b0e}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"] .pl-root .pl-zc .pl-btn:not(.pl-play):hover{background-color:rgba(255,255,255,.14)}
+/* on a TV the focused key is told by its ring and size: the white key itself is already light */
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .pl-root .pl-zc .pl-play:focus{outline-offset:.35rem;-webkit-transform:scale(1.08);transform:scale(1.08)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .pl-root .pl-zc .pl-play:not(:focus){background-color:rgba(255,255,255,.2);color:#fff}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-lbl{font-size:12px;font-weight:500}
+html:root:root:root:root[data-ui="v10"] .pl-root .pl-panel,html:root:root:root:root[data-ui="v10"] .pl-root .pl-card{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 20px 60px rgba(0,0,0,.6)}
+html:root:root:root:root[data-ui="v10"][data-cine]:not(.cine-scrolled) .top,html:root:root:root:root[data-ui="v10"][data-cine] .rail,html:root:root:root:root[data-ui="v10"][data-theme-pack][data-shell="tv"].cine-pinned:not(.rail-open) .rail{-webkit-backdrop-filter:none;backdrop-filter:none}
+html:root:root:root:root[data-ui="v10"] .row.ranked>.card[data-rank]:not(:focus){box-shadow:none;background:none;border-color:transparent}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .xferrow .tile .ic,html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) .xferrow .tile .ic .ico{width:2.25rem;height:2.25rem}
+/* the pointer: every control answers */
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .cine-hero .btn.ghost:hover:not(:focus){--plate:rgba(150,156,168,.46);background-color:var(--plate)}
+html:root:root:root:root[data-ui="v10"]:not([data-theme-pack])[data-input="pointer"] .vtitle.cine-title .btn.ghost:hover:not(:focus){background-color:rgba(150,156,168,.46)}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"] .btn:not(.ghost):not(.quiet):hover{-webkit-filter:brightness(1.07);filter:brightness(1.07)}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"] .top .ais-mbtn:hover,html:root:root:root:root[data-ui="v10"][data-input="pointer"] .top .iconbtn:hover{background-color:rgba(150,156,168,.34)}
+html:root:root:root:root[data-ui="v10"] .btn:active,html:root:root:root:root[data-ui="v10"] .iconbtn:active,html:root:root:root:root[data-ui="v10"] .ais-mbtn:active,html:root:root:root:root[data-ui="v10"] .chip:active{opacity:.8}
+/* (the wider numbered card does not grow as a whole: it would pass the TV's safe margin; its poster does) */
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .row.ranked>.card[data-rank]:focus{-webkit-transform:none;transform:none}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not(.reduce-motion) .row.ranked>.card[data-rank]:focus .img{-webkit-transform:scale(1.04);transform:scale(1.04)}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"] .pl-root .pl-zc .pl-play:not(:focus):hover{background-color:#d9dbe0}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"])[data-input="pointer"] .pl-root .pl-zc .pl-play:focus:not(:focus-visible):hover{background-color:#d9dbe0}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-home{contain:layout style}
+/* the welcome card of a new device: the same type, on a quiet plane */
+html:root:root:root:root[data-ui="v10"] .hero.hero-home:not(.cine-hero){border-radius:var(--dp-r-l);background:var(--s1);box-shadow:inset 0 0 0 1px var(--dp-edge);border:0}
+html:root:root:root:root[data-ui="v10"] .hero.hero-home:not(.cine-hero) .hero-t{font-weight:800;letter-spacing:-.015em}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.hero-home:not(.cine-hero){margin:0;padding:1rem 0 1.5rem;background:none;box-shadow:none;border-radius:0}

@@ -222,6 +222,85 @@ class T(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(out, 'size.json')))
         self.assertTrue(os.path.exists(os.path.join(out, 'state', 'tvmaze_eps.json')))
 
+    def test_resume_1228(self):
+        """28/12: a stopped build goes on from its cache, old chunks are read again, a cut answer is a retry."""
+        import http.client
+        import time
+        import tvmaze
+        import util
+        import wikidata
+        d = tempfile.mkdtemp(prefix='t_catres_')
+        real, real_props = wikidata.fetch_range, wikidata.check_props
+        calls, answer = [], {'n': 10}
+
+        def fake(kind, a, b, fetch=None, pause=1.0, depth=0):
+            calls.append((kind, a))
+            return [{'q': 'Q%d' % i} for i in range(answer['n'])]
+        wikidata.fetch_range, wikidata.check_props = fake, lambda f=None: 'P8600'
+        try:
+            miss = []
+            rows = wikidata.run(d, range(2020, 2022), deadline=time.time() - 1, missing=miss)
+            self.assertEqual((rows, len(miss), calls), ([], 4, []))       # no time: nothing read, all reported
+            miss = []
+            self.assertEqual(len(wikidata.run(d, range(2020, 2022), missing=miss)), 40)
+            self.assertEqual((len(calls), miss), (4, []))
+            wikidata.run(d, range(2020, 2022), max_age=5)                 # fresh chunks: nothing is read again
+            self.assertEqual(len(calls), 4)
+            p = os.path.join(d, 'wd_m_2020_2020.json')
+            os.utime(p, (1, 1))
+            answer['n'] = 3                                               # an answer with holes: the old chunk stays
+            self.assertEqual(len(wikidata.run(d, range(2020, 2022), max_age=5)), 40)
+            answer['n'] = 12
+            self.assertEqual(len(wikidata.run(d, range(2020, 2022), max_age=5)), 42)
+            self.assertEqual(calls[-1], ('m', '2020-01-01'))
+            os.utime(p, (1, 1))
+            n = len(calls)                                                # no time: the old chunk is used
+            self.assertEqual(len(wikidata.run(d, range(2020, 2022), max_age=5, deadline=time.time() - 1)), 42)
+            self.assertEqual(len(calls), n)
+        finally:
+            wikidata.fetch_range, wikidata.check_props = real, real_props
+
+        def cut(*a, **k):
+            raise http.client.IncompleteRead(b'')
+        self.assertRaises(wikidata.Timeout, wikidata.sparql, 'x', cut)
+        tries = []
+
+        class Resp(object):
+            headers = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                tries.append(1)
+                if len(tries) == 1:
+                    raise http.client.IncompleteRead(b'')
+                return b'ok'
+        ro, rs = util.urllib.request.urlopen, util.time.sleep
+        util.urllib.request.urlopen, util.time.sleep = (lambda *a, **k: Resp()), (lambda s: None)
+        try:
+            self.assertEqual(util.http('http://x/'), b'ok')
+            # episode counts: a deadline stops the backlog, the cursor skips the shows already counted this week
+            asked = []
+
+            def api(url, ok404=False):
+                if 'updates' in url:
+                    return {'1': 100, '2': 200, '9': 300}
+                asked.append(int(url.split('/')[-2]))
+                return [1, 2]
+            cur = {}
+            st = tvmaze.episodes({'1': 5}, {1, 2, 3}, 2, fetch=api, cursor=cur)
+            self.assertEqual((asked, cur, st), ([1, 2], {'ts': 200}, {'1': 2, '2': 2}))
+            tvmaze.episodes(st, {1, 2, 3}, 9, fetch=api, cursor=cur)
+            self.assertEqual(asked, [1, 2, 3])
+            self.assertEqual(tvmaze.episodes({}, {1, 2}, 9, fetch=api, deadline=time.time() - 1), {})
+        finally:
+            util.urllib.request.urlopen, util.time.sleep = ro, rs
+            shutil.rmtree(d, True)
+
     def test_py38_syntax(self):
         import ast
         for f in os.listdir(TOOLS):

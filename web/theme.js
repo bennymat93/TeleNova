@@ -152,7 +152,7 @@
     var R = t.radius, m = t.motion;
     var ms = function (n) { return Math.round(n * m) + 'ms'; };
     var o = {
-      '--bg': p.bg, '--s1': p.s1, '--s2': p.s2, '--s3': p.s3, '--s4': p.s4, '--line': p.line, '--line-strong': p.lineStrong,
+      '--bg': p.bg, '--cb': rgba(p.bg, 1).slice(5, -3), '--s1': p.s1, '--s2': p.s2, '--s3': p.s3, '--s4': p.s4, '--line': p.line, '--line-strong': p.lineStrong,
       // --rim is a box-shadow layer (style.css uses it after a comma); --rim-c is the plain colour for borders/glows
       '--rim': 'inset 0 1px 0 ' + p.rim, '--rim-c': p.rim,
       '--text': p.text, '--text2': p.text2, '--text3': p.text3,
@@ -250,11 +250,11 @@
     '@media (hover:hover) and (pointer:fine){.tp-card:hover{box-shadow:var(--e3);transform:translateY(-2px)}}',
     '.tp-card:active{transform:scale(.97)}',
     '.tp-card[aria-checked="true"]{border-color:var(--accent);box-shadow:var(--e2),0 0 0 2px var(--accent)}',
-    '.tp-name{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--text);font-size:var(--fs-title,15px)}',
-    '.tp-name .tp-on{margin-inline-start:auto;color:var(--accent-text);font-size:var(--fs-micro,11px);font-weight:700}',
-    '.tp-desc{color:var(--text2);font-size:var(--fs-meta,13px);line-height:1.35}',
+    '.tp-name{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--text);font-size:max(var(--fs-title,15px),13px)}',
+    '.tp-name .tp-on{margin-inline-start:auto;color:var(--accent-text);font-size:max(var(--fs-micro,11px),11px);font-weight:700}',
+    '.tp-desc{color:var(--text2);font-size:max(var(--fs-meta,13px),12px);line-height:1.35}',
     '.tp-modes{display:flex;gap:4px;flex-wrap:wrap}',
-    '.tp-modes span{font-size:var(--fs-micro,11px);padding:2px 8px;border-radius:999px;background:var(--s3);color:var(--text2)}',
+    '.tp-modes span{font-size:max(var(--fs-micro,11px),11px);padding:2px 8px;border-radius:999px;background:var(--s3);color:var(--text2)}',
     /* mini preview - everything from the previewed pack's tokens */
     '.tp-pv{position:relative;overflow:hidden;aspect-ratio:16/10;border-radius:var(--r);background-color:var(--bg);background-image:var(--bg-grad);color:var(--text);font-family:var(--font);',
     '  box-shadow:inset 0 0 0 1px var(--line);direction:inherit;font-size:10px;line-height:1.3;padding:8%}',
@@ -307,7 +307,7 @@
   var UIKEY = 'bn_ui_v10', LOOK = 'bn_v10_look';
   var KAV = {name: {he: 'קו', en: 'Kav', ru: 'Кав'},
     desc: {he: 'המראה של V10: משטחים שטוחים, טקסט חם וקו ענבר אחד', en: 'The V10 look: flat planes, warm text, one amber line', ru: 'Вид V10: плоские поверхности, тёплый текст и одна янтарная линия'},
-    bg: {dark: '#0b0f19', light: '#f5f3ef'}};
+    bg: {dark: '#07080b', light: '#f5f3ef'}};
   function uiWanted() {
     var q = ''; try { q = String(root.location.search || ''); } catch (e) {}
     var m = /[?&]ui=([a-z0-9]+)/.exec(q);
@@ -325,9 +325,10 @@
     var d = root.document;
     if (!uiWanted()) return false;
     d.documentElement.setAttribute('data-ui', 'v10');
-    var tags = '<link rel="preload" href="fonts/Rubik-Regular.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="v10.css"><script src="v10.js" defer></' + 'script>';
+    var tags = '<link rel="preload" href="fonts/Heebo-he.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="v10.css"><link rel="stylesheet" href="cinema.css"><script src="v10.js" defer></' + 'script><script src="cinema.js" defer></' + 'script>';
     try { if (d.readyState === 'loading' && d.currentScript) { d.write(tags); return true; } } catch (e) { /* added below */ }
     var l = d.createElement('link'); l.rel = 'stylesheet'; l.href = 'v10.css'; (d.head || d.documentElement).appendChild(l);
+    var c = d.createElement('link'); c.rel = 'stylesheet'; c.href = 'cinema.css'; (d.head || d.documentElement).appendChild(c);
     return true;
   }
   function current() { var v = readKey(KEY); return valid(v) ? v : DEFAULT; }

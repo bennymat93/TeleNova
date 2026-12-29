@@ -28,7 +28,7 @@ const srv = http.createServer((q, r) => {
   await new Promise((y) => srv.listen(0, '127.0.0.1', y));
   const base = `http://127.0.0.1:${srv.address().port}/`;
   let b;
-  try { b = await pw.chromium.launch(); } catch (e) { console.log('t_tgshelf_browser: SKIPPED (no Chromium)'); process.exit(0); }
+  try { b = await pw.chromium.launch(process.env.CHROME_BIN ? {executablePath: process.env.CHROME_BIN} : {}); } catch (e) { console.log('t_tgshelf_browser: SKIPPED (no Chromium)'); process.exit(0); }
   const cx = await b.newContext({viewport: {width: 390, height: 844}, serviceWorkers: 'block', bypassCSP: true, hasTouch: true, isMobile: true});
   await cx.addInitScript(() => { if (!localStorage.getItem('bn_cfg')) { localStorage.setItem('bn_cfg', JSON.stringify({lang: 'he', live: 'tn', radio: 'IL', tmdb: '0'.repeat(32)})); localStorage.setItem('bn_tg_session', JSON.stringify('fake')); } });
   const pg = await cx.newPage(), errs = [];

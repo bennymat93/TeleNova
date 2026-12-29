@@ -18,12 +18,26 @@
   // a file of a pack named only by its number ("S01E03.mkv", "03.mkv") carries the pack's name
   const fullName = (name, pack) => (pack && norm(String(name).replace(/\.[a-z0-9]{2,4}$/i, '')).split(' ').filter((x) => /[^\d]/.test(x) && !/^(?:s\d+(?:e\d+)?|e\d+|ep|episode|season|\d+p|x26[45])$/.test(x)).length < 1
     ? String(pack).replace(/[\s._-]*(?:s\d{1,2}(?:[\s._-]*-?[\s._-]*s\d{1,2})?|season[\s._-]*\d+|complete)\b.*$/i, '') + ' ' + name : name);
-  // does a file name say this episode? ("S02E05", "2x05", a span "S02E04-E06"); q = {season, episode}
-  const isEpisode = (name, q) => {
+  // does a file name say this episode? ("S02E05", "2x05", "S02E05E06", a span "S02E04-E06", "Season 2 Episode 5", "עונה 2 פרק 5");
+  // q = {season, episode}. pack: the name of the folder it is in: "05.mkv" of "Show S02" is episode 5 of season 2
+  const SEASON = /(?:^|[^\p{L}\p{N}])(?:s|season|עונה|сезон)[\s._-]*(\d{1,2})(?!\d)/giu;
+  const isEpisode = (name, q, pack) => {
     const s = String(name), S = +q.season, E = +q.episode;
-    for (const m of s.matchAll(/(?:^|[^a-z0-9])s(\d{1,2})[ ._-]{0,3}e(\d{1,3})(?:[ ._]{0,2}-[ ._]{0,2}e?(\d{1,3})(?!\d|p))?/gi)) if (+m[1] === S && E >= +m[2] && E <= +(m[3] || m[2])) return true;
-    for (const m of s.matchAll(/(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?![a-z0-9])/gi)) if (+m[1] === S && +m[2] === E) return true;
-    return false;
+    let said = false;
+    for (const m of s.matchAll(/(?:^|[^a-z0-9])s(\d{1,2})[ ._-]{0,3}e(\d{1,3})((?:[ ._-]?e\d{1,3}(?!\d))*)(?:[ ._]{0,2}-[ ._]{0,2}(\d{1,3})(?!\d|p))?/gi)) {
+      said = true;
+      const more = (m[3].match(/\d+/g) || []).map(Number).concat(m[4] ? [+m[4]] : []);
+      if (+m[1] === S && E >= +m[2] && E <= Math.max(+m[2], ...more)) return true;
+    }
+    for (const m of s.matchAll(/(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?![a-z0-9])/gi)) { said = true; if (+m[1] === S && +m[2] === E) return true; }
+    for (const m of s.matchAll(/(?:^|[^\p{L}\p{N}])(?:season|עונה|сезон)[\s._-]*(\d{1,2})[\s._,-]+(?:episode|ep|פרק|серия)[\s._-]*(\d{1,3})(?!\d)/giu)) { said = true; if (+m[1] === S && +m[2] === E) return true; }
+    if (said || !pack) return false;
+    if (isEpisode(pack, q)) return true;             // (Usenet: the release is named, the file in it is not)
+    // only the episode is in the name: the season comes from the pack, when the pack says exactly one
+    const inPack = Array.from(new Set(Array.from(String(pack).matchAll(SEASON), (m) => +m[1])));
+    if (inPack.length !== 1 || inPack[0] !== S || /s\d{1,2}[\s._]*-[\s._]*s?\d{1,2}(?!\d)/i.test(pack)) return false;
+    const base = s.split('/').pop(), e = /^\s*(?:e|ep|episode|פרק|серия)?[\s._-]*(\d{1,3})(?=[\s._-]|$)/iu.exec(base) || /(?:^|[^\p{L}\p{N}])(?:e|ep|episode|פרק|серия)[\s._-]*(\d{1,3})(?!\d)/iu.exec(base);
+    return !!e && +e[1] === E;
   };
   const pure = {norm, match, fullName, isEpisode};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }

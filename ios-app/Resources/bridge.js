@@ -320,6 +320,12 @@
         .then(function (r) { if (r && r.id != null) { npOpenId = r.id; lastCue = null; } return r || {error: 'source'}; },
           function () { return {error: 'source'}; });
     },
+    // 11.17.0: the small popup of the next episode, over the film (web/player.js nextCard): {text, name, play, close} | null.
+    // Its buttons come back as the window event 'tn-nplayer-next' {play: true | false}
+    next: function (o) {
+      o = o || {};
+      return mh.postMessage({op: 'npNext', text: String(o.text || ''), name: String(o.name || ''), play: String(o.play || ''), close: String(o.close || '')}).catch(function () {});
+    },
     cmd: function (id, name, value) {
       var v = value;
       if (v != null && typeof v !== 'number' && typeof v !== 'boolean') v = String(v);
@@ -357,6 +363,7 @@
   TNN.player._cueStyle = cueStyle;                  // (tests)
   TNN.player._cueText = cueText;                    // (tests)
   setInterval(mirrorCues, 200);
+  try { window.addEventListener('tn-np-cue', mirrorCues); } catch (e) { /* the timer */ }      // 11.17.0: a new line at once
 
   // 24/12: while the app's own player is up it owns the game pads (NativePlayer.swift): the page under it reads none, so
   // one press is never handled twice (the page's pad keys would drive the same player through its commands)

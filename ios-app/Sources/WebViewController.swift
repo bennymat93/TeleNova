@@ -718,6 +718,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             }
             replyHandler(true, nil)
         case "npCues": nplayer?.showCues((body["text"] as? String) ?? "", style: (body["style"] as? [String: Any]) ?? [:]); replyHandler(true, nil)
+        case "npNext":                                   // 11.17.0: the small popup of the next episode
+            nplayer?.showNext(text: (body["text"] as? String) ?? "", name: (body["name"] as? String) ?? "",
+                              play: (body["play"] as? String) ?? "", close: (body["close"] as? String) ?? "")
+            replyHandler(true, nil)
         // 24/12: the page's player fills the screen (bridge.js watches .pl-root.pl-fill)
         case "fill": setPageFill((body["on"] as? Bool) ?? false); replyHandler(true, nil)
         // 24/12: voice search (web/device.js TeleNovaNative.voice): the words heard, or null
@@ -787,6 +791,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let p = NativePlayerController(id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
             p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: AirPods / car / lock screen next, previous, stop
+            p.onNext = { [weak self] play in             // 11.17.0: the popup's button / its x, for web/player.js
+                self?.webView.evaluateJavaScript("try{window.dispatchEvent(new CustomEvent('tn-nplayer-next',{detail:{play:" + (play ? "true" : "false") + "}}))}catch(e){}", completionHandler: nil)
+            }
             // 24/12: the same orientation rule as the page's full screen (a landscape film turns an iPhone sideways)
             p.orientations = { [weak self] in self?.supportedInterfaceOrientations ?? .allButUpsideDown }
             p.onBack = { [weak self] in

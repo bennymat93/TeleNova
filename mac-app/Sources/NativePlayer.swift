@@ -11,6 +11,7 @@ final class NativePlayerView: NSView {
     let id: Int
     var emit: (([String: Any]) -> Void)?
     var onBack: (() -> Void)?
+    var onNext: ((Bool) -> Void)?            // 11.17.0: the next-episode popup: true = play it, false = its x
     var onPageKey: ((String) -> Void)?       // 23/12: next / previous / stop of the system's media controls, for the page
 
     private let player = VLCMediaPlayer()
@@ -33,6 +34,11 @@ final class NativePlayerView: NSView {
     private let posField = NSTextField(labelWithString: "0:00")
     private let durField = NSTextField(labelWithString: "0:00")
     private let cueField = NSTextField(wrappingLabelWithString: "")
+    private let nextBox = NSView()                       // 11.17.0: the small popup of the next episode
+    private let nextText = NSTextField(labelWithString: "")
+    private let nextName = NSTextField(labelWithString: "")
+    private let nextPlay = NSButton()
+    private let nextClose = NSButton()
     private let spinner = NSProgressIndicator()
 
     private var timer: Timer?
@@ -564,6 +570,62 @@ final class NativePlayerView: NSView {
             cueField.backgroundColor = NSColor(srgbRed: CGFloat(b.r), green: CGFloat(b.g), blue: CGFloat(b.b), alpha: CGFloat(b.a))
         } else { cueField.backgroundColor = NSColor(white: 0, alpha: 0.5) }
     }
+
+    // ------------------------------------------------------------------ the next episode (11.17.0)
+    /// the page's popup (web/player.js nextCard) over the film: this view covers the page's own. An empty text hides it.
+    func showNext(text: String, name: String, play: String, close: String) {
+        guard !closed else { return }
+        if text.isEmpty { nextBox.isHidden = true; return }
+        if nextBox.superview == nil { buildNext() }
+        nextText.stringValue = text
+        nextName.stringValue = name
+        nextName.isHidden = name.isEmpty
+        nextPlay.title = play
+        nextClose.title = close
+        nextBox.isHidden = false
+    }
+
+    private func buildNext() {
+        nextBox.wantsLayer = true
+        nextBox.layer?.backgroundColor = NSColor(srgbRed: 0.07, green: 0.08, blue: 0.11, alpha: 0.94).cgColor
+        nextBox.layer?.cornerRadius = 14
+        nextBox.translatesAutoresizingMaskIntoConstraints = false
+        nextText.textColor = .white
+        nextText.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
+        nextName.textColor = NSColor(white: 1, alpha: 0.75)
+        nextName.font = NSFont.systemFont(ofSize: 13)
+        nextName.lineBreakMode = .byTruncatingTail
+        nextName.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for b in [nextPlay, nextClose] {
+            b.bezelStyle = .rounded
+            b.controlSize = .large
+            b.target = self
+        }
+        nextPlay.bezelColor = .controlAccentColor
+        nextPlay.action = #selector(nextTap)
+        nextClose.action = #selector(nextShut)
+        let row = NSStackView(views: [nextPlay, nextClose])
+        row.spacing = 8
+        let col = NSStackView(views: [nextText, nextName, row])
+        col.orientation = .vertical
+        col.alignment = .leading
+        col.spacing = 7
+        col.translatesAutoresizingMaskIntoConstraints = false
+        nextBox.addSubview(col)
+        addSubview(nextBox)
+        NSLayoutConstraint.activate([
+            col.leadingAnchor.constraint(equalTo: nextBox.leadingAnchor, constant: 14),
+            col.trailingAnchor.constraint(equalTo: nextBox.trailingAnchor, constant: -14),
+            col.topAnchor.constraint(equalTo: nextBox.topAnchor, constant: 12),
+            col.bottomAnchor.constraint(equalTo: nextBox.bottomAnchor, constant: -12),
+            nextBox.widthAnchor.constraint(equalToConstant: 280),
+            nextBox.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+            nextBox.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -20)
+        ])
+    }
+
+    @objc private func nextTap() { nextBox.isHidden = true; onNext?(true) }
+    @objc private func nextShut() { nextBox.isHidden = true; onNext?(false) }
 
     func finish(_ then: (() -> Void)?) {
         if closed { then?(); return }

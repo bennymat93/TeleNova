@@ -521,6 +521,7 @@
       if (c && c.setAttribute) c.setAttribute('aria-label', TN.t('hub_recent'));
     }
     const g = TN.section(TN.t('hub_more'), null);
+    if (g && g.classList) g.classList.add('hub-tiles');      // cinema.css: one low line per place, not a wall of boxes
     const tiles = [['topics', 'data/topics/img/topic_tech.png', 'hub_topics'], ['youtube', 'data/topics/img/topic_news_world.png', 'hub_yt'],
       ['telegram', 'data/topics/img/topic_control.png', 'hub_tg'], ['movies', 'media/cats/genre_28.png', 'hub_movies'], ['tv', 'media/cats/genre_18.png', 'hub_series'],
       ['live', 'data/topics/img/topic_news_il.png', 'hub_live_tile'], ['radio', 'media/cats/genre_10402.png', 'hub_radio_tile']];
@@ -1357,7 +1358,7 @@
       '.hub_fh{width:100%;max-width:none;justify-content:space-between}.hub_srch{margin-top:22px}' +
       '.hub_nf{background:var(--accent,#ffc857);color:var(--on-accent,#111)}.hub_tcard .img{position:relative}' +
       '.hub_rt{position:absolute;bottom:6px;inset-inline-start:6px;z-index:1;padding:0 6px;border-radius:6px;background:rgba(0,0,0,.72);color:#ffd166;font-size:12px;font-weight:700;line-height:1.6}' +
-      'html[data-shell="tv"] .hub_rt{font-size:.85rem;bottom:.5rem;inset-inline-start:.5rem}html[data-shell="tv"] .hub_tgrid{padding-top:.9rem}' +
+      'html[data-shell="tv"] .hub_rt{font-size:max(.85rem,12px);bottom:.5rem;inset-inline-start:.5rem}html[data-shell="tv"] .hub_tgrid{padding-top:.9rem}' +
       // 11.15.1 (owner): a title is a row with its poster and description; a TV keeps the poster wall
       '.hub_ov{display:none}html:not([data-shell="tv"]) .hub_tgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}' +
       'html:not([data-shell="tv"]) .hub_tcard{display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:12px;align-items:start;padding:8px;border-radius:var(--r,14px);background:var(--panel,rgba(127,127,127,.07))}' +
