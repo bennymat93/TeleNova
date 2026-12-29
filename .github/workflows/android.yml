@@ -33,7 +33,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [drop-A, drop-B, drop-C, drop-D, only-A, only-B, only-C, only-D]
+        include:
+          - {variant: fix1, profile: pixel_6}
+          - {variant: fix2, profile: pixel_6}
+          - {variant: fix3, profile: pixel_6}
+          - {variant: nopad, profile: pixel_6}
+          - {variant: padonly, profile: pixel_6}
+          - {variant: fix-tablet1, profile: pixel_c}
+          - {variant: fix-tablet2, profile: pixel_c}
+          - {variant: base-tablet, profile: pixel_c}
     name: trial ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +72,7 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: sh android/ci/run_smoke.sh phone

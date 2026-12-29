@@ -1,24 +1,12 @@
 #!/bin/sh
-# TRIAL ONLY (reverted right after): one small change of web/ per emulator job, to find what hangs the Android 15 phone
+# TRIAL ONLY (reverted right after): fix* = as committed; nopad / padonly = one half of the old rules back on the phone;
+# base* = the web/ of 11.16.1
 set -e
-# groups of the player's rules: A = the two gradients, B = the seek line, C = the round keys in the middle, D = panels' shadow
-python3 - "$1" <<'P'
-import re, sys
-mode, g = sys.argv[1].split('-')
-f = 'web/cinema.css'
-def group(l):
-    if '.pl-zc' in l: return 'C'
-    if re.search(r'\.pl-(seek|buf|pos|knob)', l): return 'B'
-    if re.search(r'\.pl-(top|bottom)', l): return 'A'
-    if re.search(r'\.pl-(panel|card)', l): return 'D'
-    return '-'
-out, n = [], 0
-for l in open(f, encoding='utf-8'):
-    if '.pl-root' in l and group(l) != '-':
-        same = group(l) == g
-        if (mode == 'drop') == same: n += 1; continue
-    out.append(l)
-open(f, 'w', encoding='utf-8').writelines(out)
-print(mode, g, 'removed', n, 'rules')
-P
+P='html:root:root:root:root[data-ui="v10"][data-shell="phone"] .pl-root'
+case "$1" in
+  fix*) ;;
+  nopad) printf '%s\n' "$P .pl-top{background:linear-gradient(to bottom,rgba(0,0,0,.72) 0%,rgba(0,0,0,.42) 45%,rgba(0,0,0,.14) 78%,rgba(0,0,0,0) 100%)}" "$P:not(.pl-embed-basic) .pl-bottom{background:linear-gradient(to top,rgba(0,0,0,.86) 0%,rgba(0,0,0,.66) 38%,rgba(0,0,0,.3) 72%,rgba(0,0,0,0) 100%)}" >> web/cinema.css ;;
+  padonly) echo "$P .pl-top{padding-bottom:44px}" >> web/cinema.css ;;
+  base*) git fetch -q --depth 1 origin 77ffd9f1884cb04f3bcd0122a7fe11647a279724; rm -rf web; git checkout -q FETCH_HEAD -- web ;;
+esac
 git diff --stat HEAD -- web | tail -3
