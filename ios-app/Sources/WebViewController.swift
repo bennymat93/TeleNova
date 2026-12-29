@@ -4,6 +4,7 @@ import SafariServices
 import AuthenticationServices
 import Network
 import UniformTypeIdentifiers
+import SwiftUI
 
 // One WKWebView around the TeleNova web version.
 //
@@ -534,6 +535,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         closeNativePlayer()                              // 11.4.0: a new document cannot drive the app's own player
+        heartRate.stop()                                 // 11.18.0: ... nor hear the sensor
         if playing { setPlaying(false) }
         setPageFill(false)                               // 24/12: a new document has no full-screen player
         pushDevice(force: true)                          // the new document has the profile of its document start
@@ -702,6 +704,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "import": importFiles(); replyHandler(true, nil)
         case "scan": scanPair(); replyHandler(true, nil)
         case "scanQr": scanQr { replyHandler($0 ?? NSNull(), nil) }
+        case "hrStart":                                  // 11.18.0: the sleep watch's sensor (HeartRate.swift)
+            if selftest || !canPresentNow { replyHandler(nil, "busy"); return }
+            heartRate.start { replyHandler($0, $0 == nil ? ($1 ?? "hr") : nil) }
+        case "hrStop": heartRate.stop(); replyHandler(true, nil)
+        case "vpn": replyHandler(VpnCheck.on, nil)       // 11.18.0: torrents "only through a VPN" (web/p2p.js)
         case "mediaPlay": let e = MediaRangeRelay.shared.register(body); replyHandler(e == nil ? true : nil, e)
         case "mediaRange": MediaRangeRelay.shared.range(body) { replyHandler($0, nil) }
         case "official": replyHandler(openOfficial(body), nil)
@@ -969,6 +976,19 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         nav.modalPresentationStyle = .fullScreen        // no swipe-down that would leave the page waiting
         show(nav)
     }
+
+    // 11.18.0: the list of heart-rate sensors; no swipe-down that would leave the page waiting ("cancel" is in the list)
+    private var hrSheet: UIViewController?
+    private lazy var heartRate = HeartRate(
+        js: { [weak self] code in self?.webView.evaluateJavaScript(code, completionHandler: nil) },
+        show: { [weak self] list in
+            let c = UIHostingController(rootView: HrPickView(list: list))
+            c.isModalInPresentation = true
+            c.overrideUserInterfaceStyle = .dark
+            self?.hrSheet = c
+            self?.show(c)
+        },
+        hide: { [weak self] in self?.hrSheet?.dismiss(animated: true); self?.hrSheet = nil })
 
     private func pasteLink() {
         if let s = UIPasteboard.general.string, handleIncoming(s) { return }

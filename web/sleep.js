@@ -31,11 +31,12 @@
       consent_h: '1. הסכמה', consent_t: 'הכלי קורא דופק משעון או מצמיד בזמן ניגון בלבד, כדי להעריך אם נרדמת. זה מידע הקשור לבריאות: הוא נשמר רק במכשיר הזה, לא נשלח לשום מקום ואפשר למחוק אותו בלחיצה. זה לא מכשיר רפואי וההערכות יכולות לטעות. לפני כל עצירה תמיד תופיע שאלה "עדיין צופה?".',
       consent_ok: 'אני מבין ומסכים', enabled: 'מעקב ערנות פעיל', method_h: '2. דרך החיבור',
       m_webbt: 'Bluetooth בדפדפן', m_webbt_t: 'Chrome / Edge במחשב או בטלפון Android: חיבור ישיר לחיישן דופק.',
-      m_native: 'האפליקציה במכשיר הזה', m_native_t: 'גשר Bluetooth של אפליקציית TeleNova (Android / iOS).',
+      m_native: 'האפליקציה במכשיר הזה', m_native_t: 'חיבור Bluetooth ישיר מתוך אפליקציית BN Stream (אנדרואיד, אייפון, אייפד ומק).',
       m_hub: 'מכשיר אחר כמרכז חיישנים', m_hub_t: 'טלפון / אייפד / מחשב מחובר לשעון ושולח למכשיר הזה רק מצב (ער / נרדם), בלי דופק.',
       m_sim: 'הדמיה (בדיקות)', m_sim_t: 'נתונים מדומים, לבדיקת המסכים בלי שעון.',
       cap_ok: 'עובד כאן', cap_no: 'לא זמין כאן', cap_later: 'דורש עדכון אפליקציה',
-      why_ios: 'בספארי ובכל דפדפן באייפון/אייפד אין Bluetooth לדפים. השתמשו במכשיר אחר כמרכז חיישנים, או באפליקציה כשתתעדכן.',
+      hr_denied: 'אין הרשאת Bluetooth. אפשר להפעיל אותה בהגדרות המכשיר, תחת BN Stream.', hr_bt_off: 'Bluetooth כבוי. הפעילו אותו ונסו שוב.', hr_no_ble: 'במכשיר הזה אין Bluetooth מתאים.', hr_connect: 'החיבור לשעון נכשל. ודאו ששידור הדופק פועל ושהשעון לא מחובר לאפליקציה אחרת.', hr_no_hr: 'המכשיר שנבחר לא משדר דופק.', hr_scan: 'החיפוש נכשל. כבו והפעילו את ה-Bluetooth ונסו שוב.', hr_busy: 'חלון אחר פתוח באפליקציה. סגרו אותו ונסו שוב.',
+      why_ios: 'בספארי ובכל דפדפן באייפון/אייפד אין Bluetooth לדפים. השתמשו באפליקציית BN Stream (11.18 ומעלה), או במכשיר אחר כמרכז חיישנים.',
       why_wv: 'בתוך אפליקציה (WebView) אין Bluetooth לדפים עד שהאפליקציה תוסיף גשר. בינתיים: מרכז חיישנים בטלפון.',
       why_other: 'הדפדפן הזה לא תומך ב-Web Bluetooth. Chrome או Edge כן.',
       pair_h: '3. צימוד', pair: 'חיבור שעון / צמיד', forget: 'שכח את המכשיר', reconnect: 'חבר מחדש',
@@ -86,11 +87,12 @@
       consent_h: '1. Consent', consent_t: 'This tool reads heart rate from a watch or band only while something plays, to estimate whether you fell asleep. This is health-related data: it stays on this device, is sent nowhere and can be deleted with one tap. It is not a medical device and estimates can be wrong. A "Still watching?" question always comes before any pause.',
       consent_ok: 'I understand and agree', enabled: 'Sleep watch on', method_h: '2. Connection method',
       m_webbt: 'Bluetooth in the browser', m_webbt_t: 'Chrome / Edge on a computer or Android phone: a direct link to a heart-rate sensor.',
-      m_native: 'The app on this device', m_native_t: 'The TeleNova app\'s own Bluetooth bridge (Android / iOS).',
+      m_native: 'The app on this device', m_native_t: 'A direct Bluetooth connection from the BN Stream app (Android, iPhone, iPad and Mac).',
       m_hub: 'Another device as sensor hub', m_hub_t: 'A phone / iPad / computer linked to the watch sends this device only a state (awake / asleep), no heart rate.',
       m_sim: 'Simulation (testing)', m_sim_t: 'Simulated data, to try the screens without a watch.',
       cap_ok: 'Works here', cap_no: 'Not available here', cap_later: 'Needs an app update',
-      why_ios: 'Safari and every browser on iPhone/iPad give pages no Bluetooth. Use another device as the sensor hub, or the app once it is updated.',
+      hr_denied: 'No Bluetooth permission. Turn it on in the device settings, under BN Stream.', hr_bt_off: 'Bluetooth is off. Turn it on and try again.', hr_no_ble: 'This device has no suitable Bluetooth.', hr_connect: 'Could not connect to the watch. Check that it broadcasts heart rate and is not connected to another app.', hr_no_hr: 'The chosen device does not send a heart rate.', hr_scan: 'The search failed. Turn Bluetooth off and on and try again.', hr_busy: 'Another window is open in the app. Close it and try again.',
+      why_ios: 'Safari and every browser on iPhone/iPad give pages no Bluetooth. Use the BN Stream app (11.18 or later), or another device as the sensor hub.',
       why_wv: 'Inside an app (WebView) pages get no Bluetooth until the app adds a bridge. Meanwhile: a sensor hub on a phone.',
       why_other: 'This browser has no Web Bluetooth. Chrome or Edge do.',
       pair_h: '3. Pairing', pair: 'Connect a watch / band', forget: 'Forget the device', reconnect: 'Reconnect',
@@ -140,11 +142,12 @@
       consent_h: '1. Согласие', consent_t: 'Инструмент читает пульс с часов или браслета только во время воспроизведения, чтобы оценить, уснули ли вы. Это данные о здоровье: они остаются на этом устройстве, никуда не отправляются и удаляются одним нажатием. Это не медицинское устройство, оценки могут ошибаться. Перед любой паузой всегда появляется вопрос «Ещё смотрите?».',
       consent_ok: 'Понимаю и согласен', enabled: 'Контроль сна включён', method_h: '2. Способ подключения',
       m_webbt: 'Bluetooth в браузере', m_webbt_t: 'Chrome / Edge на компьютере или телефоне Android: прямое подключение к датчику пульса.',
-      m_native: 'Приложение на этом устройстве', m_native_t: 'Bluetooth-мост приложения TeleNova (Android / iOS).',
+      m_native: 'Приложение на этом устройстве', m_native_t: 'Прямое подключение Bluetooth из приложения BN Stream (Android, iPhone, iPad и Mac).',
       m_hub: 'Другое устройство как хаб', m_hub_t: 'Телефон / iPad / компьютер с часами передаёт сюда только состояние (бодрствует / спит), без пульса.',
       m_sim: 'Имитация (тесты)', m_sim_t: 'Имитированные данные, чтобы проверить экраны без часов.',
       cap_ok: 'Работает здесь', cap_no: 'Здесь недоступно', cap_later: 'Нужно обновление приложения',
-      why_ios: 'Safari и любой браузер на iPhone/iPad не дают страницам Bluetooth. Используйте другое устройство как хаб или приложение после обновления.',
+      hr_denied: 'Нет разрешения на Bluetooth. Включите его в настройках устройства, в разделе BN Stream.', hr_bt_off: 'Bluetooth выключен. Включите его и повторите.', hr_no_ble: 'На этом устройстве нет подходящего Bluetooth.', hr_connect: 'Не удалось подключиться к часам. Проверьте, что они передают пульс и не подключены к другому приложению.', hr_no_hr: 'Выбранное устройство не передаёт пульс.', hr_scan: 'Поиск не удался. Выключите и включите Bluetooth и повторите.', hr_busy: 'В приложении открыто другое окно. Закройте его и повторите.',
+      why_ios: 'Safari и любой браузер на iPhone/iPad не дают страницам Bluetooth. Используйте другое устройство как хаб или приложение BN Stream (11.18 и новее).',
       why_wv: 'Внутри приложения (WebView) у страниц нет Bluetooth, пока приложение не добавит мост. Пока: хаб на телефоне.',
       why_other: 'В этом браузере нет Web Bluetooth. В Chrome и Edge есть.',
       pair_h: '3. Сопряжение', pair: 'Подключить часы / браслет', forget: 'Забыть устройство', reconnect: 'Переподключить',
@@ -1591,6 +1594,12 @@
     else return Promise.reject(new Error('method'));
     return src.start().then(() => { useSource(src); setCfg({method: kind}); return src; });
   }
+  // 11.18.0: the app's one-word reasons (HeartRate.java / HeartRate.swift) in the viewer's language; a cancelled list says nothing
+  function hrErr(e) {
+    const w = String((e && e.message) || e || '');
+    if (/^(cancel|stopped|replaced)$/.test(w) || (e && e.name === 'NotFoundError')) return;
+    toast(/^(denied|bt_off|no_ble|connect|no_hr|scan|busy)$/.test(w) ? t('hr_' + w) : w, 'err');
+  }
   function drawSetup(box) {
     const c = cfg(), P = platform();
     // 1 consent
@@ -1627,7 +1636,7 @@
       const s3 = sec(box, t('pair_h'));
       s3.appendChild(el('p', {class: 'muted'}, esc(t('pair_t'))));
       const r3 = el('div', {class: 'row'});
-      r3.appendChild(btn(E.src && E.src.kind !== 'hub' ? t('reconnect') : t('pair'), () => connectWith(c.method).then(() => root.TN.route()).catch((e) => toast(String(e && e.message || e), 'err'))));
+      r3.appendChild(btn(E.src && E.src.kind !== 'hub' ? t('reconnect') : t('pair'), () => connectWith(c.method).then(() => root.TN.route()).catch((e) => hrErr(e))));
       if (E.src && E.src.kind !== 'hub') r3.appendChild(btn(t('forget'), () => { const id = E.src.id; E.src.stop(); E.src = null; E.det = null; try { root.localStorage.removeItem(LS + calibKey(id)); } catch (e) { /* none */ } root.TN.route(); }));
       s3.appendChild(r3);
       const s4 = sec(box, t('live_h'));

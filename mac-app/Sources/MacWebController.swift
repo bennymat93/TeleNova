@@ -2,6 +2,7 @@ import Cocoa
 import WebKit
 import AuthenticationServices
 import Network
+import SwiftUI
 
 // BN Stream for Mac: the live site https://bennymat93.github.io/TeleNova/web/ in a WKWebView (a new web version arrives
 // with a reload), with the copy of web/ inside the app as the offline fallback (LocalServer on 127.0.0.1). The page
@@ -285,7 +286,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { closeNativePlayer(); setPlaying(false); webView.reload() }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { closeNativePlayer(); if playing { setPlaying(false) } }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { closeNativePlayer(); heartRate.stop(); if playing { setPlaying(false) } }
 
     // 11.4.0: a new page (or a crashed one) has no player to drive the app's own player: it closes with it
     private func closeNativePlayer() { if let p = nplayer { nplayer = nil; p.finish(nil) } }
@@ -392,6 +393,17 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         presentAsSheet(sheet)
     }
 
+    // 11.18.0: the list of heart-rate sensors, as a sheet of the window
+    private var hrSheet: NSViewController?
+    private lazy var heartRate = HeartRate(
+        js: { [weak self] code in self?.webView.evaluateJavaScript(code, completionHandler: nil) },
+        show: { [weak self] list in
+            let c = NSHostingController(rootView: HrPickView(list: list).frame(width: 420, height: 440))
+            self?.hrSheet = c
+            self?.presentAsSheet(c)
+        },
+        hide: { [weak self] in if let c = self?.hrSheet { self?.dismiss(c) }; self?.hrSheet = nil })
+
     // ------------------------------------------------------------------ bridge (bridge.js)
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -418,6 +430,10 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         case "official": replyHandler(openOfficial(body), nil)
         case "officialClose": official?.finish("close"); replyHandler(true, nil)
         case "scanQr": scanQr { replyHandler($0 ?? NSNull(), nil) }
+        case "hrStart":                                  // 11.18.0: the sleep watch's sensor (../ios-app/Sources/HeartRate.swift)
+            heartRate.start { replyHandler($0, $0 == nil ? ($1 ?? "hr") : nil) }
+        case "hrStop": heartRate.stop(); replyHandler(true, nil)
+        case "vpn": replyHandler(VpnCheck.on, nil)       // 11.18.0: torrents "only through a VPN" (web/p2p.js)
         case "mediaPlay": let e = MediaRangeRelay.shared.register(body); replyHandler(e == nil ? true : nil, e)
         case "mediaRange": MediaRangeRelay.shared.range(body) { replyHandler($0, nil) }
         // 11.4.0: the app's own player (NativePlayer.swift, VLCKit for macOS): window.TeleNovaNative.player in bridge.js
