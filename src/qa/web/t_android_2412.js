@@ -131,4 +131,7 @@ ok(/telenova-helper\.hmi-analyzer\.workers\.dev/.test(read('DlPin.java')), 'the 
 // the smoke check that proves item 1 on the Android 7 / 9 emulators
 ok(/early: !!window\.__tnShellEarly/.test(fs.readFileSync(path.join(ROOT, 'android', 'ci', 'smoke.py'), 'utf8')), 'smoke.py reports the early shell');
 
+// ---- 6. 29/12: the official player's channels button (OfficialPlayer.java -> MainActivity.officialList -> TN.officialList)
+ok(/TN\.officialList&&TN\.officialList\(\)/.test(MA) && /officialList: \(\) => go\('#\/live'\)/.test(web('app.js')), 'the official player\'s channels button opens our live list');
+
 console.log('t_android_2412 OK (' + n + ' checks)');

@@ -32,6 +32,7 @@ function detail(kind, id, l) {
   return o;
 }
 const svg = (w, h, n, label) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${(n * 47) % 360},45%,30%)"/><stop offset="1" stop-color="hsl(${(n * 47 + 70) % 360},50%,14%)"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><text x="${w / 2}" y="${h / 2}" fill="#fff" fill-opacity=".55" font-family="sans-serif" font-size="${Math.round(w / 9)}" text-anchor="middle">${label}</text></svg>`;
+// images carry access-control-allow-origin: * (app.js ambient() reads the w92 copy's colour; without it the house colours stay)
 // {raster: true}: a real bitmap, as TMDB sends (an SVG poster with text is drawn again on every paint of the page)
 const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; };
 const pngs = new Map();
@@ -52,8 +53,8 @@ export default async function mock(ctx, r) {
       const m = /\/t\/p\/(\w+)\/([pbc])(\d+)\.jpg/.exec(u.pathname) || [];
       const w = /^w(\d+)$/.exec(m[1] || '') ? Number(/^w(\d+)$/.exec(m[1])[1]) : 500, n = Number(m[3] || 0), kind = m[2] || 'p';
       const h = kind === 'p' ? Math.round(w * 1.5) : kind === 'b' ? Math.round(w * 0.5625) : Math.round(w * 1.5);
-      if (r && r.raster) return rt.fulfill({status: 200, contentType: 'image/png', body: png(w, h, n)});
-      return rt.fulfill({status: 200, contentType: 'image/svg+xml', body: svg(w, h, n, kind === 'c' ? 'cast' : 'poster ' + n)});
+      if (r && r.raster) return rt.fulfill({status: 200, contentType: 'image/png', headers: {'access-control-allow-origin': '*'}, body: png(w, h, n)});
+      return rt.fulfill({status: 200, contentType: 'image/svg+xml', headers: {'access-control-allow-origin': '*'}, body: svg(w, h, n, kind === 'c' ? 'cast' : 'poster ' + n)});
     }
     if (u.hostname === 'api.themoviedb.org') {
       const p = u.pathname.replace(/^\/3/, ''), l = lang(u.href), json = (b) => rt.fulfill({status: 200, contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: JSON.stringify(b)});

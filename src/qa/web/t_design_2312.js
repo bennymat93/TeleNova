@@ -50,7 +50,8 @@ ok(/@media \(prefers-reduced-motion:reduce\)\{html\[data-ui="v10"\]\{--dp-lift:0
 ok(/@media \(prefers-reduced-transparency:reduce\)\{html\[data-ui="v10"\]\{--dp-blur:none/.test(D), 'reduced transparency: solid glass');
 // every backdrop-filter of the layer sits inside @supports and excludes lite
 {
-  const re = /[{;](?:-webkit-)?backdrop-filter:/g; let m, bad = 0, cnt = 0;
+  // (28/12: "backdrop-filter:none" - the cheap path that takes a blur away, e.g. the score chip on the TV / lite - is no blur)
+  const re = /[{;](?:-webkit-)?backdrop-filter:(?!none)/g; let m, bad = 0, cnt = 0;
   while ((m = re.exec(D))) {
     cnt++;
     const before = D.slice(0, m.index), sup = before.lastIndexOf('@supports'), close = before.lastIndexOf('\n}');

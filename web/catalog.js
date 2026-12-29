@@ -710,7 +710,7 @@
     try { show = show || await TN.tmdb('/tv/' + id); } catch (e) { sk.remove(); return failed(ctx); }
     if (!ctx.current()) return;
     sk.remove();
-    TN.view().querySelector('h1').textContent = show.name || '';
+    retitle(show.name || '');
     const acts = document.createElement('div');
     acts.className = 'actions';
     acts.append(TN.favButton({kind: 'series', id: Number(id), label: show.name || '', extra: '', img: show.poster_path ? TN.tmdbImg(show.poster_path) : ''}),
@@ -799,6 +799,13 @@
     TN.put(PLOTS, keys.length > 400 ? Object.fromEntries(keys.slice(-300).map((k) => [k, cache[k]])) : cache);
     return {plots, tr: true};
   }
+  // the page's name once it is known: the heading, the phone's top bar (it stayed on "…") and the browser tab
+  function retitle(text) {
+    const h = TN.view().querySelector('h1'), p = document.getElementById('ptitle');
+    if (h) h.textContent = text;
+    if (p) p.textContent = text;
+    if (text) document.title = text + ' · BN Stream';
+  }
   const epKey = (id, s, e) => `tv:${id}:${s}:${e}`;
   // one row of an episode list: still, "1x05. name", date / runtime / rating, the watched mark (green dot + date), the plot
   // 11.8.1: o.air = {off, day}: an episode that has not aired yet is dimmed (class unaired, the root's --unaired-dim) and
@@ -846,7 +853,8 @@
       if (!season || !season.episodes) season = await TN.tmdb(`/tv/${id}/season/${s}`);
     } catch (e) { sk.remove(); return failed(ctx); }
     if (!ctx.current()) return;
-    TN.view().querySelector('h1').textContent = `${show.name || ''} · ${season.name || t('cat_season') + ' ' + s}`;
+    retitle(`${show.name || ''} · ${season.name || t('cat_season') + ' ' + s}`);
+    if (typeof window !== 'undefined' && window.TNCine && show.backdrop_path) TNCine.art(TN.tmdbImg(show.backdrop_path, 'w1280'), 'page');
     const seen = Object.fromEntries((TN.store.history() || []).filter((h) => h && h.key).map((h) => [h.key, h]));
     const draw = (plots, tr) => {
       sk.remove();
@@ -896,7 +904,7 @@
     if (!ctx.current()) return;
     sk.remove();
     const show = cineNorm(meta, 'tv') || {name: '', id};
-    TN.view().querySelector('h1').textContent = show.name || '';
+    retitle(show.name || '');
     const acts = document.createElement('div');
     acts.className = 'actions';
     acts.append(TN.button('btn ghost', 'ⓘ ' + t('cat_details'), () => openCine(show)), TN.button('btn ghost', t('cat_all_sources'), () => TN.doSearch(show.name || '')));
@@ -926,7 +934,8 @@
     if (!ctx.current()) return;
     sk.remove();
     const show = cineNorm(meta, 'tv') || {name: '', id};
-    TN.view().querySelector('h1').textContent = `${show.name || ''} · ${t('cat_season')} ${s}`;
+    retitle(`${show.name || ''} · ${t('cat_season')} ${s}`);
+    if (typeof window !== 'undefined' && window.TNCine && show.backdrop) TNCine.art(show.backdrop, 'page');
     const eps = cineSeasons(meta)[Number(s)] || [];
     const seen = Object.fromEntries((TN.store.history() || []).filter((h) => h && h.key).map((h) => [h.key, h]));
     const list = document.createElement('div');

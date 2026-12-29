@@ -547,7 +547,18 @@
     try { s = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { return; }
     var link = (/(magnet:\?[^\s]+|https?:\/\/[^\s]+)/i.exec(s) || [])[1];
     var u = link && hostUrl(lastHost());
-    if (u) root.location.href = u + '?share=' + encodeURIComponent(link);
+    if (u) { root.location.href = u + '?share=' + encodeURIComponent(link); return; }
+    // 29/12: no TV known yet - a shared magnet plays here (sources.playMagnet, its one-time notice included); before, a
+    // link shared to the app without a TV was dropped. Other links are left alone.
+    if (link && /^magnet:\?/i.test(link)) {
+      var tries = 0, iv = setInterval(function () {
+        var TN = root.TN;
+        if (++tries > 40) { clearInterval(iv); return; }
+        if (!TN || typeof TN.provider !== 'function') return;
+        clearInterval(iv);
+        Promise.resolve(TN.provider('sources')).then(function (S) { if (S && S.playMagnet) S.playMagnet(link); }).catch(function () {});
+      }, 250);
+    }
   }
   root.TNRemoteAgent = {onMsg: onMsg, settingsPanel: settingsPanel, state: buildState, active: function () { return !!active; }, native: native, pure: Pure};
   if (!native) { try { shareIn(); } catch (e) { /* bad link */ } }

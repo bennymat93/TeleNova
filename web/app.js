@@ -593,20 +593,27 @@ function loadPic(el) {
   const u = el._pic, css = u && cssUrl(u);
   if (!u) return;
   if (!css) { el.classList.add('noimg'); return; }
-  if (picOk.has(u)) { el.style.backgroundImage = css; return; }
-  if (el._sharp) { loadSharp(el, u); return; }
-  const im = new Image();
-  im.onload = () => { picSeen(u); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = css; } };
-  im.onerror = () => { if (el._pic === u) { el.style.backgroundImage = ''; el.classList.add('noimg'); } };
-  try { im.src = new URL(u, document.baseURI).href; } catch (e) { el.classList.add('noimg'); }
+  if (el._sharp) { if (picOk.has(u)) el.style.backgroundImage = css; else loadSharp(el, u); return; }
+  // 28/12: a TMDb poster at the size the box really draws (picFit); the given address is the fallback
+  const list = [picFit(u, el), u].filter((x, i, a) => a.indexOf(x) === i), hit = list.find((x) => picOk.has(x));
+  if (hit) { el.style.backgroundImage = cssUrl(hit); if (window.TNCine) TNCine.plate(el, u); return; }
+  const next = (i) => {
+    if (el._pic !== u) return;
+    if (i >= list.length) { el.style.backgroundImage = ''; el.classList.add('noimg'); return; }
+    const v = list[i], im = new Image();
+    im.onload = () => picShown(im, () => { picSeen(v); if (el._pic === u) { el.classList.remove('noimg'); el.style.backgroundImage = cssUrl(v); el.classList.add('pic-in'); if (window.TNCine) TNCine.plate(el, u, im); } });
+    im.onerror = () => next(i + 1);
+    try { im.src = new URL(v, document.baseURI).href; } catch (e) { next(i + 1); }
+  };
+  next(0);
 }
-// 9.4.7: the sharpest copy that suits the card: TMDB by box width x dpr (w342 / w500 / w780 / original), YouTube
+// 9.4.7: the sharpest copy that suits the card: TMDB by box width x dpr (picFitW, 28/12: w92 .. w780), YouTube
 // maxres -> sd -> hq (a missing maxres answers a 120 px grey still, so it counts as a miss); the first that loads wins,
 // the given URL is the last resort. A soft pulse shows while it loads.
 function sharpList(u, w) {
   const out = [];
   let m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+(\/.+)$/.exec(u);
-  if (m) { const px = w * (window.devicePixelRatio || 1); out.push(m[1] + (px <= 342 ? 'w342' : px <= 500 ? 'w500' : px <= 780 ? 'w780' : 'original') + m[2]); }
+  if (m) out.push(picFitW(u, w));                    // 28/12: the size the box draws (was: never under w342)
   m = /^(https:\/\/i\d?\.ytimg\.com\/(?:vi_webp|vi)\/[\w-]{11}\/)(?:mq|hq|sd|maxres)?default(\.\w+)/.exec(u);
   if (m) out.push(m[1] + 'maxresdefault.jpg', m[1] + 'sddefault.jpg', m[1] + 'hqdefault.jpg');
   out.push(u);
@@ -616,7 +623,7 @@ function sharpList(u, w) {
 // new source in the hub) shows it at once instead of asking maxres / sd / hq again (a missing maxres = one 404 per card)
 const sharpWon = new Map();
 function loadSharp(el, u) {
-  const list = sharpList(u, el.clientWidth || 200), won = sharpWon.get(list[0] + '|' + u);
+  const list = sharpList(u, (el.getBoundingClientRect && el.getBoundingClientRect().width) || el.clientWidth || 200), won = sharpWon.get(list[0] + '|' + u);
   if (won && picOk.has(won)) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(won); return; }
   el.classList.add('ld');
   const next = (i) => {
@@ -628,7 +635,7 @@ function loadSharp(el, u) {
       picSeen(v);
       if (sharpWon.size >= 500) sharpWon.clear();
       sharpWon.set(list[0] + '|' + u, v);
-      if (el._pic === u) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(v); }
+      if (el._pic === u) { el.classList.remove('ld', 'noimg'); el.style.backgroundImage = cssUrl(v); el.classList.add('pic-in'); }
     };
     im.onerror = () => next(i + 1);
     im.src = v;
@@ -643,6 +650,7 @@ function paint(el, u) {
   if (picIO) picIO.unobserve(el);
   u = String(u || '');
   el.style.backgroundImage = '';
+  el.classList.remove('pic-in');
   if (!u || u === 'icon.png') { el._pic = ''; el.classList.add('noimg'); return; }
   el.classList.remove('noimg');
   el._pic = u;
@@ -660,6 +668,87 @@ const posterSize = () => {
   return s;
 };
 const tmdbImg = (p, size) => (p ? IMG + (size === 'auto' ? posterSize() : size || 'w342') + p : '');
+// 28/12 (owner: "a realistic look"): every picture as sharp as its box really draws it (a 145 px phone card at dpr 3 got
+// w342 for 436 device px: soft), never more than that (a 96 px search result needs w154, not w342), decoded off the
+// main thread before it shows (no hitch in a scrolling row), faded in; and the colour of the artwork for the light
+// around it (a title card, a hero's scrim).
+// picFit(u, el): a TMDb w92..w780 address -> the smallest size >= the box's device pixels x 1.1 (the TV focus growth,
+// the hover lean). Caps: the device preset (a 2 GB box: w342), data saver, lite (no larger than posterSize()).
+const TMDB_PW = [92, 154, 185, 342, 500, 780];
+const pxOf = (sz) => Number(String(sz || '').slice(1)) || 780;
+function picCap() {
+  let c = 780;
+  if (fitRes && fitRes.poster) c = Math.min(c, pxOf(fitRes.poster));
+  try { const ff = window.TNFit && TNFit.facts0(); if (ff && ff.saveData) c = Math.min(c, shellName === 'phone' ? 185 : 342); } catch (e) { /* no facts */ }
+  if (HTML.classList.contains('lite')) c = Math.min(c, pxOf(posterSize()));
+  return c;
+}
+function picFit(u, el, cap) { return el && el.getBoundingClientRect ? picFitW(u, el.getBoundingClientRect().width, cap) : u; }
+function picFitW(u, bw, cap) {
+  const m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)w(\d+)(\/.+)$/.exec(String(u || ''));
+  if (!m || TMDB_PW.indexOf(Number(m[2])) < 0 || !(bw > 8)) return u;
+  const need = bw * (window.devicePixelRatio || 1) * 1.1, lim = cap || picCap();
+  let w = TMDB_PW.find((x) => x >= need) || 780;
+  if (w > lim) w = TMDB_PW.filter((x) => x <= lim).pop() || 92;
+  return m[1] + 'w' + w + m[3];
+}
+// a backdrop: w780 / w1280, the full-size original only for a hero wider than 1536 device pixels (w1280 + 20 %) on a capable screen
+// (not the TV: a 4K bitmap per hero swap; not lite / data saver)
+function backFit(u) {
+  const m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w780|w1280)(\/.+)$/.exec(String(u || ''));
+  if (!m) return u;
+  const need = (window.innerWidth || 1280) * (window.devicePixelRatio || 1) * 0.9;     // a hero sits inside the rail / gutters
+  let lean = HTML.classList.contains('lite') || shellName === 'tv';
+  try { const ff = window.TNFit && TNFit.facts0(); if (ff && ff.saveData) lean = true; } catch (e) { /* no facts */ }
+  return m[1] + (need <= 860 ? 'w780' : need <= 1536 || lean ? 'w1280' : 'original') + m[2];
+}
+// the picture is decoded before it is shown (Image.decode where the engine has it)
+function picShown(im, show) {
+  let p = null;
+  try { p = im.decode ? im.decode() : null; } catch (e) { p = null; }
+  if (p && p.then) p.then(show, show); else show();
+}
+// ambMix(rgba bytes) -> "r,g,b": the artwork's colour weighted to its vivid pixels, kept a dim light (saturation
+// .25-.7, lightness .2-.42), so a tint never fights the text over it. ambient(el, url) puts it on el as --amb-rgb
+// (+ .amb) from the w92 copy (CORS; a refused read leaves the house colours). Not on lite / data saver.
+function ambMix(d) {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i + 3 < d.length; i += 4) {
+    if (d[i + 3] < 128) continue;
+    const R = d[i], G = d[i + 1], B = d[i + 2], mx = Math.max(R, G, B), mn = Math.min(R, G, B), sat = mx ? (mx - mn) / mx : 0;
+    const k = 0.12 + sat * sat * (mx / 255);
+    r += R * k; g += G * k; b += B * k; n += k;
+  }
+  if (!n) return '';
+  r /= n * 255; g /= n * 255; b /= n * 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l0 = (mx + mn) / 2, dl = mx - mn;
+  let h = 0, s = dl ? dl / (1 - Math.abs(2 * l0 - 1)) : 0;
+  if (dl) h = mx === r ? ((g - b) / dl) % 6 : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4;
+  h = (h * 60 + 360) % 360;
+  s = dl ? Math.min(0.7, Math.max(0.25, s)) : 0;
+  const l = Math.min(0.42, Math.max(0.2, l0)), c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const q = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return q.map((v) => Math.round((v + m) * 255)).join(',');
+}
+const ambSeen = new Map();
+function ambient(el, u) {
+  const m = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+|original)(\/.+)$/.exec(String(u || ''));
+  if (!el || !m || HTML.classList.contains('lite')) return;
+  try { const ff = window.TNFit && TNFit.facts0(); if (ff && ff.saveData) return; } catch (e) { /* no facts */ }
+  const src = m[1] + 'w92' + m[2];
+  const put = (c) => { if (el._amb === src && c) { el.style.setProperty('--amb-rgb', c); el.classList.add('amb'); } };
+  el._amb = src;
+  if (ambSeen.has(src)) { put(ambSeen.get(src)); return; }
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
+  im.onload = () => {
+    let c = '';
+    try { const cv = document.createElement('canvas'); cv.width = 12; cv.height = 18; const x = cv.getContext('2d'); x.drawImage(im, 0, 0, 12, 18); c = ambMix(x.getImageData(0, 0, 12, 18).data); } catch (e) { c = ''; }
+    if (ambSeen.size >= 300) ambSeen.clear();
+    ambSeen.set(src, c); put(c);
+  };
+  im.src = src;
+}
 
 // ---------------------------------------------------------------- sources
 const tmdbLang = () => CONTENT_LANG[synced.content_lang] || TMDB_LANG[cfg.lang];
@@ -997,8 +1086,22 @@ function hero(o) {
   el.className = 'hero' + (o.backdrop ? '' : ' plain');
   el.innerHTML = '<img class="hero-bg" alt="" hidden><div class="hero-in">' + (o.poster && cssUrl(o.poster) ? `<img class="hero-poster" alt="" src="${esc(new URL(o.poster, document.baseURI).href)}">` : '') +
     '<div class="hero-txt"><div class="kicker"></div><div class="hero-t" dir="auto"></div><div class="hmeta"></div><p class="plot" dir="auto"></p><div class="actions hero-acts"></div></div></div>';
-  const bg = el.querySelector('.hero-bg');
+  const bg = el.querySelector('.hero-bg'), hp = el.querySelector('.hero-poster');
+  bg.decoding = 'async';
   bg.onload = () => { bg.classList.add('on'); };
+  // 28/12: the poster fades in once decoded, then a sharper copy replaces it where the box draws more pixels than it has
+  if (hp) {
+    hp.decoding = 'async';
+    hp.onload = () => {
+      hp.classList.add('pic-in');
+      const cur = hp.currentSrc || hp.src, f = picFit(cur, hp);
+      if (f === cur || hp._up) return;
+      hp._up = 1;
+      const im = new Image();
+      im.onload = () => picShown(im, () => { hp.src = f; });
+      im.src = f;
+    };
+  }
   bg.onerror = () => { bg.hidden = true; el.classList.add('plain'); };
   el.set = (v) => {
     el.querySelector('.kicker').textContent = v.kicker || '';
@@ -1007,7 +1110,11 @@ function hero(o) {
     tt.setAttribute('role', 'heading'); tt.setAttribute('aria-level', '1');
     el.querySelector('.hmeta').innerHTML = bdis(v.meta || [], '');
     el.querySelector('.plot').textContent = v.text || '';
-    const src = v.backdrop && cssUrl(v.backdrop) ? new URL(v.backdrop, document.baseURI).href : '';
+    const raw = v.backdrop && cssUrl(v.backdrop) ? new URL(v.backdrop, document.baseURI).href : '';
+    // cinema.js: the page's own full-bleed picture layer draws it (behind the menu and the top bar), and the title's logo
+    if (o.cine && window.TNCine) { bg.hidden = true; el.classList.toggle('plain', !raw); TNCine.hero(el, v, raw, o.cine); return; }
+    const src = raw ? backFit(new URL(v.backdrop, document.baseURI).href) : '';
+    ambient(el, src || o.poster);
     if (src && bg.getAttribute('src') !== src) { bg.classList.remove('on'); bg.hidden = false; el.classList.remove('plain'); bg.src = src; }
     else if (!src) { bg.hidden = true; bg.removeAttribute('src'); el.classList.add('plain'); }
   };
@@ -1047,7 +1154,7 @@ const tmdbCard0 = (r, o) => {
   const type = r.media_type || (r.title ? 'movie' : 'tv'), title = r.title || r.name || '', year = (r.release_date || r.first_air_date || '').slice(0, 4);
   return card(r.poster_path ? tmdbImg(r.poster_path, 'auto') : '', title, year, null, '', '', Object.assign({
     href: '#/title/' + type + '/' + r.id, key: type + ':' + r.id,
-    hero: {title, meta: [year, r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '', backdrop: r.backdrop_path ? IMG + SC.backdropSize(shellName) + r.backdrop_path : ''}}, o || {}));
+    hero: {title, tmdb: [type, r.id], meta: [year, r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '', backdrop: r.backdrop_path ? IMG + SC.backdropSize(shellName) + r.backdrop_path : ''}}, o || {}));
 };
 // 11.0: the TMDb score on the poster (only with enough votes to mean something)
 function rated(c, r) {
@@ -2092,12 +2199,13 @@ function marksFill(root) {
     sc.append(el);
   });
 }
-function tmdbRow(root, title, path, params, type, more) {
+function tmdbRow(root, title, path, params, type, more, rank) {
   if (!tmdbKey()) return;
   row(title, {into: root, more, load: async (sc) => {
     const d = await tmdb(path, params);
     if (V10) V10.note(type, d.results);              // V10 U2: the time chips filter what Home already loaded
     (d.results || []).filter((r) => r.poster_path).slice(0, 20).forEach((r) => sc.append(tmdbCard(Object.assign({media_type: type}, r))));
+    if (rank && window.TNCine) TNCine.rank(sc);      // the week's first ten carry their number
   }});
 }
 // 7.0: phone/tablet/desktop show "continue watching" as one compact strip at the very top of Home (small thumb,
@@ -2207,8 +2315,8 @@ const HOME = {
     root.append(slot);
     loadModule('ha').then(() => { if (slot.isConnected && self.TNHa && self.TNHa.homeRow) self.TNHa.homeRow(slot, row); }).catch(() => slot.remove());
   },
-  trend_movie(root) { tmdbRow(root, t('trendM'), '/trending/movie/week', {}, 'movie', '#/movies'); },
-  trend_tv(root) { tmdbRow(root, t('trendT'), '/trending/tv/week', {}, 'tv', '#/tv'); },
+  trend_movie(root) { tmdbRow(root, t('trendM'), '/trending/movie/week', {}, 'movie', '#/movies', true); },
+  trend_tv(root) { tmdbRow(root, t('trendT'), '/trending/tv/week', {}, 'tv', '#/tv', true); },
   popular(root) { tmdbRow(root, t('popular'), '/movie/popular', {}, 'movie', '#/movies'); },
   il_movies(root) { tmdbRow(root, N('home_il_movies'), '/discover/movie', {with_original_language: 'he', sort_by: 'popularity.desc'}, 'movie', '#/movies'); },
   il_series(root) { tmdbRow(root, N('home_il_series'), '/discover/tv', {with_original_language: 'he', sort_by: 'popularity.desc'}, 'tv', '#/tv'); },
@@ -2363,20 +2471,30 @@ function featuredHero(root, ctx) {
   const slot = document.createElement('div');
   slot.innerHTML = '<div class="skelbox skelhero hero-home"></div>';
   root.append(slot);
-  const tv = isTvShell();
+  const tv = isTvShell(), cine = window.TNCine;
   tmdb('/trending/all/week').then((d) => {
     if (!ctx.current() || !slot.isConnected) return;
-    const r = (d.results || []).find((x) => x.backdrop_path && (x.media_type === 'movie' || x.media_type === 'tv'));
-    if (!r) { slot.remove(); return; }
-    const title = r.title || r.name || '', kind = r.media_type === 'movie' ? 'movie' : 'series';
-    const open = linkBtn('btn', N('home_details'), '#/title/' + r.media_type + '/' + r.id);
-    const el = hero({kicker: N('home_trending'), title, meta: [(r.release_date || r.first_air_date || '').slice(0, 4), r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '',
-               backdrop: IMG + SC.backdropSize(shellName) + r.backdrop_path,
-               actions: tv ? [] : [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})]});
+    const list = (d.results || []).filter((x) => x.backdrop_path && (x.media_type === 'movie' || x.media_type === 'tv')), r0 = list[0];
+    if (!r0) { slot.remove(); return; }
+    const titleOf = (r) => r.title || r.name || '', yearOf = (r) => (r.release_date || r.first_air_date || '').slice(0, 4);
+    const facts = (r) => ({kicker: N('home_trending'), title: titleOf(r), tmdb: [r.media_type, r.id], meta: [yearOf(r), r.vote_average ? '★ ' + Number(r.vote_average).toFixed(1) : ''], text: r.overview || '',
+      backdrop: IMG + SC.backdropSize(shellName) + r.backdrop_path});
+    let shown = r0;
+    // details, trailer (11.2: asked of TMDb / YouTube only when pressed), my list
+    const buttons = (r) => {
+      const title = titleOf(r), kind = r.media_type === 'movie' ? 'movie' : 'series';
+      const open = linkBtn('btn', N('home_details'), '#/title/' + r.media_type + '/' + r.id);
+      if (!tv) loadModule('trailer').then(() => { if (open.isConnected && shown === r) open.after(self.TNTrailer.button({type: r.media_type, id: r.id, title, original: r.original_title || r.original_name || '', year: yearOf(r)})); }).catch(() => {});
+      return [open, favButton({kind, id: r.id, label: title, extra: '', img: r.poster_path ? IMG + 'w342' + r.poster_path : ''})];
+    };
+    const own = facts(r0), el = hero(Object.assign({cine: cine ? 'home' : '', actions: tv ? [] : buttons(r0)}, own));
     el.classList.add('hero-home');
-    // 11.2: Trailer on the banner (asked of TMDb / YouTube only when pressed)
-    if (!tv && el.acts) loadModule('trailer').then(() => { if (el.isConnected) el.acts.insertBefore(self.TNTrailer.button({type: r.media_type, id: r.id, title, original: r.original_title || r.original_name || '', year: (r.release_date || r.first_air_date || '').slice(0, 4)}), el.acts.children[1] || null); }).catch(() => {});
-    slot.replaceChildren(el);
+    slot.replaceWith(el);
+    if (cine) {
+      cine.pin(el, own);
+      // the banner turns through the week's first titles (cinema.js: never under a pointer / focus, not on a TV or the lite look)
+      cine.billboard(el, list.slice(0, 6), (r) => { shown = r; el.set(facts(r)); el.acts.replaceChildren(...buttons(r)); });
+    }
     if (!tv) homeHero = null;
   }).catch(() => { if (slot.isConnected) slot.remove(); });
 }
@@ -2644,7 +2762,7 @@ function pageBn() {
   page('bn');
   view.insertAdjacentHTML('beforeend', `<div class="panel bnpanel"><img src="icon.png" alt=""><p>${esc(t('bn_txt'))}</p></div>
     <div class="links">
-      <a class="btn" href="${SITE}repository.telenova-11.15.3.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
+      <a class="btn" href="${SITE}repository.telenova-11.16.1.zip" data-autofocus>${esc(t('bn_kodi'))}</a>
       <a class="btn ghost" href="https://github.com/bennymat93/novatv/releases/latest" target="_blank" rel="noopener">${esc(t('bn_win'))}</a>
       <a class="btn ghost" href="${SITE}guide.html">${esc(t('bn_guide'))}</a>
     </div><p class="hint" dir="auto">${esc(t('bn_kodi_how'))}</p>`);
@@ -2664,8 +2782,8 @@ async function pageTitle(arg, ctx) {
   const sk = skeleton(1, 'detail');
   let d;
   try {
-    d = await tmdb(`/${type}/${id}`, {append_to_response: 'videos,credits,recommendations,external_ids,' + (type === 'movie' ? 'release_dates' : 'content_ratings'),
-                                      include_video_language: `${cfg.lang},en,null`});
+    d = await tmdb(`/${type}/${id}`, {append_to_response: 'videos,credits,recommendations,external_ids,images,' + (type === 'movie' ? 'release_dates' : 'content_ratings'),
+                                      include_video_language: `${cfg.lang},en,null`, include_image_language: `${cfg.lang},en,null`});
   } catch (e) {
     if (!ctx.current()) return;
     // v8 (AUDIT S1#1): no TMDb key -> the key-less Cinemeta meta (TMDb id -> IMDb id through Wikidata), with episodes
@@ -2707,6 +2825,8 @@ async function pageTitle(arg, ctx) {
   // V10 U3: the Kav title page has no backdrop picture (no scrim, one large image less): poster + type (v10.css .vtitle)
   const h = hero({title, meta, text: d.overview || '', backdrop: d.backdrop_path && !V10 ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '', poster});
   if (V10) h.classList.add('vtitle');
+  // the cinema look: the picture fills the top of the page behind the title block (cinema.js), with the title's logo
+  if (V10 && window.TNCine) TNCine.title(h, {type, id, title, images: d.images, original: d.original_language}, d.backdrop_path ? IMG + SC.backdropSize(shellName) + d.backdrop_path : '');
   const acts = h.acts;
   acts.id = 'acts';
   addGem(h, d.vote_average, d.vote_count);
@@ -2738,6 +2858,7 @@ async function pageTitle(arg, ctx) {
   // 23/12 (design pass): on the V10 title card the whole plot sits inside the card (beside the title block on a wide
   // screen, under it on a narrow one: v10.css), instead of under an empty half of the card
   if (d.overview) { const p = document.createElement('p'); p.className = 'plotfull'; p.dir = 'auto'; p.textContent = d.overview; (V10 ? h : view).append(p); }
+  if (V10 && window.TNCine) { const wb = h.querySelector('.w-box'); if (wb) h.append(wb); }      // "where to watch" reads after the plot
   view.append(iaBox);
   if (type === 'tv' && (d.seasons || []).length) {
     const sc = row(N('title_seasons'), {more: '#/catalog/' + new URLSearchParams({m: 'tv', v: 'seasons', id})});
@@ -2851,7 +2972,9 @@ function drawCineTitle(type, id, m, head) {
   setTitle(title);
   const score = parseFloat(m.imdbRating) || 0;
   const genres = (m.genres || m.genre || []).slice(0, 2).map((g) => { try { const k = 'g_' + String(g).toLowerCase().replace(/[^a-z]/g, ''); const x = N(k); return x && x !== k ? x : g; } catch (e) { return g; } });
-  const h = hero({title, meta: [year, cineRuntime(m.runtime), m.certification || ''].concat(genres), text: m.description || '', backdrop: m.background || '', poster: m.poster || ''});
+  const cine = V10 && window.TNCine && httpsOnly(m.background || '');
+  const h = hero({title, meta: [year, cineRuntime(m.runtime), m.certification || ''].concat(genres), text: m.description || '', backdrop: cine ? '' : m.background || '', poster: m.poster || ''});
+  if (cine) { h.classList.add('vtitle'); TNCine.title(h, {type, id: ''}, m.background); }      // the cinema look here too (no TMDb logo without a key)
   addGem(h, score, 0);
   view.append(h);
   const acts = h.acts;
@@ -4076,6 +4199,7 @@ const TN = Object.freeze({
   },
   // 5.0 interface: icons, rows, hero, states, toasts, confirmation, context menu, the player stage
   trailer: openTrailer,                         // 11.2: (youtubeKey, title) -> our player, ad-free first (trailer.js)
+  pics: {fit: picFit, back: backFit, amb: ambMix, cap: picCap},   // 28/12: picture sizes and the artwork's colour (t_design_2812.js)
   icon, row, hero, state, toast, confirm: confirmBox, menu, attachMenu, tidyActs, playerHost, announce, copy: copyText, bdi: bdis,
   shell: () => shellName, input: () => inputMode, focus: (el) => focusEl(el), setTitle,
   // 11.15: the screen fit of this device (web/fit.js decide) and a fresh decision after a calibration change (fitcal.js)
@@ -4094,6 +4218,9 @@ const TN = Object.freeze({
   // Telegram (tg.js is loaded on demand: TN.tg() -> window.TG)
   tg: () => loadTg(),
   clearCaches,
+  // 29/12: the ☰ (channels) button of the app's official-player overlay (OfficialPlayer.java) hides the overlay and
+  // calls this: before, nothing answered it, so the button only closed the overlay. Our list of live channels opens.
+  officialList: () => go('#/live'),
 });
 self.TN = TN;
 
@@ -5009,6 +5136,21 @@ setTimeout(() => { loadModule('sources').catch(() => {}); ensureHls(); }, 2500);
 setTimeout(() => { loadModule('startctl').catch(() => {}); }, 300);
 // 6.5.1: the player module too (120 KB), a little later, so the first Play does not wait for it (not on a data saver)
 setTimeout(() => { const c = navigator.connection; if (c && c.saveData) return; calm(() => { loadModule('player').catch(() => {}); }); }, 5000);
+// 28/12: the film grain tile of v10.css (--rl-grain on glass and hero pictures): a noise canvas made once, only on
+// a capable screen (not the TV shell, not lite, not reduced transparency); v10.css names no url() itself
+setTimeout(() => {
+  if (!V10 || shellName === 'tv' || HTML.classList.contains('lite')) return;
+  try { if (matchMedia('(prefers-reduced-transparency: reduce)').matches) return; } catch (e) { /* old engine */ }
+  try {
+    // one grain per device pixel (a 3x phone would show 3 px specks): the tile is drawn at 192 px and shown at 192 / dpr
+    const N = 192, c = document.createElement('canvas'); c.width = N; c.height = N;
+    const x = c.getContext('2d'), im = x.createImageData(N, N), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const v = (Math.random() < 0.5 ? 0 : 255); d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = (Math.random() * 8) | 0; }
+    x.putImageData(im, 0, 0);
+    HTML.style.setProperty('--rl-grain-s', (N / Math.max(1, window.devicePixelRatio || 1)).toFixed(2) + 'px');
+    HTML.style.setProperty('--rl-grain', 'url(' + c.toDataURL('image/png') + ')');
+  } catch (e) { /* no canvas: no grain */ }
+}, 600);
 // 6.7.5: the small modules the first Play needs next (subtitles, the 21 KB compatibility layer - not its engine - and,
 // with Telegram connected, its stream module), one by one while the page is idle; not on a data saver
 setTimeout(() => {

@@ -167,7 +167,40 @@
     if (!homeRoot || !homeRoot.isConnected) return;
     for (const r of Array.isArray(results) ? results : []) if (r && r.id != null && r.poster_path) pool.push(type && !r.media_type ? Object.assign({media_type: type}, r) : r);
   }
+  // the cinema look (cinema.js), wide screens and TVs: the newest started item is the page's banner - its picture behind the
+  // whole top of the page, its own logo, what is left - and everything else that was started is one rail under it
+  function cineDeck(root, cont, K, C) {
+    const L = (k) => text(K.cfg.lang, k), f = contFacts(cont[0], K), h = f.h, tg = f.tg, isT = tg.type === 'title' && /^\d+$/.test(String(tg.id));
+    const play = K.labelButton('btn vpri', 'play', K.N('home_resume'), () => K.openHistory(h, tg));
+    play.setAttribute('data-autofocus', '');
+    play.setAttribute('data-key', 'v:resume');
+    const own = {kicker: L('deck'), title: f.title, meta: [f.se, f.left], text: typeof h.plot === 'string' ? h.plot : '', backdrop: K.fanartOf(h) || f.pic, tmdb: isT ? [tg.media === 'movie' ? 'movie' : 'tv', tg.id] : null};
+    const el1 = K.hero(Object.assign({cine: 'home', actions: [play, tg.type === 'title' ? K.linkBtn('btn ghost', K.N('home_details'), '#/title/' + tg.media + '/' + tg.id) : null, K.linkBtn('btn ghost', K.N('m_history'), '#/history')]}, own));
+    el1.classList.add('hero-home', 'cine-resume');
+    el1.setAttribute('aria-label', K.N('home_continue'));
+    el1.querySelector('.hmeta').append(keyMark(h.key));
+    { const sm = K.sleepBadge(K.sleepMarks(), h.key); if (sm) el1.querySelector('.hmeta').prepend(sm); }
+    const bar = kav(cont[0].frac || 0.02);
+    el1.acts.parentNode.insertBefore(bar, el1.acts);
+    root.append(el1);
+    C.pin(el1, own);
+    // no wide picture was kept with this entry: TMDb's, once
+    if (!own.backdrop && isT && K.tmdbKey()) K.tmdb('/' + own.tmdb[0] + '/' + tg.id).then((d) => { if (el1.isConnected && d.backdrop_path) { own.backdrop = 'https://image.tmdb.org/t/p/w1280' + d.backdrop_path; if (!el1._shown || el1._shown === own) el1.set(own); } }).catch(() => {});
+    if (cont.length > 1) contRail(root, cont.slice(1), K, K.N('home_continue'));
+  }
+  function contRail(root, list, K, name) {
+    const sc = K.row(name, {into: root, shape: 'land', more: '#/history'});
+    list.forEach((c) => {
+      const card = K.continueCard(c), raw = String(c.entry.label || ''), x = contFacts(c, K);
+      if (raw && x.title !== raw) for (const n of Array.from(card.querySelectorAll('*'))) if (!n.children.length && n.textContent === raw) n.textContent = x.title;
+      { const s = card.querySelector('.s'); if (s) s.append(keyMark(c.entry.key)); }
+      sc.append(card);
+    });
+  }
   function deck(root, cont, K) {
+    const C = window.TNCine;
+    if (C && !(window.matchMedia && matchMedia('(max-width:820px)').matches)) { cineDeck(root, cont, K, C); return; }
+    if (C) { const f0 = contFacts(cont[0], K); C.art(K.fanartOf(f0.h) || f0.pic, 'page'); }      // a phone keeps its low row (owner, 08/12); the picture is only the light behind it
     const L = (k) => text(K.cfg.lang, k), small = !!(window.matchMedia && matchMedia('(max-width:820px)').matches), d = deckSplit(cont, small), f = contFacts(d.main, K);
     const box = el('section', 'vdeck');
     box.setAttribute('aria-label', K.N('home_continue'));
@@ -212,13 +245,7 @@
     }
     root.append(box);
     if (d.rest.length) {
-      const sc = K.row(L('more_cont'), {into: root, shape: 'land', more: '#/history'});
-      d.rest.forEach((c) => {
-        const card = K.continueCard(c), raw = String(c.entry.label || ''), x = contFacts(c, K);
-        if (raw && x.title !== raw) for (const n of Array.from(card.querySelectorAll('*'))) if (!n.children.length && n.textContent === raw) n.textContent = x.title;
-        { const s = card.querySelector('.s'); if (s) s.append(keyMark(c.entry.key)); }
-        sc.append(card);
-      });
+      contRail(root, d.rest, K, L('more_cont'));
     }
   }
   // 23/12 (owner): one compact centred line right under Continue watching - the question as a small label beside the

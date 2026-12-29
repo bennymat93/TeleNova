@@ -521,6 +521,7 @@
       if (c && c.setAttribute) c.setAttribute('aria-label', TN.t('hub_recent'));
     }
     const g = TN.section(TN.t('hub_more'), null);
+    if (g && g.classList) g.classList.add('hub-tiles');      // cinema.css: one low line per place, not a wall of boxes
     const tiles = [['topics', 'data/topics/img/topic_tech.png', 'hub_topics'], ['youtube', 'data/topics/img/topic_news_world.png', 'hub_yt'],
       ['telegram', 'data/topics/img/topic_control.png', 'hub_tg'], ['movies', 'media/cats/genre_28.png', 'hub_movies'], ['tv', 'media/cats/genre_18.png', 'hub_series'],
       ['live', 'data/topics/img/topic_news_il.png', 'hub_live_tile'], ['radio', 'media/cats/genre_10402.png', 'hub_radio_tile']];
