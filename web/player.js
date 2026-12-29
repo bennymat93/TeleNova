@@ -461,6 +461,7 @@
   // 11.14.11 (owner 23/12, stalls): after SIDE_MAX_MS it still never reads beside a picture that starves (under SIDE_MIN_S
   // ahead while playing) - before, 20 s let it read whatever the buffer held. On a TV / the app's own player it waits for
   // SIDE_AHEAD_TV_S (the box reads the same file through a second network stack: 60 s of an MKV is the whole picture too).
+  const EP_NAME = /(^|[^a-z0-9])(s\d{1,2}[\s._-]*e\d{1,3}|\d{1,2}x\d{2,3})(?!\d)/i;      // 11.17.0: a name with an episode in it
   const SIDE_AHEAD_S = 15, SIDE_MAX_MS = 20000, SIDE_MIN_S = 5, SIDE_AHEAD_TV_S = 45;
   const sideReady = (x) => {
     const need = Number(x.need) > 0 ? Number(x.need) : SIDE_AHEAD_S, ahead = Number(x.ahead) || 0;
@@ -559,7 +560,7 @@
       pl_subs_off: 'ללא כתוביות', pl_subs_find: 'חפש שוב', pl_subs_searching: 'מחפש כתוביות...', pl_subs_none: 'לא נמצאו כתוביות', pl_subs_file: 'מקובץ במכשיר',
       pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס', pl_autosync: 'סונכרן אוטומטית %s שנ׳', pl_autosync_fps: 'תוקנה סחיפת קצב', pl_sub_fixed: 'הכתובית נבדקה: תוקנו %s שורות', pl_sync_seek: 'הסנכרון נבדק מחדש במקום החדש',
       pl_look: 'מראה', pl_subs_settings: 'הגדרות כתוביות, מפתחות וחשבונות', pl_subs_loading: 'טוען את הכתוביות...', pl_subs_failed: 'הטעינה נכשלה: %s',
-      pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s שניות', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
+      pl_sync_now: 'סנכרן לדיבור', pl_sync_listen: 'מקשיב לדיבור בסרט ומתאים את הכתוביות…', pl_sync_ok: 'הכתוביות הותאמו לדיבור', pl_sync_unsure: 'לא נמצאה התאמה ודאית, אפשר לבחור את המשפט ששומעים עכשיו', pl_sync_tap: 'בחר את המשפט ששומעים עכשיו', pl_sync_noline: 'אין כאן שורות כתוביות קרובות', pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s שניות', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
       pl_ended: 'הסתיים', pl_replay: 'צפה שוב', pl_close: 'סגור', pl_menu_back: 'חזרה לתפריט', pl_earlier: 'מוקדם יותר', pl_later: 'מאוחר יותר',
       pl_keys: 'מקשים: רווח / K נגן / השהה · ← → או J L ‏10 שניות · ↑ ↓ עוצמה · 0–9 קפיצה (0–90%) · F מסך מלא · M השתק · C כתוביות · S תפריט כתוביות · A פס קול · G H תזמון כתוביות · < > מהירות · N הבא · P תמונה בתוך תמונה · T תרגום AI · Esc חזרה'},
     en: {pl_play: 'Play', pl_pause: 'Pause', pl_rew: '10 seconds back', pl_fwd: '10 seconds forward', pl_next: 'Next episode', pl_mute: 'Mute', pl_unmute: 'Sound on',
@@ -587,7 +588,7 @@
       pl_subs_off: 'No subtitles', pl_subs_find: 'Search again', pl_subs_searching: 'Looking for subtitles...', pl_subs_none: 'No subtitles found', pl_subs_file: 'From a file on this device',
       pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset', pl_autosync: 'Auto-synced %s s', pl_autosync_fps: 'frame-rate drift fixed', pl_sub_fixed: 'Subtitle checked: %s lines fixed', pl_sync_seek: 'Sync checked again at the new position',
       pl_look: 'Appearance', pl_subs_settings: 'Subtitle settings, keys and accounts', pl_subs_loading: 'Loading the subtitles...', pl_subs_failed: 'Could not load: %s',
-      pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
+      pl_sync_now: 'Match to speech', pl_sync_listen: 'Listening to the speech and matching the subtitles…', pl_sync_ok: 'The subtitles match the speech', pl_sync_unsure: 'No certain match found; you can pick the line you hear now', pl_sync_tap: 'Pick the line you hear now', pl_sync_noline: 'No subtitle lines near here', pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
       pl_ended: 'Finished', pl_replay: 'Watch again', pl_close: 'Close', pl_menu_back: 'Back to the menu', pl_earlier: 'Earlier', pl_later: 'Later',
       pl_keys: 'Keys: Space / K play / pause · ← → or J L 10 s · ↑ ↓ volume · 0–9 jump (0–90 %) · F full screen · M mute · C subtitles · S subtitle menu · A sound track · G H subtitle timing · < > speed · N next · P picture in picture · T AI translation · Esc back'},
     ru: {pl_play: 'Воспроизвести', pl_pause: 'Пауза', pl_rew: 'На 10 секунд назад', pl_fwd: 'На 10 секунд вперёд', pl_next: 'Следующая серия', pl_mute: 'Выключить звук', pl_unmute: 'Включить звук',
@@ -615,7 +616,7 @@
       pl_subs_off: 'Без субтитров', pl_subs_find: 'Искать снова', pl_subs_searching: 'Ищем субтитры...', pl_subs_none: 'Субтитры не найдены', pl_subs_file: 'Из файла на устройстве',
       pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс', pl_autosync: 'Автосинхронизация %s с', pl_autosync_fps: 'дрейф частоты кадров исправлен', pl_sub_fixed: 'Субтитры проверены: исправлено строк - %s', pl_sync_seek: 'Синхронизация проверена заново на новом месте',
       pl_look: 'Вид', pl_subs_settings: 'Настройки субтитров, ключи и аккаунты', pl_subs_loading: 'Загружаем субтитры...', pl_subs_failed: 'Не удалось загрузить: %s',
-      pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s с', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
+      pl_sync_now: 'Подогнать под речь', pl_sync_listen: 'Слушаем речь и подгоняем субтитры…', pl_sync_ok: 'Субтитры совпадают с речью', pl_sync_unsure: 'Точного совпадения нет; можно выбрать фразу, которая звучит сейчас', pl_sync_tap: 'Выберите фразу, которая звучит сейчас', pl_sync_noline: 'Рядом нет строк субтитров', pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s с', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
       pl_keys: 'Клавиши: Пробел / K пуск / пауза · ← → или J L 10 с · ↑ ↓ громкость · 0–9 переход (0–90 %) · F полный экран · M звук · C субтитры · S меню субтитров · A звуковая дорожка · G H сдвиг субтитров · < > скорость · N далее · P картинка в картинке · T перевод ИИ · Esc назад'},
   });
@@ -1271,7 +1272,7 @@
 
     // ---------- cards (resume, autoplay, error, next episode)
     let cardT = 0;
-    function hideCard() { clearTimeout(cardT); clearInterval(s.countT); if (card.hidden) return; const had = card.contains(doc.activeElement); card.hidden = true; card.innerHTML = ''; s.cardKind = ''; if (had) root.focus({preventScroll: true}); poke(); }
+    function hideCard() { clearTimeout(cardT); clearInterval(s.countT); if (s.nextNat) nextNative(''); if (card.hidden) return; const had = card.contains(doc.activeElement); card.hidden = true; card.innerHTML = ''; card.classList.remove('pl-nextup'); s.cardKind = ''; if (had) root.focus({preventScroll: true}); poke(); }
     // c = {kind, text, sub, buttons: [{label, pri, act, href, download, keep}], ms (hide by itself), extra (element)}
     function showCard(c) {
       hideCard();
@@ -1293,13 +1294,30 @@
         if (b.pri && !first) first = e;
       });
       card.append(bs);
+      card.classList.toggle('pl-nextup', !!c.small);
       card.hidden = false;
       const f = first || bs.querySelector('.pl-cbtn');
-      if (f) f.focus({preventScroll: true});
+      // (the small popup takes the focus only from a remote / keyboard: a mouse or a finger goes on as it was)
+      if (f && (!c.small || tv || (TN.input && TN.input() === 'key'))) f.focus({preventScroll: true});
       if (c.ms) cardT = setTimeout(() => { if (alive() && s.cardKind === c.kind) hideCard(); }, c.ms);
       poke();
     }
     s.cleanup.push(() => { clearTimeout(cardT); clearInterval(s.countT); });
+    // 11.17.0 (owner): the small popup of the next episode, in the corner, at the end of every episode ('next': the last 30
+    // seconds; 'count': the countdown after the end). In the iPhone / iPad / Mac app the film's own window covers the page:
+    // the app draws the same popup over it (TeleNovaNative.player.next)
+    const nextName = () => { const n = s.nextReq || {}; return n.type === 'tv' && n.season != null && n.episode != null ? (n.title ? n.title + ' · ' : '') + 'S' + String(n.season).padStart(2, '0') + 'E' + String(n.episode).padStart(2, '0') : String(n.title || ''); };
+    const appNext = () => { const P = G.TeleNovaNative && G.TeleNovaNative.player; return P && typeof P.next === 'function' && s.compat && s.compat.engine === 'nshell' ? P : null; };
+    function nextNative(text) { const P = appNext(); if (P) { try { P.next(text ? {text, name: nextName(), play: t('pl_next_now'), close: t('pl_cancel')} : null); s.nextNat = !!text; } catch (e) { /* an older app */ } } }
+    function nextOffNow(after) { s.nextOff = true; hideCard(); if (after) after(); }
+    function nextCard(kind, text, after) {
+      showCard({kind, text, sub: nextName(), small: true, buttons: [{label: t('pl_next_now'), pri: true, act: goNext}, {label: t('pl_cancel'), act: () => nextOffNow(after)}]});
+      nextNative(text);
+    }
+    on(G, 'tn-nplayer-next', (e) => {                 // the app's popup: its button / its x
+      if (!alive()) return;
+      if (e && e.detail && e.detail.play) goNext(); else nextOffNow(v.ended ? endCard : null);
+    });
     // an explanation (and maybe a field) added to the card that is showing; a card of its own when none is
     function cardNote(text, extra) {
       if (card.hidden) showCard({kind: 'note', text: '', buttons: [{label: t('pl_copy'), act: copyLink, keep: true}, {label: t('pl_close'), pri: true}]});
@@ -2496,7 +2514,23 @@
         return true;
       } catch (e) { return false; }
     }
+    // 11.17.0 (owner 29/12, iPhone: the lines sat to the left, the full stop on the wrong side): WebKit draws the lines of a
+    // <video> itself - off centre once they have a place of their own, and in the direction of the page instead of the
+    // line's. There the page draws them in its own centred layer; WebKit's own only in its full screen / picture in picture
+    const DOMCUES = (() => { try { return !!G.__tnDomCues || 'webkitSetPresentationMode' in G.HTMLVideoElement.prototype; } catch (e) { return false; } })();
+    let domOvl = null;
+    function domCues(on) {
+      if (!DOMCUES) return;
+      const st = (() => { try { return v.webkitDisplayingFullscreen || (v.webkitPresentationMode && v.webkitPresentationMode !== 'inline'); } catch (e) { return false; } })();
+      const want = on && !!S && typeof S.overlay === 'function' && !s.embed && !s.ovl && !st && !root.querySelector('.np-cues,.cp-cues');
+      if (want === !!domOvl) return;
+      root.classList.toggle('pl-domcues', want);
+      if (want) { domOvl = S.overlay(v, {host: cuesEl, clock: () => v.currentTime, every: 50}); cuesEl.hidden = false; }
+      else { const x = domOvl; domOvl = null; x.stop(); if (!s.ovl) cuesEl.hidden = true; }
+    }
+    if (DOMCUES) { ['webkitbeginfullscreen', 'webkitendfullscreen', 'webkitpresentationmodechanged'].forEach((k) => on(v, k, () => subPosApply())); s.cleanup.push(() => domCues(false)); }
     function overlaySync() {
+      if (s.embed) domCues(false);
       if (s.ovl && s.ovl.h !== s.embed) { try { s.ovl.stop(); } catch (e) { /* gone */ } s.ovl = null; cuesEl.hidden = true; cuesEl.innerHTML = ''; }
       if (s.embed && !s.ovl && S && typeof S.overlay === 'function') {
         const h = s.embed;
@@ -2934,7 +2968,7 @@
         const m = o.meta || {};
         s.skip = K.attach({video: v, host: root, settings: TN.settings, lang: TN.lang(), series: seriesKey(), season: m.season, chapters: o.chapters || [], description: (s.embedMeta && s.embedMeta.description) || '',
           onNext: o.next ? () => { if (s.nextReq) goNext(); } : null, canNext: () => !!s.nextReq,
-          blocked: () => !!(s.panelOpen && s.panelOpen()), focusOnShow: () => !!tv || (TN.input && TN.input() === 'key')});
+          blocked: () => !!(s.panelOpen && s.panelOpen()) || s.cardKind === 'next' || s.cardKind === 'count', focusOnShow: () => !!tv || (TN.input && TN.input() === 'key')});
         s.cleanup.push(() => { try { s.skip.close(); } catch (e) { /* gone */ } s.skip = null; });
         // 8.0.2 (4יג): the chapters of the file itself (MKV Chapters / MP4 chpl or chapter track), read with a few Range
         // requests (web/audiofetch.js chapters()) once per link: Telegram /tgstream, direct and relay paths
@@ -2994,9 +3028,11 @@
       if (now - lastMs > 4000) { lastMs = now; mediaPos(); }
       softCheck();
       nextAhead(d);
-      if (d && s.nextReq && !s.nextOff && !s.nextShown && d - v.currentTime <= 30 && d > 120 && card.hidden) {
+      if (!s.nextReq && d > 120 && nextN && d - v.currentTime < (nextN > 1 ? 45 : 240)) nextAsk();
+      if (d > 120 && s.nextShown && !s.nextOff && d - v.currentTime > 60) { s.nextShown = false; if (s.cardKind === 'next') hideCard(); }      // 11.17.0: went back: the popup comes again at the end
+      if (d > 120 && s.nextReq && !s.nextOff && !s.nextShown && !s.live && d - v.currentTime <= 30 && !v.ended && card.hidden) {
         s.nextShown = true;
-        showCard({kind: 'next', text: t('pl_next'), ms: 12000, buttons: [{label: t('pl_next_now'), pri: true, act: goNext}, {label: t('pl_cancel'), act: () => { s.nextOff = true; }}]});
+        nextCard('next', t('pl_next'));
       }
     });
     on(v, 'playing', () => {
@@ -3126,8 +3162,8 @@
       if (s.nextReq && !s.nextOff && autoNext && !slHold) {
         let n = 10;
         const text = () => t('pl_next_in', n);        // 11.9.0: the text says the unit (seconds), like the link countdown
-        showCard({kind: 'count', text: text(), buttons: [{label: t('pl_next_now'), pri: true, act: goNext}, {label: t('pl_cancel'), act: () => { s.nextOff = true; endCard(); }}]});
-        s.countT = setInterval(() => { if (!alive() || s.cardKind !== 'count') { clearInterval(s.countT); return; } n--; const p = card.querySelector('p'); if (p) p.textContent = text(); if (n <= 0) { clearInterval(s.countT); goNext(); } }, 1000);
+        nextCard('count', text(), endCard);
+        s.countT = setInterval(() => { if (!alive() || s.cardKind !== 'count') { clearInterval(s.countT); return; } n--; const p = card.querySelector('p'); if (p) p.textContent = text(); nextNative(text()); if (n <= 0) { clearInterval(s.countT); goNext(); } }, 1000);
       } else endCard();
     });
     function endCard() {
@@ -3189,7 +3225,24 @@
     s.cleanup.push(() => wake(false));
 
     // ---------- next episode
-    if (o.next) Promise.resolve().then(o.next).then((n) => { if (alive() && n) { s.nextReq = n; nextB.hidden = false; mediaMeta(); } }).catch(() => {});
+    // 11.17.0: asked again near the end when the first answer was empty (no network then), and found by the file's name when
+    // the film was opened by itself (sources.js nextOfFile)
+    let nextN = 0, nextBusy = false;
+    async function nextAsk() {
+      if (s.nextReq || nextBusy || nextN >= 3 || s.live || !alive()) return;
+      nextBusy = true; nextN++;
+      let n = null;
+      try { n = o.next ? await o.next() : null; } catch (e) { n = null; }
+      if (!n && !o.next && alive() && !(o.embed && o.embed.kind)) {
+        const m = o.meta || {}, rel = m.release || o.release || '';
+        if (EP_NAME.test(rel + ' ' + (o.title || ''))) {
+          try { const src = await TN.provider('sources'); n = src && src.nextOfFile ? await src.nextOfFile({release: rel, title: o.title || ''}) : null; } catch (e) { n = null; }
+        } else nextN = 3;
+      }
+      nextBusy = false;
+      if (alive() && n) { s.nextReq = n; nextB.hidden = false; mediaMeta(); }
+    }
+    if (o.next) nextAsk(); else on(v, 'playing', () => { if (!nextN) nextAsk(); });
     // V10 P9 (flag nextready): the next episode is searched and its best link prepared ahead (sources.js ahead)
     function nextAhead(d) {
       if (s.aheadOn || !o.ahead || !s.nextReq || s.nextOff || s.live || !(d > 120) || d - v.currentTime > Math.max(120, Math.min(d * 0.4, 1500))) return;
@@ -3217,7 +3270,7 @@
         season: m.season, episode: m.episode, olang: m.olang || '', release: m.release || o.release || '', url: linkKind(s.url) === 'http' ? s.url : '', position: v.currentTime || 0};
     };
     const hasId = () => { const m = o.meta || {}; return !!(m.imdb || m.id || m.tmdb); };
-    async function subsSvc() { if (!S) { S = await TN.provider('subs').catch(() => null); if (alive()) overlaySync(); } return S; }
+    async function subsSvc() { if (!S) { S = await TN.provider('subs').catch(() => null); if (alive()) { overlaySync(); if (S) subPosInit(); } } return S; }      // 11.17.0: every way a subtitle comes on has its place (only the automatic one had)
     // 11.2: where the subtitles sit (subpos.js, per device) - higher by default, drag, presets, remote up/down - and an
     // optional black box over the band of the video's own burned-in subtitles, ours drawn on top of it
     const subPos = {el: null, mask: null, host: null, ovl: null, tm: 0, grip: null};
@@ -3235,6 +3288,7 @@
       s.cleanup.push(() => { clearInterval(subPos.tm); stopDrag(); if (subPos.ovl) { try { subPos.ovl.stop(); } catch (e) { /* gone */ } } });
       subPosApply();
     }
+    const cueNow = () => (s.compat && typeof s.compat.cueTime === 'function' ? s.compat.cueTime() : v.currentTime);
     function subPosApply() {
       const SP = G.TNSubPos;
       if (!SP || !subPos.mask) return;
@@ -3245,12 +3299,14 @@
       root.style.setProperty('--sub-pos', (top0 + ph * st.pos / 100) + 'px');
       subPos.grip.style.bottom = (top0 + ph * st.pos / 100) + 'px';
       subPos.grip.hidden = !subsOn();
-      if (!masked) SP.applyCues(v, st.pos);
+      if (!masked && !DOMCUES) SP.applyCues(v, st.pos);
+      domCues(!masked);
+      root.style.setProperty('--dom-pos', (R.height * st.pos / 100) + 'px');
       root.classList.toggle('pl-masked', masked);
       subPos.mask.hidden = !masked;
       if (masked) {
         subPos.mask.style.top = (top0 + ph * st.band.top / 100) + 'px'; subPos.mask.style.height = (ph * st.band.h / 100) + 'px';
-        if (!subPos.ovl && S.overlay) subPos.ovl = S.overlay(v, {host: subPos.host, clock: () => v.currentTime});
+        if (!subPos.ovl && S.overlay) subPos.ovl = S.overlay(v, {host: subPos.host, clock: () => cueNow()});
       } else if (subPos.ovl) { try { subPos.ovl.stop(); } catch (e) { /* gone */ } subPos.ovl = null; }
     }
     // a few frames 0.7 s apart; the band that shows most often (a cross-origin video cannot be read: the default band stays)
@@ -3738,13 +3794,16 @@
         look();
       });
     }
-    function autoSyncFor(x) {
+    function autoSyncFor(x, force) {
       if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; }
       const A = G.TNAI;
-      if (!S || typeof S.autoSync !== 'function' || !A || typeof A.asr !== 'function' || s.live || isAiEntry(x)) return;
-      try { if (!(A.keys && A.keys().gemini)) return; } catch (e) { return; }
+      // 11.17.0: the sound is listened to on the device itself (audiofetch.js voiceSegs), with no key; the AI's ears only when
+      // there is a key and the first way was not sure. A track of the file itself is on time as it is
+      if (!S || typeof S.autoSync !== 'function' || s.live || !x || isAiEntry(x) || ((x.embedded || x.embedCc) && !force)) return;
+      let hasAi = false;
+      try { hasAi = !!(A && typeof A.asr === 'function' && A.keys && A.keys().gemini); } catch (e) { hasAi = false; }
       let reader = null, readFor = '';
-      const heard = async (a, b, signal) => {
+      const soundOf = async (a, b, signal) => {
         // 11.9.0: the link that plays NOW (a subtitle file stays across a link switch: the 10-minute re-check and the
         // re-sync after a seek kept reading the sound of the link that had failed, and found nothing)
         const cx = aiCtx(0);
@@ -3754,6 +3813,7 @@
           // 11.14.6: 60 s of the film's sound at the viewer's place is read only once the picture holds its own lead
           // (sideReady): it was read beside the player's first seconds and a slow line rebuffered the picture
           if (!(await sideWait(signal)) || aiCtx(0).src !== cx.src) return null;
+          if (!G.TNAudioFetch && TN.loadScript) { try { await TN.loadScript('audiofetch.js'); } catch (e) { return null; } }
           const AF = G.TNAudioFetch;
           if (!AF || typeof AF.open !== 'function') return null;
           if (reader && readFor !== cx.src) { try { reader.close(); } catch (e) { /* gone */ } reader = null; }
@@ -3761,7 +3821,21 @@
           if (!reader || reader.how === 'none' || typeof reader.read !== 'function') return null;
           audio = await reader.read(a, b, signal);
         }
-        if (!audio || (!audio.bytes && !audio.fileUri)) return null;
+        return audio && (audio.bytes || audio.fileUri) ? audio : null;
+      };
+      const listen = async (a, b, signal) => {
+        if (aiCtx(0).ytUrl) return null;                  // (YouTube: no sound of it reaches the page)
+        const audio = await soundOf(a, b, signal), AF = G.TNAudioFetch;
+        if (!audio || !audio.bytes || !AF || !AF.voiceSegs) return null;
+        const pcm = await AF.decodeMono(audio.bytes);
+        if (!pcm || !pcm.x || pcm.x.length < pcm.sr * 10) return null;
+        const base = audio.start != null ? audio.start : a, out = AF.voiceSegs(pcm.x, pcm.sr).map((g) => ({s: g.s + base, e: g.e + base}));
+        out.a = base; out.b = base + pcm.x.length / pcm.sr;
+        return out;
+      };
+      const heard = async (a, b, signal) => {
+        const audio = await soundOf(a, b, signal);
+        if (!audio) return null;
         const r = await A.asr(audio, {title: o.title || '', signal, timeout: 60000});
         const E = G.TNSubEngine, fix = E && E._clipTimes && audio.fileUri ? E._clipTimes : null;
         const cs = fix ? fix(r.cues || [], a, b) : (r.cues || []);
@@ -3769,9 +3843,16 @@
         return cs.map((c) => ({s: c.s + base, e: c.e + base}));
       };
       const dur = isFinite(v.duration) && v.duration > 0 ? v.duration : (s.embed && s.embed.duration ? Number(s.embed.duration()) || 0 : 0);
-      s.autoSync = S.autoSync(v, {asr: heard, dur, points: 3, len: 60, recheck: 600000, near: v.currentTime || 0,
+      s.syncFor = s.linkGen;
+      const re = () => { if (alive() && (s.panelKind === 'subs' || s.panelKind === 'ai')) redraw(); };
+      s.autoSync = S.autoSync(v, {listen, asr: hasAi ? heard : null, force: !!force, onPhase: re, dur, points: 3, len: 60, recheck: 600000, near: v.currentTime || 0,
         t: (sy) => t('pl_autosync', (sy.offset > 0 ? '+' : '') + sy.offset.toFixed(1)) + (sy.rate !== 1 ? ' · ' + t('pl_autosync_fps') : '')});
-      s.autoSync.done.then(() => { if (alive() && (s.panelKind === 'subs' || s.panelKind === 'ai')) redraw(); }, () => {});
+      s.autoSync.done.then(re, re);
+      // 11.17.0: another link (another release: other cuts, other start) under the same subtitle: looked for again
+      if (!s.syncLinkOn) {
+        s.syncLinkOn = true;
+        on(v, 'playing', () => { if (!alive() || !s.autoSync || s.syncFor === s.linkGen || !s.lastPick || !S || !S.newVideo) return; s.syncFor = s.linkGen; if (S.newVideo(v)) autoSyncFor(s.lastPick); });
+      }
       // 11.6.0 (owner 17/12): a big seek (2 minutes or more): the timing is checked again where the viewer landed, in the
       // background, and the subtitle follows (once per player; it reads the auto-sync of the subtitle on screen then)
       if (!s.syncSeekOn) {
@@ -4777,6 +4858,27 @@
       wrap.append(line);
       const note = S.syncNote ? S.syncNote(v) : null;
       if (note) { const p = el('p', 'pl-pmsg pl-syncnote', note); p.dir = 'auto'; wrap.append(p); }
+      // 11.17.0 (owner: the sync does not work well): now, by the sound of the film - or by the viewer's own ear
+      const cur = S.current(v), ph = S.syncPhase ? S.syncPhase(v) : '';
+      if (cur && !cur.ai && !s.live && S.linesNear) {
+        const acts = el('div', 'pl-line pl-prowset pl-syncacts');
+        const now = chip(t('pl_sync_now'), null, () => { if (S.syncPhase(v) !== 'listening') { autoSyncFor(s.lastPick || cur, true); redraw(); } });
+        now.disabled = ph === 'listening';
+        acts.append(now, chip(t('pl_sync_tap'), !!s.syncTap, () => { s.syncTap = !s.syncTap; s.syncAt = v.currentTime || 0; redraw(); }));
+        wrap.append(acts);
+        if (ph) { const p = el('p', 'pl-pmsg pl-syncphase', t(ph === 'listening' ? 'pl_sync_listen' : ph === 'done' ? 'pl_sync_ok' : 'pl_sync_unsure')); p.setAttribute('role', 'status'); wrap.append(p); }
+        if (s.syncTap) {
+          const near = S.linesNear(v, s.embed && s.embed.time ? s.embed.time() : v.currentTime || 0, 9), box = el('div', 'pl-synclines');
+          near.forEach((c) => {
+            const b = el('button', 'pl-prow', c.text); b.type = 'button'; b.dir = /[\u0590-\u08FF]/.test(c.text) ? 'rtl' : 'auto';
+            // the line starts about 0.3 s before a finger answers it
+            b.addEventListener('click', (e) => { e.stopPropagation(); const at = (s.embed && s.embed.time ? s.embed.time() : v.currentTime || 0) - 0.3; s.syncTap = false; const o2 = S.setOffset(v, S.offset(v) + at - c.s); flash(t('pl_offset') + ' ' + t('pl_offset_val', (o2 > 0 ? '+' : '') + o2.toFixed(1))); redraw(); });
+            box.append(b);
+          });
+          if (!near.length) box.append(el('p', 'pl-pmsg', t('pl_sync_noline')));
+          wrap.append(box);
+        }
+      }
       return wrap;
     }
     function nudgeSub(d) {

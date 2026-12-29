@@ -167,6 +167,26 @@ const N = require(path.join(__dirname, '..', '..', '..', 'web', 'nativeplay.js')
   eq([opens[opens.length - 1].url, opens[opens.length - 1].tg], ['', {key: 'abc', size: 1000, mime: 'video/x-matroska', name: 'f.mkv'}], 'a Telegram stream is opened by key');
   h3.detach();
 
+  // ---- 11.17.0: the lines' clock runs on between two words of the app; currentTime stays the app's word
+  {
+    nextOpen = () => ({id: 21});
+    const w = video(), hw = await N.attach(w, 'https://x.example/c.mkv', {});
+    const say = (d) => win.dispatchEvent(new CustomEvent('tn-nplayer', {detail: Object.assign({id: 21}, d)}));
+    say({ev: 'ready', dur: 100, w: 1, h: 1, tracks: []}); say({ev: 'firstframe'});
+    say({ev: 'time', pos: 10, playing: true});
+    await new Promise((r) => setTimeout(r, 220));
+    const a = hw.cueTime();
+    ok(a > 10.15 && a < 10.6 && w.currentTime === 10, 'the cue clock runs on (' + a.toFixed(2) + '), currentTime does not');
+    say({ev: 'time', pos: 10.5, playing: true});
+    ok(hw.cueTime() >= a && hw.cueTime() <= 10.55, 'a small difference is smoothed, never backwards');
+    say({ev: 'time', pos: 40, playing: true});
+    ok(Math.abs(hw.cueTime() - 40) < 0.1, 'a jump is taken at once');
+    say({ev: 'state', state: 'paused'});
+    await new Promise((r) => setTimeout(r, 120));
+    eq(hw.cueTime(), 40, 'held: the clock stands');
+    hw.detach();
+  }
+
   // ---- TNNPlay.tgInfo / tgRead
   const bytes = new Uint8Array(3000).map((_, i) => i % 251);
   const reads = [];

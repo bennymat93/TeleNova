@@ -20,6 +20,7 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     let id: Int
     var emit: (([String: Any]) -> Void)?
     var onBack: (() -> Void)?
+    var onNext: ((Bool) -> Void)?            // 11.17.0: the next-episode popup: true = play it, false = its x
     var onPageKey: ((String) -> Void)?       // 23/12: next / previous / stop of the system's media controls, for the page
 
     private let player = VLCMediaPlayer()
@@ -45,6 +46,11 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
     private let posLabel = UILabel()
     private let durLabel = UILabel()
     private let cueLabel = UILabel()
+    private let nextBox = UIView()                       // 11.17.0: the small popup of the next episode
+    private let nextText = UILabel()
+    private let nextName = UILabel()
+    private let nextPlay = UIButton(type: .system)
+    private let nextClose = UIButton(type: .system)
     private let spinner = UIActivityIndicatorView(style: .large)
 
     private var timer: Timer?
@@ -701,6 +707,67 @@ final class NativePlayerController: UIViewController, UIGestureRecognizerDelegat
         cueShare = (style["pos"] as? NSNumber)?.doubleValue
         placeCues()
     }
+
+    // ------------------------------------------------------------------ the next episode (11.17.0)
+    /// the page's popup (web/player.js nextCard) over the film: this window covers the page's own. An empty text hides it.
+    func showNext(text: String, name: String, play: String, close: String) {
+        guard isViewLoaded, !closed else { return }
+        if text.isEmpty { nextBox.isHidden = true; return }
+        if nextBox.superview == nil { buildNext() }
+        nextText.text = text
+        nextName.text = name
+        nextName.isHidden = name.isEmpty
+        nextPlay.setTitle(play, for: .normal)
+        nextClose.setTitle(close, for: .normal)
+        view.bringSubviewToFront(nextBox)
+        nextBox.isHidden = false
+    }
+
+    private func buildNext() {
+        nextBox.backgroundColor = UIColor(red: 0.07, green: 0.08, blue: 0.11, alpha: 0.94)
+        nextBox.layer.cornerRadius = 14
+        nextBox.layer.borderWidth = 1
+        nextBox.layer.borderColor = UIColor(white: 1, alpha: 0.14).cgColor
+        nextBox.translatesAutoresizingMaskIntoConstraints = false
+        nextText.textColor = .white
+        nextText.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        nextName.textColor = UIColor(white: 1, alpha: 0.75)
+        nextName.font = UIFont.systemFont(ofSize: 13)
+        nextName.lineBreakMode = .byTruncatingTail
+        for (b, main) in [(nextPlay, true), (nextClose, false)] {
+            b.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+            b.setTitleColor(main ? .black : .white, for: .normal)
+            b.backgroundColor = main ? .white : UIColor(white: 1, alpha: 0.16)
+            b.layer.cornerRadius = 10
+            b.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            b.isPointerInteractionEnabled = true
+        }
+        nextPlay.addTarget(self, action: #selector(nextTap), for: .touchUpInside)
+        nextClose.addTarget(self, action: #selector(nextShut), for: .touchUpInside)
+        let row = UIStackView(arrangedSubviews: [nextPlay, nextClose])
+        row.spacing = 8
+        row.distribution = .fillEqually
+        let col = UIStackView(arrangedSubviews: [nextText, nextName, row])
+        col.axis = .vertical
+        col.spacing = 6
+        col.setCustomSpacing(10, after: nextName)
+        col.translatesAutoresizingMaskIntoConstraints = false
+        nextBox.addSubview(col)
+        view.addSubview(nextBox)
+        let g = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            col.leadingAnchor.constraint(equalTo: nextBox.leadingAnchor, constant: 14),
+            col.trailingAnchor.constraint(equalTo: nextBox.trailingAnchor, constant: -14),
+            col.topAnchor.constraint(equalTo: nextBox.topAnchor, constant: 12),
+            col.bottomAnchor.constraint(equalTo: nextBox.bottomAnchor, constant: -12),
+            nextBox.widthAnchor.constraint(equalToConstant: 260),
+            nextBox.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16),
+            nextBox.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -72)
+        ])
+    }
+
+    @objc private func nextTap() { nextBox.isHidden = true; onNext?(true) }
+    @objc private func nextShut() { nextBox.isHidden = true; onNext?(false) }
 
     private func defaultCueBottom() -> CGFloat { view.safeAreaInsets.bottom + 70 }
 

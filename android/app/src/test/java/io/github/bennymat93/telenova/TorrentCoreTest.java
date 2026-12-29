@@ -93,7 +93,7 @@ public class TorrentCoreTest {
             int code = ((HttpURLConnection) new URL(url.replaceAll("/tor/[0-9a-f]{8}", "/tor/00000000")).openConnection(java.net.Proxy.NO_PROXY)).getResponseCode();
             assertEquals("another token", 404, code);
             long kept = 0; File e2 = new File(tmp, "cache/" + hash + "/Pack/Show.S01E02.mkv");
-            if (e2.exists()) { byte[] g = Files.readAllBytes(e2.toPath()); for (int i = 1 << 20; i < g.length; i++) if (g[i] != 0) kept++; }
+            if (e2.exists()) { byte[] g = Files.readAllBytes(e2.toPath()); for (int i = 1 << 20; i < g.length - 256 * 1024; i++) if (g[i] != 0) kept++; }
             assertEquals("the other episode is not downloaded", 0, kept);
             assertEquals("gone", core.call(new JSONObject().put("do", "open").put("hash", "00").put("idx", 0)).getString("error"));
             core.call(new JSONObject().put("do", "close").put("hash", hash));

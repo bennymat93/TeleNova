@@ -98,6 +98,40 @@
     if (on >= 0) segs.push({s: on * 0.02, e: n * 0.02});
     return segs.filter((g) => g.e - g.s >= 0.12);
   }
+  // 11.17.0: where somebody speaks, for the subtitle sync. The band of the voice only (about 250-3500 Hz: a film's bass and
+  // hiss are left out) and a threshold that follows the scene (10 s around): one loud scene no longer hides quiet talk
+  function voiceSegs(x, sr) {
+    const hop = Math.max(1, Math.round(sr * 0.02)), n = Math.floor(x.length / hop);
+    if (n < 25) return [];
+    const ah = Math.exp(-2 * Math.PI * 250 / sr), al = 1 - Math.exp(-2 * Math.PI * 3500 / sr), lv = new Float32Array(n);
+    let px = 0, h1 = 0, h2 = 0, p1 = 0, l1 = 0;
+    for (let i = 0; i < n; i++) {
+      let a = 0;
+      for (let k = i * hop, z = k + hop; k < z; k++) {
+        const y = ah * (h1 + x[k] - px); px = x[k]; h1 = y;
+        const y2 = ah * (h2 + y - p1); p1 = y; h2 = y2;
+        l1 += al * (y2 - l1);
+        a += l1 * l1;
+      }
+      lv[i] = 10 * Math.log10(a / hop + 1e-9);
+    }
+    const sm = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) { a += lv[k]; c++; } sm[i] = a / c; }
+    const step = 100, thr = [];
+    for (let b = 0; b < n; b += step) {
+      const w = Array.from(sm.subarray(Math.max(0, b - 250), Math.min(n, b + step + 250))).sort((p, q) => p - q);
+      const lo = w[Math.floor(w.length * 0.15)], hi = w[Math.floor(w.length * 0.92)];
+      thr.push(hi - lo < 6 ? Infinity : Math.max(-62, lo + (hi - lo) * 0.45));
+    }
+    const out = [];
+    let on = -1, quiet = 0;
+    for (let i = 0; i < n; i++) {
+      if (sm[i] > thr[Math.floor(i / step)]) { if (on < 0) on = i; quiet = 0; }
+      else if (on >= 0 && ++quiet >= 20) { out.push({s: on * 0.02, e: (i - quiet + 1) * 0.02}); on = -1; quiet = 0; }
+    }
+    if (on >= 0) out.push({s: on * 0.02, e: n * 0.02});
+    return out.filter((g) => g.e - g.s >= 0.2);
+  }
   function silenceCut(segs, target, total) {
     let best = -1, bestLen = 0;
     const gaps = [];
@@ -114,6 +148,8 @@
   }
   async function decodeMono(bytes, ac) {
     ac = ac || G.__tnAiCtx;
+    // 11.17.0: no sound context of the player (it is made in a tap, for the AI only): an offline one decodes as well
+    if (!ac || !ac.decodeAudioData) { const OC = G.OfflineAudioContext || G.webkitOfflineAudioContext; try { ac = OC ? new OC(1, 1, 44100) : null; } catch (e) { ac = null; } }
     if (!ac || !ac.decodeAudioData) return null;
     try {
       const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -1387,7 +1423,7 @@
     return {code: WHY[why] ? why : 'format', act: w.act, text: w[lang] || w.en};
   }
 
-  const AF = {open, plan, _chunked: chunked, explain, WHY, relayable, isDebrid, ytWatch, RD, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
+  const AF = {voiceSegs, open, plan, _chunked: chunked, explain, WHY, relayable, isDebrid, ytWatch, RD, mkvTracks, clusterBlocks, blockFrames, opusOgg, oggCrc, opusSamples, ebml, governor, pack, tsAudio, packedAudio, adtsFrames, adtsHeader, speechSegs, silenceCut, align, wav, decodeMono, concat, b64,
     parseM3u8, mp4Index, coalesce, chapters, mkvChapterList, mkvChapterPlace, mp4ChapterPlace};
   AF._dec = {decodePack, ac3Frames, dtsFrames, order: DEC_ORDER, pcmMono, down16, mkvDec, mp4Dec, way: decWay};
   G.TNAudioFetch = AF;

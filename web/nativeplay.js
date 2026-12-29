@@ -118,12 +118,27 @@
       st.natOff++; st.lines = []; st.picsNow = 0; st.offSent = true;
       cmd('sub', -1);
     }
+    // 11.17.0 (owner: the subtitles are not in time): the app says where the film is twice a second (iPhone, Mac) or four times
+    // (Android), and a line was drawn only then - up to half a second late. Between two words the clock runs on by itself
+    // (only for the lines; currentTime stays the app's word)
+    const clk = {t: 0, at: 0, on: false};
+    const nowMs = () => (G.performance && G.performance.now ? G.performance.now() : Date.now());
+    const running = () => !st.paused && !st.seeking && !st.waiting && !st.ended && st.shown;
+    function cueTime() {
+      if (!clk.on || !running()) return st.t;
+      return clk.t + Math.min(2, Math.max(0, (nowMs() - clk.at) / 1000)) * (st.rate || 1);
+    }
+    function clockSet() {                              // a new word of the app: small jitter is smoothed, a real jump taken
+      const was = cueTime(), ok = clk.on && running(), off = st.t - was;
+      clk.t = ok && Math.abs(off) < 0.6 ? was + off * 0.35 : st.t;
+      clk.at = nowMs(); clk.on = running();
+    }
     function drawCues() {
       if (!cues) return;
       const mine = pageOn();
       if (mine) nativeOff();
       let page = [];
-      try { page = activeCues(Array.prototype.slice.call(v.textTracks || []), st.t); } catch (e) { page = []; }
+      try { page = activeCues(Array.prototype.slice.call(v.textTracks || []), cueTime()); } catch (e) { page = []; }
       // the player's burned-in-subtitle mask (player.js subPosApply, html .pl-masked) draws the page's lines itself
       const h0 = host();
       if (h0 && h0.classList.contains('pl-masked')) page = [];
@@ -134,8 +149,11 @@
       const key = html + '|' + look;
       if (cues._html === key) return;
       cues._html = key;
-      cues.innerHTML = html ? '<span dir="auto" style="' + look + ';padding:.08em .4em;border-radius:.2em;box-decoration-break:clone;-webkit-box-decoration-break:clone">' + html + '</span>' : '';
+      const heb = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/.test(html);      // 11.17.0: as subs.js cueDir
+      cues.innerHTML = html ? '<span dir="' + (heb ? 'rtl' : 'auto') + '" style="' + look + ';padding:.08em .4em;border-radius:.2em;box-decoration-break:clone;-webkit-box-decoration-break:clone">' + html + '</span>' : '';
+      try { G.dispatchEvent(new Event('tn-np-cue')); } catch (e) { /* the shell's own timer (bridge.js) */ }
     }
+    const cueTm = G.setInterval ? G.setInterval(() => { if (!st.dead && clk.on && running()) drawCues(); }, 100) : 0;
     // 11.14.11: the spinner follows the app player's real state. 'waiting' once when it starts to wait, and the end of the
     // wait once ('playing' while it plays, 'canplay' while held) - from its events, and from every 'time' tick (buf), so an
     // event that never came (a play() of a player that was already ready, libVLC's refill) cannot leave the spinner up
@@ -182,9 +200,10 @@
         // 11.14.11: buf - the player's own word, every tick (older apps do not send it: their events alone, as before)
         if (d.buf === true && !st.paused && st.shown && !st.seeking) waitOn();
         else if (d.buf === false) waitOff();
-        drawCues(); fire('timeupdate'); fire('progress');
+        clockSet(); drawCues(); fire('timeupdate'); fire('progress');
       } else if (d.ev === 'state') {
         const s = String(d.state || '');
+        if (s !== 'playing') clk.on = false;
         if (s === 'buffering') { st.waiting = false; waitOn(); }
         else if (s === 'playing') { st.waiting = false; if (st.paused) { st.paused = false; fire('play'); } st.ended = false; fire('playing'); }
         // 10.0.2 QA: 'paused' also ends a seek / a wait made while paused (the picture is there): without 'canplay' the
@@ -223,6 +242,7 @@
       const id = st.id;
       st.dead = true;
       G.clearTimeout(st.seekT);                        // 11.7.0
+      if (cueTm) G.clearInterval(cueTm);
       G.removeEventListener('tn-nplayer', onEv);
       if (id != null) { try { const q = p.cmd(id, 'close'); if (q && q.catch) q.catch(() => {}); } catch (e) { /* gone */ } }
       if (patched) {
@@ -238,7 +258,7 @@
     const tracksOf = (type) => st.tracks.filter((x) => String(x.type) === type).map((x) => ({id: x.id, lang: String(x.lang || ''), title: String(x.title || ''), on: !!x.on}));
     const mark1 = (type, id) => { for (const x of st.tracks) if (String(x.type) === type) x.on = x.id === id; };
     // 11.14.11: info() also carries what the stall line of the fault log needs (engine, rates, the buffer plan)
-    const api = {detach, engine: 'nshell', info: () => ({native: true, w: st.w, h: st.h, embeddedSubs: tracksOf('sub'),
+    const api = {detach, engine: 'nshell', cueTime, info: () => ({native: true, w: st.w, h: st.h, embeddedSubs: tracksOf('sub'),
       sub: st.engine || 'media3', kbps: st.kbps, net: st.net, plan: st.plan, waiting: st.waiting, natOff: st.natOff}),
       subtitles: () => tracksOf('sub'),
       selectSubtitle: (id) => { mark1('sub', id); st.cueN = 0; st.offSent = id < 0; if (id < 0) { st.lines = []; st.picsNow = 0; drawCues(); } return cmd('sub', id); },
@@ -268,7 +288,7 @@
       if (html) { try { html.classList.add('nplay'); } catch (e) { html = null; } }
       def('currentTime', {get: () => st.t, set: (x) => {
         const to = Math.max(0, num(x, 0));
-        st.t = to; st.seeking = true; drawCues(); fire('seeking');
+        st.t = to; st.seeking = true; clk.on = false; drawCues(); fire('seeking');
         cmd('seek', to);
         // a bridge that never reports 'seeked' must not freeze the clock
         // 11.7.0: one timer, from the LAST seek: an earlier seek's timer ended a later seek early (the clock then took the

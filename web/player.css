@@ -234,3 +234,19 @@ html.tv .pl-root:not(.pl-idle) .np-cues,html[data-shell=tv] .pl-root:not(.pl-idl
 .pl-cbtns>*+*,.pl-phead>*+*,.pl-aitop>*+*,.pl-aichip>*+*{margin-inline-start:8px}
 .pl-prow>*+*{margin-inline-start:10px}
 }
+/* 11.17.0: WebKit (iPhone, iPad, Mac): the page's own centred subtitle layer instead of WebKit's (player.js domCues) */
+.pl-root.pl-domcues video::cue{color:transparent !important;background:transparent !important;text-shadow:none !important}
+.pl-root.pl-domcues video::-webkit-media-text-track-container{display:none !important}
+.pl-root.pl-domcues .pl-cues,.pl-root.pl-domcues.pl-idle .pl-cues{left:0;right:0;padding:0 4%;text-align:center;bottom:var(--dom-pos,22%)}
+.pl-root.pl-domcues:not(.pl-idle) .pl-cues{bottom:max(var(--dom-pos,22%),150px)}
+/* 11.17.0: the small popup of the next episode, in the corner */
+.pl-root .pl-card.pl-nextup{left:auto;right:16px;right:max(16px,env(safe-area-inset-right));bottom:16px;bottom:max(16px,env(safe-area-inset-bottom));transform:none;width:260px;max-width:calc(100% - 32px);padding:12px 14px;text-align:start;overflow:hidden;animation:pl-nextin .25s ease-out}
+.pl-root:not(.pl-idle) .pl-card.pl-nextup{bottom:150px}
+.pl-card.pl-nextup p{font-weight:600;margin:0 0 2px}.pl-card.pl-nextup small{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-card.pl-nextup .pl-cbtns{flex-wrap:nowrap;margin-top:10px}.pl-card.pl-nextup .pl-cbtn{flex:1 1 0;text-align:center;justify-content:center;min-width:0;min-height:44px;padding:6px 10px;white-space:nowrap}
+html.tv .pl-root .pl-card.pl-nextup,html[data-shell=tv] .pl-root .pl-card.pl-nextup{right:4%;bottom:7%;width:360px}
+@keyframes pl-nextin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pl-card.pl-nextup{animation:none}}
+/* 11.17.0: the sync by the sound / by ear */
+.pl-synclines{display:flex;flex-direction:column;gap:2px;max-height:40vh;overflow:auto;margin-top:6px}
+.pl-synclines .pl-prow{min-height:44px;text-align:start;white-space:normal}

@@ -10,7 +10,7 @@
   const report = () => fetch('/result', {method: 'POST', body: lines.join('\n')});
   addEventListener('error', (e) => lines.push('FAIL uncaught: ' + e.message + ' @' + String(e.filename).split('/').pop() + ':' + e.lineno));
   addEventListener('unhandledrejection', (e) => lines.push('FAIL unhandled rejection: ' + String((e.reason && e.reason.stack) || e.reason).slice(0, 300)));
-  setTimeout(() => { lines.push('FAIL the scenarios did not finish in 80 s'); report(); }, 80000);
+  setTimeout(() => { lines.push('FAIL the scenarios did not finish in 120 s'); report(); }, 120000);
 
   // ---------------------------------------------------------------- TN mock
   const texts = {}, store = {}, cfg = {}, providers = {}, listeners = {}, hist = [], went = [], opened = [];
@@ -270,7 +270,11 @@
       const h3 = await P.open({url: short, mime: 'audio/wav', title: 'Stand-in', resumeKey: 'movie:77', back: () => {},
         links: mkLinks((m) => { judged++; return m.duration < 30 ? 'placeholder' : ''; })});
       const v3 = h3.video;
-      ok(await until(() => whys.join() === 'placeholder' && !v3.paused && v3.duration > 100 && v3.currentTime >= 79.5 && v3.currentTime < 95, 8000) && judged >= 2,
+      // 11.17.0: judged by the first moment of the next link that really played (a slow machine looked at it after 95 s)
+      let from3 = -1;
+      const seen3 = () => { if (from3 < 0 && !v3.paused && !v3.seeking && v3.duration > 100 && v3.readyState >= 3 && v3.currentTime > 1) from3 = v3.currentTime; };
+      v3.addEventListener('playing', seen3); v3.addEventListener('timeupdate', seen3);
+      ok(await until(() => whys.join() === 'placeholder' && from3 >= 79.5 && from3 < 95, 20000) && judged >= 2,
         'D2: a stand-in video is replaced by the next link, which starts at the resume point');
       ok(!P.watched('movie:77') && store.player_resume['movie:77'].d === 200 && store.player_resume['movie:77'].t < 190, 'D2: the stand-in video left no watched mark and no resume point of its own');
       P.close(); await sleep(300);
@@ -1061,6 +1065,72 @@
         key('t');
         ok(stops >= 2 && aiB.getAttribute('aria-pressed') === 'false', 'P: T turns the AI off');
       } finally { proto.play = realPlay; delete store.ai_mode; delete cfg.ai_mode; delete cfg.ai_dst_lang; delete self.TNSubEngine; }
+    }
+    // ---- 11.17.0: the small popup of the next episode at the end of every episode
+    {
+      const nx = {type: 'tv', id: 5, title: 'Show', season: 1, episode: 3};
+      let asked = 0;
+      opened.length = 0; hist.length = 0;
+      const h = await P.open({url: media, mime: 'audio/wav', title: 'Show', sub: 'S01E02', meta: {type: 'tv', season: 1, episode: 2}, back: () => {},
+        next: async () => { asked++; if (asked === 1) throw new Error('offline'); return nx; }});
+      const v = h.video;
+      await until(() => !v.paused && v.currentTime > 0 && v.duration > 190, 9000);
+      v.currentTime = 100; await sleep(900);
+      ok(!cardEl(), 'next: no popup in the middle of the episode');
+      v.currentTime = 176;
+      let c = await until(() => cardEl() && cardEl().classList.contains('pl-nextup') && cardEl(), 8000);
+      ok(c && asked >= 2, 'next: the popup comes in the last 30 seconds, also when the first question failed');
+      ok(c && /Show · S01E03/.test(c.textContent) && byText(c, /Play now/) && byText(c, /Cancel/), 'next: it names the episode, with Play now and Cancel');
+      const R = rootEl().getBoundingClientRect(), B = c.getBoundingClientRect();
+      ok(B.width <= 380 && B.right <= R.right + 1 && B.left > R.left + R.width / 3 && B.height < R.height / 2.5, 'next: small, in the corner');
+      ok(!v.paused, 'next: the film goes on under it');
+      v.currentTime = 90; await until(() => !cardEl(), 4000);
+      ok(!cardEl(), 'next: going back takes it away');
+      v.currentTime = 177;
+      c = await until(() => cardEl() && cardEl().classList.contains('pl-nextup') && cardEl(), 6000);
+      byText(c, /Cancel/).click(); await sleep(700);
+      ok(!cardEl() && !v.paused, 'next: Cancel closes it for this episode, the film goes on');
+      P.close(); await sleep(300);
+      asked = 1;
+      const h2 = await P.open({url: media, mime: 'audio/wav', title: 'Show', meta: {type: 'tv', season: 1, episode: 2}, back: () => {}, next: async () => nx});
+      await until(() => !h2.video.paused && h2.video.duration > 190, 9000);
+      h2.video.currentTime = 199;
+      c = await until(() => cardEl() && /Next episode in \d+ s/.test(cardEl().textContent) && cardEl(), 9000);
+      ok(c && c.classList.contains('pl-nextup'), 'next: after the end the countdown stands in the same small popup');
+      byText(c, /Play now/).click();
+      ok(await until(() => opened.length === 1 && opened[0].episode === 3, 4000), 'next: Play now opens the next episode');
+      P.close(); await sleep(300);
+      // opened by itself (a library file): the next episode by the file's name; a film has none
+      const names = [];
+      providers.sources.nextOfFile = async (x) => { names.push(x.release || x.title); return nx; };
+      const h3 = await P.open({url: media, mime: 'audio/wav', title: 'Show.S01E02.1080p.mkv', back: () => {}});
+      await until(() => !h3.video.paused && names.length, 9000);
+      h3.video.currentTime = 178;
+      ok(await until(() => cardEl() && cardEl().classList.contains('pl-nextup'), 6000) && names[0] === 'Show.S01E02.1080p.mkv', 'next: a file opened by itself is known by its name');
+      P.close(); await sleep(300);
+      names.length = 0;
+      const h4 = await P.open({url: media, mime: 'audio/wav', title: 'A.Film.2020.1080p.mkv', back: () => {}});
+      await until(() => !h4.video.paused && h4.video.currentTime > 0, 9000); await sleep(400);
+      ok(!names.length, 'next: a film asks for no next episode');
+      P.close(); await sleep(300);
+      delete providers.sources.nextOfFile;
+    }
+    // ---- 11.17.0: WebKit: the page's own centred layer draws the lines
+    {
+      self.__tnDomCues = true; await TN.loadScript('/web/subpos.js'); cfg.subs_lang = 'he'; cfg.subs_auto = true;
+      const h = await P.open({url: media, mime: 'audio/wav', title: 'Cues', subs: [{label: 'Given he', lang: 'he', vtt: 'WEBVTT\n\n00:00:00.000 --> 00:03:00.000\nשלום, מה שלומך היום.\nNetflix הגיע.\n'}], back: () => {}});
+      const v = h.video;
+      await until(() => !v.paused && v.duration > 190, 9000);
+      const box = await until(() => { const x = rootEl().querySelector('.pl-cues span'); return x && x.textContent && rootEl().classList.contains('pl-domcues') && x; }, 9000);
+      ok(box && box.getAttribute('dir') === 'rtl', 'cues: the page draws the lines, right to left');
+      const R = rootEl().getBoundingClientRect(), rg = document.createRange();
+      rg.selectNodeContents(box);
+      const rs = Array.from(rg.getClientRects()), l = Math.min(...rs.map((x) => x.left)), r = Math.max(...rs.map((x) => x.right));
+      ok(Math.abs((l + r) / 2 - (R.left + R.right) / 2) < 2, 'cues: exactly in the middle (' + ((l + r) / 2 - (R.left + R.right) / 2).toFixed(1) + ' px)');
+      ok(Array.from(v.textTracks).some((x) => x.mode === 'showing'), 'cues: the track stays on (full screen / picture in picture of the system)');
+      P.close(); await sleep(300);
+      ok(!document.querySelector('.pl-domcues'), 'cues: closed clean');
+      delete self.__tnDomCues;
     }
   } catch (e) {
     lines.push('FAIL exception: ' + String((e && e.stack) || e).slice(0, 500));

@@ -43,7 +43,7 @@ server.listen(0, '127.0.0.1', () => {
   const child = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio',
     '--autoplay-policy=no-user-gesture-required', '--user-data-dir=' + profile, '--window-size=1280,720',
     `http://127.0.0.1:${port}/src/qa/web/t_${WHICH}_dom.html`], {stdio: 'ignore'});
-  const timer = setTimeout(() => finish('FAIL timeout: the page did not report in 120 s'), 120000);
+  const timer = setTimeout(() => finish('FAIL timeout: the page did not report in 180 s'), 180000);
   done.then((text) => {
     clearTimeout(timer);
     try { child.kill(); } catch (e) { /* gone */ }

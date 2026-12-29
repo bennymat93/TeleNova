@@ -1523,7 +1523,7 @@
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
-  const pure = {norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, heCardState, heCardParts, heCardWait, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
@@ -1837,8 +1837,64 @@
       return best ? {src: best.url, mime: best.mime || ''} : null;
     } catch (e) { return null; } finally { clearTimeout(tm); }
   }
+  // 11.17.0 (owner: a small popup at the end of every episode, to play the next one): the next episode is found also
+  // without a TMDb key, when TMDb did not answer, and for a file that was opened by itself (its name says SxxEyy)
   async function nextEpisode(req) {
-    if (req.type !== 'tv' || !req.id || !TN.hasTmdbKey()) return null;
+    if (!req || req.type !== 'tv') return null;
+    if (req.id && TN.hasTmdbKey() && /^\d+$/.test(String(req.id))) {
+      const failed = {};
+      const got = await nextTmdb(req, failed);
+      if (got || !failed.on) return got;
+    }
+    return nextCine(req).catch(() => null);
+  }
+  // videos (Cinemeta: [{season, episode | number, released}]) -> the aired episode after season s, episode e
+  function cineAfter(videos, s, e, now) {
+    const at = now || Date.now();
+    const list = (Array.isArray(videos) ? videos : []).map((v) => ({s: Number(v && v.season), e: Number(v && (v.episode != null ? v.episode : v.number)), d: Date.parse((v && (v.released || v.firstAired)) || '')}))
+      .filter((v) => v.s > 0 && v.e > 0 && !(v.d > at)).sort((a, b) => a.s - b.s || a.e - b.e);
+    const n = list.find((v) => v.s > s || (v.s === s && v.e > e));
+    return n && (n.s === s ? n.e === e + 1 : n.s === s + 1 || !list.some((v) => v.s > s && v.s < n.s)) ? {season: n.s, episode: n.e} : null;
+  }
+  async function nextCine(req) {
+    const s = Number(req.season), e = Number(req.episode);
+    if (!(s > 0) || !(e > 0) || typeof fetch !== 'function') return null;
+    const imdb = [req.imdb, req.id].map(String).find((x) => /^tt\d+$/.test(x)) || (req.title ? await cinemetaFast({type: 'tv', title: req.title, original: req.original, year: req.year}) : '');
+    if (!imdb) return null;
+    const r = await withTimeout(fetch('https://v3-cinemeta.strem.io/meta/series/' + imdb + '.json', {credentials: 'omit', referrerPolicy: 'no-referrer'}), 12000);
+    if (!r.ok) return null;
+    const m = (await r.json()).meta || {}, n = cineAfter(m.videos, s, e);
+    if (!n) return null;
+    const out = Object.assign({}, req, n, {imdb, resumeKey: ''});
+    if (out.id && n.season !== s) out.seasonKey = 'tv:' + out.id + ':' + n.season;
+    if (req.abs) { if (n.season === s) out.abs = Number(req.abs) + 1; else delete out.abs; }
+    return out;
+  }
+  // an episode played as a file of its own (a pasted link, a debrid library file...): the series by the file's name
+  async function nextOfFile(x) {
+    x = x || {};
+    for (const name of [x.release, x.title].map((n) => String(n || '')).filter(Boolean)) {
+      const m = /^(.{2,}?)[\s._\-\[(]+s(\d{1,2})[\s._-]*e(\d{1,3})(?!\d)/i.exec(name.replace(/^\[[^\]]*\]\s*/, '')) || /^(.{2,}?)[\s._\-\[(]+(\d{1,2})x(\d{2,3})(?!\d)/i.exec(name);
+      if (!m) continue;
+      let title = m[1].replace(/[._]+/g, ' ').replace(/\s+/g, ' ').trim(), year = '';
+      const y = /\s*[\[(]?((?:19|20)\d\d)[\])]?$/.exec(title);
+      if (y && y.index > 0) { year = y[1]; title = title.slice(0, y.index).trim(); }
+      if (title.replace(/[^0-9A-Za-z\u0590-\u05FF\u0400-\u04FF]/g, '').length < 2) continue;
+      const base = {type: 'tv', title, season: Number(m[2]), episode: Number(m[3])};
+      const flat = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/[^0-9a-z\u05D0-\u05EA\u0400-\u04FF]+/g, '');
+      if (TN.hasTmdbKey()) {
+        try {
+          const got = await TN.tmdb('/search/tv', {query: title});
+          const hit = ((got && got.results) || []).find((r) => [r.name, r.original_name].some((n) => flat(n) === flat(title)) && (!year || Math.abs(parseInt(r.first_air_date, 10) - Number(year)) <= 1));
+          if (hit) return nextEpisode(Object.assign(base, {id: hit.id, title: hit.name || title, original: hit.original_name || '', year: String(hit.first_air_date || '').slice(0, 4), poster: hit.poster_path ? TN.tmdbImg(hit.poster_path) : ''}));
+        } catch (e) { /* the open catalogue below */ }
+      }
+      const n = await nextCine(Object.assign(base, {year})).catch(() => null);
+      if (n) return n;
+    }
+    return null;
+  }
+  async function nextTmdb(req, failed) {
     const s = Number(req.season), e = Number(req.episode);
     try {
       const season = await TN.tmdb(`/tv/${req.id}/season/${s}`);
@@ -1863,7 +1919,7 @@
         if (req.id) out.seasonKey = 'tv:' + req.id + ':' + nx.season;
         return out;
       }
-    } catch (er) { /* no next */ }
+    } catch (er) { if (failed) failed.on = true; }
     return null;
   }
 
@@ -4461,6 +4517,6 @@
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
     ready: readyOf, readyTitle, prepare,
-    open: pick, openNext, pick, find, play, playMagnet, arrange, iaBest, register, addons, setAddons, nextEpisode, resumeOf, dropResume, complete, settingsPanel,
+    open: pick, openNext, pick, find, play, playMagnet, arrange, iaBest, register, addons, setAddons, nextEpisode, nextOfFile, resumeOf, dropResume, complete, settingsPanel,
     servicesPanel: settingsPanel, testRow, probeUrl, addonRows, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);
