@@ -294,10 +294,10 @@ html:root:root:root:root[data-ui="v10"] .hub-tiles>.card{flex-direction:row;alig
 html:root:root:root:root[data-ui="v10"][data-input="pointer"] .hub-tiles>.card:hover{background:var(--s2)}
 html:root:root:root:root[data-ui="v10"] .hub-tiles>.card .img{flex:none;width:42px;height:42px;padding:0;background-color:transparent;background-size:contain;box-shadow:none;border-radius:8px}
 html:root:root:root:root[data-ui="v10"][data-input="pointer"]:not(.lite):not(.reduce-motion) .hub-tiles.grid>.card:hover .img{-webkit-transform:none;transform:none;box-shadow:none}
-html:root:root:root:root[data-ui="v10"] .hub-tiles>.card .t{flex:1;min-width:0;margin:0;margin-inline-start:12px;font-size:15px}
+html:root:root:root:root[data-ui="v10"] .hub-tiles>.card .t{flex:1;min-width:0;margin:0 12px 0 0;font-size:15px}html:root:root:root:root[data-ui="v10"][dir="rtl"] .hub-tiles>.card .t{text-align:right}html:root:root:root:root[data-ui="v10"][dir="ltr"] .hub-tiles>.card .t{margin:0 0 0 12px;text-align:left}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hub-tiles>.card .t{font-size:14px}
 html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card{min-height:5.5rem;padding:.75rem 1.25rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card .img,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card:focus .img{width:3.75rem;height:3.75rem;box-shadow:none}
-html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card .t{font-size:1.625rem;margin-inline-start:1.25rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card .t{font-size:1.625rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"][dir="rtl"] .hub-tiles>.card .t{margin-right:1.25rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"][dir="ltr"] .hub-tiles>.card .t{margin-left:1.25rem}
 /* settings: the sections are a list beside the page, not a column of pills */
 /* the light look: the picture is lighter altogether, so dark text reads on every part of it */
 html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-pic{opacity:.72}html:root:root:root:root[data-ui="v10"][data-theme="light"] #cine[data-mode="page"] .cine-pic{opacity:.3}
@@ -363,3 +363,126 @@ html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-ho
 html:root:root:root:root[data-ui="v10"] .hero.hero-home:not(.cine-hero){border-radius:var(--dp-r-l);background:var(--s1);box-shadow:inset 0 0 0 1px var(--dp-edge);border:0}
 html:root:root:root:root[data-ui="v10"] .hero.hero-home:not(.cine-hero) .hero-t{font-weight:800;letter-spacing:-.015em}
 html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.hero-home:not(.cine-hero){margin:0;padding:1rem 0 1.5rem;background:none;box-shadow:none;border-radius:0}
+
+/* ================================================================ forms and pages (29/12, second pass; from Benny's photo of the services page in the car)
+   One field, one check box, one switch and one state mark everywhere; a page fills its width; a service is one row: what it is
+   on the start side, what to do with it on the other. */
+/* a heading in Latin letters (dir=auto) stands where the Hebrew ones stand */
+html:root:root:root:root[data-ui="v10"][dir="rtl"] .pagehead h1,html:root:root:root:root[data-ui="v10"][dir="rtl"] #view h1,html:root:root:root:root[data-ui="v10"][dir="rtl"] #view h2{text-align:right}
+/* one microphone in the top bar */
+html:root:root:root:root[data-ui="v10"].has-qvoice .top .ais-voice{display:none}
+
+/* fields: the height of the buttons beside them, one radius, one quiet edge */
+html:root:root:root:root[data-ui="v10"] #view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not(.ha-in),html:root:root:root:root[data-ui="v10"] #view select,html:root:root:root:root[data-ui="v10"] #view textarea{-webkit-box-sizing:border-box;box-sizing:border-box;border:1px solid var(--dp-edge2);border-radius:8px;background-color:var(--s2);color:var(--text);font:inherit;font-size:15px}
+html:root:root:root:root[data-ui="v10"] #view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not(.ha-in),html:root:root:root:root[data-ui="v10"] #view select{height:var(--ctl);min-height:44px;padding:0 14px}
+html:root:root:root:root[data-ui="v10"] #view label>input[type="number"],html:root:root:root:root[data-ui="v10"] #view label>input[type="text"],html:root:root:root:root[data-ui="v10"] #view label>input[type="url"]{display:block;width:100%;margin-top:6px;font-weight:400}
+html:root:root:root:root[data-ui="v10"][dir="rtl"] #view select{padding:0 14px 0 34px}html:root:root:root:root[data-ui="v10"][dir="ltr"] #view select{padding:0 34px 0 14px}
+html:root:root:root:root[data-ui="v10"] #view select{-webkit-appearance:none;appearance:none;text-overflow:ellipsis;background-repeat:no-repeat;background-size:16px 16px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23949aa4' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+html:root:root:root:root[data-ui="v10"][dir="rtl"] #view select{background-position:12px 50%}html:root:root:root:root[data-ui="v10"][dir="ltr"] #view select{background-position:calc(100% - 12px) 50%}
+html:root:root:root:root[data-ui="v10"] #view input::-webkit-input-placeholder{color:var(--text3);opacity:1}html:root:root:root:root[data-ui="v10"] #view input::placeholder{color:var(--text3);opacity:1}
+html:root:root:root:root[data-ui="v10"][data-input="pointer"] #view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):hover:not(:focus),html:root:root:root:root[data-ui="v10"][data-input="pointer"] #view select:hover:not(:focus){border-color:var(--line-strong)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not(.ha-in),html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view select{height:var(--ctl);min-height:3.5rem;padding:0 1.25rem;border-radius:var(--dp-r-s);font-size:1.5rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"][dir="rtl"] #view select{padding:0 1.25rem 0 3rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"][dir="ltr"] #view select{padding:0 3rem 0 1.25rem}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not(.ha-in),html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view select{font-size:16px}
+
+/* a check box in the look's own colours (the browser's grey box was the only grey on the page) */
+html:root:root:root:root[data-ui="v10"] #view input[type="checkbox"]:not(.switch):not([role="switch"]){-webkit-appearance:none;appearance:none;-webkit-box-sizing:border-box;box-sizing:border-box;width:22px;height:22px;border:1.5px solid var(--line-strong);border-radius:6px;background-color:transparent;background-position:50% 50%;background-repeat:no-repeat;background-size:18px 18px;cursor:pointer}
+html:root:root:root:root[data-ui="v10"] #view input[type="checkbox"]:not(.switch):not([role="switch"]):checked{border-color:var(--accent);background-color:var(--accent);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1205' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.6 4.6L19 7.6'/%3E%3C/svg%3E")}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view input[type="checkbox"]:not(.switch):not([role="switch"]){width:2rem;height:2rem;background-size:1.6rem 1.6rem;border-radius:.5rem}
+
+/* an on / off button is a switch with its word beside it, not a gold plate: gold is the one thing to press on a page */
+html:root:root:root:root[data-ui="v10"] #view .btn[role="switch"],html:root:root:root:root[data-ui="v10"] #view .hrow .btn[aria-pressed]:not(.iconbtn){--plate:transparent;--ink:var(--text2);display:-webkit-inline-box;display:inline-flex;-webkit-box-align:center;align-items:center;-webkit-box-pack:end;justify-content:flex-end;padding:0 4px;overflow:visible;background-color:var(--plate);background-image:none;color:var(--ink);box-shadow:none;font-weight:500}
+html:root:root:root:root[data-ui="v10"] #view .btn[role="switch"]::after,html:root:root:root:root[data-ui="v10"] #view .hrow .btn[aria-pressed]:not(.iconbtn)::after{content:"";position:static;-webkit-box-flex:0;flex:none;width:42px;height:24px;margin-inline-start:10px;border-radius:12px;background-color:var(--s3);background-image:radial-gradient(circle at 12px 50%,var(--text2) 0,var(--text2) 8px,transparent 8.7px);box-shadow:inset 0 0 0 1px var(--dp-edge2);opacity:1;-webkit-transform:none;transform:none}
+html:root:root:root:root[data-ui="v10"] #view .btn[role="switch"][aria-checked="true"]::after,html:root:root:root:root[data-ui="v10"] #view .hrow .btn[aria-pressed="true"]:not(.iconbtn)::after{background-color:var(--accent);background-image:radial-gradient(circle at 30px 50%,var(--on-accent) 0,var(--on-accent) 8px,transparent 8.7px);box-shadow:none}
+html:root:root:root:root[data-ui="v10"] #view .btn[role="switch"][aria-checked="true"],html:root:root:root:root[data-ui="v10"] #view .hrow .btn[aria-pressed="true"]:not(.iconbtn){--ink:var(--text)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .btn[role="switch"],html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .hrow .btn[aria-pressed]:not(.iconbtn){padding:0 1rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .btn[role="switch"]:focus,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .hrow .btn[aria-pressed]:not(.iconbtn):focus{background-color:var(--focus);color:var(--v-on-focus)}
+
+/* a choice of two or three: the chosen one is the light plate the chips use */
+html:root:root:root:root[data-ui="v10"] #view .seg{padding:3px;border:0;border-radius:10px;background:var(--s2);box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"] #view .seg button{border-radius:7px;color:var(--text2);font-weight:500}
+html:root:root:root:root[data-ui="v10"] #view .seg button[aria-pressed="true"]{background:var(--text);color:var(--bg);font-weight:600}
+
+/* the state of an account: a dot and a word */
+html:root:root:root:root[data-ui="v10"] .sv_head>.tag,html:root:root:root:root[data-ui="v10"] .st_row>.tag,html:root:root:root:root[data-ui="v10"] .lb_row>span.tag{display:-webkit-inline-box;display:inline-flex;-webkit-box-align:center;align-items:center;padding:0;border:0;background:none;color:var(--text2);font-size:13px;font-weight:500;box-shadow:none}
+html:root:root:root:root[data-ui="v10"] .sv_head>.tag::before,html:root:root:root:root[data-ui="v10"] .st_row>.tag::before,html:root:root:root:root[data-ui="v10"] .lb_row>span.tag::before{content:"";-webkit-box-flex:0;flex:none;width:8px;height:8px;margin-inline-end:7px;border-radius:50%;background:var(--ok)}
+html:root:root:root:root[data-ui="v10"] .sv_head>.tag.sv_dim::before,html:root:root:root:root[data-ui="v10"] .st_row>.tag.st_dim::before,html:root:root:root:root[data-ui="v10"] .lb_row>span.tag.lb_dim::before{background:none;box-shadow:inset 0 0 0 1.5px var(--line-strong)}
+html:root:root:root:root[data-ui="v10"] .sv_head>.tag.sv_warn::before{background:var(--accent)}html:root:root:root:root[data-ui="v10"] .st_row>.tag.st_bad::before{background:var(--danger)}html:root:root:root:root[data-ui="v10"] .st_row>.tag.st_bad{color:var(--danger)}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .sv_head>.tag,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .st_row>.tag,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .lb_row>span.tag{font-size:1.375rem}
+
+/* panels: one hairline box, no gold frames, no empty foot, one distance between them */
+html:root:root:root:root[data-ui="v10"] #view .panel.aio,html:root:root:root:root[data-ui="v10"] #view .sv_quick{border:0;background:var(--s1);box-shadow:inset 0 0 0 1px var(--dp-edge);border-radius:var(--dp-r)}
+html:root:root:root:root[data-ui="v10"] #view .panel>:last-child,html:root:root:root:root[data-ui="v10"] #view .sv_quick>:last-child{margin-bottom:0}
+html:root:root:root:root[data-ui="v10"] #view .panel .links:empty,html:root:root:root:root[data-ui="v10"] #view .panel .sv_row:empty{display:none}
+html:root:root:root:root[data-ui="v10"] #view .sv_msg{min-height:0}
+html:root:root:root:root[data-ui="v10"] #view .sv_list,html:root:root:root:root[data-ui="v10"] #view .st_list,html:root:root:root:root[data-ui="v10"] #view .lb_list{grid-gap:12px;gap:12px}
+html:root:root:root:root[data-ui="v10"] #view .sv_list>.panel,html:root:root:root:root[data-ui="v10"] #view .st_list>.panel,html:root:root:root:root[data-ui="v10"] #view .lb_list>.panel{margin:0}
+html:root:root:root:root[data-ui="v10"] #view .sv_h2{margin:36px 0 0;font-size:20px;font-weight:700}
+html:root:root:root:root[data-ui="v10"] #view .hint{line-height:1.55}
+html:root:root:root:root[data-ui="v10"] #view .links+.hint,html:root:root:root:root[data-ui="v10"] #view .btn+.hint,html:root:root:root:root[data-ui="v10"] #view .actions+.hint,html:root:root:root:root[data-ui="v10"] #view .setlist+.hint{margin-top:12px}
+
+/* the page fills its width: a column of 720 on a wide screen left a third of it empty */
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .st_list,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .lb_list,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .setgroup,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .settings,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .tgpanel,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .ulist{max-width:1120px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .panel.aio,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_quick{max-width:1120px}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .sv_list,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .st_list,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .lb_list,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .setgroup,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .settings,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .tgpanel,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .ulist,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .panel.aio,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .sv_quick{max-width:96rem}
+
+/* a service: name, state and words at the start; the field, the buttons and the answer beside them */
+@media (min-width:900px){
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row{grid-template-columns:minmax(0,34fr) minmax(0,66fr);grid-column-gap:32px;column-gap:32px;grid-row-gap:0;row-gap:0;grid-template-rows:auto 1fr;padding:20px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>*{grid-column:2}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>.sv_head{grid-column:1;grid-row:1;min-height:28px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>.sv_head+.hint{grid-column:1;grid-row:2;margin-top:6px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>.sv_row{grid-row:1 / span 2}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>.sv_row:empty+.links{grid-row:1 / span 2;align-self:center;margin-top:0}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>.sv_row>:first-child,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>.sv_row>div:first-child>:first-child{margin-top:0}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row{grid-column-gap:3rem;column-gap:3rem;padding:1.75rem}
+}
+html:root:root:root:root[data-ui="v10"] #view .sv_row .links{margin-top:12px}
+html:root:root:root:root[data-ui="v10"] #view .sv_row h3,html:root:root:root:root[data-ui="v10"] #view .panel .tm_box h3{margin:20px 0 4px;font-size:16px;font-weight:700}
+html:root:root:root:root[data-ui="v10"] #view .sv_sw{padding:6px 0}
+html:root:root:root:root[data-ui="v10"] #view .rd_sw{-webkit-box-align:start;align-items:flex-start;margin:12px 0}
+/* the cloud key: the buttons stand beside the field with the same distance as everywhere */
+html:root:root:root:root[data-ui="v10"] #view .wk-ui{display:-webkit-box;display:flex;flex-wrap:wrap;-webkit-box-align:center;align-items:center;gap:0;margin:6px -4px 0}
+html:root:root:root:root[data-ui="v10"] #view .wk-ui>*{margin:4px}html:root:root:root:root[data-ui="v10"] #view .wk-ui>input{-webkit-box-flex:1;flex:1 1 200px;min-width:0}
+/* a Save beside its field is quiet: gold stays for what connects an account */
+html:root:root:root:root[data-ui="v10"] #view .sv_list form .btn:not(.ghost){--plate:var(--s3);--ink:var(--text)}
+html:root:root:root:root[data-ui="v10"] #view .sv_q .links{margin:0}html:root:root:root:root[data-ui="v10"] #view .sv_q{-webkit-box-align:center;align-items:center}
+html:root:root:root:root[data-ui="v10"] #view .sv_list>.panel.sv_row>.sv_msg:empty{margin-top:-8px}
+@media (min-width:900px){html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .sv_list>.panel.sv_row>.sv_msg:empty{margin:0}}
+html:root:root:root:root[data-ui="v10"][data-screen~="car"]:not([data-shell="tv"]) #view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not(.ha-in),html:root:root:root:root[data-ui="v10"][data-screen~="car"]:not([data-shell="tv"]) #view select{height:var(--ctl-s);min-height:var(--ctl-s)}
+/* rows inside a panel: straight hairlines to its edge, the name gives way before the switch does */
+html:root:root:root:root[data-ui="v10"] #view .panel .hrow{border-radius:0;padding-left:0;padding-right:0}html:root:root:root:root[data-ui="v10"] #view .panel .hrow:last-child{border-bottom:0}
+html:root:root:root:root[data-ui="v10"] #view .panel .hrow>:first-child{min-width:0;overflow-wrap:anywhere}
+html:root:root:root:root[data-ui="v10"] #view .panel .hrow>.btn[aria-pressed]:not(.iconbtn),html:root:root:root:root[data-ui="v10"] #view .sv_sw>.btn[role="switch"]{-webkit-box-flex:0;flex:none;padding:0}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .panel .hrow>.btn[aria-pressed]:not(.iconbtn),html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .sv_sw>.btn[role="switch"]{padding:0 1rem}
+/* several controls in one settings row stand under each other instead of squeezing the words */
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .setrow .ctl:not(.short){max-width:48%;-webkit-box-pack:end;justify-content:flex-end}
+/* headings of these pages were 18px on a television too */
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .st_h2,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .lb_h2,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .bk_h2,html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .sv_h2{margin:2.25rem 0 .75rem;font-size:1.875rem;font-weight:700}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .list.compact>.tile .ic{width:2.25rem;height:2.25rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .list.compact>.tile .ic .ico{width:2rem;height:2rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .list.compact.tglist{grid-template-columns:repeat(auto-fill,minmax(21rem,1fr));grid-gap:1.25rem;gap:1.25rem}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .st_h2,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .lb_h2,html:root:root:root:root[data-ui="v10"]:not([data-shell="phone"]) #view .bk_h2{font-weight:700}
+
+/* phone: the line over the logo lay on the faces of the picture; it stands with the facts now */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home.cine-hero .hero-txt{display:-webkit-box;display:flex;-webkit-box-orient:vertical;-webkit-box-direction:normal;flex-direction:column}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home.cine-hero .hero-txt>*{-webkit-box-ordinal-group:4;order:3}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home.cine-hero .hero-txt>.cine-logo,html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home.cine-hero .hero-txt>.hero-t{-webkit-box-ordinal-group:2;order:1;align-self:center}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home.cine-hero .hero-txt>.kicker{-webkit-box-ordinal-group:3;order:2;margin:0 0 6px;color:var(--accent-text);font-size:13px}
+/* phone: seven names in the bottom bar, whole */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .tab span{padding:0;font-size:11px;letter-spacing:-.015em}
+/* phone: a page's search field has its own line, what goes with it stands under it */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform{flex-wrap:wrap}html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>input{-webkit-box-flex:1;flex:1 1 100%;margin:0 0 10px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>.btn{-webkit-box-flex:1;flex:1 1 auto}html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>.ais-mbtn{margin:0;padding:0 16px}html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>.ais-mbtn .ais-lbl{display:inline}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .subs-set-row.sw{flex-wrap:nowrap}
+
+/* a car screen (and any short wide window): the banner leaves room for the first row of posters */
+@media (max-height:760px) and (min-aspect-ratio:3/2){
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .hero.cine-hero.hero-home,html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .skelhero.hero-home{min-height:0;height:calc(63vh / var(--uiz,1) - var(--top-h));padding-bottom:14px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .hero-home .kicker{display:none}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .hero-home .cine-logo{max-height:84px;margin-bottom:10px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .hero-home .hero-t{margin-bottom:8px;font-size:34px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .hero-home .plot{display:none}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-shell="phone"]) .hero-home .actions{margin-top:14px}
+}
+html:root:root:root:root[data-ui="v10"][data-shell="tablet"] #view .menu:not(.mainmenu):not(.compact){grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .sv_q .dot{width:2.5rem;height:2.5rem;font-size:1.25rem}

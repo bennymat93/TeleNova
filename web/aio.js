@@ -99,7 +99,7 @@
   function panel(into, opts) {
     opts = opts || {};
     const box = el('div', 'panel aio');
-    box.style.cssText = 'border:2px solid var(--accent);border-radius:14px;padding:16px;margin:0 0 20px';
+    box.style.cssText = 'border-radius:14px;padding:16px;margin:0 0 20px';
     box.append(el('h2', '', t('aio_title')), el('p', 'hint', t('aio_intro')));
     const f = el('form', 'links'), user = field('text', t('aio_user'), 'username'), pass = field('password', t('aio_pass'), 'current-password');
     const msg = el('p', 'hint'); msg.setAttribute('role', 'status');

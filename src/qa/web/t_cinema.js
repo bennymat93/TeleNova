@@ -54,5 +54,20 @@ ok(/\.cine-off #cine/.test(css) && /e\.id === 'pl-root'/.test(js), 'the open pla
 ok(/\.nplay #cine/.test(css) && /\.immersive #cine/.test(css), 'the picture is not drawn while a video plays');
 const sw = fs.readFileSync(path.join(W, 'sw.js'), 'utf8');
 ['cinema.css', 'cinema.js', 'fonts/Heebo-he.woff2', 'fonts/Heebo-latin.woff2'].forEach((f) => ok(sw.indexOf(f) > 0 && fs.existsSync(path.join(W, f)), f + ' is kept for offline'));
+
+// ---- the packs that are colourings of the look (theme.js tintCss): every text readable on every plane, dark and light
+const T = require(path.join(W, 'theme.js')), tcss = T.tintCss();
+const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+T.TINTS.forEach((id) => {
+  const blocks = tcss.split('\n').filter((l) => l.indexOf('data-tint="' + id + '"') > 0 && l.indexOf('{--bn-bg') > 0);
+  ok(blocks.length === 3 && blocks.every((b) => /data-ui="v10"/.test(b)), id + ': dark, light and the system\'s light, only with V10');
+  blocks.forEach((b) => {
+    const v = (k) => (new RegExp('--bn-' + k + ':(#[0-9a-fA-F]{6})').exec(b) || [])[1];
+    ['bg', 's1', 's2'].forEach((p) => ['text', 'text2', 'text3', 'accent-text'].forEach((t) => ok(ratio(v(t), v(p)) >= 4.5, id + ' ' + t + ' on ' + p + ' ' + ratio(v(t), v(p)).toFixed(2))));
+    ok(ratio(v('on-accent'), v('accent')) >= 4.5 && ratio(v('on-focus'), v('focus')) >= 4.5, id + ': the ink of a gold and of a focused button');
+  });
+});
+ok(/has-qvoice/.test(fs.readFileSync(path.join(W, 'device.js'), 'utf8')) && /\.has-qvoice \.top \.ais-voice\{display:none\}/.test(css), 'one microphone in the top bar');
 console.log((bad ? 'FAILED ' + bad + ' of ' : 'OK ') + n + ' cinema');
 process.exit(bad ? 1 : 0);

@@ -130,6 +130,7 @@
     b.addEventListener('click', () => { voiceSearch(); });
     const close = d.getElementById('sclose');
     f.insertBefore(b, close || null);
+    try { d.documentElement.classList.add('has-qvoice'); } catch (e) { /* the search's own microphone stays */ }   // cinema.css: one microphone in the top bar, not two
   }
   const api = {describe, apply, voiceSearch, profile, micLabel, voiceErr, canVoice, voiceWords: say};
   G.TNDevice = api;
