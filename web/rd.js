@@ -88,11 +88,13 @@
   // 7.0.3 (My sources hook 3d): search the owner's OWN Real-Debrid account - /torrents?limit=100 and /downloads -
   // by file name. No indexer, nothing added, nothing downloaded; cached 10 minutes. -> [{title, url?, id?, size, source}]
   function matchOwn(items, q, max) {
-    const words = String(q || '').toLowerCase().replace(/[._\-()[\]]+/g, ' ').split(/\s+/).filter((w) => w.length > 1);
+    // 11.17.0: a digit alone counts: "Toy Story 4" brought the first three films too
+    const word = (w) => w.length > 1 || /\d/.test(w);
+    const words = String(q || '').toLowerCase().replace(/[._\-()[\]]+/g, ' ').split(/\s+/).filter(word);
     if (!words.length) return [];
     // 11.15.4: every word at the start of a word of the name ("ran" is not in "Random"); accents and quotes do not count
     const flat = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f\u0591-\u05c7'"`\u05f3\u05f4\u2019]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
-    const ws = flat(words.join(' ')).split(' ').filter((w) => w.length > 1);
+    const ws = flat(words.join(' ')).split(' ').filter(word);
     const hit = (name) => { const n = ' ' + flat(name); return ws.length > 0 && ws.every((w) => n.includes(' ' + w)); };
     const out = [], seen = new Set();
     for (const it of items || []) {
@@ -743,18 +745,29 @@
     return matchOwn(l, q, max);
   }
   // the whole library, read once in 10 minutes
-  async function own(o) {
-    if (ownCache && Date.now() - ownCache.at <= 600000 && ownCache.tok === token()) return ownCache.items;
+  let ownRun = null;
+  function own(o) {
+    if (ownCache && Date.now() - ownCache.at <= 600000 && ownCache.tok === token()) return Promise.resolve(ownCache.items);
+    // 11.17.0: the names of a title are asked side by side, and each read the whole library: one reading for all of them.
+    // Whoever leaves stops waiting; the reading goes on for the others
+    if (!ownRun || ownRun.tok !== token()) { const run = ownRun = {tok: token(), p: readOwn().finally(() => { if (ownRun === run) ownRun = null; })}; run.p.catch(() => null); }
+    const p = ownRun.p, s = o && o.signal;
+    if (!s) return p;
+    const no = () => Object.assign(fail('closed'), {name: 'AbortError'});
+    return s.aborted ? Promise.reject(no()) : new Promise((y, n) => { s.addEventListener('abort', () => n(no()), {once: true}); p.then(y, n); });
+  }
+  async function readOwn() {
+    const tok = token();
     let bad = 0;
     const got = (p) => p.catch(() => { bad++; return []; });
     // 11.15.4 (owner: every source, in full): the whole library, not its newest 100. A page holds up to 5000 rows; the
     // next one is asked only when a page came full
-    const all = async (path, pages) => { const l = []; for (let p = 1; p <= pages; p++) { const r = await rdFetch(path + '?limit=' + LIB_PAGE + (p > 1 ? '&page=' + p : ''), {signal: o && o.signal}).catch((e) => { if (p > 1) return []; throw e; }); if (!Array.isArray(r)) break; l.push(...r); if (r.length < LIB_PAGE) break; } return l; };
+    const all = async (path, pages) => { const l = []; for (let p = 1; p <= pages; p++) { const r = await rdFetch(path + '?limit=' + LIB_PAGE + (p > 1 ? '&page=' + p : '')).catch((e) => { if (p > 1) return []; throw e; }); if (!Array.isArray(r)) break; l.push(...r); if (r.length < LIB_PAGE) break; } return l; };
     const [tor, dl] = await Promise.all([got(all('/torrents', 4)), got(all('/downloads', 4))]);
     const items = [].concat(Array.isArray(dl) ? dl : [], Array.isArray(tor) ? tor : []);
     // 11.6.0: a failed or cut-short read (the viewer left the search) is not kept: it made every search for 10 minutes empty
     if (bad === 2) throw fail('rd_search', 'Real-Debrid');
-    if (!bad && !(o && o.signal && o.signal.aborted)) { ownCache = {at: Date.now(), items, tok: token()}; indexPacks(items); }
+    if (!bad && tok === token()) { ownCache = {at: Date.now(), items, tok}; indexPacks(items); }
     return items;
   }
   // 11.16.0: the account's own files of one title, for the link list of a film / an episode (until now only the general search
@@ -762,9 +775,9 @@
   async function ownRows(req, o) {
     if (!G.TNMyLib) await TN.load('mylib');
     const M = G.TNMyLib, items = await own(o), tv = req.type === 'tv' && req.episode != null, seen = new Set(), out = [], names = [req.title, req.original].concat(req.alts || []).filter(Boolean).slice(0, 12);
-    const add = (label, size, link, more, url) => {
+    const add = (label, size, link, more, url, file) => {
       const k = String(label).toLowerCase() + '|' + size;      // (a download and the torrent it came from are one row)
-      if (seen.has(k) || (tv && !M.isEpisode(label, req))) return;
+      if (seen.has(k) || (tv && !M.isEpisode(file || label, req, more))) return;
       seen.add(k); out.push({label, atext: label + ' ' + (more || ''), size, status: 'cached', addon: 'Real-Debrid', lazy: Object.assign({by: 'rd', name: label}, link ? {link} : {url})});
     };
     const opened = new Set();
@@ -775,7 +788,7 @@
       }
       matchPacks(items, n, 300).forEach((x) => add(x.title, x.size, x.link, ''));
     }
-    await Promise.all([...opened].slice(0, 12).map((id) => packFiles(id).then((fs) => { const nm = String((items.find((x) => String(x.id) === id) || {}).filename || ''); fs.forEach((f) => add(M.fullName(f[0], nm), f[1], f[2], nm)); }, () => null)));
+    await Promise.all([...opened].slice(0, 12).map((id) => packFiles(id).then((fs) => { const nm = String((items.find((x) => String(x.id) === id) || {}).filename || ''); fs.forEach((f) => add(M.fullName(f[0], nm), f[1], f[2], nm, '', f[0])); }, () => null)));
     return out;
   }
   // a row of ownRows -> its address (sources.js: found inside the player)

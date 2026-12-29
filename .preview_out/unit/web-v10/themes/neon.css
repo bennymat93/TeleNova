@@ -1,7 +1,0 @@
-/* Neon Noir - deep black, neon edge light, bold focus glow (tokens only). */
-html[data-theme-pack="neon"] .card,html[data-theme-pack="neon"] .tile,html[data-theme-pack="neon"] .hrow{box-shadow:var(--e1),inset 0 0 0 1px var(--line)}
-html[data-theme-pack="neon"] a:focus-visible,html[data-theme-pack="neon"] button:focus-visible,html[data-theme-pack="neon"][data-shell="tv"] .card:focus,html[data-theme-pack="neon"][data-shell="tv"] .btn:focus{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--accent-soft),0 0 24px var(--accent),var(--e4)}
-html[data-theme-pack="neon"] .top,html[data-theme-pack="neon"] .tabs{box-shadow:0 1px 0 var(--rim-c)}
-html[data-theme-pack="neon"] .rowh h2,html[data-theme-pack="neon"] h2{letter-spacing:.02em}
-html[data-theme-pack="neon"] .btn.primary,html[data-theme-pack="neon"] .btn-primary{background:var(--accent);color:var(--on-accent);box-shadow:0 0 18px var(--accent)}
-html[data-theme-pack="neon"].lite a:focus-visible,html[data-theme-pack="neon"].lite button:focus-visible,html[data-theme-pack="neon"].lite .card:focus{box-shadow:0 0 0 4px var(--accent-soft)}
