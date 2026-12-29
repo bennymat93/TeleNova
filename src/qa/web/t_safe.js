@@ -165,6 +165,16 @@ const ORIGIN = 'https://bennymat93.github.io';
     ok(S.staleDecision('7.1.0', '7.1.1', false, ss5) === 'none', 'only once per version');
   }
 
+  // ---- 11.17.1: a library's alert() never opens a dialog over a film: it is a log entry, and never counts as a bad start
+  {
+    let shown = 0;
+    const win = {addEventListener() {}, alert() { shown++; }};
+    const a = S.make({now: () => 5000, ls: storage(), ss: storage(), version: '7.1.0', origin: ORIGIN, reload: () => {}});
+    a.install(win);
+    ok(win.alert('Missing MTProto Entity') === undefined && shown === 0, 'alert() opens nothing and returns');
+    ok(a.log().some((x) => x.k === 'report' && /Missing MTProto Entity/.test(x.m)), 'what it said is in the log');
+  }
+
   // ---- texts: he/en/ru complete
   for (const k of Object.keys(S.TEXT.en)) ok(S.TEXT.he[k] && S.TEXT.ru[k], 'text ' + k + ' in he/ru');
   ok(S.text('res_retry', 'xx') === S.TEXT.he.res_retry, 'unknown language -> Hebrew');

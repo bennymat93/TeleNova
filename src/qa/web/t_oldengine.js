@@ -16,7 +16,7 @@ function ok(c, m) { n++; if (!c) { fails++; console.log('FAIL', m); } }
 const LOOKBEHIND = /\(\?<[=!]/;
 // a vendor bundle that still holds a look-behind: fixed only by a rebuild under a NEW file name (sw.js caches vendor/
 // forever), so it is listed here; the test fails once it is gone, so the list cannot go stale
-const KNOWN = {};   // 11.8.0: gramjs-2.26.21-c69-nlb.min.js replaced the -c69 bundle (build_gramjs.py postprocess())
+const KNOWN = {};   // 11.8.0: gramjs-2.26.21-c69-nlb2.min.js replaced the -c69 bundle (build_gramjs.py postprocess())
 const files = fs.readdirSync(WEB).filter((f) => f.endsWith('.js')).sort();
 ok(files.length > 50, 'web/*.js found (' + files.length + ')');
 // 23/12: the phone remote page (web/remote, opened in the phone's own browser - an iPhone's Safari too), web/icons and

@@ -208,6 +208,7 @@ def main():
         run('t_store1170.js (Node)', [node, os.path.join(HERE, 't_store1170.js')], quiet=True)
         # 11.8.0: audit rounds 9-12
         run('t_gramjs_nlb.js (Node)', [node, os.path.join(HERE, 't_gramjs_nlb.js')], quiet=True)
+        run('t_gramjs_orphan.js (Node)', [node, os.path.join(HERE, 't_gramjs_orphan.js')], quiet=True)      # 11.17.1
         run('t_content118.js (Node)', [node, os.path.join(HERE, 't_content118.js')], quiet=True)
         run('t_marks_sync.js (Node)', [node, os.path.join(HERE, 't_marks_sync.js')], quiet=True)
         run('t_perf118.js (Node)', [node, os.path.join(HERE, 't_perf118.js')], quiet=True)
