@@ -358,6 +358,7 @@
       const s = done || !of ? (n ? t('ll_found', n) : '') : n ? t('ll_in', n, of) : t('ll_in0', of);
       if (line._s !== s) { line._s = s; line.children[1].textContent = s; }
       line.classList.toggle('done', !!done);
+      if (card.hidden !== (!!done && !n)) card.hidden = !!done && !n;      // 11.18.0: the search ended with nothing: the card said "looking for the best link" for ever
     }
     return {html, wrap, busy, draw, best, search, card, play, on: () => viewOn(view), name: () => 'v', sig: () => JSON.stringify(view), sort: (rows) => sortRows(rows, view.sort), keep: (r) => viewKeep(view, fact(r))};
   }

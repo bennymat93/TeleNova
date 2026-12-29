@@ -362,7 +362,7 @@ html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.cine-hero.hero-ho
 /* the welcome card of a new device: the same type, on a quiet plane */
 html:root:root:root:root[data-ui="v10"] .hero.hero-home:not(.cine-hero){border-radius:var(--dp-r-l);background:var(--s1);box-shadow:inset 0 0 0 1px var(--dp-edge);border:0}
 html:root:root:root:root[data-ui="v10"] .hero.hero-home:not(.cine-hero) .hero-t{font-weight:800;letter-spacing:-.015em}
-html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.hero-home:not(.cine-hero){margin:0;padding:1rem 0 1.5rem;background:none;box-shadow:none;border-radius:0}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hero.hero-home:not(.cine-hero){margin:0 -.75rem;padding:1rem .75rem 1.5rem;background:none;box-shadow:none;border-radius:0}
 
 /* ================================================================ forms and pages (29/12, second pass; from Benny's photo of the services page in the car)
    One field, one check box, one switch and one state mark everywhere; a page fills its width; a service is one row: what it is

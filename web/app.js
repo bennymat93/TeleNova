@@ -2776,8 +2776,26 @@ function pageBn() {
 // the trailer).
 const openTitle = (type, id) => go('#/title/' + (type === 'tv' || type === 'series' ? 'tv' : 'movie') + '/' + encodeURIComponent(String(id)));
 async function pageTitle(arg, ctx) {
-  const type = ctx.rest[0] === 'tv' ? 'tv' : 'movie', id = String(ctx.rest[1] || '').replace(/[^0-9]/g, '');
+  // 11.18.0: an IMDb number in the address (a shared link, another app): its digits were read as a TMDb number, another title.
+  const type = ctx.rest[0] === 'tv' ? 'tv' : 'movie', tt = /^tt\d{5,12}$/.test(String(ctx.rest[1] || '')) ? String(ctx.rest[1]) : '';
+  let id = tt ? '' : String(ctx.rest[1] || '').replace(/[^0-9]/g, '');
   const head = page('title', N(type === 'tv' ? 'm_tv' : 'm_movies'), {back: '#/' + (type === 'tv' ? 'tv' : 'movies')});
+  if (tt) {
+    const wait = skeleton(1, 'detail');
+    const f = await tmdb('/find/' + tt, {external_source: 'imdb_id'}).catch(() => null), hit = f && ((f[type + '_results'] || [])[0]);
+    if (!ctx.current()) return;
+    if (hit && hit.id) id = String(hit.id);
+    else {
+      const cm = await cineTitle(type, tt).catch(() => null);
+      if (!ctx.current()) return;
+      if (cm) await loadModule('sources').catch(() => {});      // (its Play button: a page opened by its address had none)
+      if (!ctx.current()) return;
+      wait.remove();
+      if (cm) drawCineTitle(type, '', cm, head); else state(null, {kind: 'empty', title: t('none'), action: {label: N('nav_home'), href: '#/'}});
+      return;
+    }
+    wait.remove();
+  }
   if (!id) { state(null, {kind: 'empty', action: {label: N('nav_home'), href: '#/'}}); return; }
   const sk = skeleton(1, 'detail');
   let d;
@@ -2790,7 +2808,7 @@ async function pageTitle(arg, ctx) {
     if (errKind(e) === 'need-key') {
       const cm = await cineTitle(type, id).catch(() => null);
       if (!ctx.current()) return;
-      if (cm) { sk.remove(); drawCineTitle(type, id, cm, head); return; }
+      if (cm) { await loadModule('sources').catch(() => {}); if (!ctx.current()) return; sk.remove(); drawCineTitle(type, id, cm, head); return; }
     }
     sk.remove();
     state(null, {kind: errKind(e), title: e && e.status === 404 ? t('none') : undefined});
@@ -2941,7 +2959,7 @@ async function tmdbToImdb(type, id) {
   return v;
 }
 async function cineTitle(type, id) {
-  const tt = await tmdbToImdb(type, id);
+  const tt = /^tt/.test(String(id)) ? String(id) : await tmdbToImdb(type, id);
   if (!tt) return null;
   const r = await fetch(`${CINE_BASE}/meta/${type === 'tv' ? 'series' : 'movie'}/${tt}.json`);
   if (!r.ok) return null;

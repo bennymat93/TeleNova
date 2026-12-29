@@ -377,7 +377,16 @@ def main():
         print("device:", rep["device"], flush=True)
         rep["net"] = wait_net(120)                           # 11.10.0: the emulator's own network before the app starts
         print("device network:", rep["net"], flush=True)
-        adb("install", "-r", "-g", debug_apk, timeout=300)
+        for n in range(3):                                    # a just-booted old image can hang on the first install
+            try:
+                adb("install", "-r", "-g", debug_apk, timeout=300 if n == 2 else 180)
+                break
+            except Exception as e:
+                if n == 2:
+                    raise
+                print("install try %d failed: %s" % (n + 1, str(e)[:200]), flush=True)
+                adb("wait-for-device", check=False, timeout=120)
+                time.sleep(10)
         adb("shell", "pm", "clear", PKG_DEBUG, check=False)          # every run from a fresh install state
         rep["mode"] = "bundled" if BUNDLED else "live"
         if BUNDLED:

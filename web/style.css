@@ -195,6 +195,8 @@ html[dir="rtl"][data-shell="tv"] .netbar{left:6rem}html[dir="ltr"][data-shell="t
 /* ---- page head */
 .pagehead{display:flex;align-items:center;flex-wrap:wrap;margin:var(--sp-4) 0 var(--sp-2)}
 .pagehead>*+*{margin-inline-start:var(--sp-4)}
+/* 11.18.0: a title is dir=auto: an English one took the space on its own side and touched the back button */
+html[dir="rtl"] .pagehead>*+*{margin-left:0;margin-right:var(--sp-4)}html[dir="ltr"] .pagehead>*+*{margin-right:0;margin-left:var(--sp-4)}
 .pagehead h1{flex:1;min-width:0;overflow-wrap:anywhere}
 .pageacts{display:flex;flex-wrap:wrap;align-items:center}
 .pageacts:empty{display:none}

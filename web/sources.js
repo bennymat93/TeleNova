@@ -4469,7 +4469,9 @@
   // "Next episode" only goes to one that has aired (nextEpisode)
   TN.addTitleAction((acts, {type, id, title, detail, poster}) => {
     if (type !== 'tv' && TN.air && detail && TN.air.unaired(detail.release_date) === true) return;
-    const seasons = () => { TN.closeModal(); TN.go(TN.link('catalog', {m: 'tv', v: 'seasons', id})); };
+    // 11.18.0: without a TMDb key the seasons page of the open catalogue (by the IMDb number): the other one only asked for a key
+    const tt = String((detail && detail.imdb_id) || ''), cine = /^tt\d+$/.test(tt) && (!id || !TN.hasTmdbKey());
+    const seasons = () => { TN.closeModal(); TN.go(TN.link('catalog', cine ? {m: 'tv', v: 'cseasons', id: tt} : {m: 'tv', v: 'seasons', id})); };
     let label = t('src_play'), run = seasons;
     const b = TN.button('btn', label, () => run());
     if (type !== 'tv') {
