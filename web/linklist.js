@@ -166,7 +166,7 @@
     R + ' .lk_z{grid-column:3;grid-row:1;font-size:.9375rem;font-weight:500;white-space:nowrap}' +
     R + ' .lk_a{grid-column:2 / 4;grid-row:2;font-size:.875rem;color:var(--text)}.lk_a em{font-style:normal;font-weight:600}' +
     // the second line: small muted chips (language, subtitles, length, copies) - no wall of text
-    '.lk_ch{display:inline-block;font-style:normal;margin:1px 0;margin-inline-end:6px;padding:0 7px;border-radius:9px;background:var(--s3,#8882);color:var(--text2,var(--muted));font-size:.8125rem;line-height:1.5;white-space:nowrap}' +
+    '.lk_ch{display:inline-block;font-style:normal;margin:1px 0;margin-inline-end:6px;padding:0 7px;border-radius:9px;background:var(--s3,#8882);color:var(--text2,var(--muted));font-size:max(.8125rem,11px);line-height:1.5;white-space:nowrap}' +
     // the group's "More Telegram links (N)" button: a quiet full-width row, focusable like a link
     '.lkb .src_mb{display:block;width:100%;min-height:44px;margin:2px 0 8px;border-radius:12px;border:1px dashed var(--line-strong,#8886);background:transparent;color:var(--accent-text,var(--accent));font:inherit;font-weight:600;text-align:start;padding:0 14px;cursor:pointer}' + TV + '.lkb .src_mb:focus{outline:3px solid var(--focus,var(--accent));outline-offset:1px}.lkb .src_mb:focus-visible{outline:3px solid var(--focus,var(--accent));outline-offset:1px}' +
     R + ' .lk_n{grid-column:2 / 4;grid-row:3;font-size:.8125rem;color:var(--text2,var(--muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +

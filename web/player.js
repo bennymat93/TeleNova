@@ -535,7 +535,7 @@
   // ------------------------------------------------------------ texts
   TN.i18n.add({
     he: {pl_play: 'נגן', pl_pause: 'השהה', pl_rew: '10 שניות אחורה', pl_fwd: '10 שניות קדימה', pl_next: 'הפרק הבא', pl_mute: 'השתק', pl_unmute: 'הפעל קול',
-      pl_l_mute: 'קול', pl_l_subs: 'כתוביות', pl_l_audio: 'שמע', pl_l_settings: 'הגדרות', pl_l_links: 'קישורים', pl_l_next: 'הבא', pl_l_full: 'מסך מלא', pl_l_unfull: 'יציאה',
+      pl_l_mute: 'קול', pl_l_subs: 'כתוביות', pl_l_audio: 'שמע', pl_l_settings: 'הגדרות', pl_l_links: 'קישורים', pl_l_next: 'הבא', pl_l_full: 'מסך', pl_l_unfull: 'יציאה',
       pl_volume: 'עוצמת קול', pl_subs: 'כתוביות', pl_audio: 'שמע', pl_settings: 'הגדרות ניגון', pl_pip: 'תמונה בתוך תמונה', pl_full: 'מסך מלא',
       pl_unfull: 'יציאה ממסך מלא', pl_cast: 'נגן במסך אחר', pl_back: 'חזרה', pl_other: 'קישור אחר', pl_seek: 'מיקום בסרט', pl_live: 'שידור חי',
       pl_loading: 'טוען...', pl_resume: 'ממשיך מ-%s', pl_continue: 'המשך', pl_start: 'מההתחלה', pl_tap: 'לחצו כדי להתחיל לנגן',
@@ -563,7 +563,7 @@
       pl_ended: 'הסתיים', pl_replay: 'צפה שוב', pl_close: 'סגור', pl_menu_back: 'חזרה לתפריט', pl_earlier: 'מוקדם יותר', pl_later: 'מאוחר יותר',
       pl_keys: 'מקשים: רווח / K נגן / השהה · ← → או J L ‏10 שניות · ↑ ↓ עוצמה · 0–9 קפיצה (0–90%) · F מסך מלא · M השתק · C כתוביות · S תפריט כתוביות · A פס קול · G H תזמון כתוביות · < > מהירות · N הבא · P תמונה בתוך תמונה · T תרגום AI · Esc חזרה'},
     en: {pl_play: 'Play', pl_pause: 'Pause', pl_rew: '10 seconds back', pl_fwd: '10 seconds forward', pl_next: 'Next episode', pl_mute: 'Mute', pl_unmute: 'Sound on',
-      pl_l_mute: 'Sound', pl_l_subs: 'Subtitles', pl_l_audio: 'Audio', pl_l_settings: 'Settings', pl_l_links: 'Links', pl_l_next: 'Next', pl_l_full: 'Full screen', pl_l_unfull: 'Exit',
+      pl_l_mute: 'Sound', pl_l_subs: 'Subtitles', pl_l_audio: 'Audio', pl_l_settings: 'Settings', pl_l_links: 'Links', pl_l_next: 'Next', pl_l_full: 'Screen', pl_l_unfull: 'Exit',
       pl_volume: 'Volume', pl_subs: 'Subtitles', pl_audio: 'Audio', pl_settings: 'Playback settings', pl_pip: 'Picture in picture', pl_full: 'Full screen',
       pl_unfull: 'Exit full screen', pl_cast: 'Play on another screen', pl_back: 'Back', pl_other: 'Another link', pl_seek: 'Position', pl_live: 'LIVE',
       pl_loading: 'Loading...', pl_resume: 'Resuming from %s', pl_continue: 'Continue', pl_start: 'From the start', pl_tap: 'Press to start playing',
