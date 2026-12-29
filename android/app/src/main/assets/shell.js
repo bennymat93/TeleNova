@@ -407,6 +407,8 @@
     cast: function (url, title) { return askV({t: 'cast', url: String(url || ''), title: String(title || '')}, 10000).then(function (v) { return v === true; }); },
     voice: function () { return askV({t: 'voice'}, 60000).then(function (v) { return typeof v === 'string' && v ? v : null; }); },
     pip: function () { return askV({t: 'pip'}, 5000).then(function (v) { return v === true; }); },
+    // 11.18.0: is a VPN carrying the traffic now (web/p2p.js "only through a VPN")
+    vpn: function () { return askV({t: 'vpn'}, 4000).then(function (v) { return typeof v === 'boolean' ? v : null; }); },
     // 11.5.0: frames of a sound Gemini does not take -> 16 kHz mono PCM (FFmpeg in the APK) for web/audiofetch.js
     audioDecode: function (o) { return askV({t: 'adecode', o: o}, 90000); },
     // 11.16.0: a torrent played by the app itself (TorrentCore.java); calls: web/p2p.js

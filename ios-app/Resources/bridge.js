@@ -405,6 +405,27 @@
     return mh.postMessage({op: 'voice', lang: lang}).then(function (t) { return typeof t === 'string' && t ? t : null; }, function () { return null; });
   };
 
+  // ---- 11.18.0: the sleep watch's Bluetooth sensor (HeartRate.swift; contract: src/qa/web/sleep/IOS.md) and the VPN
+  //      question of the torrent settings (VpnCheck.swift) -----------------------------------------------------------
+  //   TNNativeHR.start(onSample, onStatus) -> Promise<{name, id}>; rejects with denied | bt_off | no_ble | cancel |
+  //   connect | no_hr | stopped.   TeleNovaNative.vpn() -> Promise<true | false | null>
+  var hrS = null, hrSt = null;
+  window.__tnhr = function (j) { if (hrS) { try { hrS(j); } catch (e) { /* page code */ } } };
+  window.__tnhrs = function (j) { if (hrSt) { try { hrSt(j); } catch (e) { /* page code */ } } };
+  window.TNNativeHR = {
+    available: function () { return true; },
+    start: function (sample, status) {
+      hrS = typeof sample === 'function' ? sample : null;
+      hrSt = typeof status === 'function' ? status : null;
+      return mh.postMessage({op: 'hrStart'}).then(function (i) { return i || {name: 'HR sensor'}; },
+        function (e) { throw new Error(String((e && e.message) || e || 'hr')); });
+    },
+    stop: function () { hrS = hrSt = null; mh.postMessage({op: 'hrStop'}).catch(function () {}); }
+  };
+  window.TeleNovaNative.vpn = function () {
+    return mh.postMessage({op: 'vpn'}).then(function (v) { return typeof v === 'boolean' ? v : null; }, function () { return null; });
+  };
+
   // ---- 11.5: phone remote host (RemoteHost.swift, docs/PHONE_REMOTE.md 1.11) ----------------------------------------
   //   TeleNovaNative.remote = {v: 1, start({always}), stop(), info(), renew(), revoke(id) -> Promise<info>, out(msg)}
   //   info = {on, ip, port, url (the QR text), token, pin, valid, name, platform, always, controllers: [name],

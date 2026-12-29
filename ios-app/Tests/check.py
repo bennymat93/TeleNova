@@ -132,6 +132,14 @@ def main():
     mac = os.path.join(os.path.dirname(APP), "mac-app")
     node(["--check", os.path.join(mac, "Resources", "bridge.js")], "mac bridge.js syntax")
     node([os.path.join(HERE, "t_bridge_player.js"), os.path.join(mac, "Resources", "bridge.js")], "t_bridge_player.js (mac)")
+    # 11.18.0: the sleep watch's sensor and the VPN question, in both apps
+    node([os.path.join(HERE, "t_bridge_sleep.js")], "t_bridge_sleep.js")
+    node([os.path.join(HERE, "t_bridge_sleep.js"), os.path.join(mac, "Resources", "bridge.js")], "t_bridge_sleep.js (mac)")
+    for a, c in ((APP, "WebViewController.swift"), (mac, "MacWebController.swift")):
+        y = open(os.path.join(a, "project.yml"), encoding="utf-8").read()
+        check("NSBluetoothAlwaysUsageDescription" in y, os.path.basename(a) + ": NSBluetoothAlwaysUsageDescription")
+        src = open(os.path.join(a, "Sources", c), encoding="utf-8").read()
+        check(all('case "%s"' % o in src for o in ("hrStart", "hrStop", "vpn")), c + ": hrStart, hrStop, vpn answered")
     for n in sorted(os.listdir(os.path.join(mac, "Sources"))):
         if n.endswith(".swift"):
             check(balanced(os.path.join(mac, "Sources", n)), "brackets balanced: mac-app/Sources/" + n)

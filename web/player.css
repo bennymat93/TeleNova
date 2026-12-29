@@ -260,3 +260,11 @@ html.tv .pl-root .pl-card.pl-nextup,html[data-shell=tv] .pl-root .pl-card.pl-nex
 .pl-root .pl-card.pl-nextup,.pl-root:not(.pl-idle) .pl-card.pl-nextup{bottom:auto;top:72px;top:calc(64px + env(safe-area-inset-top))}
 }
 .pl-root .pl-cues,.pl-root .np-cues{z-index:3 !important}      /* over the shade of the control panel (it dimmed the lower line) */
+/* 11.18.0: the drag grip hangs under the lines, wherever the control panel moved them (it lay over the time line and the play
+   button of a phone on its side); the popup of a TV stands above the buttons while they show; the volume slider gives way
+   on a screen of about 1000 px (a car): "settings" touched the 10-seconds button */
+.pl-root .pl-subgrip{transform:translate(-50%,100%);bottom:22%;bottom:max(var(--sub-pos,22%),150px)}
+.pl-root.pl-domcues .pl-subgrip{bottom:max(var(--dom-pos,22%),150px)}
+@media (max-width:600px) and (orientation:portrait){.pl-root .pl-subgrip{bottom:max(var(--sub-pos,22%),200px)}.pl-root.pl-domcues .pl-subgrip{bottom:max(var(--dom-pos,22%),200px)}}
+html.tv .pl-root:not(.pl-idle) .pl-card.pl-nextup,html[data-shell=tv] .pl-root:not(.pl-idle) .pl-card.pl-nextup{bottom:max(22%,170px)}
+@media (min-width:901px) and (max-width:1200px){.pl-root .pl-vol{display:none}}
