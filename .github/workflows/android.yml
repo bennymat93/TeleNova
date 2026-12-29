@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [same1, same2, nocss, nojs, noplayer, nofonts, base1, base2]
+        variant: [drop-A, drop-B, drop-C, drop-D, only-A, only-B, only-C, only-D]
     name: trial ${{ matrix.variant }}
     steps:
       - uses: actions/checkout@v4
