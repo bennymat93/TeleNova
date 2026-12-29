@@ -243,7 +243,7 @@
       timer = setTimeout(function next() {
         if (!el.isConnected) return;
         // it never changes under a pointer or a focus, on a hidden page, or when it was scrolled away
-        if (doc.hidden || el.matches(':hover') || el.contains(doc.activeElement) || root.scrollY > root.innerHeight * 0.5 || H.classList.contains('locked') || H.classList.contains('searching')) { timer = setTimeout(next, 3000); return; }
+        if (doc.hidden || H.classList.contains('cine-off') || H.classList.contains('immersive') || H.classList.contains('nplay') || el.matches(':hover') || el.contains(doc.activeElement) || root.scrollY > root.innerHeight * 0.5 || H.classList.contains('locked') || H.classList.contains('searching')) { timer = setTimeout(next, 3000); return; }
         go(at + 1);
       }, 9000);
     }
@@ -314,7 +314,15 @@
   root.addEventListener('scroll', () => { const y = root.scrollY > 12 && !tv(); if (y !== up) { up = y; H.classList.toggle('cine-scrolled', y); } }, {passive: true});
   const boot = () => { const t = TN(); if (t && t.on) { t.on('route', onRoute); if (location.hash.length < 3) return; const p = location.hash.replace(/^#\//, '').split('/'); if (PAGE[p[0]] && !p[1]) onRoute({key: p[0], arg: '', current: () => location.hash === '#/' + p[0]}); } };
   // (deferred scripts: app.js runs after this one, before DOMContentLoaded)
-  if (root.TN && root.TN.on) boot(); else doc.addEventListener('DOMContentLoaded', boot);
+  // the player (player.js) is a layer on <body> with no class on <html>: while it is there the picture, the banner's line
+  // and its turns stop (html.cine-off), so a phone's GPU draws the video alone
+  function watchPlayer() {
+    if (!root.MutationObserver || !doc.body) return;
+    const look = () => { let on = false; for (let e = doc.body.lastElementChild; e; e = e.previousElementSibling) if (e.id === 'pl-root') { on = true; break; } if (on !== H.classList.contains('cine-off')) H.classList.toggle('cine-off', on); };
+    new root.MutationObserver(look).observe(doc.body, {childList: true});
+    look();
+  }
+  if (root.TN && root.TN.on) { boot(); watchPlayer(); } else doc.addEventListener('DOMContentLoaded', () => { boot(); watchPlayer(); });
 
   Object.assign(api, {art, hide, hero, title, logo, rank, plate, billboard, pin});
   root.TNCine = api;

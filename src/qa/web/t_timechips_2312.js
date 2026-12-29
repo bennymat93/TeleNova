@@ -63,7 +63,7 @@ const WHERE = () => {
   const a = document.activeElement;
   if (!a || a === document.body) return 'none';
   if (a.closest('.vtimebar')) return 'time';
-  if (a.closest('.vdeck')) return 'deck';
+  if (a.closest('.vdeck,.cine-resume')) return 'deck';
   if (a.closest('.vreach')) return 'reach';
   const r = a.closest('.row');
   return r ? 'row:' + (r.getAttribute('aria-label') || '') : 'other';
@@ -82,7 +82,8 @@ const MEASURE = () => {
   return {barH: Math.round(b.height), trayH: Math.round(t.height), dl: Math.round(t.left - b.left), dr: Math.round(b.right - t.right), bw: Math.round(b.width),
     oneLine: chips.every((c) => Math.abs(c.top - chips[0].top) < 3), chipsIn: chips.every((c) => c.left >= -1 && c.right <= innerWidth + 1), labelSide: q.top < chips[0].bottom - 2 && q.bottom > chips[0].top + 2,
     labelAbove: q.bottom <= chips[0].top + 2, sw: document.documentElement.scrollWidth, W: innerWidth,
-    deck: idx('.vdeck'), reach: idx('.vreach'), time: idx('.vtimebar'), fav: favH ? kids.indexOf(favH) : -1, firstRow, before, n: chips.length, txt: bar.querySelector('.vtime-q').textContent.trim()};
+    // 29/12: on a wide screen and a TV the deck is the page's banner (.cine-resume, cinema.js) with its rail; a phone keeps .vdeck
+    deck: idx('.vdeck,.cine-resume'), reach: idx('.vreach'), time: idx('.vtimebar'), fav: favH ? kids.indexOf(favH) : -1, firstRow, before, n: chips.length, txt: bar.querySelector('.vtime-q').textContent.trim()};
 };
 
 (async () => {
@@ -141,8 +142,8 @@ const MEASURE = () => {
       ok(await p.evaluate(WHERE) === 'reach', at + ': start on the shortcuts under the deck');
       await p.keyboard.press('ArrowDown'); await p.waitForTimeout(300);
       ok(await p.evaluate(WHERE) === 'time', at + ': Down from the shortcuts lands on the time chips (' + await p.evaluate(WHERE) + ')');
-      const f = await p.evaluate(() => { const a = document.activeElement, cs = getComputedStyle(a), r = a.getBoundingClientRect(); return {sh: cs.boxShadow, top: r.top, bottom: r.bottom}; });
-      ok(f.sh && f.sh !== 'none' && f.top >= 0 && f.bottom <= 540, at + ': the focused chip is visible and on the screen');
+      const f = await p.evaluate(() => { const a = document.activeElement, cs = getComputedStyle(a), r = a.getBoundingClientRect(); return {sh: cs.boxShadow, ow: cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineWidth) || 0, top: r.top, bottom: r.bottom}; });
+      ok(((f.sh && f.sh !== 'none') || f.ow >= 2) && f.top >= 0 && f.bottom <= 540, at + ': the focused chip is visible and on the screen');
       await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(250);
       ok(await p.evaluate(WHERE) === 'time', at + ': Left moves along the chips');
       await p.keyboard.press('ArrowDown'); await p.waitForTimeout(300);

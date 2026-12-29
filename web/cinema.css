@@ -24,7 +24,11 @@ html:root:root:root:root[data-ui="v10"] .btn .ico,html:root:root:root:root[data-
 /* ---------------------------------------------------------------- the picture layer (cinema.js art()) */
 html:root:root:root:root[data-ui="v10"] #cine{position:absolute;top:0;left:0;right:0;z-index:-1;overflow:hidden;pointer-events:none;height:calc(88vh / var(--uiz,1));min-height:480px;max-height:1500px;display:none;contain:strict}
 html:root:root:root:root[data-ui="v10"] #cine[data-mode]{display:block}
-html:root:root:root:root[data-ui="v10"].nplay #cine,html:root:root:root:root[data-ui="v10"].immersive #cine,html:root:root:root:root[data-ui="v10"].pip #cine{display:none}
+html:root:root:root:root[data-ui="v10"].cine-off #cine,html:root:root:root:root[data-ui="v10"].nplay #cine,html:root:root:root:root[data-ui="v10"].immersive #cine,html:root:root:root:root[data-ui="v10"].pip #cine{display:none}
+/* nothing of the banner is painted or animated under an open player (a weak GPU draws the video alone) */
+html:root:root:root:root[data-ui="v10"].cine-off .cine-logo,html:root:root:root:root[data-ui="v10"].cine-off .cine-dots,html:root:root:root:root[data-ui="v10"].nplay .cine-logo,html:root:root:root:root[data-ui="v10"].immersive .cine-logo,html:root:root:root:root[data-ui="v10"].nplay .cine-dots,html:root:root:root:root[data-ui="v10"].immersive .cine-dots{visibility:hidden;-webkit-filter:none;filter:none}
+html:root:root:root:root[data-ui="v10"].cine-off .cine-dots i::before,html:root:root:root:root[data-ui="v10"].nplay .cine-dots i::before,html:root:root:root:root[data-ui="v10"].immersive .cine-dots i::before{animation:none!important}
+html:root:root:root:root[data-ui="v10"].cine-off .top,html:root:root:root:root[data-ui="v10"].nplay .top,html:root:root:root:root[data-ui="v10"].immersive .top{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html:root:root:root:root[data-ui="v10"] .cine-pic,html:root:root:root:root[data-ui="v10"] .cine-pic img,html:root:root:root:root[data-ui="v10"] .cine-side,html:root:root:root:root[data-ui="v10"] .cine-foot{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%}
 html:root:root:root:root[data-ui="v10"] .cine-pic img{object-fit:cover;object-position:50% 22%;opacity:0;transition:opacity .8s linear}
 html:root:root:root:root[data-ui="v10"] .cine-pic img.on{opacity:1}
@@ -108,7 +112,7 @@ html:root:root:root:root[data-ui="v10"] .skelhero.hero-home{height:calc(72vh / v
 /* which of the week's titles: thin bars; the current one fills while it stays */
 html:root:root:root:root[data-ui="v10"] .cine-dots{display:flex;margin-top:20px}
 html:root:root:root:root[data-ui="v10"] .cine-dots button{flex:none;width:34px;height:28px;margin:0;margin-inline-end:6px;padding:12px 0;border:0;background:none;cursor:pointer;border-radius:4px}
-html:root:root:root:root[data-ui="v10"] .cine-dots i{display:block;height:3px;border-radius:2px;background:rgba(140,146,158,.45);overflow:hidden;position:relative}
+html:root:root:root:root[data-ui="v10"] .cine-dots i{display:block;width:100%;height:3px;border-radius:2px;background:rgba(140,146,158,.45);overflow:hidden;position:relative}
 html:root:root:root:root[data-ui="v10"] .cine-dots button:hover i{background:rgba(160,166,178,.8)}
 html:root:root:root:root[data-ui="v10"] .cine-dots button[aria-current="true"] i{background:var(--text)}
 html:root:root:root:root[data-ui="v10"] .cine-dots.run button[aria-current="true"] i{background:rgba(140,146,158,.45)}
@@ -117,6 +121,9 @@ html:root:root:root:root[data-ui="v10"][dir="rtl"] .cine-dots i::before{transfor
 @keyframes cineRun{to{transform:scaleX(1)}}
 /* the title page: no box; the text block stands on the picture, the plot under it at a readable width */
 html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-end;min-height:calc(62vh / var(--uiz,1) - var(--top-h) - 60px);height:auto;margin:0;padding:0 0 12px;background:none;box-shadow:none;border-radius:0}
+/* no wide picture for this title: the poster's own colour lights the banner instead (app.js ambient()) */
+html:root:root:root:root[data-ui="v10"]:not(.lite)[dir="rtl"]:not([data-cine]) .hero.vtitle.cine-title.amb{background-image:radial-gradient(90% 130% at 100% 0,rgba(var(--amb-rgb),.42),rgba(var(--amb-rgb),0) 68%)}
+html:root:root:root:root[data-ui="v10"]:not(.lite)[dir="ltr"]:not([data-cine]) .hero.vtitle.cine-title.amb{background-image:radial-gradient(90% 130% at 0 0,rgba(var(--amb-rgb),.42),rgba(var(--amb-rgb),0) 68%)}
 html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title>.hero-in{width:100%;max-width:none;flex:none;align-items:flex-end}
 html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title>.plotfull{flex:none;width:auto;max-width:66ch;min-width:0;margin:18px 0 0;padding:0;border:0;color:var(--text2);font-size:17px;line-height:1.65;align-self:auto}
 html:root:root:root:root[data-ui="v10"] .vtitle.cine-title .hero-poster{display:none}
@@ -142,7 +149,9 @@ html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo{max-width
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo[data-r="tall"]{max-width:46vw;max-height:140px}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .has-logo.logo-alt .hero-t{font-size:18px}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots{justify-content:center;margin-top:10px}
-html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots button{width:24px;height:44px;margin:0 3px;padding:20px 0}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots button{margin:0}
+/* a finger: the whole control is a full touch size, the line in it stays thin */
+html:root:root:root:root[data-ui="v10"]:not([data-input="pointer"]) .cine-dots button,html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots button{width:44px;min-width:var(--ctl);height:44px;min-height:var(--ctl);margin-inline-end:0;padding:0 8px}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.vtitle.cine-title{min-height:calc(92vw - var(--top-h) - 10px)}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.vtitle.cine-title>.plotfull{font-size:15.5px;line-height:1.6;margin-top:14px}
 html:root:root:root:root[data-ui="v10"][data-shell="phone"] .vtitle .w-box{text-align:start}
@@ -189,14 +198,13 @@ html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .btn.ghost{font-w
 html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .cine-hero .btn.ghost{--plate:rgba(130,136,148,.28);background-color:var(--plate);box-shadow:none;color:var(--ink)}
 html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .cine-hero .btn.ghost:focus{background-color:var(--focus);color:var(--v-on-focus)}
 html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-theme-pack]) .cine-hero .btn.ghost:focus:not(:focus-visible){background-color:var(--plate);color:var(--ink)}
-html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .hero-home .actions .btn{min-height:46px;padding-left:22px;padding-right:22px;font-size:16px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-screen~="car"]) .hero-home .actions .btn{min-height:46px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .hero-home .actions .btn{padding-left:22px;padding-right:22px;font-size:16px}
 html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .chip{font-weight:500;box-shadow:none}
 html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip{border-radius:999px}
 html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .chip.on,html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .chip[aria-pressed="true"]{--plate:var(--text);--ink:var(--bg);font-weight:600;box-shadow:none}
 html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip.on:focus:not(:focus-visible),html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="tv"]) .chip[aria-pressed="true"]:focus:not(:focus-visible){box-shadow:none}
 html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .vtime-tray{background:none;box-shadow:none}
-html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .chips.vtimebar{background-image:none;-webkit-box-pack:start;justify-content:flex-start}
-html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .vtime-tray{padding-left:0;padding-right:0}
 
 /* ---------------------------------------------------------------- rows and cards */
 html:root:root:root:root[data-ui="v10"] .rowh{padding-bottom:0;background-image:none}
@@ -206,6 +214,7 @@ html:root:root:root:root[data-ui="v10"] .setgroup>h2{background-image:none}
 html:root:root:root:root[data-ui="v10"] .setgroup>h2::before{display:none}
 html:root:root:root:root[data-ui="v10"] .card .img:not(.noimg)::before,html:root:root:root:root[data-ui="v10"] .card:not(.land) .img::after{content:none}
 html:root:root:root:root[data-ui="v10"] .card .img{box-shadow:inset 0 0 0 1px var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"]:not(.lite) .card .img:not(.noimg){box-shadow:0 .375rem 1rem -.25rem rgba(0,0,0,.45),inset 0 0 0 1px var(--dp-edge)}
 html:root:root:root:root[data-ui="v10"] .card .t{font-weight:600;margin-top:10px}
 html:root:root:root:root[data-ui="v10"] .card .rate{top:8px;border:0;border-radius:5px;padding:3px 6px;background:rgba(8,9,12,.78);box-shadow:none;color:#fff;font-size:11.5px;font-weight:700;line-height:1.2}
 @media (hover:hover) and (pointer:fine){
@@ -257,7 +266,8 @@ html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]) .osk{box-shadow:0
 html:root:root:root:root[data-ui="v10"][data-shell="tv"] .card .rate{font-size:1.25rem;padding:.25rem .5rem;border-radius:.4rem;top:.6rem}
 html:root:root:root:root[data-ui="v10"] .hero.vtitle.cine-title>.w-box{flex:none;width:100%;margin-top:22px}
 html:root:root:root:root[data-ui="v10"] .vtitle.cine-title .hero-acts .btn[data-autofocus]{min-width:132px;justify-content:center;font-size:16px}
-html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .vtitle.cine-title .hero-acts .btn:not(.iconbtn):not(.moreacts){min-height:46px;padding-left:20px;padding-right:20px;font-size:15.5px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]):not([data-screen~="car"]) .vtitle.cine-title .hero-acts .btn:not(.iconbtn):not(.moreacts){min-height:46px}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="tv"]) .vtitle.cine-title .hero-acts .btn:not(.iconbtn):not(.moreacts){padding-left:20px;padding-right:20px;font-size:15.5px}
 /* TV: the ring of a numbered card goes round the poster alone, the number stands free beside it */
 html:root:root:root:root[data-ui="v10"][data-shell="tv"] .row.ranked>.card[data-rank]:focus{outline-color:transparent;background:none;box-shadow:none}
 html:root:root:root:root[data-ui="v10"][data-shell="tv"] .row.ranked>.card[data-rank]:focus .img{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off)}
@@ -289,12 +299,6 @@ html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hub-tiles>.card .t{
 html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card{min-height:5.5rem;padding:.75rem 1.25rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card .img,html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card:focus .img{width:3.75rem;height:3.75rem;box-shadow:none}
 html:root:root:root:root[data-ui="v10"][data-shell="tv"] .hub-tiles>.card .t{font-size:1.625rem;margin-inline-start:1.25rem}
 /* settings: the sections are a list beside the page, not a column of pills */
-html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="phone"]) .settings-2col>.chips>.chip{--plate:transparent;--ink:var(--text2);justify-content:flex-start;text-align:start;border-radius:8px;min-height:42px;font-size:15px}
-html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="phone"]) .settings-2col>.chips{grid-gap:2px;gap:2px}
-html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="phone"]) .settings-2col>.chips>.chip .setic{display:block;flex:none;width:20px;height:20px;margin-inline-end:12px;color:inherit}
-html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="phone"]) .settings-2col>.chips>.chip.on{--plate:var(--s2);--ink:var(--text);font-weight:700}
-html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-shell="phone"]) .settings-2col>.chips>.chip.on:not(:focus) .setic{color:var(--accent-text)}
-html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]):not(.x) .settings-2col>.chips>.chip{min-height:4rem;font-size:1.625rem}html:root:root:root:root[data-ui="v10"][data-shell="tv"]:not([data-shell="phone"]):not(.x) .settings-2col>.chips>.chip .setic{width:2rem;height:2rem}
 /* the light look: the picture is lighter altogether, so dark text reads on every part of it */
 html:root:root:root:root[data-ui="v10"][data-theme="light"] .cine-pic{opacity:.72}html:root:root:root:root[data-ui="v10"][data-theme="light"] #cine[data-mode="page"] .cine-pic{opacity:.3}
 @media (prefers-color-scheme:light){html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) .cine-pic{opacity:.72}html:root:root:root:root[data-ui="v10"]:not([data-theme-pack]):not([data-theme="dark"]) #cine[data-mode="page"] .cine-pic{opacity:.3}}

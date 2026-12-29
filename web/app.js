@@ -4671,7 +4671,11 @@ function move(dir) {
     }
   }
   const groupOf = (el) => { const g = el.closest(GROUP_SEL); return g && scope.contains(g) && g !== scope ? g : null; };
-  const g = groupOf(cur), cr = cur.getBoundingClientRect();
+  // the TV's Home banner stays on the screen while the rows scroll under it (cinema.css, sticky): for the arrows it is
+  // where it belongs, above the first row - or Up from any row would jump to its buttons over all the rows between
+  const ban = isTvShell() ? view.querySelector('.cine-hero.hero-home') : null, stuck = ban ? ban.getBoundingClientRect().top - ban.parentNode.getBoundingClientRect().top : 0;
+  const rectOf = (el) => { const r = el.getBoundingClientRect(); return stuck > 2 && ban.contains(el) && (r.width || r.height) ? {left: r.left, right: r.right, top: r.top - stuck, bottom: r.bottom - stuck, width: r.width, height: r.height} : r; };
+  const g = groupOf(cur), cr = rectOf(cur);
   const horiz = dir === 'left' || dir === 'right';
   // a control drawn over another one (the actions button on a user card, show / hide in a key field): Left / Right switch
   if (horiz) {
@@ -4717,8 +4721,8 @@ function move(dir) {
     if (el.contains(cur) || el.tabIndex < 0 || el.classList.contains('skip')) continue;
     const gg = groupOf(el);
     if (gg && (gg === g || (bars && (gg.id === 'rail' || gg.id === 'tabs')) || (isTvShell() && gg.classList.contains('toasts')))) continue;
-    if (gg && !gg.contains(cur)) { if (!buckets.has(gg)) { const r = gg.getBoundingClientRect(); buckets.set(gg, []); cands.push(gg); rects.push(r.width || r.height ? r : null); } buckets.get(gg).push(el); continue; }
-    const r = el.getBoundingClientRect();           // loose (or of a group around the current one): only near the screen
+    if (gg && !gg.contains(cur)) { if (!buckets.has(gg)) { const r = rectOf(gg); buckets.set(gg, []); cands.push(gg); rects.push(r.width || r.height ? r : null); } buckets.get(gg).push(el); continue; }
+    const r = rectOf(el);           // loose (or of a group around the current one): only near the screen
     if ((r.width || r.height) && r.bottom > -vh && r.top < 2 * vh) { cands.push(el); rects.push(r); }
   }
   // 7.1: Up from the centred Transfer box: the tile of the last row whose centre is nearest its centre
