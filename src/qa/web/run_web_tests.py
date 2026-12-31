@@ -356,7 +356,7 @@ def main():
         run('t_android_2412.js (Node)', [node, os.path.join(HERE, 't_android_2412.js')], quiet=True)
         # 11.15: the Telegram shelf (ties, a channel as a series, folders, Home rows), the live reader, what a StreamGram
         # add-on sends, and the pages themselves with a made-up account (browser part SKIPPED without Playwright)
-        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser', 't_resgroup', 't_suggest', 't_meant', 't_smart', 't_search_fast', 't_torlist', 't_fullscan', 't_tor_browser', 't_play_e2e'):
+        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser', 't_resgroup', 't_suggest', 't_meant', 't_smart', 't_search_fast', 't_torlist', 't_fullscan', 't_tor_browser', 't_like_next_1182', 't_subfit_1190', 't_subfit_e2e', 't_play_e2e'):
             run(name + '.js (Node)', [node, os.path.join(HERE, name + '.js')], quiet=True)
         static_checks()
     finally:
