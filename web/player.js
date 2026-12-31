@@ -461,6 +461,14 @@
   // 11.14.11 (owner 23/12, stalls): after SIDE_MAX_MS it still never reads beside a picture that starves (under SIDE_MIN_S
   // ahead while playing) - before, 20 s let it read whatever the buffer held. On a TV / the app's own player it waits for
   // SIDE_AHEAD_TV_S (the box reads the same file through a second network stack: 60 s of an MKV is the whole picture too).
+  // 11.19.0: a file name that names its title: an episode (S01E02 / 1x02) or a film with its year
+  const FILM_NAME = /^.{2,}?[\s._\-[(]+(?:19[2-9]|20[0-4])\d(?!\d)/;
+  const fileTitle = (rel, title) => [rel, title].some((x) => EP_NAME.test(String(x || '')) || FILM_NAME.test(String(x || '')));
+  // 11.19.0 (owner): which other language the AI translates from: the one with the fastest and most exact way to Hebrew.
+  // English first by itself; the language spoken in the film adds to it (the words are the film's own, and its clock is
+  // checked by the words); a close European language before a far one
+  const SRC_EASE = {en: 2, es: 1.3, fr: 1.3, it: 1.2, pt: 1.2, de: 1.2, ru: 1.2, nl: 1.1, ar: 1.1, uk: 1, pl: 1, ro: 1, sv: 1, no: 1, da: 1, tr: 0.8, el: 0.8, cs: 0.8, bg: 0.8, sr: 0.8, hr: 0.8, hu: 0.7, fi: 0.7};
+  const srcEase = (x, lang, spoken) => (SRC_EASE[lang] || 0.4) + (spoken && lang === spoken ? 1.5 : 0) + Math.min(1, Math.max(0, Number(x && x.score) || 0)) * 0.6 + (x && x.vtt != null ? 0.2 : 0);
   const EP_NAME = /(^|[^a-z0-9])(s\d{1,2}[\s._-]*e\d{1,3}|\d{1,2}x\d{2,3})(?!\d)/i;      // 11.17.0: a name with an episode in it
   const SIDE_AHEAD_S = 15, SIDE_MAX_MS = 20000, SIDE_MIN_S = 5, SIDE_AHEAD_TV_S = 45;
   const sideReady = (x) => {
@@ -528,7 +536,7 @@
     return st.ms;
   }
   const pure = {softPlayed, SOFT_MS, sideReady, SIDE_AHEAD_S, SIDE_MAX_MS, SIDE_MIN_S, SIDE_AHEAD_TV_S, stallMeter, stallStart, stallEnd, stallPlayed, stallLine, STALL_MIN_MS, STALL_SEEK_MS, mmss, embLangOf, embForced, embHint, embDecide, embEmpty, EMB_GRACE_MS, EMB_CHECK_S, subsGate, SUBS_FIND_MS, SUBS_GET_MS, subsBuiltin, BI_MS, BI_HINT_MS, BI_LATE_MS, aiLookOf, preCount, preTime, stallStep, pickEngine, enginePrefOf, engSig, engineReason, engNote, engBad, engClear, bytesOk, isMp4Family, isDashUrl, embedPage, cuesToVtt, startAt, markPlace, NSHELL_CT, keepAt, netDoubt, subsBound, clock, resumePoint, isWatched, nextResume, seekStep, isHlsUrl, linkKind, shiftVtt, errorKind,
-    keyAction, stepSpeed, SPEEDS};
+    keyAction, stepSpeed, SPEEDS, srcEase, fileTitle};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -558,7 +566,7 @@
       pl_fit_cover: 'מילוי המסך', pl_autonext: 'נגן את הפרק הבא אוטומטית', pl_track: 'רצועה %s',
       pl_audio_none: 'הדפדפן לא מציג את רצועות השמע של הקובץ הזה. כדי לבחור שפה פתחו אותו בנגן אחר.', pl_audio_one: 'בקובץ הזה רצועת שמע אחת.',
       pl_subs_off: 'ללא כתוביות', pl_subs_find: 'חפש שוב', pl_subs_searching: 'מחפש כתוביות...', pl_subs_none: 'לא נמצאו כתוביות', pl_subs_file: 'מקובץ במכשיר',
-      pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס', pl_autosync: 'סונכרן אוטומטית %s שנ׳', pl_autosync_fps: 'תוקנה סחיפת קצב', pl_sub_fixed: 'הכתובית נבדקה: תוקנו %s שורות', pl_sync_seek: 'הסנכרון נבדק מחדש במקום החדש',
+      pl_subs_inside: 'בתוך הקובץ', pl_subs_online: 'נמצאו ברשת', pl_subs_given: 'הגיעו עם הסרטון', pl_offset: 'תזמון', pl_offset_val: '%s שנ׳', pl_reset: 'איפוס', pl_autosync: 'סונכרן אוטומטית %s שנ׳', pl_autosync_fps: 'תוקנה סחיפת קצב', pl_sub_fixed: 'הכתובית נבדקה: תוקנו %s שורות', pl_fit_ok: 'הכתוביות נבדקו מול הסרטון ומתאימות: %s', pl_fit_no: 'הכתוביות לא שייכות לסרטון הזה: %s', pl_fit_next: 'הכתוביות הקודמות לא התאימו, הוחלפו ב: %s', pl_fit_none: 'הכתוביות שנמצאו לא מתאימות לסרטון, ה-AI מכין חדשות', pl_fit_doubt: 'ייתכן שהכתוביות לא מתאימות לסרטון', pl_fit_fix: 'ה-AI מתקן שורות תוך כדי הצפייה', pl_sync_seek: 'הסנכרון נבדק מחדש במקום החדש',
       pl_look: 'מראה', pl_subs_settings: 'הגדרות כתוביות, מפתחות וחשבונות', pl_subs_loading: 'טוען את הכתוביות...', pl_subs_failed: 'הטעינה נכשלה: %s',
       pl_sync_now: 'סנכרן לדיבור', pl_sync_listen: 'מקשיב לדיבור בסרט ומתאים את הכתוביות…', pl_sync_ok: 'הכתוביות הותאמו לדיבור', pl_sync_unsure: 'לא נמצאה התאמה ודאית, אפשר לבחור את המשפט ששומעים עכשיו', pl_sync_tap: 'בחר את המשפט ששומעים עכשיו', pl_sync_noline: 'אין כאן שורות כתוביות קרובות', pl_subs_on: 'כתוביות: %s', pl_subs_need_id: 'חיפוש אוטומטי דורש כותר מהקטלוג.', pl_next_in: 'הפרק הבא בעוד %s שניות', pl_next_now: 'נגן עכשיו', pl_cancel: 'ביטול',
       pl_ended: 'הסתיים', pl_replay: 'צפה שוב', pl_close: 'סגור', pl_menu_back: 'חזרה לתפריט', pl_earlier: 'מוקדם יותר', pl_later: 'מאוחר יותר',
@@ -586,7 +594,7 @@
       pl_fit_cover: 'Fill the screen', pl_autonext: 'Play the next episode automatically', pl_track: 'Track %s',
       pl_audio_none: 'This browser does not show the sound tracks of this file. To choose a language, open it in another player.', pl_audio_one: 'This file has one sound track.',
       pl_subs_off: 'No subtitles', pl_subs_find: 'Search again', pl_subs_searching: 'Looking for subtitles...', pl_subs_none: 'No subtitles found', pl_subs_file: 'From a file on this device',
-      pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset', pl_autosync: 'Auto-synced %s s', pl_autosync_fps: 'frame-rate drift fixed', pl_sub_fixed: 'Subtitle checked: %s lines fixed', pl_sync_seek: 'Sync checked again at the new position',
+      pl_subs_inside: 'Inside the file', pl_subs_online: 'Found online', pl_subs_given: 'Came with the video', pl_offset: 'Timing', pl_offset_val: '%s s', pl_reset: 'Reset', pl_autosync: 'Auto-synced %s s', pl_autosync_fps: 'frame-rate drift fixed', pl_sub_fixed: 'Subtitle checked: %s lines fixed', pl_fit_ok: 'Subtitles checked against the video, they fit: %s', pl_fit_no: 'These subtitles are not of this video: %s', pl_fit_next: 'The subtitles did not fit, replaced with: %s', pl_fit_none: 'The subtitles found do not fit the video, AI is making new ones', pl_fit_doubt: 'These subtitles may not fit the video', pl_fit_fix: 'AI corrects lines while you watch', pl_sync_seek: 'Sync checked again at the new position',
       pl_look: 'Appearance', pl_subs_settings: 'Subtitle settings, keys and accounts', pl_subs_loading: 'Loading the subtitles...', pl_subs_failed: 'Could not load: %s',
       pl_sync_now: 'Match to speech', pl_sync_listen: 'Listening to the speech and matching the subtitles…', pl_sync_ok: 'The subtitles match the speech', pl_sync_unsure: 'No certain match found; you can pick the line you hear now', pl_sync_tap: 'Pick the line you hear now', pl_sync_noline: 'No subtitle lines near here', pl_subs_on: 'Subtitles: %s', pl_subs_need_id: 'The automatic search needs a title from the catalogue.', pl_next_in: 'Next episode in %s s', pl_next_now: 'Play now', pl_cancel: 'Cancel',
       pl_ended: 'Finished', pl_replay: 'Watch again', pl_close: 'Close', pl_menu_back: 'Back to the menu', pl_earlier: 'Earlier', pl_later: 'Later',
@@ -614,7 +622,7 @@
       pl_fit_cover: 'Заполнить экран', pl_autonext: 'Включать следующую серию автоматически', pl_track: 'Дорожка %s',
       pl_audio_none: 'Браузер не показывает звуковые дорожки этого файла. Чтобы выбрать язык, откройте его в другом плеере.', pl_audio_one: 'В этом файле одна звуковая дорожка.',
       pl_subs_off: 'Без субтитров', pl_subs_find: 'Искать снова', pl_subs_searching: 'Ищем субтитры...', pl_subs_none: 'Субтитры не найдены', pl_subs_file: 'Из файла на устройстве',
-      pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс', pl_autosync: 'Автосинхронизация %s с', pl_autosync_fps: 'дрейф частоты кадров исправлен', pl_sub_fixed: 'Субтитры проверены: исправлено строк - %s', pl_sync_seek: 'Синхронизация проверена заново на новом месте',
+      pl_subs_inside: 'Внутри файла', pl_subs_online: 'Найдено в сети', pl_subs_given: 'Вместе с видео', pl_offset: 'Синхронизация', pl_offset_val: '%s с', pl_reset: 'Сброс', pl_autosync: 'Автосинхронизация %s с', pl_autosync_fps: 'дрейф частоты кадров исправлен', pl_sub_fixed: 'Субтитры проверены: исправлено строк - %s', pl_fit_ok: 'Субтитры сверены с видео и подходят: %s', pl_fit_no: 'Эти субтитры не от этого видео: %s', pl_fit_next: 'Субтитры не подошли, заменены на: %s', pl_fit_none: 'Найденные субтитры не подходят, ИИ готовит новые', pl_fit_doubt: 'Возможно, субтитры не подходят к видео', pl_fit_fix: 'ИИ исправляет строки во время просмотра', pl_sync_seek: 'Синхронизация проверена заново на новом месте',
       pl_look: 'Вид', pl_subs_settings: 'Настройки субтитров, ключи и аккаунты', pl_subs_loading: 'Загружаем субтитры...', pl_subs_failed: 'Не удалось загрузить: %s',
       pl_sync_now: 'Подогнать под речь', pl_sync_listen: 'Слушаем речь и подгоняем субтитры…', pl_sync_ok: 'Субтитры совпадают с речью', pl_sync_unsure: 'Точного совпадения нет; можно выбрать фразу, которая звучит сейчас', pl_sync_tap: 'Выберите фразу, которая звучит сейчас', pl_sync_noline: 'Рядом нет строк субтитров', pl_subs_on: 'Субтитры: %s', pl_subs_need_id: 'Для автопоиска нужен фильм из каталога.', pl_next_in: 'Следующая серия через %s с', pl_next_now: 'Включить сейчас', pl_cancel: 'Отмена',
       pl_ended: 'Конец', pl_replay: 'Смотреть снова', pl_close: 'Закрыть', pl_menu_back: 'Назад в меню', pl_earlier: 'Раньше', pl_later: 'Позже',
@@ -1298,7 +1306,7 @@
       card.hidden = false;
       const f = first || bs.querySelector('.pl-cbtn');
       // (the small popup takes the focus only from a remote / keyboard: a mouse or a finger goes on as it was)
-      if (f && (!c.small || tv || (TN.input && TN.input() === 'key'))) f.focus({preventScroll: true});
+      if (f && (!c.small || tv || (TN.input && TN.input() === 'key') || (TN.remoteNav && TN.remoteNav()))) f.focus({preventScroll: true});
       if (c.ms) cardT = setTimeout(() => { if (alive() && s.cardKind === c.kind) hideCard(); }, c.ms);
       poke();
     }
@@ -3259,7 +3267,8 @@
       s.nexting = true;
       const src = await TN.provider('sources').catch(() => null);
       if (!alive()) return;
-      leave(() => { if (src) (src.openNext || src.open)(n); });
+      const seen = {sniff: s.sniff || null};           // 11.19.0: what this file holds: the next link is to be like it (sources.js openNext)
+      leave(() => { if (src) (src.openNext || src.open)(n, seen); });
     }
 
     // ---------- subtitles (through subs.js)
@@ -3269,7 +3278,9 @@
       return {type: m.type || (m.season != null ? 'tv' : 'movie'), imdb: m.imdb || '', tmdb: m.id || m.tmdb || '', title: m.title || o.title || '', year: m.year || '',
         season: m.season, episode: m.episode, olang: m.olang || '', release: m.release || o.release || '', url: linkKind(s.url) === 'http' ? s.url : '', position: v.currentTime || 0};
     };
-    const hasId = () => { const m = o.meta || {}; return !!(m.imdb || m.id || m.tmdb); };
+    // 11.19.0 (owner: "in every playback"): a file with no id whose name says the film (year) or the episode is searched too:
+    // subs.js S.ident finds the title behind the name
+    const hasId = () => { const m = o.meta || {}; return !!(m.imdb || m.id || m.tmdb) || (!s.live && !o.embed && fileTitle(m.release || o.release || '', m.title || o.title || '')); };
     async function subsSvc() { if (!S) { S = await TN.provider('subs').catch(() => null); if (alive()) { overlaySync(); if (S) subPosInit(); } } return S; }      // 11.17.0: every way a subtitle comes on has its place (only the automatic one had)
     // 11.2: where the subtitles sit (subpos.js, per device) - higher by default, drag, presets, remote up/down - and an
     // optional black box over the band of the video's own burned-in subtitles, ours drawn on top of it
@@ -3344,7 +3355,7 @@
         if (!vtt) {
           if (!s.found || !s.found.length) { try { s.found = await sv.find(subQuery(), {errors}); } catch (e) { s.found = s.found || []; errors.all = String((e && e.message) || e); } }
           // every candidate in order (the best first), so one broken file or translator does not end the run
-          const pool = (s.found || []).concat(s.extra || []).filter((x) => x && x.source !== 'free');
+          const pool = (s.found || []).concat(s.extra || []).filter((x) => x && x.source !== 'free' && !x.bad);
           for (let k = 0; k < 4 && !vtt && alive(); k++) {
             const src = FT.pickSource(pool, to);
             if (!src) break;
@@ -3564,7 +3575,7 @@
             s.lastPick = x; s.subSel = {kind: 'given', ref: x}; flash(t('pl_subs_on', x.label || ''));
             // 11.6.0 (owner 17/12): a given subtitle in the viewer's language is checked, its weak lines improved and its
             // timing measured against the sound, like one found online
-            if (!x.embedCc && x.lang && normL(x.lang) === wantL) { subImprove(); autoSyncFor(x); }
+            if (!x.embedCc && x.lang && normL(x.lang) === wantL) { subImprove(); autoSyncFor(x); subVerify(x).catch(() => null); }
             subsDecide(x.lang && normL(x.lang) === wantL ? 'sub' : 'ai', 'given');      // 23/12: (one in another language: the AI, as before)
           }
           return;
@@ -3627,6 +3638,7 @@
           if (s.g6m) { try { s.g6m.feed('found', s.found || []); } catch (e) { /* the machine is optional */ } }
         }
         if (!alive()) return;
+        fitMark(s.found);                                // 11.19.0: one already found to be of something else is not taken again
         s.subsHeb = hebIn(s.found);
         // 23/12 (owner): the first play still waits on this answer (subsGate) - nothing in the language from the sources:
         // now it is the AI's turn, and the gate starts it with its pre-roll (aiTextSwitch then feeds it a subtitle in
@@ -3634,7 +3646,7 @@
         const held = subsOrderOn();
         if (held && !s.subsHeb) { if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); } if (mine()) subsDecide('ai', 'nohe'); return; }
         if (autoAi()) {
-          const inLang = (s.found || []).some((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) === aiDst());
+          const inLang = (s.found || []).some((x) => x && !isAiEntry(x) && !x.bad && x.lang && normL(x.lang) === aiDst());
           // 11.6.0 (owner 17/12): no subtitle in the language, but one in another: it becomes the AI's source (aiTextSwitch)
           if (!inLang || !mine()) { s.subsBusy = ''; say(''); if (!inLang && mine()) aiTextSwitch().catch(() => false); return; }       // nothing better: the AI goes on
           engStop(); s.aiAuto = null; s.subSel = {kind: 'off'}; s.lastPick = null; aiUnwarm();
@@ -3656,7 +3668,7 @@
             const ph = sv.aiState(v).phase;
             if (ph === 'failed' && !got.live) { sv.aiClaim(v); sv.setAi(v, {phase: 'idle'}); }
             if (sv.aiState(v).phase === 'idle') sv.setAi(v, {phase: 'on', mode: 'server'});
-          } else { s.subSel = {kind: 'found', ref: got}; s.lastPick = got; autoSyncFor(got); if (!got.embedded && got.lang && normL(got.lang) === aiDst()) subImprove(); }      // 11.0.2: auto-sync also for an automatic pick; 11.6.0: its weak lines improved (never a track of the file)
+          } else { s.subSel = {kind: 'found', ref: got}; s.lastPick = got; autoSyncFor(got); if (!got.embedded && got.lang && normL(got.lang) === aiDst()) { subImprove(); subVerify(got).catch(() => null); } }      // 11.0.2: auto-sync also for an automatic pick; 11.6.0: its weak lines improved (never a track of the file)
           flash(t('pl_subs_on', got.label || ''));
         } else if (!got && sv.aiState(v).phase === 'failed' && s.subSel.kind === 'off') sv.setAi(v, {phase: 'idle'});   // nobody asked for it: no sticky failure
         if (!got && mine() && s.subSel.kind === 'off') {
@@ -3745,9 +3757,9 @@
       if (!st0 || st0.kindText || st0.phase === 'off' || st0.live) return false;
       const dst = aiDst(), spoken = normL(st0.srcLang || '');
       const pool = (s.found || []).filter((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) !== dst && (x.vtt != null || typeof x.fetchVtt === 'function'));
-      const rank = (x) => (spoken && normL(x.lang) === spoken ? 2 : 0) + (normL(x.lang) === 'en' ? 1 : 0);
+      const rank = (x) => srcEase(x, normL(x.lang), spoken);      // 11.19.0
       pool.sort((a, b) => rank(b) - rank(a) || (b.score || 0) - (a.score || 0));
-      for (const x of pool.slice(0, 2)) {
+      for (const x of pool.slice(0, 3)) {
         let vtt = '';
         try { vtt = x.vtt != null ? x.vtt : await x.fetchVtt(); } catch (e) { vtt = ''; }
         if (!alive() || !s.engOn) return false;
@@ -3801,7 +3813,7 @@
       if (!S || typeof S.autoSync !== 'function' || s.live || !x || isAiEntry(x) || ((x.embedded || x.embedCc) && !force)) return;
       let hasAi = false;
       try { hasAi = !!(A && typeof A.asr === 'function' && A.keys && A.keys().gemini); } catch (e) { hasAi = false; }
-      let reader = null, readFor = '';
+      let reader = null, readFor = '', lock = Promise.resolve();
       const soundOf = async (a, b, signal) => {
         // 11.9.0: the link that plays NOW (a subtitle file stays across a link switch: the 10-minute re-check and the
         // re-sync after a seek kept reading the sound of the link that had failed, and found nothing)
@@ -3815,13 +3827,21 @@
           if (!G.TNAudioFetch && TN.loadScript) { try { await TN.loadScript('audiofetch.js'); } catch (e) { return null; } }
           const AF = G.TNAudioFetch;
           if (!AF || typeof AF.open !== 'function') return null;
-          if (reader && readFor !== cx.src) { try { reader.close(); } catch (e) { /* gone */ } reader = null; }
-          if (!reader) { readFor = cx.src; reader = await AF.open(cx); }
-          if (!reader || reader.how === 'none' || typeof reader.read !== 'function') return null;
-          audio = await reader.read(a, b, signal);
+          // 11.19.0: one read at a time (the check of the subtitle, subVerify, reads through the same reader)
+          const prev = lock;
+          let free = null;
+          lock = new Promise((ok) => { free = ok; });
+          await prev;
+          try {
+            if (reader && readFor !== cx.src) { try { reader.close(); } catch (e) { /* gone */ } reader = null; }
+            if (!reader) { readFor = cx.src; reader = await AF.open(cx); }
+            if (!reader || reader.how === 'none' || typeof reader.read !== 'function') return null;
+            audio = await reader.read(a, b, signal);
+          } finally { free(); }
         }
         return audio && (audio.bytes || audio.fileUri) ? audio : null;
       };
+      s.soundOf = soundOf;
       const listen = async (a, b, signal) => {
         if (aiCtx(0).ytUrl) return null;                  // (YouTube: no sound of it reaches the page)
         const audio = await soundOf(a, b, signal), AF = G.TNAudioFetch;
@@ -3872,6 +3892,133 @@
       }
       s.cleanup.push(() => { if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; } });
     }
+    // ---------- 11.19.0 (owner 31/12): "an AI mechanism makes sure these are the right subtitles and that they fit the video;
+    // if so they are on, and it corrects them while they play". The subtitle that passed the checks of the file itself is on
+    // screen at once (the film does not wait), and what the video says is compared with its lines as soon as the picture holds
+    // its lead (sideWait): right -> the corrections begin (subProof); of another film / episode -> the next one found is
+    // compared with the same words, and when none fits the AI makes the subtitle (step 3-4). In doubt nothing changes
+    const FIT_KEY = 'subs_fit';
+    const fitId = (x) => (s.key && x ? s.key + '|' + (x.source || '') + '|' + (x.label || '') : '');
+    // (a "no" is kept for a week only: the lists of the sources change)
+    const fitGet = (x) => { const k = fitId(x), r = k ? (TN.get(FIT_KEY, {}) || {})[k] : null; return !r || (r.v === 'no' && Date.now() - r.at > 7 * 86400000) ? '' : r.v; };
+    function fitMark(list) { (list || []).forEach((x) => { if (x && fitGet(x) === 'no') x.bad = true; }); }
+    function fitPut(x, fit) {
+      const k = fitId(x);
+      if (!k) return;
+      const all = TN.get(FIT_KEY, {}) || {};
+      all[k] = {v: fit, at: Date.now()};
+      const ks = Object.keys(all);
+      if (ks.length > 200) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 200).forEach((n) => delete all[n]);
+      TN.put(FIT_KEY, all);
+    }
+    const subClock = () => (s.embed && typeof s.embed.time === 'function' ? Number(s.embed.time()) || 0 : cueNow() || 0);
+    function subStop() {
+      if (s.fitCtl) { try { s.fitCtl.abort(); } catch (e) { /* done */ } s.fitCtl = null; }
+      if (s.proof) { try { s.proof.stop(); } catch (e) { /* done */ } s.proof = null; }
+    }
+    async function subVerify(x) {
+      subStop();
+      if (!S || s.live || !x || isAiEntry(x) || x.embedded || x.embedCc || x.source === 'free' || !x.lang || normL(x.lang) !== aiDst() || String(aiCfg('ai_mode', '') || '') === 'off') return;
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      s.fitCtl = ctl;
+      if (!s.fitC) { s.fitC = true; s.cleanup.push(subStop); }
+      const pseq = s.pickSeq, on1 = () => { if (!alive() || s.fitCtl !== ctl || s.pickSeq !== pseq || s.subSel.ref !== x) return false; const c = S.current(v); return !!c && c.ref === x; };
+      try { await (TN.loadAi ? TN.loadAi() : null); } catch (e) { /* the keys say it */ }
+      if (!G.TNSubFit && TN.loadScript) { try { await TN.loadScript('subfit.js'); } catch (e) { return; } }
+      const F = G.TNSubFit;
+      if (!F || !on1()) return;
+      const known = fitGet(x);
+      let res = {fit: known === 'yes' ? 'yes' : 'unsure', off: 0};
+      const heard = [];
+      if (known !== 'yes' && F.canJudge() && typeof s.soundOf === 'function') {
+        const cues = await subLines(x);
+        const skip = [];
+        for (let k = 0; k < 3 && res.fit === 'unsure' && on1(); k++) {
+          const w = F.window(cues, subClock() + 3, {dur: total(), skip});
+          if (!w) break;
+          skip.push(w);
+          let hs = null;
+          try {
+            const audio = await s.soundOf(w.a, w.b, ctl && ctl.signal);
+            if (!audio || !on1()) break;
+            const r = await F.ear(audio, {title: o.title || '', signal: ctl && ctl.signal, timeout: 60000});
+            const base = audio.start != null ? audio.start : w.a, E = G.TNSubEngine;
+            const cs = audio.fileUri && E && E._clipTimes ? E._clipTimes(r.cues || [], w.a, w.b) : r.cues || [];
+            hs = cs.map((c) => ({s: c.s + base, e: c.e + base, text: c.text}));
+          } catch (e) { hs = null; }
+          if (!hs || !on1()) break;
+          heard.push({w, hs});
+          try { res = await F.judge({heard: hs, cues, a: w.a, b: w.b, lang: aiDst(), title: o.title || '', signal: ctl && ctl.signal}); } catch (e) { break; }
+        }
+      }
+      if (!on1()) return;
+      if (res.fit === 'no') { fitPut(x, 'no'); x.bad = true; await subReplace(x, heard, on1); return; }
+      if (res.fit === 'yes') {
+        x.fit = 'yes'; fitPut(x, 'yes');
+        if (!known) aiLog(t('pl_fit_ok', x.label || ''));
+        // the words also say the shift: used only where the sync by the sound stayed in doubt and nothing was moved
+        const sh = Number(res.off) || 0;
+        if (res.n >= 4 && Math.abs(sh) >= 0.8 && Math.abs(sh) <= 75 && s.autoSync) {
+          const as = s.autoSync, go = () => { if (on1() && s.autoSync === as && S.syncPhase(v) === 'unsure' && !S.current(v).offset) S.setSync(v, {offset: Math.round(sh * 10) / 10, rate: 1, note: t('pl_autosync', (sh > 0 ? '+' : '') + sh.toFixed(1))}); };
+          as.done.then(go, () => {});
+        }
+      }
+      subProof(x, F, on1);
+    }
+    // the lines of a list entry in the video's clock as it is loaded (no shift): [{s, e, text}]
+    async function subLines(x) {
+      try { const vtt = x.vtt != null ? x.vtt : await x.fetchVtt(); return vttCues(String(vtt)).map((c) => ({s: c.start, e: c.end, text: c.text})); } catch (e) { return []; }
+    }
+    // the subtitle on screen is of something else: the next one found that says what the video says, else the AI
+    async function subReplace(x, heard, still) {
+      const F = G.TNSubFit, sv = S;
+      aiLog(t('pl_fit_no', x.label || ''));
+      if (!s.found && hasId()) { try { s.found = await sv.find(subQuery(), {errors: {}}); } catch (e) { s.found = []; } }
+      const T = G.TNSrt, dst = aiDst(), h = heard[heard.length - 1];
+      const pool = (s.extra || []).concat(s.found || []).filter((y) => y && y !== x && !y.bad && !y.embedCc && !y.embedded && !isAiEntry(y) && y.source !== 'free' && y.lang && normL(y.lang) === dst);
+      for (const y of pool.slice(0, 6)) {
+        if (!still()) return;
+        const ls = await subLines(y);
+        if (ls.length < 5) continue;
+        if (T && T.audit && !T.audit(ls.map((c) => ({start: c.s, end: c.e, text: c.text})), {lang: dst, dur: total()}).ok) continue;
+        let r = null;
+        try { r = h ? await F.judge({heard: h.hs, cues: ls, a: h.w.a, b: h.w.b, lang: dst, title: o.title || ''}) : null; } catch (e) { break; }
+        if (!r || !still()) return;
+        if (r.fit === 'no') { y.bad = true; fitPut(y, 'no'); continue; }
+        if (r.fit !== 'yes') continue;
+        fitPut(y, 'yes');
+        await pickSub(y, true);
+        if (alive() && s.subSel.ref === y) { flash(t('pl_fit_next', y.label || '')); aiLog(t('pl_fit_next', y.label || '')); subImprove(); }
+        return;
+      }
+      if (!still()) return;
+      s.subsHeb = false;
+      if (aiWanted() && aiKeys() && !s.embed && !o.embed && ENG()) {
+        s.aiAuto = s.pickSeq; subsDecide('ai', 'nofit');
+        if (engStart(v.currentTime || 0)) { subStop(); if (s.autoSync) { try { s.autoSync.stop(); } catch (e) { /* gone */ } s.autoSync = null; } s.preDone = true; flash(t('pl_fit_none')); paintAiB(); aiTextSwitch().catch(() => false); return; }
+        s.aiAuto = null;
+      }
+      if (await freeAuto(true)) return;
+      if (still()) flash(t('pl_fit_doubt'));               // nothing better can be made here: it stays, and the viewer is told
+    }
+    async function subFixOnly(x) {
+      subStop();
+      if (!S || s.live || isAiEntry(x) || x.embedded || x.source === 'free' || !x.lang || normL(x.lang) !== aiDst() || String(aiCfg('ai_mode', '') || '') === 'off') return;
+      const ctl = s.fitCtl = typeof AbortController === 'function' ? new AbortController() : {abort() {}}, pseq = s.pickSeq;
+      if (!s.fitC) { s.fitC = true; s.cleanup.push(subStop); }
+      if (!G.TNSubFit && TN.loadScript) await TN.loadScript('subfit.js');
+      const still = () => { if (!alive() || s.fitCtl !== ctl || s.pickSeq !== pseq || s.subSel.ref !== x) return false; const c = S.current(v); return !!c && c.ref === x; };
+      if (G.TNSubFit && still()) subProof(x, G.TNSubFit, still);
+    }
+    // the AI's corrections, a few minutes ahead of the viewer
+    function subProof(x, F, still) {
+      if (s.proof) { try { s.proof.stop(); } catch (e) { /* done */ } s.proof = null; }
+      let keys = false;
+      try { const k = G.TNAI && G.TNAI.keys ? G.TNAI.keys() : {}; keys = !!(k.gemini || k.claude); } catch (e) { keys = false; }
+      if (!keys || !still()) return;
+      s.proof = F.proof({cues: () => { const tr = showingTrack(); return tr ? tr.cues : []; }, clock: subClock, alive: still, playing: () => (s.embed ? true : !v.paused && v.readyState >= 3),
+        lang: aiDst(), title: o.title || '', onFix: (n) => { if (n && !s.fixSaid) { s.fixSaid = true; aiLog(t('pl_fit_fix')); } }});
+    }
     async function pickSub(x, auto) {
       const sv = await subsSvc();
       if (!sv || !alive()) return;
@@ -3904,6 +4051,8 @@
         s.subMan = !auto;                                // 24/12: the viewer's own pick (a later track of the file does not replace it)
         forgetSeries();
         autoSyncFor(x);
+        // 11.19.0: the viewer's own pick is never replaced; its lines are corrected like any other
+        if (auto) subVerify(x).catch(() => null); else subFixOnly(x).catch(() => null);
       } catch (e) {
         if (!alive()) return;
         if (pseq === s.pickSeq) { s.subsBusy = ''; say(''); }
@@ -3989,7 +4138,7 @@
         // V7.0 (G6): airesolve.usable - an embedded track counts when its text can be read; pictures never
         const usable = (x) => (AIR() ? !isAiEntry(x) && AIR().usable(x, want) : !!x && !x.embedded && !isAiEntry(x) && x.lang !== want && (x.vtt != null || typeof x.fetchVtt === 'function'));
         const prevRef = s.subPrev && (s.subPrev.kind === 'given' || s.subPrev.kind === 'found') ? s.subPrev.ref : null;
-        const cur = list.find((x) => x.source === 'subs_ai' && x.srcVtt) || (usable(prevRef) ? prevRef : list.find((x) => usable(x) && x.lang === 'en') || list.find(usable));
+        const cur = list.find((x) => x.source === 'subs_ai' && x.srcVtt) || (usable(prevRef) ? prevRef : list.filter(usable).sort((a, b) => srcEase(b, normL(b.lang), srcHint()) - srcEase(a, normL(a.lang), srcHint()))[0]);
         if (!cur) return false;
         try {
           const src = cur.srcVtt ? await cur.srcVtt() : cur.vtt != null ? cur.vtt : await cur.fetchVtt();
@@ -4325,7 +4474,7 @@
     // downloaded from the sources, load it; only if none of these is there, the AI starts". The order of the first play
     // (subsGate): no pre-roll, no engine, no hearing before the file's own tracks and the subtitle sources were asked.
     // s.subsDec: '' | 'sub' | 'ai' | 'none' (initSubs decides; per link); s.subsHeb: the search found one in the language
-    const hebIn = (list) => (list || []).some((x) => x && !isAiEntry(x) && x.lang && normL(x.lang) === aiDst());
+    const hebIn = (list) => (list || []).some((x) => x && !isAiEntry(x) && !x.bad && x.lang && normL(x.lang) === aiDst());
     // the engine would start by itself here (the old pre-roll's own conditions)
     const aiPreCan = () => !s.live && !s.embed && !o.embed && aiWanted() && aiKeys() && !!ENG() && !!AIR();
     // the first play() waits for the order wherever the AI would start by itself. 24/12: also with no id / the automatic
@@ -4478,7 +4627,7 @@
     // stays dormant: no pre-roll, and a pre-roll in progress lets go and the engine stops
     function wantSubHere() {
       const want = aiDst();
-      if ((s.extra || []).some((x) => x && !x.ai && !x.embedCc && x.lang && normL(x.lang) === want)) return 'given';
+      if ((s.extra || []).some((x) => x && !x.ai && !x.embedCc && !x.bad && x.lang && normL(x.lang) === want)) return 'given';
       // 11.6.0: also the tracks of the app's own player (natSubs: it had none here); never a track that proved empty
       try { if (s.emb.ph !== 'fb' && embHere()) return 'native'; } catch (e) { /* no tracks */ }
       return '';
@@ -5315,6 +5464,13 @@
       const act = keyAction(e, {tv, typing, panel: inPanel, ctl, seek: a === seek, card: (!card.hidden && card.contains(a)) || inPre});
       if (s.cardKind === 'error' && s.errTick && act !== 'back') { clearInterval(s.errTick); s.errTick = 0; }   // 11.5.2: any key stops the move to the next link
       const enter = e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 32;
+      // 11.19.0 (owner): while the "next episode" popup is up, OK is its button without moving to it first, wherever the focus
+      // went meanwhile (the picture, a control that hid). Not over an open menu, nor on a control the viewer moved to
+      if ((s.cardKind === 'next' || s.cardKind === 'count') && !card.hidden && !inPanel && !inPre && !typing && !card.contains(a) && (!ctl || hidden()) && (e.key === 'Enter' || e.keyCode === 13)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!e.repeat) goNext();
+        return;
+      }
       // any key ends the next-episode countdown (Enter on its button still plays)
       if (s.cardKind === 'count' && !(enter && card.contains(a)) && act !== 'back') { s.nextOff = true; clearInterval(s.countT); endCard(); e.preventDefault(); e.stopImmediatePropagation(); return; }
       const wasHidden = hidden();

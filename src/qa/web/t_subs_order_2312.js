@@ -67,7 +67,7 @@ const flush = () => new Promise((r) => setImmediate(r));
     'AIR', 'ENG', 'alive', 'aiWanted', 'aiKeys', 'aiCfg', 'hasId', 'embNoAi', 'embWatch', 'embReadable', 'embSettled', 'embHintNow', 'embCanList', 'engPref',
     'wantSubHere', 'play', 'playNow', 'perfMark', 'stSig', 'preHide', 'preShow', 'prePaint', 'preNative', 'preOutage', 'engStart', 'engStop', 'paintAiB',
     'aiTextSwitch', 'say', 't', 'subsSvc', 'aiWatch', 'subPosInit', 'embedCaptions', 'redraw', 'normL', 'aiDst', 'aiSrc', 'srcHint', 'flash', 'subImprove',
-    'autoSyncFor', 'subQuery', 'seriesKey', 'aiNow', 'total', 'freeAuto', 'isHlsUrl',
+    'autoSyncFor', 'subVerify', 'fitMark', 'subQuery', 'seriesKey', 'aiNow', 'total', 'freeAuto', 'isHlsUrl',
     // 24/12: the file's own tracks first (biNow) - the pure parts of player.js and the closure's track helpers
     'embEval', 'embList', 'embFallback', 'subsEarly', 'WEBKIT', 'subsBuiltin', 'BI_MS', 'BI_HINT_MS', 'EMB_GRACE_MS', 'embForced', 'embLangOf',
     'aiCancel', 'aiLog', 'engWire', 'aiCtx', 'natOff', 'perfMarks'];
@@ -135,7 +135,7 @@ const flush = () => new Promise((r) => setImmediate(r));
       aiTextSwitch: async () => { W.textSw++; return false; }, say: (x) => { status.textContent = x || ''; }, t: (k) => k,
       subsSvc: async () => sv, aiWatch() {}, subPosInit() {}, embedCaptions: async () => {}, redraw() {},
       normL: (c) => String(c || '').slice(0, 2).toLowerCase().replace('iw', 'he'), aiDst: () => 'he', aiSrc: () => 'auto', srcHint: () => '',
-      flash() {}, subImprove() {}, autoSyncFor() {}, subQuery: () => ({}), seriesKey: () => (opt.tv ? 's1' : ''),
+      flash() {}, subImprove() {}, autoSyncFor() {}, subVerify: async () => { W.verify = (W.verify || 0) + 1; }, fitMark() {}, subQuery: () => ({}), seriesKey: () => (opt.tv ? 's1' : ''),
       aiNow: async () => { W.aiNow++; s.aiSeq++; return false; }, total: () => 3600, freeAuto: async () => false, isHlsUrl: () => false,
     };
     s.emb.t0 = W.now;
@@ -188,6 +188,7 @@ const flush = () => new Promise((r) => setImmediate(r));
     ok(W.s.subsDec === 'sub' && W.s.subSel.kind === 'found' && W.plays === 1 && W.starts.length === 0, 'case 2: the source\'s Hebrew subtitle is on screen and the film plays - no AI (' + W.s.subSel.kind + ', ' + W.starts.length + ' starts)');
     ok(W.autoLists.length === 1 && W.autoLists[0].every((x) => !W.isAi(x)), 'case 2: during the wait only human subtitles are tried (no AI translation beside the engine)');
     ok(W.unwarm >= 1, 'case 2: the head start is dropped');
+    ok(W.verify === 1, 'case 2: the subtitle put on by itself is checked against the video (11.19.0)');
   }
   // case 3: nothing in Hebrew (the file nor the sources): the AI, with its pre-roll hold
   {
