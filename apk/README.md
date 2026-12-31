@@ -1,13 +1,13 @@
 # BN Stream (TeleNova) - אפליקציית Android
 
-קובץ אחד לכל המכשירים: **[TeleNova.apk](https://bennymat93.github.io/TeleNova/apk/TeleNova.apk)** - טלפונים, טאבלטים,
-Android TV / סטרימרים ומערכות Android לרכב. Android 7 ומעלה. גרסה ופרטים: [version.json](version.json).
+קובץ אחד לכל המכשירים: **[BN-Stream-Android-11.18.0.apk](https://github.com/bennymat93/TeleNova/releases/download/v11.18.0/BN-Stream-Android-11.18.0.apk)** - טלפונים, טאבלטים,
+Android TV / סטרימרים ומערכות Android לרכב. Android 7 ומעלה. כל הגרסאות: https://github.com/bennymat93/TeleNova/releases.
 
 האפליקציה היא גרסת הדפדפן של BN Stream בתוך מעטפת מקומית: אותן פונקציות כמו באתר, ובנוסף ניהול קבצים, מקש "חזור",
 שלט, מסך מלא וקישורים. הרשאה אחת בלבד: אינטרנט.
 
 ## התקנה
-1. במכשיר: פתחו בדפדפן את `https://bennymat93.github.io/TeleNova/apk/TeleNova.apk` והורידו.
+1. במכשיר: פתחו בדפדפן את `https://github.com/bennymat93/TeleNova/releases/download/v11.18.0/BN-Stream-Android-11.18.0.apk` והורידו.
 2. פתחו את הקובץ; אשרו "התקנה ממקור לא ידוע" לדפדפן / למנהל הקבצים כשהמערכת מבקשת.
 3. Android TV / סטרימר: עם אפליקציית Downloader (הקלידו את הכתובת), או מהמחשב: `adb install -r TeleNova.apk`.
 4. עדכון: האפליקציה מציגה את האתר החי, ולכן כל עדכון של גרסת הווב מופיע אחרי רענון - בלי APK חדש. העותק שבתוך

@@ -29,6 +29,9 @@ When the owner's message is the word **תמשיך** (alone, or with this folder'
 - Every pushed update raises the version. Since 4.2.8 ONE version for all four add-ons:
   `python src/tools/bump.py X.Y.Z "news"`, then the full build (HANDOFF "release recipe"), then commit + push to
   `gh-pages`, then check `https://bennymat93.github.io/TeleNova/repo/addons.xml` shows X.Y.Z.
+- **Same version everywhere, always** (owner, 31/12): the site, iPhone, Mac and Android carry one version number, and so do
+  the official release and every download link. No web-only release: a web change also bumps and builds the three apps.
+  Kodi is set aside and keeps its own number until the owner brings it back.
 - Python 3.8 syntax for add-on code; run the unit tests listed in HANDOFF before every release.
 
 ## Safety - these stay in force whatever the rule above says

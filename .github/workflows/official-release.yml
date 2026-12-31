@@ -1,0 +1,56 @@
+# The official release of the apps: one GitHub release "v<version>", marked Latest, with the IPA and the Mac app of that
+# version in one place and Hebrew notes. It builds nothing: it takes the files that ios-app.yml and mac-app.yml already
+# published as ios-<version> / mac-<version> (the apps' own update check reads those two tags, so they stay).
+#
+# How: merge releases/<version>.md (the notes) into gh-pages AFTER both builds published; this workflow does the rest.
+# By hand (after a failed run): Run workflow with the version. A release that is already public is never changed.
+#
+# Android: the APK is private on purpose (draft release apk-private, docs/ANDROID_APP.md). It is attached only when the
+# notes have a line that says exactly <!-- include-apk -->, which needs the owner's own yes for that version.
+name: official-release
+on:
+  push:
+    branches: [gh-pages]
+    paths: ['releases/*.md']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'version, e.g. 11.18.0 (its notes must be in releases/<version>.md)'
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: official-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          # the version asked for by hand, otherwise the newest notes file
+          V="${ASKED:-$(ls releases | sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+)\.md$/\1/p' | sort -V | tail -1)}"
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $V"; exit 1; }
+          NOTES="releases/$V.md"; TAG="v$V"
+          [ -f "$NOTES" ] || { echo "::error::no $NOTES"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "::notice::release $TAG exists, nothing to do"; exit 0; fi
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          gh release download "ios-$V" -p "BN-Stream-iOS-$V.ipa" -D "$OUT"
+          gh release download "mac-$V" -p "BN-Stream-macOS-$V.zip" -D "$OUT"
+          if grep -qxF '<!-- include-apk -->' "$NOTES"; then
+            IFS=. read -r A B C <<< "$V"
+            CODE=$((10#$A * 10000 + 10#$B * 100 + 10#$C))
+            gh release download apk-private -p "TeleNova-$CODE.apk" -D "$OUT"
+            mv "$OUT/TeleNova-$CODE.apk" "$OUT/BN-Stream-Android-$V.apk"
+          fi
+          BODY="$RUNNER_TEMP/notes.md"
+          { cat "$NOTES"; printf '\n### SHA-256\n\n```\n'; (cd "$OUT" && sha256sum *); printf '```\n'; } > "$BODY"
+          TARGET=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/ios-$V" --jq .target_commitish)
+          gh release create "$TAG" "$OUT"/* --target "$TARGET" --latest --title "BN Stream $V" --notes-file "$BODY"
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[]|.name)' >> "$GITHUB_STEP_SUMMARY"
