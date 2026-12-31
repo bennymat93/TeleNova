@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "4891",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1016\nTotalTime: 1016\nWaitTime: 1026\nComplete",
+    "pid": "5000",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1553\nTotalTime: 1553\nWaitTime: 1569\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.16.0",
+    "web": "12.0.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
     "early": true,
-    "appVer": "11.15.4-debug",
+    "appVer": "11.16.0-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -42,15 +42,15 @@
    "ok": true,
    "info": {
     "early": true,
-    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug"
+    "ua": "Mozilla/5.0 (Linux; Android 7.0; Android SDK built for x86 Build/NYC; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug"
    }
   },
   {
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.16.0",
-    "got": "11.16.0"
+    "want": "12.0.0",
+    "got": "12.0.0"
    }
   },
   {
@@ -59,41 +59,41 @@
    "info": {
     "reason": null,
     "reachable": [
+     3,
      1,
      4,
-     3,
-     5,
-     2
+     2,
+     5
     ],
     "dcs": [
      [
       1,
       true,
-      401,
+      592,
       ""
      ],
      [
       2,
       true,
-      1354,
+      1005,
       ""
      ],
      [
       3,
       true,
-      744,
+      359,
       ""
      ],
      [
       4,
       true,
-      706,
+      598,
       ""
      ],
      [
       5,
       true,
-      868,
+      1052,
       ""
      ]
     ],
@@ -116,7 +116,7 @@
      [
       "tg",
       true,
-      "1,4,3,5,2"
+      "3,1,4,2,5"
      ]
     ]
    }
@@ -127,11 +127,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2738,
+    "connectMs": 2617,
     "authKey": true,
     "dc": 4,
-    "answer": "ok:US",
-    "ms": 2904
+    "answer": "ok:CA",
+    "ms": 2739
    }
   },
   {
@@ -148,7 +148,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-26 00:03:24",
+    "body": "2027-01-01 00:03:48",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -156,7 +156,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.4,
+    "time": 3.5,
     "native": false
    }
   },
@@ -178,17 +178,17 @@
      [
       "movies",
       "movies",
-      1400
+      971
      ],
      [
       "tv",
       "tv",
-      1141
+      1124
      ],
      [
       "live",
       "live",
-      3196
+      3070
      ],
      [
       "radio",
@@ -198,7 +198,7 @@
      [
       "youtube",
       "youtube",
-      1623
+      1804
      ],
      [
       "telegram",
@@ -213,7 +213,7 @@
      [
       "catalog",
       "catalog",
-      1400
+      971
      ],
      [
       "browse",
@@ -288,7 +288,7 @@
      [
       "devcheck",
       "devcheck",
-      2041
+      2039
      ],
      [
       "status",
@@ -342,6 +342,23 @@
    }
   },
   {
+   "name": "file types: the app stayed open through all of them",
+   "ok": true,
+   "info": {
+    "pid": [
+     "4751",
+     "4751"
+    ]
+   }
+  },
+  {
+   "name": "file types: all the common kinds play (40 of 40 kinds)",
+   "ok": true,
+   "info": {
+    "no": []
+   }
+  },
+  {
    "name": "torrent engine: loads and answers",
    "ok": true,
    "info": {
@@ -363,6 +380,17 @@
    }
   },
   {
+   "name": "a new-episode reminder shows its notification",
+   "ok": true,
+   "info": {
+    "answer": {
+     "st": "granted",
+     "n": 1
+    },
+    "seen": true
+   }
+  },
+  {
    "name": "no crash in logcat",
    "ok": true,
    "info": ""
@@ -375,5 +403,333 @@
   "revived": false
  },
  "mode": "bundled",
+ "filetypes": {
+  "files": [
+   {
+    "file": "3gp_mpeg4_aac.3gp",
+    "t": 2.1,
+    "start": 1958,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.flac",
+    "t": 2.1,
+    "start": 1477,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.m4a",
+    "t": 2.2,
+    "start": 1092,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.mp3",
+    "t": 2.1,
+    "start": 837,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.ogg",
+    "t": 2.1,
+    "start": 928,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.opus",
+    "t": 2.1,
+    "start": 632,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.wav",
+    "t": 2,
+    "start": 1227,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_mpeg4_mp3.avi",
+    "t": 2.5,
+    "start": 1625,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_msmpeg4_mp3.avi",
+    "t": 2.9,
+    "start": 5871,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_xvid_ac3.avi",
+    "t": 2.9,
+    "start": 1861,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "flv_flv1_mp3.flv",
+    "t": 2.4,
+    "start": 2141,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "flv_h264_aac.flv",
+    "t": 2.4,
+    "start": 2273,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "m2ts_h264_ac3.m2ts",
+    "t": 2.2,
+    "start": 1641,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_av1_opus.mkv",
+    "t": 2.1,
+    "start": 2644,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_10bit.mkv",
+    "t": 2.1,
+    "start": 2089,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_aac.mkv",
+    "t": 2.4,
+    "start": 1630,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_ac3.mkv",
+    "t": 2.3,
+    "start": 2062,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_dts.mkv",
+    "t": 2.2,
+    "start": 1527,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_dts51.mkv",
+    "t": 2.3,
+    "start": 1943,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_eac3.mkv",
+    "t": 2.1,
+    "start": 1462,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_flac.mkv",
+    "t": 2.1,
+    "start": 1879,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_opus.mkv",
+    "t": 2.1,
+    "start": 1463,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_pcm.mkv",
+    "t": 2.1,
+    "start": 1687,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_subs_he.mkv",
+    "t": 2.3,
+    "start": 1743,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_truehd.mkv",
+    "t": 2.2,
+    "start": 1621,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc10_eac351.mkv",
+    "t": 2.4,
+    "start": 3573,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc_aac.mkv",
+    "t": 2.6,
+    "start": 2090,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc_eac3.mkv",
+    "t": 2.4,
+    "start": 2284,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_mpeg2_ac3.mkv",
+    "t": 2.4,
+    "start": 1831,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mov_h264_aac.mov",
+    "t": 2.4,
+    "start": 1647,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_av1_aac.mp4",
+    "t": 2.4,
+    "start": 2053,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_h264_aac.mp4",
+    "t": 2,
+    "start": 1459,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_hevc_aac.mp4",
+    "t": 2.5,
+    "start": 1692,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mpg_mpeg2_mp2.mpg",
+    "t": 2.4,
+    "start": 867,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "ogv_theora_vorbis.ogv",
+    "t": 2.3,
+    "start": 2293,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "ts_h264_aac.ts",
+    "t": 2.2,
+    "start": 1927,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "vob_mpeg2_ac3.vob",
+    "t": 3.1,
+    "start": 1449,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "webm_vp8_opus.webm",
+    "t": 2.4,
+    "start": 2252,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "webm_vp9_opus.webm",
+    "t": 2.1,
+    "start": 1430,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "wmv_wmv2_wma.wmv",
+    "t": 2.2,
+    "start": 1281,
+    "native": true,
+    "text": "",
+    "plays": true
+   }
+  ],
+  "startMs": {
+   "median": 1692,
+   "worst": 5871
+  }
+ },
  "skipped": []
 }

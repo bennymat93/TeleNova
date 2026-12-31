@@ -1,0 +1,718 @@
+{
+ "device": {
+  "api": "33",
+  "abi": "x86_64",
+  "model": "Android SDK built for x86_64",
+  "characteristics": "automotive",
+  "webview": "123.0.6312.99",
+  "leanback": false
+ },
+ "checks": [
+  {
+   "name": "app starts (debug build)",
+   "ok": true,
+   "info": {
+    "pid": "5915",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1700\nWaitTime: 1715\nComplete",
+    "log": ""
+   }
+  },
+  {
+   "name": "page loads in the app",
+   "ok": true,
+   "info": {
+    "ready": true,
+    "web": "12.0.0",
+    "android": true,
+    "native": true,
+    "shell": true,
+    "ua": "Mozilla/5.0 (Linux; Android 13; Android SDK built for x86_64 Build/TEA1.250515.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/123.0.6312.99 Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
+    "early": false,
+    "appVer": "11.16.0-debug",
+    "dataShell": "tablet",
+    "dev": "automotive_os",
+    "bigint": true,
+    "ws": true,
+    "w": 1024,
+    "h": 596
+   }
+  },
+  {
+   "name": "built-in copy shown (web of this commit)",
+   "ok": true,
+   "info": {
+    "want": "12.0.0",
+    "got": "12.0.0"
+   }
+  },
+  {
+   "name": "Telegram: diagnose() - browser, clock, network, DCs",
+   "ok": true,
+   "info": {
+    "reason": null,
+    "reachable": [
+     3,
+     1,
+     2,
+     4,
+     5
+    ],
+    "dcs": [
+     [
+      1,
+      true,
+      497,
+      ""
+     ],
+     [
+      2,
+      true,
+      507,
+      ""
+     ],
+     [
+      3,
+      true,
+      271,
+      ""
+     ],
+     [
+      4,
+      true,
+      885,
+      ""
+     ],
+     [
+      5,
+      true,
+      998,
+      ""
+     ]
+    ],
+    "checks": [
+     [
+      "browser",
+      true,
+      ""
+     ],
+     [
+      "clock",
+      true,
+      "0"
+     ],
+     [
+      "net",
+      true,
+      ""
+     ],
+     [
+      "tg",
+      true,
+      "3,1,2,4,5"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "Telegram: MTProto connect + auth key + server answer",
+   "ok": true,
+   "info": {
+    "lib": true,
+    "connected": true,
+    "connectMs": 1771,
+    "authKey": true,
+    "dc": 4,
+    "answer": "ok:US",
+    "ms": 1875
+   }
+  },
+  {
+   "name": "service worker active",
+   "ok": true,
+   "info": {
+    "sw": true,
+    "scope": "https://bennymat93.github.io/TeleNova/web/",
+    "controlled": true
+   }
+  },
+  {
+   "name": "built-in helper (Real-Debrid clock through HelperRelay)",
+   "ok": true,
+   "info": {
+    "status": 200,
+    "body": "2027-01-01 00:04:37",
+    "helper": "https://helper.telenova.invalid"
+   }
+  },
+  {
+   "name": "player plays a public HLS stream",
+   "ok": true,
+   "info": {
+    "time": 3.3,
+    "native": false
+   }
+  },
+  {
+   "name": "every page draws, no new errors",
+   "ok": true,
+   "info": {
+    "pages": [
+     [
+      "home",
+      "home",
+      82
+     ],
+     [
+      "search",
+      "hub",
+      625
+     ],
+     [
+      "movies",
+      "movies",
+      962
+     ],
+     [
+      "tv",
+      "tv",
+      1107
+     ],
+     [
+      "live",
+      "live",
+      3080
+     ],
+     [
+      "radio",
+      "radio",
+      8244
+     ],
+     [
+      "youtube",
+      "youtube",
+      1772
+     ],
+     [
+      "telegram",
+      "telegram",
+      271
+     ],
+     [
+      "library",
+      "library",
+      1871
+     ],
+     [
+      "catalog",
+      "catalog",
+      962
+     ],
+     [
+      "browse",
+      "browse",
+      7571
+     ],
+     [
+      "topics",
+      "topics",
+      147
+     ],
+     [
+      "watch",
+      "watch",
+      784
+     ],
+     [
+      "hub",
+      "hub",
+      625
+     ],
+     [
+      "find",
+      "find",
+      138
+     ],
+     [
+      "mysources",
+      "mysources",
+      358
+     ],
+     [
+      "srcedit",
+      "srcedit",
+      759
+     ],
+     [
+      "srccheck",
+      "srccheck",
+      203
+     ],
+     [
+      "drives",
+      "drives",
+      364
+     ],
+     [
+      "gdrive",
+      "gdrive",
+      404
+     ],
+     [
+      "services",
+      "services",
+      894
+     ],
+     [
+      "aio",
+      "aio",
+      275
+     ],
+     [
+      "backup",
+      "backup",
+      1867
+     ],
+     [
+      "device",
+      "device",
+      178
+     ],
+     [
+      "devcheck",
+      "devcheck",
+      1948
+     ],
+     [
+      "status",
+      "status",
+      1176
+     ],
+     [
+      "stats",
+      "stats",
+      2766
+     ],
+     [
+      "info",
+      "info",
+      154
+     ],
+     [
+      "help",
+      "help",
+      2205
+     ],
+     [
+      "sleep",
+      "sleep",
+      531
+     ],
+     [
+      "archscan",
+      "archscan",
+      242
+     ],
+     [
+      "faults",
+      "faults",
+      425
+     ],
+     [
+      "tglogin",
+      "tglogin",
+      528
+     ],
+     [
+      "ha",
+      "ha",
+      281
+     ]
+    ],
+    "empty": [],
+    "errs": [],
+    "faults": []
+   }
+  },
+  {
+   "name": "file types: the app stayed open through all of them",
+   "ok": true,
+   "info": {
+    "pid": [
+     "5618",
+     "5618"
+    ]
+   }
+  },
+  {
+   "name": "file types: all the common kinds play (40 of 40 kinds)",
+   "ok": true,
+   "info": {
+    "no": []
+   }
+  },
+  {
+   "name": "torrent engine: loads and answers",
+   "ok": true,
+   "info": {
+    "abi": "x86_64",
+    "answer": {
+     "error": "timeout",
+     "hash": "0123456789abcdef0123456789abcdef01234567",
+     "peers": 0,
+     "v": 1
+    }
+   }
+  },
+  {
+   "name": "Telegram: sign-in page draws",
+   "ok": true,
+   "info": {
+    "hash": "#/tglogin",
+    "len": 649,
+    "telegram": true,
+    "state": "off"
+   }
+  },
+  {
+   "name": "no crash in logcat",
+   "ok": true,
+   "info": ""
+  }
+ ],
+ "ok": true,
+ "net": {
+  "online": true,
+  "how": "validated",
+  "revived": false
+ },
+ "mode": "bundled",
+ "filetypes": {
+  "files": [
+   {
+    "file": "3gp_mpeg4_aac.3gp",
+    "t": 2.5,
+    "start": 696,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.flac",
+    "t": 2.4,
+    "start": 880,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.m4a",
+    "t": 2.4,
+    "start": 811,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.mp3",
+    "t": 2.4,
+    "start": 810,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.ogg",
+    "t": 2.4,
+    "start": 823,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.opus",
+    "t": 2.4,
+    "start": 842,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.wav",
+    "t": 2.4,
+    "start": 825,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_mpeg4_mp3.avi",
+    "t": 2.5,
+    "start": 836,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_msmpeg4_mp3.avi",
+    "t": 2.9,
+    "start": 8048,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_xvid_ac3.avi",
+    "t": 2,
+    "start": 1054,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "flv_flv1_mp3.flv",
+    "t": 2.3,
+    "start": 898,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "flv_h264_aac.flv",
+    "t": 2,
+    "start": 769,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "m2ts_h264_ac3.m2ts",
+    "t": 2.5,
+    "start": 1336,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_av1_opus.mkv",
+    "t": 2.4,
+    "start": 1092,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_10bit.mkv",
+    "t": 2.4,
+    "start": 1057,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_aac.mkv",
+    "t": 2.3,
+    "start": 1132,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_ac3.mkv",
+    "t": 2.2,
+    "start": 1068,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_dts.mkv",
+    "t": 2.1,
+    "start": 813,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_dts51.mkv",
+    "t": 2.3,
+    "start": 882,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_eac3.mkv",
+    "t": 2,
+    "start": 629,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_flac.mkv",
+    "t": 2.4,
+    "start": 1132,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_opus.mkv",
+    "t": 2.3,
+    "start": 1258,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_pcm.mkv",
+    "t": 2.1,
+    "start": 796,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_subs_he.mkv",
+    "t": 2.1,
+    "start": 1095,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_truehd.mkv",
+    "t": 2.2,
+    "start": 1654,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc10_eac351.mkv",
+    "t": 2.4,
+    "start": 1027,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc_aac.mkv",
+    "t": 2.4,
+    "start": 1470,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc_eac3.mkv",
+    "t": 2.1,
+    "start": 1074,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_mpeg2_ac3.mkv",
+    "t": 2,
+    "start": 1039,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mov_h264_aac.mov",
+    "t": 2.3,
+    "start": 1429,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_av1_aac.mp4",
+    "t": 2,
+    "start": 1247,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_h264_aac.mp4",
+    "t": 2.2,
+    "start": 1357,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_hevc_aac.mp4",
+    "t": 2.2,
+    "start": 1310,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mpg_mpeg2_mp2.mpg",
+    "t": 2.5,
+    "start": 872,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "ogv_theora_vorbis.ogv",
+    "t": 2.3,
+    "start": 849,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "ts_h264_aac.ts",
+    "t": 2.4,
+    "start": 676,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "vob_mpeg2_ac3.vob",
+    "t": 2.4,
+    "start": 869,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "webm_vp8_opus.webm",
+    "t": 2.4,
+    "start": 1314,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "webm_vp9_opus.webm",
+    "t": 2.5,
+    "start": 1347,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "wmv_wmv2_wma.wmv",
+    "t": 2.5,
+    "start": 674,
+    "native": true,
+    "text": "",
+    "plays": true
+   }
+  ],
+  "startMs": {
+   "median": 1039,
+   "worst": 8048
+  }
+ },
+ "skipped": []
+}

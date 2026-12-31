@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "5399",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 983\nWaitTime: 984\nComplete",
+    "pid": "5378",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1063\nWaitTime: 1065\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.16.0",
+    "web": "12.0.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 11; AOSP TV on x86 Build/RTU1.221129.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/90.0.4430.91 Mobile Safari/537.36 Android TV TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 11; AOSP TV on x86 Build/RTU1.221129.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/90.0.4430.91 Mobile Safari/537.36 Android TV TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
     "early": false,
-    "appVer": "11.15.4-debug",
+    "appVer": "11.16.0-debug",
     "dataShell": "tv",
     "dev": "tv",
     "bigint": true,
@@ -41,8 +41,8 @@
    "name": "built-in copy shown (web of this commit)",
    "ok": true,
    "info": {
-    "want": "11.16.0",
-    "got": "11.16.0"
+    "want": "12.0.0",
+    "got": "12.0.0"
    }
   },
   {
@@ -52,40 +52,40 @@
     "reason": null,
     "reachable": [
      3,
-     4,
-     1,
      2,
-     5
+     5,
+     1,
+     4
     ],
     "dcs": [
      [
       1,
       true,
-      531,
+      1712,
       ""
      ],
      [
       2,
       true,
-      1353,
+      1151,
       ""
      ],
      [
       3,
       true,
-      330,
+      647,
       ""
      ],
      [
       4,
       true,
-      482,
+      1963,
       ""
      ],
      [
       5,
       true,
-      1609,
+      1195,
       ""
      ]
     ],
@@ -98,7 +98,7 @@
      [
       "clock",
       true,
-      "0"
+      "-1"
      ],
      [
       "net",
@@ -108,7 +108,7 @@
      [
       "tg",
       true,
-      "3,4,1,2,5"
+      "3,2,5,1,4"
      ]
     ]
    }
@@ -119,11 +119,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2657,
+    "connectMs": 2978,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 2754
+    "ms": 3139
    }
   },
   {
@@ -140,7 +140,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-26 00:03:58",
+    "body": "2027-01-01 00:03:56",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -148,7 +148,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.3,
+    "time": 3.2,
     "native": false
    }
   },
@@ -170,27 +170,27 @@
      [
       "movies",
       "movies",
-      296
+      1431
      ],
      [
       "tv",
       "tv",
-      870
+      1107
      ],
      [
       "live",
       "live",
-      3223
+      3080
      ],
      [
       "radio",
       "radio",
-      7622
+      8190
      ],
      [
       "youtube",
       "youtube",
-      1638
+      1693
      ],
      [
       "telegram",
@@ -205,12 +205,12 @@
      [
       "catalog",
       "catalog",
-      1372
+      1431
      ],
      [
       "browse",
       "browse",
-      7017
+      7196
      ],
      [
       "topics",
@@ -280,7 +280,7 @@
      [
       "devcheck",
       "devcheck",
-      2107
+      2019
      ],
      [
       "status",
@@ -290,7 +290,7 @@
      [
       "stats",
       "stats",
-      2752
+      2766
      ],
      [
       "info",
@@ -331,6 +331,23 @@
     "empty": [],
     "errs": [],
     "faults": []
+   }
+  },
+  {
+   "name": "file types: the app stayed open through all of them",
+   "ok": true,
+   "info": {
+    "pid": [
+     "5125",
+     "5125"
+    ]
+   }
+  },
+  {
+   "name": "file types: all the common kinds play (40 of 40 kinds)",
+   "ok": true,
+   "info": {
+    "no": []
    }
   },
   {
@@ -379,28 +396,28 @@
     {
      "hash": "#/movies",
      "shell": "tv",
-     "el": "a.tile \"Documentary\"",
+     "el": "button.card \"Ray Gunn2026 · ★ 7.5\"",
      "inView": true,
      "mark": true
     },
     {
      "hash": "#/movies",
      "shell": "tv",
-     "el": "button.card \"En nombre de otro2026\"",
+     "el": "button.card \"Charlie Chaplin Festival\"",
      "inView": true,
      "mark": true
     },
     {
      "hash": "#/movies",
      "shell": "tv",
-     "el": "button.card \"Dune: Part Two2024 · ★ 8\"",
+     "el": "button.card \"His Girl Friday1940\"",
      "inView": true,
      "mark": true
     },
     {
      "hash": "#/movies",
      "shell": "tv",
-     "el": "button.card \"En nombre de otro2026\"",
+     "el": "button.card \"Charlie Chaplin Festival\"",
      "inView": true,
      "mark": true
     }
@@ -424,7 +441,7 @@
     "after": {
      "hash": "#/catalog/m=movie&v=cine&title=cat_popular&cat=top",
      "shell": "tv",
-     "el": "button.card \"Ray Gunn2026 · ★ 7.5\"",
+     "el": "button.card \"The Further Mis-Adventur\"",
      "inView": true,
      "mark": true
     },
@@ -434,6 +451,21 @@
      "el": "a.tile \"Popular\"",
      "inView": true,
      "mark": true
+    }
+   }
+  },
+  {
+   "name": "Continue watching outside the app: put, changed, taken away",
+   "ok": true,
+   "info": {
+    "kind": {
+     "t": "tv",
+     "r": "none"
+    },
+    "answer": {
+     "a": 1,
+     "b": 1,
+     "c": 0
     }
    }
   },
@@ -450,5 +482,333 @@
   "revived": false
  },
  "mode": "bundled",
+ "filetypes": {
+  "files": [
+   {
+    "file": "3gp_mpeg4_aac.3gp",
+    "t": 2.2,
+    "start": 1148,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.flac",
+    "t": 2.5,
+    "start": 910,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.m4a",
+    "t": 2.4,
+    "start": 877,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.mp3",
+    "t": 2.4,
+    "start": 904,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.ogg",
+    "t": 2.4,
+    "start": 954,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.opus",
+    "t": 2,
+    "start": 849,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "audio.wav",
+    "t": 2.1,
+    "start": 810,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_mpeg4_mp3.avi",
+    "t": 2.1,
+    "start": 1087,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_msmpeg4_mp3.avi",
+    "t": 2.9,
+    "start": 8137,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "avi_xvid_ac3.avi",
+    "t": 2.9,
+    "start": 2545,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "flv_flv1_mp3.flv",
+    "t": 2,
+    "start": 989,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "flv_h264_aac.flv",
+    "t": 2.4,
+    "start": 507,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "m2ts_h264_ac3.m2ts",
+    "t": 2.3,
+    "start": 897,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_av1_opus.mkv",
+    "t": 2.4,
+    "start": 1079,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_10bit.mkv",
+    "t": 2.1,
+    "start": 1153,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_aac.mkv",
+    "t": 2.4,
+    "start": 1160,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_ac3.mkv",
+    "t": 2.3,
+    "start": 1119,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_dts.mkv",
+    "t": 2,
+    "start": 996,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_dts51.mkv",
+    "t": 2.1,
+    "start": 1444,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_eac3.mkv",
+    "t": 2.4,
+    "start": 1026,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_flac.mkv",
+    "t": 2.4,
+    "start": 1588,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_opus.mkv",
+    "t": 2.4,
+    "start": 1331,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_pcm.mkv",
+    "t": 2,
+    "start": 1318,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_subs_he.mkv",
+    "t": 2.1,
+    "start": 1195,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_h264_truehd.mkv",
+    "t": 2.4,
+    "start": 1269,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc10_eac351.mkv",
+    "t": 2.1,
+    "start": 1066,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc_aac.mkv",
+    "t": 2.4,
+    "start": 963,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_hevc_eac3.mkv",
+    "t": 2.4,
+    "start": 903,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mkv_mpeg2_ac3.mkv",
+    "t": 2.5,
+    "start": 918,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mov_h264_aac.mov",
+    "t": 2.1,
+    "start": 1160,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_av1_aac.mp4",
+    "t": 2.4,
+    "start": 1246,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_h264_aac.mp4",
+    "t": 2.3,
+    "start": 1623,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mp4_hevc_aac.mp4",
+    "t": 2.3,
+    "start": 1079,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "mpg_mpeg2_mp2.mpg",
+    "t": 2.4,
+    "start": 860,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "ogv_theora_vorbis.ogv",
+    "t": 2.3,
+    "start": 917,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "ts_h264_aac.ts",
+    "t": 2.4,
+    "start": 976,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "vob_mpeg2_ac3.vob",
+    "t": 2.4,
+    "start": 703,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "webm_vp8_opus.webm",
+    "t": 2.1,
+    "start": 1170,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "webm_vp9_opus.webm",
+    "t": 2.3,
+    "start": 1483,
+    "native": true,
+    "text": "",
+    "plays": true
+   },
+   {
+    "file": "wmv_wmv2_wma.wmv",
+    "t": 2.3,
+    "start": 834,
+    "native": true,
+    "text": "",
+    "plays": true
+   }
+  ],
+  "startMs": {
+   "median": 1079,
+   "worst": 8137
+  }
+ },
  "skipped": []
 }

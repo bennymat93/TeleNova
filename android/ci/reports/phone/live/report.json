@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3208",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 4993\nWaitTime: 5037\nComplete",
+    "pid": "3190",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 2898\nWaitTime: 2919\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.15.4",
+    "web": "12.0.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 15; sdk_gphone64_x86_64 Build/AE3A.240806.043; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
     "early": false,
-    "appVer": "11.15.4-debug",
+    "appVer": "11.16.0-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -43,41 +43,41 @@
    "info": {
     "reason": null,
     "reachable": [
-     1,
      3,
      4,
-     5,
-     2
+     1,
+     2,
+     5
     ],
     "dcs": [
      [
       1,
       true,
-      397,
+      556,
       ""
      ],
      [
       2,
       true,
-      982,
+      716,
       ""
      ],
      [
       3,
       true,
-      532,
+      292,
       ""
      ],
      [
       4,
       true,
-      578,
+      407,
       ""
      ],
      [
       5,
       true,
-      887,
+      806,
       ""
      ]
     ],
@@ -90,7 +90,7 @@
      [
       "clock",
       true,
-      "-1"
+      "0"
      ],
      [
       "net",
@@ -100,7 +100,7 @@
      [
       "tg",
       true,
-      "1,3,4,5,2"
+      "3,4,1,2,5"
      ]
     ]
    }
@@ -111,11 +111,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 2451,
+    "connectMs": 2315,
     "authKey": true,
     "dc": 4,
-    "answer": "ok:US",
-    "ms": 2607
+    "answer": "ok:CA",
+    "ms": 2432
    }
   },
   {
@@ -132,7 +132,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-26 00:02:15",
+    "body": "2027-01-01 00:01:11",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -140,7 +140,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.1,
+    "time": 4.1,
     "native": false
    }
   },
@@ -162,27 +162,27 @@
      [
       "movies",
       "movies",
-      284
+      950
      ],
      [
       "tv",
       "tv",
-      1112
+      841
      ],
      [
       "live",
       "live",
-      3215
+      3072
      ],
      [
       "radio",
       "radio",
-      7665
+      8233
      ],
      [
       "youtube",
       "youtube",
-      1630
+      1787
      ],
      [
       "telegram",
@@ -197,12 +197,12 @@
      [
       "catalog",
       "catalog",
-      1360
+      950
      ],
      [
       "browse",
       "browse",
-      7371
+      7556
      ],
      [
       "topics",
@@ -272,17 +272,17 @@
      [
       "devcheck",
       "devcheck",
-      1873
+      1870
      ],
      [
       "status",
       "status",
-      1169
+      1171
      ],
      [
       "stats",
       "stats",
-      2739
+      2753
      ],
      [
       "info",
@@ -349,6 +349,32 @@
    }
   },
   {
+   "name": "Continue watching outside the app: put, changed, taken away",
+   "ok": true,
+   "info": {
+    "kind": {
+     "t": "phone",
+     "r": "ask"
+    },
+    "answer": {
+     "a": 1,
+     "b": 1,
+     "c": 0
+    }
+   }
+  },
+  {
+   "name": "a new-episode reminder shows its notification",
+   "ok": true,
+   "info": {
+    "answer": {
+     "st": "granted",
+     "n": 1
+    },
+    "seen": true
+   }
+  },
+  {
    "name": "no crash in logcat",
    "ok": true,
    "info": ""
@@ -362,7 +388,7 @@
  "ok": true,
  "net": {
   "online": true,
-  "how": "tcp 149.154.167.51:443",
+  "how": "validated",
   "revived": false
  },
  "mode": "live",

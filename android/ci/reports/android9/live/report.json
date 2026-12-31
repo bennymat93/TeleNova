@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3938",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 1761\nTotalTime: 1761\nWaitTime: 1859\nComplete",
+    "pid": "4017",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nThisTime: 2799\nTotalTime: 2799\nWaitTime: 2907\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.15.4",
+    "web": "12.0.0",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 9; AOSP on IA Emulator Build/PSR1.180720.122; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36 TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
     "early": true,
-    "appVer": "11.15.4-debug",
+    "appVer": "11.16.0-debug",
     "dataShell": "phone",
     "dev": "phone",
     "bigint": true,
@@ -44,40 +44,40 @@
     "reason": null,
     "reachable": [
      1,
+     2,
      3,
      5,
-     2,
      4
     ],
     "dcs": [
      [
       1,
       true,
-      783,
+      1196,
       ""
      ],
      [
       2,
       true,
-      1572,
+      1344,
       ""
      ],
      [
       3,
       true,
-      1291,
+      1453,
       ""
      ],
      [
       4,
       true,
-      2240,
+      1848,
       ""
      ],
      [
       5,
       true,
-      1435,
+      1697,
       ""
      ]
     ],
@@ -90,7 +90,7 @@
      [
       "clock",
       true,
-      "-1"
+      "0"
      ],
      [
       "net",
@@ -100,7 +100,7 @@
      [
       "tg",
       true,
-      "1,3,5,2,4"
+      "1,2,3,5,4"
      ]
     ]
    }
@@ -111,11 +111,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3554,
+    "connectMs": 3821,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3756
+    "ms": 3955
    }
   },
   {
@@ -132,7 +132,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-26 00:01:53",
+    "body": "2027-01-01 00:01:43",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -140,7 +140,7 @@
    "name": "player plays a public HLS stream",
    "ok": true,
    "info": {
-    "time": 3.1,
+    "time": 5.6,
     "native": false
    }
   },
@@ -162,27 +162,27 @@
      [
       "movies",
       "movies",
-      1400
+      971
      ],
      [
       "tv",
       "tv",
-      1141
+      1124
      ],
      [
       "live",
       "live",
-      3210
+      3070
      ],
      [
       "radio",
       "radio",
-      7758
+      8336
      ],
      [
       "youtube",
       "youtube",
-      95
+      1745
      ],
      [
       "telegram",
@@ -197,12 +197,12 @@
      [
       "catalog",
       "catalog",
-      1400
+      1459
      ],
      [
       "browse",
       "browse",
-      2025
+      2022
      ],
      [
       "topics",
@@ -272,17 +272,17 @@
      [
       "devcheck",
       "devcheck",
-      2066
+      2063
      ],
      [
       "status",
       "status",
-      1164
+      1166
      ],
      [
       "stats",
       "stats",
-      2778
+      2792
      ],
      [
       "info",
@@ -347,9 +347,35 @@
    }
   },
   {
+   "name": "Continue watching outside the app: put, changed, taken away",
+   "ok": true,
+   "info": {
+    "kind": {
+     "t": "phone",
+     "r": "granted"
+    },
+    "answer": {
+     "a": 1,
+     "b": 1,
+     "c": 0
+    }
+   }
+  },
+  {
+   "name": "a new-episode reminder shows its notification",
+   "ok": true,
+   "info": {
+    "answer": {
+     "st": "granted",
+     "n": 1
+    },
+    "seen": true
+   }
+  },
+  {
    "name": "no crash in logcat",
    "ok": true,
-   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-25 23:01:13.978  1900  1900 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
+   "info": "IPCThreadState::getAndExecuteCommand()+173)\n12-31 23:00:46.367  1921  1921 F DEBUG   :     #16 pc 00045d58  /system/lib/libbinder.so (android::IPCThreadState::joinThreadPool(bool)+72)\n12-31 23:00:46.367  1921  1921 F DEBUG   :     #17 pc 00070f59  /system/lib/libbinder.so (android::PoolThread::threadLoop()+41)\n12-31 23:00:46.367  1921  1921 F DEBUG   :     #18 pc 0000e616  /system/lib/libutils.so (android::Thread::_threadLoop(void*)+326)\n12-31 23:00:46.367  1921  1921 F DEBUG   :     #19 pc 0000df76  /system/lib/libutils.so (thread_data_t::trampoline(thread_data_t const*)+246)\n12-31 23:00:46.367  1921  1921 F DEBUG   :     #20 pc 0008f065  /system/lib/libc.so (__pthread_start(void*)+53)\n12-31 23:00:46.367  1921  1921 F DEBUG   :     #21 pc 0002485b  /system/lib/libc.so (__start_thread+75)\n"
   },
   {
    "name": "release APK installs and starts",
