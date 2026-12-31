@@ -112,7 +112,7 @@ final class Shelf {
         }
         if (!x.poster.isEmpty()) {
             v.put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_URI, x.poster);
-            v.put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO, TvContract.WatchNextPrograms.ASPECT_RATIO_MOVIE_POSTER);
+            v.put(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO, TvContract.WatchNextPrograms.ASPECT_RATIO_2_3);
         }
         if (x.durMs > 0) {
             v.put(TvContract.WatchNextPrograms.COLUMN_DURATION_MILLIS, (int) Math.min(Integer.MAX_VALUE, x.durMs));
