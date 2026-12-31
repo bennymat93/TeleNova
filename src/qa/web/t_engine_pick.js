@@ -135,7 +135,7 @@ ok(/if \(r\.state === 'bad'\) \{ preBad\(/.test(pj) && /switchLink\(why, at\)\.t
 ok(/if \(cors === false\) \{ s\.noCors = true; return false; \}/.test(pj) && /if \(bytesOk\(s\.url, probe \|\| s\.probe, ORIGIN\) === false\) noEngine = 'nocors';/.test(pj), 'player.js: a host without CORS never reaches compat.attach');
 ok(/if \(s\.sniff && s\.alive && s\.alive\.ok && Date\.now\(\) - s\.alive\.at < 60000\) probe = /.test(pj) && /probe = await diagnose\(\);/.test(pj), 'player.js: diagnose() only without fresh facts');
 // engine-mode full screen / PiP, the sound unlock, timing
-ok(/else if \(engineOn\(\)(?: \|\| appFill\(\))?\) \{ root\.classList\.add\('pl-fill'\); onFs\(\); \}/.test(pj) && /pipB\.hidden = !natPip\(\); castB\.hidden = !\(natCast\(\) && linkKind\(s\.url\) === 'http'\);/.test(pj) && /case 'pip': if \(\(canPip && !engineOn\(\)\) \|\| natPip\(\)\) pip\(\); break;/.test(pj),
+ok(/\} else setFill\(true\);/.test(pj) && !/webkitEnterFullscreen/.test(pj) && /pipB\.hidden = !natPip\(\); castB\.hidden = !\(natCast\(\) && linkKind\(s\.url\) === 'http'\);/.test(pj) && /case 'pip': if \(\(canPip && !engineOn\(\)\) \|\| natPip\(\)\) pip\(\); break;/.test(pj),
   'player.js: engine mode: iPhone fills the page instead of the system player; PiP and cast are hidden unless the app offers its own');
 ok(/big\.addEventListener\('click', \(e\) => \{ e\.stopPropagation\(\); unlock\(\); compatSound\(\);/.test(pj) && /const c = G\.TNCompat; if \(c && typeof c\.unlock === 'function'\) c\.unlock\(\);/.test(pj), 'player.js: the engine\'s sound is unlocked inside the tap');
 for (const st of ['module', 'open', 'engine_pick', 'src_set', 'manifest', 'metadata', 'first_frame', 'playing', 'resume_seek', 'subs_start', 'switch', 'error']) {
@@ -163,7 +163,8 @@ for (const c of ['.pl-embed{', '.pl-root.pl-embedded .pl-video{visibility:hidden
 {
   const nat = {containers: ['mp4', 'mkv', 'avi', 'hls', 'dash']};
   eq(P.enginePrefOf('auto', {type: 'tv'}, true), 'app', 'auto on a TV device in the app: the app player');
-  eq(P.enginePrefOf('auto', {type: 'phone'}, true), 'web', 'auto on a phone: the browser player as before');
+  eq([P.enginePrefOf('auto', {type: 'phone'}, true, true), P.enginePrefOf('auto', {type: 'phone'}, false, true)], ['app', 'web'], 'V12: auto on an Android phone in the app: the app engine too');
+  eq(P.enginePrefOf('auto', {type: 'phone'}, true), 'web', 'auto on an iPhone / a Mac: the browser engine first');
   eq(P.enginePrefOf('app', null, false), 'web', 'no bridge: always the browser');
   eq([P.enginePrefOf('web', {type: 'tv'}, true), P.enginePrefOf('app', {type: 'phone'}, true)], ['web', 'app'], 'an explicit setting wins');
   eq(P.pickEngine({url: 'https://h/x.m3u8', native: nat, pref: 'app'}), ['nshell', 'hls'], 'HLS: the app player, hls.js after it');

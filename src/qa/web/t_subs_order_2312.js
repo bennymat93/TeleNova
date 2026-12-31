@@ -578,7 +578,7 @@ const flush = () => new Promise((r) => setImmediate(r));
     'Android: Media3 and libVLC send the track list again when it changes');
   // 24/12: the viewer's language for the SOUND only; no text track is chosen by the player (the page picks: embOn)
   ok(/setPreferredAudioLanguages\(l\)/.test(andr) && !/setPreferredTextLanguages/.test(andr) && /setTrackTypeDisabled\(C\.TRACK_TYPE_TEXT, true\)/.test(andr) && /\.put\("lang", f\.language == null \? "" : f\.language\)/.test(andr), 'Android: the viewer\'s language first (sound); each track with its tag; no subtitle of its own');
-  for (const f of ['ios-app/Sources/NativePlayer.swift', 'mac-app/Sources/NativePlayer.swift']) {
+  for (const f of ['ios-app/Sources/NativePlayer.swift']) {
     const sw = fs.readFileSync(path.join(ROOT, f), 'utf8');
     ok(/func refreshTracks\(\)/.test(sw) && /send\("ready", (\["dur"[^\n]*"tracks": tracks\(\)\]|readyInfo\(tracks\(\)\))\)/.test(sw), f + ': a second ready when the tracks change');   // 24/12: readyInfo (+ engine / plan)
   }

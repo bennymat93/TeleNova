@@ -50,10 +50,9 @@ ok(/if \(!ms\) return;\s*msState\('none'\);/.test(pl), 'media session: none once
 for (const a of ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'nexttrack', 'previoustrack']) ok(new RegExp("set\\('" + a + "'").test(pl), 'media session action ' + a + ' is set');
 ok(/streak\.side === side && now - streak\.at < 700/.test(pl), 'touch: further taps on a side seek on');
 
-// ---- live TV (iptv.js): next / previous channel by the media keys, the media session cleared with the sheet
-const tv = read('iptv.js');
-ok(/me\.go && \(e\.key === 'MediaTrackNext' \|\| e\.key === 'MediaTrackPrevious'\)/.test(tv), 'live: media next / previous = channel');
-ok(/set\('nexttrack', me\.go \? \(\) => me\.go\(1\) : null\)/.test(tv) && /if \(msOff\) \{ msOff\(\); msOff = null; \}/.test(tv), 'live: media session next / previous, cleared on close');
+// ---- live TV (V12: in player.js): next / previous channel by the media keys
+ok(/MediaTrackNext/.test(pl.slice(pl.indexOf('function chKey('), pl.indexOf('function chKey(') + 1800)), 'live: media next / previous = channel');
+ok(/set\('nexttrack', chCan\(\) \? \(\) => chStep\(1\)/.test(pl) && /set\('previoustrack', chCan\(\) \? \(\) => chStep\(-1\)/.test(pl), 'live: media session next / previous');
 
 // ---- voice buttons
 const dv = read('device.js'), su = read('searchui.js');

@@ -268,3 +268,47 @@ html.tv .pl-root .pl-card.pl-nextup,html[data-shell=tv] .pl-root .pl-card.pl-nex
 @media (max-width:600px) and (orientation:portrait){.pl-root .pl-subgrip{bottom:max(var(--sub-pos,22%),200px)}.pl-root.pl-domcues .pl-subgrip{bottom:max(var(--dom-pos,22%),200px)}}
 html.tv .pl-root:not(.pl-idle) .pl-card.pl-nextup,html[data-shell=tv] .pl-root:not(.pl-idle) .pl-card.pl-nextup{bottom:max(22%,170px)}
 @media (min-width:901px) and (max-width:1200px){.pl-root .pl-vol{display:none}}
+/* ---- V12: one player for every link and every screen ----------------------------------------------------------------
+   A TV channel: the programme line, the way back to the broadcast, the channel list and the guide */
+.pl-live{appearance:none;-webkit-appearance:none;border:0;color:#fff;font:inherit;font-size:.8em;font-weight:700;min-height:28px;padding:3px 12px;border-radius:999px;cursor:pointer;flex:none;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.pl-live::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;flex:none}
+.pl-live.pl-behind{background:rgba(255,255,255,.2)}.pl-live.pl-behind::before{background:#ff5a4f}
+.pl-live:focus-visible{outline:3px solid var(--accent,#4da3ff);outline-offset:2px}
+.pl-fav[aria-pressed="true"] .pl-ico{color:#ff5a6a}
+.pl-epg{margin:0 4px 8px;font-size:.92em}.pl-epgnow{display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums;font-size:.92em}
+.pl-epgbar{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.26);overflow:hidden}.pl-epgbar i{display:block;height:100%;border-radius:2px;background:var(--accent,#4da3ff)}
+.pl-epgnext{margin-top:5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-prow.pl-ch{min-height:60px}.pl-prow.pl-ch::before{display:none}.pl-prow.pl-ch>.pl-chno{flex:none;width:2.2em;text-align:center;opacity:.6;font-variant-numeric:tabular-nums;font-size:.9em}
+.pl-prow.pl-ch>.pl-chlogo{flex:none;width:56px;height:40px;border-radius:8px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;overflow:hidden}.pl-chlogo img{max-width:48px;max-height:32px;object-fit:contain}
+.pl-prow.pl-ch b,.pl-prow.pl-ch small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl-prow.pl-ch b{font-weight:600}.pl-prow.pl-ch small{opacity:.72;font-size:.84em;margin-top:2px}
+.pl-prow.pl-ch[aria-checked="true"]{background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 2px var(--accent,#4da3ff)}
+.pl-gd{display:flex;gap:14px;padding:12px 10px;border-radius:10px;outline:0;border-bottom:1px solid rgba(255,255,255,.07)}.pl-gd>div{min-width:0;flex:1}.pl-gd b{display:block;font-weight:600}.pl-gd small{display:block;opacity:.75;margin-top:3px}
+.pl-gdt{flex:none;font-variant-numeric:tabular-nums;opacity:.8}.pl-gd.pl-past{opacity:.5}.pl-gd.pl-on{background:rgba(255,255,255,.1);box-shadow:inset 3px 0 0 var(--accent,#4da3ff)}.pl-root[dir=rtl] .pl-gd.pl-on{box-shadow:inset -3px 0 0 var(--accent,#4da3ff)}
+.pl-gd:focus-visible{outline:3px solid var(--accent,#4da3ff);outline-offset:-3px}
+html[data-shell=tv] .pl-root .pl-prow.pl-ch{min-height:5rem}html[data-shell=tv] .pl-root .pl-prow.pl-ch>.pl-chlogo{width:5.5rem;height:3.75rem}html[data-shell=tv] .pl-chlogo img{max-width:4.75rem;max-height:3rem}
+/* fingers (a phone, a tablet, a car's screen): the transport stands in the middle of the picture, large, and the bar under it
+   is one short row. position:fixed is the screen: nothing between it and the page has a transform */
+@media (pointer:coarse){
+html:not([data-shell="tv"]) .pl-root:not(.pl-embed-basic) .pl-zc{position:fixed;top:50%;left:50%;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);flex:none;gap:clamp(22px,7vmin,64px);z-index:1}
+html:not([data-shell="tv"]) .pl-root:not(.pl-embed-basic) .pl-row{display:flex;justify-content:space-between}
+html:not([data-shell="tv"]) .pl-root .pl-zc .pl-btn{width:clamp(56px,15vmin,92px);height:clamp(56px,15vmin,92px);min-width:0;padding:0;background-color:rgba(8,11,18,.5)!important;color:#fff!important}
+html:not([data-shell="tv"]) .pl-root .pl-zc .pl-play{width:clamp(72px,20vmin,120px);height:clamp(72px,20vmin,120px);background-color:rgba(8,11,18,.62)!important}
+html:not([data-shell="tv"]) .pl-root .pl-zc .pl-btn .pl-ico{width:52%;height:52%}
+html:not([data-shell="tv"]) .pl-root .pl-zc .pl-btn:active{background-color:rgba(255,255,255,.3)!important}
+html:not([data-shell="tv"]) .pl-root.pl-wait .pl-zc .pl-play,html:not([data-shell="tv"]) .pl-root.pl-hold .pl-zc{visibility:hidden}
+}
+/* a car: read at arm's length, pressed without looking */
+@media (pointer:coarse) and (min-width:900px) and (max-height:760px){
+html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-zs .pl-btn,html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-ze .pl-btn{height:64px;min-width:72px}
+html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-zs .pl-ico,html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-ze .pl-ico,html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-top .pl-ico{width:30px;height:30px}
+html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-top .pl-btn{min-width:60px;height:60px}
+html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-lbl{font-size:13px}
+html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-prow{min-height:60px;font-size:1.1em}
+}
+/* what plays, in the settings panel */
+.pl-info{margin:4px 6px 10px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:.92em}.pl-info dt{opacity:.65;margin:0}.pl-info dd{margin:0;text-align:end;overflow-wrap:anywhere}
+@media (max-width:600px){.pl-live{padding:3px 9px;gap:5px;font-size:.74em}.pl-top{gap:6px}}
+/* a TV, read from the sofa: larger words and marks */
+html[data-shell=tv] .pl-root .pl-titles b{font-size:2.1rem}html[data-shell=tv] .pl-root .pl-titles span{font-size:1.6rem}html[data-shell=tv] .pl-root .pl-clock{font-size:1.7rem}
+html[data-shell=tv] .pl-root .pl-zs .pl-btn,html[data-shell=tv] .pl-root .pl-ze .pl-btn{height:6rem;min-width:7rem}html[data-shell=tv] .pl-root .pl-lbl{font-size:1.3rem}html[data-shell=tv] .pl-root .pl-ico{width:2.6rem;height:2.6rem}
+html[data-shell=tv] .pl-root .pl-epg,html[data-shell=tv] .pl-root .pl-seekrow{font-size:1.5rem}html[data-shell=tv] .pl-root .pl-live{font-size:1.3rem;padding:.35rem 1.1rem}

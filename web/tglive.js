@@ -234,42 +234,25 @@
   const rnd = (n) => { const a = new Uint8Array(n); G.crypto.getRandomValues(a); return Array.from(a).map(hex2).join(''); };
   const said = (e) => { const c = codeOf(e); const k = {LIVE_OFF: 'tl_off', GROUPCALL_INVALID: 'tl_off', LIVE_SCHEDULED: 'tl_sched', LIVE_CHAT: 'tl_chat', LIVE_FORMAT: 'tl_codec', LIVE_CODEC: 'tl_codec', LIVE_DEVICE: 'tl_dev'}[c]; return k ? t(k) : t('tl_err', c); };
 
+  // V12 (owner: one player for every link): the broadcast plays in the built-in player (web/player.js, o.chan)
   async function open(ent, title) {
-    const host = TN.playerHost({title}), ac = new AbortController(), st = document.createElement('p'), v = document.createElement('video');
-    host.style.cssText = 'position:relative;width:100%;height:100%;background:#000;display:flex;align-items:center;justify-content:center';
-    v.controls = true; v.autoplay = true; v.playsInline = true; v.disableRemotePlayback = true;
-    v.setAttribute('aria-label', title); v.tabIndex = 0;
-    v.style.cssText = 'width:100%;height:100%;max-height:100vh;background:#000';
-    st.className = 'msg'; st.setAttribute('role', 'status'); st.dir = 'auto';
-    st.style.cssText = 'position:absolute;inset-inline:0;top:44%;text-align:center;color:#fff;padding:0 24px;pointer-events:none';
-    host.append(v, st);
-    const tell = (x) => { st.textContent = x || ''; };
-    tell(t('tl_wait'));
-    let url = '', leave = null, lock = null;
-    const offs = [];
-    const stop = () => {
-      if (ac.signal.aborted) return;
-      ac.abort();
-      offs.forEach((f) => { try { f(); } catch (e) { /* gone */ } });
-      try { v.pause(); v.removeAttribute('src'); v.srcObject = null; v.load(); } catch (e) { /* closed */ }
-      if (url) URL.revokeObjectURL(url);
-      try { if (lock) lock.release(); } catch (e) { /* none */ }
-      if (leave) leave();
-    };
-    const off = TN.on('sheet', (on) => { if (!on) stop(); });
-    if (typeof off === 'function') offs.push(off);
-    const mo = new MutationObserver(() => { if (!host.isConnected) stop(); });      // another page or player took the sheet
-    mo.observe(document.body, {childList: true, subtree: true});
-    offs.push(() => mo.disconnect());
-    const broke = (e) => {
-      if (ac.signal.aborted) return;
-      stop();
-      tell(said(e));
-      const b = TN.button('btn', t('tl_retry'), () => open(ent, title));
-      b.style.cssText = 'position:absolute;top:56%';
-      v.remove(); host.append(b); TN.focus(b);
-    };
-    try {
+    const P = await TN.provider('player');
+    return P.open({title, live: true, from: 'tglive', chan: {title, sub: 'Telegram', start(x) {
+      let why = null;
+      x.say(t('tl_wait'));
+      x.play({kind: 'tglive', quiet: true, attach: (v, y) => attach(ent, v, x, y.play, (e) => { why = e; y.fail({code: 4}); })});
+      return {failed: () => x.fail({text: said(why || fail('LIVE_STALLED'))})};
+    }}});
+  }
+  // the seconds of the broadcast into this <video>, until stop()
+  function attach(ent, v, x, play, broke0) {
+    const ac = new AbortController(), tell = x.say;
+    let url = '', leave = null;
+    const stop = () => { if (ac.signal.aborted) return; ac.abort(); if (url) URL.revokeObjectURL(url); if (leave) leave(); };
+    const broke = (e) => { if (ac.signal.aborted) return; stop(); broke0(e); };
+    go().catch(broke);
+    return {stop};
+    async function go() {
       const M = MS();
       if (!M) throw fail('LIVE_DEVICE');
       const R = await ready(), {call, dc} = await inspect(R, ent);
@@ -284,16 +267,15 @@
       await join();
       if (ac.signal.aborted) return;
       tell(t('tl_buf'));
-      try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { if (ac.signal.aborted) w.release(); else lock = w; }).catch(() => {}); } catch (e) { /* none */ }
       const ms = new M();
       let sb = null, started = false;
       const line = [];
-      if (G.ManagedMediaSource && ms instanceof G.ManagedMediaSource) v.srcObject = ms; else { url = URL.createObjectURL(ms); v.src = url; }
+      if (G.ManagedMediaSource && ms instanceof G.ManagedMediaSource) { v.disableRemotePlayback = true; v.srcObject = ms; } else { url = URL.createObjectURL(ms); v.src = url; }
       await within(new Promise((ok) => ms.addEventListener('sourceopen', ok, {once: true})), 10000);
       const end = () => (v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0);
       const feed = () => {
         if (ac.signal.aborted || !sb || sb.updating || ms.readyState !== 'open') return;
-        if (!started && end() >= 6) { started = true; tell(''); v.play().catch(() => { tell(''); }); }
+        if (!started && end() >= 6) { started = true; tell(''); play(); }
         // far behind (the device slept, a long pause of the line): back to 8 s before the newest second
         if (started && !v.paused && end() - v.currentTime > 30) v.currentTime = end() - 8;
         try {
@@ -301,9 +283,7 @@
           if (line.length) sb.appendBuffer(line.shift());
         } catch (e) { if (e && e.name === 'QuotaExceededError') return; broke(e); }
       };
-      v.addEventListener('waiting', () => { if (started) tell(t('tl_buf')); });
-      v.addEventListener('playing', () => tell(''));
-      v.addEventListener('error', () => { if (!ac.signal.aborted && v.error) broke(fail('LIVE_CODEC')); });
+      v.addEventListener('error', () => { if (v.error) broke(fail('LIVE_CODEC')); }, {signal: ac.signal});
       const quality = (() => { const q = Number(TN.settings.get('tg_live_q', 2)); return [0, 1, 2].indexOf(q) >= 0 ? q : 2; })();
       let last = null, clock0 = 0;
       const at0 = (n) => last.add(n - clock0);      // (the library's own big number: made from the one the clock gave)
@@ -338,7 +318,7 @@
           feed();
         },
       });
-    } catch (e) { broke(e); }
+    }
   }
 
   function liveCard(R, e) {

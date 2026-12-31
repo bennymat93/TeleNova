@@ -104,7 +104,7 @@
   });
   const t = TN.t, esc = TN.esc, M3 = self.TNM3u;
   // may this page ask an http address itself? (an http page, or the Android app: its web view allows it)
-  const httpOk = () => { try { return location.protocol === 'http:' || /Android.*TeleNovaApp\//.test(navigator.userAgent); } catch (e) { return false; } };
+  const httpOk = () => { try { return location.protocol === 'http:' || /Android.*TeleNovaApp\//.test(navigator.userAgent) || !!(self.TeleNovaNative && self.TeleNovaNative.player); } catch (e) { return false; } };
 
   // the build's nine free lists (iptv.py FREE)
   const LISTS = {il: 'countries/il', he: 'languages/heb', ru: 'languages/rus', en: 'languages/eng', movies: 'categories/movies',
@@ -490,10 +490,7 @@
   }
 
   const shown = (c) => (TN.lang() === 'he' && c.name_he ? c.name_he : c.name);
-  let playing = null;                 // the open channel sheet: {stop()}
-  function stopPlaying() { const p = playing; playing = null; if (p) p.stop(); }
-
-  // ---- engines loaded on demand for what neither the browser nor hls.js reads -> {stop()} or null
+  // ---- the engine loaded on demand for a raw MPEG-TS broadcast in a browser -> {stop()} or null
   const TS_SRC = 'https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js', TS_SRI = 'sha256-uD3MuhUlrmV2Ozc6haZRPwtTM1kpKpAIOyWymXenX5A=';
   async function playTs(video, url, onFail, onData) {        // onData: it really is MPEG-TS
     try {
@@ -505,188 +502,109 @@
       if (X.Events.MEDIA_INFO) p.on(X.Events.MEDIA_INFO, () => onData());
       p.attachMediaElement(video);
       p.load();
-      const q = p.play();
-      if (q && q.catch) q.catch(() => {});
       return {stop() { p.destroy(); }};
     } catch (e) { return null; }
   }
-  async function playDash(video, url) {                     // the built-in engine (compat.js), as player.js does for DASH
-    try {
-      const cp = await TN.provider('compat');
-      if (!cp || !cp.supported()) return null;
-      const h = await cp.attach(video, url, {at: 0, live: true, langs: [TN.lang()]});
-      return h ? {stop() { h.detach(); }} : null;
-    } catch (e) { return null; }
+  // ---- V12 (owner): a channel plays in the one built-in player (web/player.js, o.chan). This module names the sources of
+  // the channel one after the other and says in words why none of them played; the picture, the controls, the engines, the
+  // guide, the channel list and the AI subtitles are the player's.
+  // ctx: {list: [channels], index} for previous / next channel and the list
+  const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www[.]/, ''); } catch (e) { return ''; } };
+  async function copy(what) {
+    try { await navigator.clipboard.writeText(what); TN.toast(t('iptv_copied'), {kind: 'ok'}); } catch (e) { window.prompt(t('iptv_copy'), what); }
   }
-
-  // ---- the channel sheet. ctx: {list: [channels], index} for previous / next channel
+  let guide = null;                                          // the epg module, once it is there
+  function chan(c, ctx) {
+    const name = shown(c), id = favId(c), list = ctx && ctx.list && ctx.list.length > 1 ? ctx.list : null, index = list ? Math.max(0, list.indexOf(c)) : 0;
+    const at = (i) => chan(list[i], {list});
+    const ready = TN.provider('epg').then((e) => { guide = e; return e && e.ready ? e.ready() : null; }).catch(() => null);
+    return {
+      title: name, sub: c.cls ? t('grp_' + c.cls) : c.group || '', logo: /^https:/.test(c.logo || '') ? c.logo : '', ready,
+      fav: id ? {kind: 'web_channel', id, label: name, extra: /^https:/.test(c.logo || '') ? c.logo : '', img: c.logo || ''} : null,
+      step: list ? (d) => at(((index + d) % list.length + list.length) % list.length) : null,
+      list: list ? () => ({index, pick: at, items: list.map((x) => ({name: shown(x), logo: TN.httpsOnly(x.logo) || '', now: () => { const n = guide && guide.nowNext(x); return n && n.now ? n.now.title : ''; }}))}) : null,
+      epg: () => (guide ? guide.nowNext(c) : null), day: () => (guide ? guide.day(c) : []),
+      start: (x) => run(c, name, id, x),
+    };
+  }
   async function open(c, ctx) {
-    stopPlaying();
     if (TN.stopRadio) TN.stopRadio();
-    style();
-    const name = shown(c), id = favId(c);
-    const zap = ctx && ctx.list && ctx.list.length > 1 ? ctx : null;
-    TN.modal(`<div class="player iptv-player" id="iptv_box"><video id="iptv_v" controls autoplay playsinline></video></div>
-      <div class="detail" style="grid-template-columns:1fr"><div><h3 dir="auto">${esc(name)}</h3>
-      <div class="meta">${esc(c.cls ? t('grp_' + c.cls) : c.group || '')}</div>
-      <p class="hint iptv-status" id="iptv_st" role="status" aria-live="polite"></p><div id="iptv_epg"></div>
-      <div class="actions" id="acts"></div><div class="actions iptv-more" id="iptv_more"></div></div></div>`);
-    const $ = (x) => document.getElementById(x);
-    const box = $('iptv_box'), st = $('iptv_st'), acts = $('acts'), more = $('iptv_more');
-    let v = $('iptv_v'), hls = null, alt = null, kinds = new Set(), timer = null, at = -1, tried = 0, refused = false, alive = true, hlsAsked = false;
-    let tick = null, obs = null;                           // (set below; a sheet may be closed before it finished opening)
-    let msOff = null;                                      // 11.15: clears the media session of this channel
-    let ai = null;                                          // V7.0: AI subtitles on live (TN.liveAi, app.js), one per video
-    // 6.7.5: start timing (perf.js): every stage of a live start, from the press to the picture
-    const PF = self.TNPerf || null;
-    const perfId = PF ? PF.begin('live', {title: name, from: 'iptv'}) : '';
-    let perfOpen = !!perfId;
-    const pmark = (stage, x) => { if (PF && perfOpen) PF.mark(stage, Object.assign({id: perfId}, x && typeof x === 'object' ? x : x == null ? {} : {x})); };
-    const pend = (how) => { if (PF && perfOpen) { perfOpen = false; const cur = PF.current(); if (cur && cur.id === perfId) PF.end(how); } };
-    pmark('open');
-    const dropAlt = () => { const a = alt; alt = null; if (a) { try { a.stop(); } catch (e) { /* gone */ } } };     // the MPEG-TS / DASH engine
-    const me = {stop() { pend('closed'); alive = false; if (msOff) { msOff(); msOff = null; } if (ai) { try { ai.stop(); } catch (e) {} ai = null; } clearTimeout(timer); clearInterval(tick); dropAlt(); try { if (hls) hls.destroy(); } catch (e) {} hls = null;
-      try { if (obs) obs.disconnect(); } catch (e) {} document.removeEventListener('keydown', keys, true);
-      try { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } catch (e) {} }};
-    playing = me;
-    // the app closes the sheet by emptying it: notice that and stop
-    obs = new MutationObserver(() => { if (!document.body.contains(box)) { if (playing === me) playing = null; me.stop(); } });
-    obs.observe($('sheet') || document.body, {childList: true, subtree: true});
-    const say = (x) => { st.textContent = x || ''; };
-
-    const H = await helper();
-    if (!alive) return;
-    const cands = candidates(c, !!H, httpOk());
-    pmark('link_ready', {n: cands.length});
-    // 6.7.5: the stream starts now; the guide line and the buttons are drawn while it loads (the start used to wait
-    // for the guide module and its file). A start that fails at once waits with its message until the buttons exist.
-    let built = false, failedEarly = false, nextBtn = null;
-    start(cands.length ? 0 : -1);
-    // the guide line, refreshed every minute; the buttons
-    const epg = await TN.provider('epg').catch(() => null);
-    // 11.13.0: the buttons wait for the guide 3 s at most (a slow guide file held them back); the line is drawn when it comes
-    let epgIn = false;
-    const epgWait = epg ? epg.ready().then(() => { epgIn = true; }, () => { epgIn = true; }) : null;
-    if (epgWait) await Promise.race([epgWait, new Promise((r) => setTimeout(r, 3000))]);
-    if (!alive) return;
-    const drawEpg = () => { if (epg) { $('iptv_epg').innerHTML = ''; $('iptv_epg').append(epg.bar(c)); } };
-    drawEpg();
-    if (epgWait && !epgIn) epgWait.then(() => { if (alive) drawEpg(); });
-    tick = setInterval(() => { if (!alive) return clearInterval(tick); if (!document.hidden) { if (epg) epg.ready(); drawEpg(); } }, 60000);      // (6.5.1: no redraw in a hidden tab; 11.8.0: ready() reads a newer guide file now and then)
-    const keep = [];                                       // 6.5.1: the buttons that stay in the row; the rest go behind "more"
-    if (id) { const fb = TN.favButton({kind: 'web_channel', id, label: name, extra: /^https:/.test(c.logo || '') ? c.logo : '', img: c.logo || ''}); acts.append(fb); keep.push(fb); }
-    let guideBtn = null;
-    if (epg) { guideBtn = TN.button('btn ghost', t('iptv_guide'), () => epg.sheet(c, name)); acts.append(guideBtn); }
-    if (zap) {
-      const go = (d) => { const n = zap.list.length, i = ((zap.index + d) % n + n) % n; open(zap.list[i], {list: zap.list, index: i}); };
-      const pb = TN.button('btn ghost', t('iptv_prev'), () => go(-1)), nb = TN.button('btn ghost', t('iptv_next'), () => go(1));
-      acts.append(pb, nb);
-      keep.push(pb, nb);
-      me.go = go;
-    } else if (guideBtn) keep.push(guideBtn);
-    nextBtn = TN.button('btn ghost', t('iptv_next_src'), () => { clearTimeout(timer); failed(true); });
-    if (cands.length > 1) acts.append(nextBtn);
-    // favourite + previous / next channel stay visible; the guide and "other source" open from the round "more" button
-    if (TN.tidyActs) TN.tidyActs(acts, (b) => keep.indexOf(b) >= 0);
-    function keys(e) {                                     // remote keys: channel up / down
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || e.ctrlKey || e.altKey || e.metaKey) return;
-      if (me.go && (e.key === 'PageUp' || e.key === 'ChannelUp' || e.keyCode === 427)) { e.preventDefault(); me.go(-1); return; }      // 427 / 428: Samsung
-      if (me.go && (e.key === 'PageDown' || e.key === 'ChannelDown' || e.keyCode === 428)) { e.preventDefault(); me.go(1); return; }
-      // 11.15 INPUT: a car's steering-wheel / a headset's next and previous = the next / previous channel
-      if (me.go && (e.key === 'MediaTrackNext' || e.key === 'MediaTrackPrevious')) { e.preventDefault(); me.go(e.key === 'MediaTrackNext' ? 1 : -1); return; }
-      // V10 INPUT: the film player's keys, by their place on the keyboard
-      if (!v || !v.isConnected || e.repeat) return;
-      if (e.code === 'KeyM') { e.preventDefault(); v.muted = !v.muted; }
-      // 23/12: the prefixed calls too - Safari / iPadOS before 16.4 and the Mac app on macOS 12 have only webkit*Fullscreen
-      // (F did nothing there), and an iPhone with a keyboard only the video's own webkitEnterFullscreen
-      else if (e.code === 'KeyF') {
-        e.preventDefault();
-        try {
-          const d = document, fe = d.fullscreenElement || d.webkitFullscreenElement;
-          if (fe) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-          else if (v.requestFullscreen || v.webkitRequestFullscreen) { const p = (v.requestFullscreen || v.webkitRequestFullscreen).call(v); if (p && p.catch) p.catch(() => {}); }
-          else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
-        } catch (er) { /* refused */ }
+    const P = await TN.provider('player'), PF = self.TNPerf || null, name = shown(c);
+    return P.open({title: name, live: true, from: 'iptv', chan: chan(c, ctx), perf: PF ? PF.begin('live', {title: name, from: 'iptv'}) : ''});
+  }
+  // the sources of one channel, played by x (the player: play / say / fail / alive) -> what the player tells back
+  function run(c, name, id, x) {
+    let cands = [], at = -1, tried = 0, H = null, refused = false;
+    const kinds = new Set();
+    helper().catch(() => null).then((h) => {
+      if (!x.alive()) return;
+      H = h;
+      cands = candidates(c, !!H, httpOk());
+      x.mark('link_ready', String(cands.length));
+      if (id && cands.length) { try { TN.noteHistory({key: 'ch:' + id, label: name, play: streamsOf(c)[0] || '', thumb: TN.httpsOnly(c.logo) || ''}); } catch (e) { /* the list is not the channel's problem */ } }
+      start(cands.length ? 0 : -1);
+    });
+    function start(i) {
+      if (!x.alive()) return;
+      if (i < 0 || i >= cands.length) return allFailed();
+      at = i; tried++;
+      const cd = cands[i];
+      x.say(cands.length > 1 ? t(cd.via === 'helper' ? 'iptv_try_helper' : 'iptv_try', i + 1, cands.length) : '');
+      if (cd.via === 'ticket' && !cd.url) {                  // Keshet: ask for the ticket, then play like any stream
+        makoGet(cd.mako).then((u) => {
+          if (!x.alive() || at !== i) return;
+          x.mark('ticket', u ? 'ok' : 'none');
+          if (!u) return failed({});
+          cd.url = u; tried--;
+          start(i);
+        });
+        return;
       }
-      else if (e.key === 'MediaPlay' || e.key === 'MediaPause') { e.preventDefault(); if (e.key === 'MediaPause') v.pause(); else { const p = v.play(); if (p && p.catch) p.catch(() => {}); } }
-      else if (e.code === 'KeyK' || e.key === 'MediaPlayPause' || (e.code === 'Space' && !(e.target && e.target.closest && e.target.closest('button,a,summary')))) { e.preventDefault(); if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); }
-    }
-    document.addEventListener('keydown', keys, true);
-    // 11.15 INPUT: the system's media controls (a car's screen and steering wheel through Android Auto / CarPlay, a lock
-    // screen, a headset, a keyboard's media keys in Chrome / Edge): the channel's name, play / pause, and next / previous =
-    // the next / previous channel; cleared when the sheet closes
-    try {
-      const ms = navigator.mediaSession;
-      if (ms) {
-        const set = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) { /* this browser has no such action */ } };
-        if (self.MediaMetadata) ms.metadata = new self.MediaMetadata({title: name, artist: c.group || '', album: 'BN Stream', artwork: /^https:/.test(c.logo || '') ? [{src: c.logo}] : []});
-        set('play', () => { const p = v && v.play(); if (p && p.catch) p.catch(() => {}); });
-        set('pause', () => { if (v) v.pause(); });
-        set('nexttrack', me.go ? () => me.go(1) : null);
-        set('previoustrack', me.go ? () => me.go(-1) : null);
-        const st = () => { try { if ('playbackState' in ms) ms.playbackState = v && !v.paused ? 'playing' : 'paused'; } catch (e) { /* none */ } };
-        const vid = v;
-        if (vid) { vid.addEventListener('play', st); vid.addEventListener('pause', st); }
-        msOff = () => {
-          if (vid) { vid.removeEventListener('play', st); vid.removeEventListener('pause', st); }
-          // a newer channel already took the session over (zapping): leave its handlers
-          if (playing && playing !== me) return;
-          try { ms.metadata = null; if ('playbackState' in ms) ms.playbackState = 'none'; } catch (e) { /* none */ }
-          for (const a of ['play', 'pause', 'nexttrack', 'previoustrack']) set(a, null);
-        };
+      if (cd.kind === 'yt') {                                // 11.4.x: a YouTube broadcast as plain HLS: no frame, no ads
+        if (cd.ads) return x.play({embed: {kind: 'youtube', id: 'live:' + cd.url, ads: true}});      // YouTube's own player only when the viewer chose it
+        (self.TNYtStream ? Promise.resolve() : TN.loadScript('ytstream.js')).then(() => self.TNYtStream.live(cd.url)).then((r) => {
+          if (!x.alive() || at !== i) return;
+          x.mark('yt_live', r.via);
+          cd.stream = r.url;
+          x.play({kind: 'hls', url: r.url});
+        }).catch((e) => {
+          if (!x.alive() || at !== i) return;
+          x.mark('yt_live', (e && e.code) || 'fail');
+          cd.noFree = true;
+          failed({});
+        });
+        return;
       }
-    } catch (e) { /* no media session */ }
-
-    // 6.7.5: everything plays inside the app. The other places a channel is shown at (the broadcaster's site, its
-    // YouTube page) are information lines with "copy the address", never a way out; the stream address can be copied.
-    function ways(url) {
-      more.innerHTML = '';
-      const copyBtn = (text, what) => TN.button('btn ghost', text, async (e) => {
-        try { await navigator.clipboard.writeText(what); e.target.textContent = t('iptv_copied'); }
-        catch (er) { window.prompt(text, what); }
-      });
-      const info = (text) => { const sp = document.createElement('span'); sp.className = 'hint'; sp.dir = 'auto'; sp.textContent = text; more.append(sp); };
-      const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www[.]/, ''); } catch (e) { return ''; } };
-      if (c.site && hostOf(c.site)) { info(t('iptv_site_info', hostOf(c.site))); more.append(copyBtn(t('iptv_copy_site'), c.site)); }
-      if (c.yt && !ytEmbed(c.yt)) info(t('iptv_yt_info', c.yt));
-      if (url && /^https?:/i.test(url)) more.append(copyBtn(t('iptv_copy'), url));
-      const kodi = document.createElement('a');
-      kodi.className = 'btn ghost'; kodi.href = '#/bn'; kodi.textContent = t('iptv_kodi');
-      more.append(kodi);
+      if (cd.kind === 'ts') return x.play({kind: 'ts', url: cd.url, attach: (v, y) => playTs(v, cd.url, () => y.fail({code: 2}), () => { cd.ts = true; })});
+      x.play({kind: cd.kind === 'file' ? '' : cd.kind, url: cd.url, hls: cd.help ? (Hls) => helperHls(Hls, H.url()) : null});
     }
-    function ok() {
-      if (!alive) return;
-      clearTimeout(timer);
+    // the player could not play the source, or it broke off. info = {played, hls, status, parse, code}
+    function failed(info, manual) {
+      if (!x.alive()) return;
       const cd = cands[at];
-      cd.played = Date.now();
-      if (cd.via === 'direct' && cd.kind !== 'yt') mark(cd.from, true);
-      say(cands.length > 1 ? t('iptv_playing', at + 1, cands.length) : '');
-    }
-    function failed(manual) {
-      if (!alive) return;
-      clearTimeout(timer);
-      const cd = cands[at];
-      if (cd && cd.via === 'ticket') { cd.url = ''; tickets.delete(cd.mako.link); }     // a ticket lives a few minutes: a new one on the next try
+      if (!cd) return start(-1);
+      if (cd.via === 'ticket') { cd.url = ''; tickets.delete(cd.mako.link); }     // a ticket lives a few minutes: a new one on the next try
       // a broadcast that was on the screen and broke off: the same source once more before the next one
-      if (cd && !manual && cd.played && (!cd.again || Date.now() - cd.again > 60000)) { cd.again = Date.now(); return start(at); }
-      // 'raw MPEG-TS, use Kodi' is said only of an address listed as one, or when TS data really came
-      if (cd && cd.kind !== 'yt') kinds.add(cd.kind === 'ts' && !cd.ts && !TSFILE.test(cd.url) ? 'hls' : cd.kind);
-      if (cd && cd.via === 'direct' && cd.kind !== 'yt' && !manual && !(cands[at + 1] && cands[at + 1].from === cd.from)) mark(cd.from, false);
+      if (!manual && (info.played || cd.played) && (!cd.again || Date.now() - cd.again > 60000)) { cd.again = Date.now(); tried--; return start(at); }
+      if (cd.kind === 'hls' && info.hls && !manual) {
+        if (cd.help && info.status === 403) refused = true;
+        if (info.parse && !cd.help) {                        // the answer is no playlist: perhaps the raw broadcast
+          const nx = cands[at + 1];
+          if (!(nx && nx.kind === 'ts' && nx.url === cd.url)) { cd.kind = 'ts'; return start(at); }
+        } else if (info.hls === 'network' && !info.status && !cd.help && H && canHelp(cd.url)) { cd.help = true; tried--; return start(at); }      // the page may not read it: through the helper, once
+      }
+      // 'raw MPEG-TS' is said only of an address listed as one, or when TS data really came
+      if (cd.kind !== 'yt') kinds.add(cd.kind === 'ts' && !cd.ts && !TSFILE.test(cd.url) ? 'hls' : cd.kind);
+      if (cd.via === 'direct' && cd.kind !== 'yt' && !manual && !(cands[at + 1] && cands[at + 1].from === cd.from)) mark(cd.from, false);
       start(at + 1 < cands.length ? at + 1 : manual ? 0 : -1);
     }
     function allFailed() {
-      if (!built) { failedEarly = true; return; }           // the buttons are not there yet: said right after they are
-      pmark('error', 'all_failed'); pend('error');
-      dropAlt();
-      try { if (hls) hls.destroy(); } catch (e) {}
-      hls = null;
-      box.hidden = true;
-      const why = [];
+      const why = [], yt = cands.find((q) => q.noFree && ytEmbed(q.url));
       if (c.drm) why.push(t('iptv_why_drm'));
       else if (c.proto) why.push(t('iptv_why_proto', c.proto));
       else if (c.kodi_only || !cands.length) why.push(t('iptv_why_idan'));
+      else if (yt && cands.length === 1) why.push(t('iptv_yt_noadfree'));
       else {
-        why.push(t('iptv_fail', name) + (tried > 1 ? ' ' + t('iptv_fail_n', tried) : ''));
         if (refused) why.push(t('iptv_why_refused'));
         const onlyHttp = (c.http || []).length && !streamsOf(c).length;
         if (onlyHttp && !httpOk()) why.push(t('iptv_why_http2'));
@@ -696,157 +614,24 @@
         else why.push(t('iptv_why_cors'));
         if (!H && !onlyHttp && !kinds.has('ts') && !kinds.has('dash')) why.push(t('iptv_why_helper'));
       }
-      st.className = 'msg iptv-status';
-      say(why.join(' '));
-      if (nextBtn) nextBtn.remove();
-      if (cands.length) acts.insertBefore(TN.button('btn', t('iptv_retry'), () => { makoFresh(); open(c, ctx); }), acts.moreActs || null);
-      for (const x of cands) if (x.via === 'ticket') x.url = '';               // a ticket lives a few minutes: a new one next time
-      ways((cands.find((x) => /^https?:/i.test(x.from)) || {}).from || '');
+      for (const q of cands) if (q.via === 'ticket') q.url = '';
+      makoFresh();
+      const buttons = [], url = (cands.find((q) => /^https?:/i.test(q.from)) || {}).from || '';
+      if (yt) buttons.push({label: t('iptv_yt_ads'), act: () => { yt.ads = true; start(cands.indexOf(yt)); }});
+      if (c.site && hostOf(c.site)) { why.push(t('iptv_site_info', hostOf(c.site))); buttons.push({label: t('iptv_copy_site'), act: () => copy(c.site), keep: true}); }
+      if (url) buttons.push({label: t('iptv_copy'), act: () => copy(url), keep: true});
+      x.fail({text: cands.length ? t('iptv_fail', name) + (tried > 1 ? ' ' + t('iptv_fail_n', tried) : '') : name, sub: why.join(' '), buttons, retry: !!cands.length});
     }
-    function freshVideo() {
-      dropAlt();
-      try { if (hls) hls.destroy(); } catch (e) {}
-      hls = null;
-      box.innerHTML = '<video id="iptv_v" controls autoplay playsinline></video>';
-      v = box.firstChild;
-      // a new stream = a new engine run: the old one stops at once (no leftover cues); the channel's own subtitle track wins
-      if (ai) { try { ai.stop(); } catch (e) {} ai = null; }
-      if (TN.liveAi) { try { const mv = v; ai = TN.liveAi({video: mv, hls: () => (v === mv ? hls : null), acts, name, titleId: 'live:' + (id || name), src: cands[at] ? cands[at].url : ''}); } catch (e) { ai = null; } }
-    }
-    function start(i) {
-      if (!alive) return;
-      if (i < 0 || i >= cands.length) return allFailed();
-      if (at >= 0 && i !== at) pmark('switch', {x: i});
-      at = i; tried++;
-      const cd = cands[i];
-      box.hidden = false;
-      st.className = 'hint iptv-status';
-      say(t(cd.via === 'helper' ? 'iptv_try_helper' : 'iptv_try', i + 1, cands.length));
-      ways(/^https?:/i.test(cd.from) ? cd.from : '');
-      if (cd.via === 'ticket' && !cd.url) {                // Keshet: ask for the ticket, then play like any stream
-        box.hidden = false;
-        makoGet(cd.mako).then((u) => {
-          if (!alive || at !== i) return;
-          pmark('ticket', u ? 'ok' : 'none');
-          if (!u) return failed();
-          cd.url = u;
-          tried--;
-          start(i);
-        });
-        return;
-      }
-      if (cd.kind === 'yt' && !cd.ads) {                 // 11.4.x: YouTube live as plain HLS in our player (no iframe, no ads)
-        box.hidden = false;
-        const ref = cd.url;
-        const withAds = () => {                           // the iframe only as the viewer's explicit choice
-          if (!ytEmbed(ref)) return failed();
-          box.innerHTML = '';
-          const b = TN.button('btn', t('iptv_yt_ads'), () => { cd.ads = true; tried--; start(i); });
-          box.append(b);
-          say(t('iptv_yt_noadfree'));
-        };
-        if (cd.ask) return withAds();
-        (self.TNYtStream ? Promise.resolve() : TN.loadScript('ytstream.js')).then(() => self.TNYtStream.live(ref)).then((r) => {
-          if (!alive || at !== i) return;
-          pmark('yt_live', r.via);
-          cands.splice(i + 1, 0, {kind: 'yt', url: ref, via: 'direct', from: cd.from, ask: true});   // when it breaks: the 'with ads' button, never the iframe by itself
-          cd.kind = 'hls'; cd.url = r.url; cd.live = true; cd.via = 'direct';
-          tried--;
-          start(i);
-        }).catch((e) => {
-          if (!alive || at !== i) return;
-          pmark('yt_live', (e && e.code) || 'fail');
-          withAds();
-        });
-        return;
-      }
-      if (cd.kind === 'yt') {
-        const src = ytEmbed(cd.url);
-        if (!src) return failed();
-        dropAlt();
-        try { if (hls) hls.destroy(); } catch (e) {}
-        hls = null;
-        if (ai) { try { ai.stop(); } catch (e) {} ai = null; }    // embedded YouTube live: its sound/captions are not reachable here
-        box.innerHTML = `<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="${esc(name)}"></iframe>`;
-        v = null;
-        say(t('iptv_why_yt'));
-        pmark('engine_pick', {x: 'yt', host: 'www.youtube-nocookie.com'}); pmark('src_set');
-        const fr = box.firstChild;
-        if (fr && fr.addEventListener) fr.addEventListener('load', () => { pmark('metadata'); pend('playing'); }, {once: true});
-        return;
-      }
-      // 6.5.1: hls.js is fetched when it is first needed (it no longer loads with the page): once per sheet, then this
-      // source starts again; when the load failed the start goes on as before without the library
-      if (!self.Hls && !hlsAsked && cd.kind === 'hls' && TN.ensureHls) {
-        // the browser's own HLS goes first only where there is no MediaSource (iPhone): Chrome claims it too, and fails
-        if (self.MediaSource || self.ManagedMediaSource || !document.createElement('video').canPlayType('application/vnd.apple.mpegurl')) {
-          hlsAsked = true;
-          TN.ensureHls().then(() => { pmark('module', 'loaded'); if (!alive || at !== i) return; tried--; start(i); });
-          return;
-        }
-      }
-      pmark('module', 'ready');
-      const Hls = self.Hls;
-      freshVideo();
-      const mine = v;
-      const shown1 = () => { if (v !== mine) return; pmark('first_frame'); pmark('playing'); pend('playing'); };
-      mine.addEventListener('loadedmetadata', () => { if (v === mine) pmark('metadata'); }, {once: true});
-      if (mine.requestVideoFrameCallback) { try { mine.requestVideoFrameCallback(shown1); } catch (e) { /* timing only */ } }
-      else mine.addEventListener('timeupdate', () => { if (mine.currentTime > 0) shown1(); });
-      mine.addEventListener('playing', () => { if (v === mine) ok(); }, {once: true});
-      mine.addEventListener('loadeddata', () => { if (v === mine) ok(); }, {once: true});
-      mine.addEventListener('error', () => { if (v === mine && !hls && !alt) failed(); });
-      clearTimeout(timer);
-      timer = setTimeout(() => { if (v === mine && mine.readyState < 2) failed(); }, 20000);
-      const own = !!mine.canPlayType('application/vnd.apple.mpegurl');
-      const native = () => { try { if (hls) hls.destroy(); } catch (e) {} hls = null; if (!alive || v !== mine) return; pmark('engine_pick', {x: 'video_hls', host: cd.url}); mine.src = cd.url; const q = mine.play && mine.play(); if (q && q.catch) q.catch(() => {}); };
-      if (cd.kind === 'ts' || cd.kind === 'dash') {
-        pmark('engine_pick', {x: cd.kind, host: cd.url});
-        (cd.kind === 'ts' ? playTs : playDash)(mine, cd.url, () => { if (v === mine) failed(); }, () => { cd.ts = true; }).then((h) => {
-          if (!h) { if (v === mine) failed(); return; }
-          if (!alive || v !== mine) { try { h.stop(); } catch (e) { /* gone */ } return; }
-          alt = h;
-        });
-      } else if (cd.kind === 'hls' && Hls && Hls.isSupported()) {
-        const run = (useHelper) => {
-          try { if (hls) hls.destroy(); } catch (e) {}
-          hls = new Hls(TN.hlsCfg(Object.assign({}, TN.liveAiCfg ? TN.liveAiCfg() : {}, useHelper ? helperHls(Hls, H.url()) : {})));      // 5.1: tuned for weak connections (app.js)
-          TN.hlsWatch(hls);
-          hls.on(Hls.Events.ERROR, (ev, d) => {
-            if (!d || !d.fatal || v !== mine) return;
-            const code = d.response && d.response.code;
-            if (useHelper && code === 403) refused = true;
-            if (cd.played) return failed();
-            if (/manifestParsing/i.test(d.details || '') && !useHelper) {        // the answer is no playlist: perhaps the raw broadcast
-              const nx = cands[i + 1];
-              if (nx && nx.kind === 'ts' && nx.url === cd.url) return failed();      // it is the next one anyway
-              cd.kind = 'ts';
-              return start(i);
-            }
-            // a stream the browser may not read (no CORS) looks like a network error with no answer: the helper once,
-            // then the browser's own HLS where it has one (it needs no CORS)
-            if (d.type === Hls.ErrorTypes.NETWORK_ERROR && (!code || useHelper)) {
-              if (!useHelper && H && canHelp(cd.url)) { say(t('iptv_try_helper', i + 1, cands.length)); return run(true); }
-              if (own) { say(t('iptv_try', i + 1, cands.length)); return native(); }
-            }
-            failed();
-          });
-          if (Hls.Events.MANIFEST_PARSED) hls.on(Hls.Events.MANIFEST_PARSED, () => { if (v === mine) pmark('manifest'); });
-          hls.loadSource(cd.url);
-          hls.attachMedia(mine);
-        };
-        pmark('engine_pick', {x: 'hls', host: cd.url});
-        run(false);
-      } else { pmark('engine_pick', {x: cd.kind === 'file' ? 'video' : 'video_hls', host: cd.url}); mine.src = cd.url; }
-      pmark('src_set');
-      const pl = mine.play && mine.play();
-      if (pl && pl.catch) pl.catch(() => {});
-    }
-    if (id && cands.length) {
-      try { TN.noteHistory({key: 'ch:' + id, label: name, play: streamsOf(c)[0] || '', thumb: TN.httpsOnly(c.logo) || ''}); } catch (e) {}
-    }
-    built = true;
-    if (failedEarly) allFailed();
+    return {
+      failed: (info) => failed(info || {}),
+      started() {
+        const cd = cands[at];
+        if (!cd) return;
+        cd.played = Date.now();
+        if (cd.via === 'direct' && cd.kind !== 'yt') mark(cd.from, true);
+      },
+      other(ask) { if (ask) return cands.length > 1; failed({}, true); return true; },
+    };
   }
 
   function badge(c, dead) {
@@ -881,8 +666,7 @@
     if (document.getElementById('iptv-style')) return;
     const s = document.createElement('style');
     s.id = 'iptv-style';
-    s.textContent = '.iptv-player iframe{width:100%;aspect-ratio:16/9;border:0;display:block;background:#000}.iptv-status{min-height:1.4em}' +
-      '.iptv-more{margin-top:8px}.iptv-more .btn{font-size:.9em}.iptv-src form{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}' +
+    s.textContent = '.iptv-src form{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}' +
       '.iptv-src input[type=text],.iptv-src input[type=url],.iptv-src input[type=password]{flex:1 1 220px;min-width:0}.iptv-src .hrow{display:flex;gap:10px;align-items:center;justify-content:space-between}' +
       '.iptv-src .hrow span{overflow-wrap:anywhere;text-align:start}.iptv-src label.btn{cursor:pointer}';
     document.head.append(s);
@@ -1274,7 +1058,7 @@
       }
       return out;
     },
-    open, load, favChannels, close: stopPlaying, fetchText, keepBig,
+    open, load, favChannels, fetchText, keepBig,
     // one address (My sources, a favourite) in this player, with its engines for MPEG-TS / DASH / http
     openUrl(name, url, logo) { const c = merge([{name: name || url, url: String(url || ''), logo: logo || '', group: '', attrs: {}}], '', false).items[0]; return c ? open(c) : null; },
     // by the build's channel key ('kan11') - for favourites / history / the home row of another module

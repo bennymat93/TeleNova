@@ -2433,7 +2433,8 @@
       });
   }
   // the best playable file of an archive.org item: mp4 > webm > ogv, then the biggest; derived h.264 copies first
-  const IA_EXT = {mp4: 3, m4v: 3, webm: 2, ogv: 1};
+  // (V12: the player opens every container, and an item of sound alone plays too)
+  const IA_EXT = {mp4: 6, m4v: 6, webm: 5, mkv: 4, avi: 4, mov: 4, mpg: 4, mpeg: 4, ogv: 3, mp3: 2, m4a: 2, ogg: 1, flac: 1};
   function iaBest(files) {
     let best = null, bs = -1;
     for (const f of files || []) {
@@ -4640,6 +4641,6 @@
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
     ready: readyOf, readyTitle, prepare,
-    open: pick, openNext, pick, find, play, playMagnet, arrange, iaBest, register, addons, setAddons, nextEpisode, nextOfFile, resumeOf, dropResume, complete, settingsPanel,
+    open: pick, openNext, pick, find, play, playMagnet, arrange, iaBest, iaFile, register, addons, setAddons, nextEpisode, nextOfFile, resumeOf, dropResume, complete, settingsPanel,
     servicesPanel: settingsPanel, testRow, probeUrl, addonRows, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

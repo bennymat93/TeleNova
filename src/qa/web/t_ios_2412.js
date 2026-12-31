@@ -89,36 +89,18 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms));
   f = p.posted.filter((o) => o.op === 'fill');
   ok(f.length === 2 && f[1].on === false, 'iOS: the player left full screen / closed -> op fill off');
 
-  // game pads: the app's player owns them while it is up
-  ok(p.nav.getGamepads().length === 1, 'iOS: the page reads the pads normally');
+  // V12: one player. The app's picture lies under the page; pads, keys and subtitles are the page player's all the time
   const r = await TNN.player.open({url: 'https://example.com/a.mkv'});
   ok(r && r.id === 9, 'iOS: player opened');
-  ok(p.nav.getGamepads().length === 0, 'iOS: no pads for the page while the app player is up (one press, one action)');
-  // cue mirror with the viewer's style and place
-  p.win.TNSubs = {cueCss: () => ({size: '130%', color: '#ffeb3b', bg: 'rgba(0,0,0,.9)'})};
+  ok(p.nav.getGamepads().length === 1, 'iOS: the page keeps the pads while the app plays under it');
   p.cueEl.innerHTML = '<span>שלום</span>';
   p.intervals.forEach((fn) => { try { fn(); } catch (e) { /* other timers */ } });
-  const cue = p.posted.filter((o) => o.op === 'npCues').pop();
-  ok(cue && cue.text === 'שלום', 'iOS: cue text mirrored');
-  ok(cue && cue.style && cue.style.size === '130%' && cue.style.color === '#ffeb3b' && cue.style.bg === 'rgba(0,0,0,.9)', 'iOS: cue carries the viewer style');
-  ok(cue && cue.style && Math.abs(cue.style.pos - 0.12) < 1e-9, 'iOS: cue carries the place (bottom share of the player)');
-  const k = p.posted.filter((o) => o.op === 'npCues').length;
-  p.intervals.forEach((fn) => { try { fn(); } catch (e) { /* other timers */ } });
-  ok(p.posted.filter((o) => o.op === 'npCues').length === k, 'iOS: no repeat while text and style stay');
-  p.win.TNSubs = {cueCss: () => ({size: '80%', color: '#fff', bg: 'transparent'})};
-  p.intervals.forEach((fn) => { try { fn(); } catch (e) { /* other timers */ } });
-  ok(p.posted.filter((o) => o.op === 'npCues').length === k + 1, 'iOS: a style change is sent');
+  ok(!p.posted.some((o) => o.op === 'npCues'), 'iOS: subtitles are drawn by the page, not sent to the app');
   await TNN.player.cmd(9, 'close');
-  ok(p.nav.getGamepads().length === 1, 'iOS: pads back to the page after the close');
-
-  // ---- Mac bridge: the style too (its player is a view over the page; no fill / voice there)
   const m = page('mac-app/Resources/bridge.js');
   await m.win.TeleNovaNative.player.open({url: 'https://example.com/a.mkv'});
-  m.win.TNSubs = {cueCss: () => ({size: '160%', color: '#7ff', bg: 'rgba(0,0,0,.55)'})};
-  m.cueEl.innerHTML = 'hi';
   m.intervals.forEach((fn) => { try { fn(); } catch (e) { /* other timers */ } });
-  const mc = m.posted.filter((o) => o.op === 'npCues').pop();
-  ok(mc && mc.style && mc.style.size === '160%' && mc.style.color === '#7ff', 'Mac: cue carries the viewer style');
+  ok(!m.posted.some((o) => o.op === 'npCues') && typeof m.win.TeleNovaNative.fill === 'function', 'Mac: the same, and the page can fill the screen');
 
   // the page's styles are forms the Swift parser reads (PlayerPolicy.color / scale)
   const subs = read('web/subs.js');
@@ -128,13 +110,11 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------------------------------------------------------------- 2. web/player.js: the iPhone app fills the screen
   const pj = read('web/player.js');
-  ok(/const appFill = \(\) => \{ try \{ const n = G\.TeleNovaNative; return isIphone && !!n && n\.platform === 'ios' && typeof n\.fill === 'function'; \}/.test(pj), 'player.js appFill: iPhone + iOS app with fill only');
-  ok(/else if \(engineOn\(\) \|\| appFill\(\)\) \{ root\.classList\.add\('pl-fill'\); onFs\(\); \}/.test(pj), 'player.js: the iPhone app takes pl-fill instead of webkitEnterFullscreen');
-  const fs1 = pj.indexOf('function fullscreen()'), fs2 = pj.indexOf('else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen()', fs1);
-  ok(fs1 > 0 && fs2 > pj.indexOf('appFill()) {', fs1), 'player.js: the system player stays the last resort (browser iPhone)');
+  ok(/const natFill = \(\) => \{[^\n]*n\.platform === 'ios' \|\| n\.platform === 'mac'/.test(pj) && /if \(natFill\(\)\) \{ setFill\(true\); return; \}/.test(pj), 'player.js: the iPhone, iPad and Mac apps fill the screen themselves (natFill)');
+  ok(!/webkitEnterFullscreen/.test(pj), 'V12: never the system player of an iPhone');
 
   // ---------------------------------------------------------------- 3. Swift / project sources
-  const NP = read('ios-app/Sources/NativePlayer.swift'), MNP = read('mac-app/Sources/NativePlayer.swift');
+  const NP = read('ios-app/Sources/NativePlayer.swift');   // V12: one source for the three devices
   const POL = read('ios-app/Sources/PlayerPolicy.swift'), WVC = read('ios-app/Sources/WebViewController.swift');
   const MWC = read('mac-app/Sources/MacWebController.swift'), VS = read('ios-app/Sources/VoiceSearch.swift');
   const PY = read('ios-app/project.yml'), MPY = read('mac-app/project.yml');
@@ -142,7 +122,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(/forced\|כפוי\|форсир/.test(POL), 'PlayerPolicy.isForced uses the words of player.js embForced');
   ok(/- path: Tests\/PlayerPolicyTests\.swift\s*\n\s*- path: Sources\/PlayerPolicy\.swift/.test(PY), 'iOS test target builds PlayerPolicy + its tests');
   ok(/- path: \.\.\/ios-app\/Sources\/PlayerPolicy\.swift/.test(MPY), 'Mac target builds the shared PlayerPolicy.swift');
-  for (const [name, src] of [['iOS', NP], ['Mac', MNP]]) {
+  for (const [name, src] of [['iPhone / iPad / Mac', NP]]) {
     ok(/PlayerPolicy\.entry\(id: num\.intValue, type: type, name: name, infoLang:/.test(src), name + ': track list with the container language / description (VLCMediaTracksInformation)');
     ok(/VLCMediaTracksInformationLanguage/.test(src) && /VLCMediaTracksInformationDescription/.test(src), name + ': reads the track information');
     ok(/PlayerPolicy\.autoSubOff\(current: Int\(player\.currentVideoSubTitleIndex\), chosen: subChosen\) \{ player\.currentVideoSubTitleIndex = -1 \}/.test(src), name + ': libVLC\'s own subtitle pick off (one renderer)');
@@ -150,21 +130,16 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(/"buf": waits, "kbps": PlayerPolicy\.kbps\(stats\.demuxBitrate\), "net": PlayerPolicy\.kbps\(stats\.inputBitrate\)/.test(src), name + ': time ticks carry buf / kbps / net');
     ok(/"engine": "vlc",\s*\n\s*"plan": PlayerPolicy\.plan/.test(src), name + ': ready carries engine + plan (fault log stall line)');
     ok(/if !trouble\("ended"\) \{ send\("ended", \[:\]\) \}/.test(src) && /if !trouble\("error"\)/.test(src) && /if trouble\("stall"\) \{ return \}/.test(src), name + ': error / early end / 30 s stall go through the reopen rule');
-    ok(/media = NativePlayer(Controller|View)\.makeMedia\(url, baseOptions, at: at, live: live, retry: retries\)/.test(src), name + ': reopen = the same link at the last good second');
+    ok(/media = NativePlayerView\.makeMedia\(url, baseOptions, at: at, live: live, retry: retries\)/.test(src), name + ': reopen = the same link at the last good second');
     ok(/":http-reconnect"/.test(src), name + ': libVLC http reconnect on');
     ok(/listed = player\.numberOfAudioTracks > 0 \|\| player\.hasVideoOut/.test(src), name + ': first ready waits for the stream list (the page\'s built-in subtitle decision)');
-    ok(/showCues\(_ text: String, style: \[String: Any\] = \[:\]\)/.test(src), name + ': cue line takes the page style');
   }
-  ok(/modalPresentationStyle = \.overFullScreen/.test(NP) && /modalPresentationCapturesStatusBarAppearance = true/.test(NP), 'iOS player over the page (the page is not throttled), its status bar rule kept');
-  ok(!/modalPresentationStyle = \.fullScreen/.test(NP), 'iOS player no longer takes the page out of the window');
-  ok(/GCController\.controllers\(\)/.test(NP) && /detachPads\(\)/.test(NP) && /\.GCControllerDidConnect/.test(NP), 'iOS player: game controllers attached and detached');
-  ok(/isPointerInteractionEnabled = true/.test(NP) && /UIHoverGestureRecognizer/.test(NP), 'iOS player: iPad pointer');
+  ok(!/UIViewController|showCues|GCController/.test(NP) && /class NativePlayerView/.test(NP), 'V12: the app player is only a picture: no controls, subtitles or pads of its own');
   ok(/case "fill": setPageFill\(/.test(WVC) && /case "voice":/.test(WVC) && /VoiceSearch\.shared\.listen\(/.test(WVC), 'iOS controller: fill + voice ops');
   ok(/prefersStatusBarHidden: Bool \{[^}]*pageFill/.test(WVC) && /barHeight: CGFloat = pageFill \? 0/.test(WVC), 'iOS controller: the page gets the whole screen in fill');
-  ok(/\|\| pageFill \|\| nplayer != nil/.test(WVC) && /nplayer\?\.setNeedsUpdateOfSupportedInterfaceOrientations\(\)/.test(WVC) && /p\.orientations = /.test(WVC), 'iOS controller: the landscape rule covers fill and the app player');
+  ok(/\|\| pageFill/.test(WVC), 'iOS controller: the landscape rule covers fill and the app player');
   ok(/"ev"\] as\? String\) == "ready", let w = /.test(WVC), 'iOS controller: the film size from ready decides the orientation');
   ok(/setPageFill\(false\)/.test(WVC.slice(WVC.indexOf('didCommit navigation'))), 'iOS controller: a new document ends fill');
-  ok(/nplayer\?\.showCues\(\(body\["text"\] as\? String\) \?\? "", style:/.test(WVC) && /nplayer\?\.showCues\(\(body\["text"\] as\? String\) \?\? "", style:/.test(MWC), 'both controllers pass the cue style');
   ok(/format\.sampleRate > 0, format\.channelCount > 0/.test(VS), 'voice: no tap without a microphone (simulator)');
   ok(/SFSpeechRecognizer\.requestAuthorization/.test(VS) && /requestRecordPermission/.test(VS), 'voice: asks both permissions');
   ok(/setCategory\(s\.category, mode: s\.mode/.test(VS), 'voice: the sound session goes back as it was');

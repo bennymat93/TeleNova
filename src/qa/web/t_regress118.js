@@ -50,7 +50,7 @@ const SE = src('subengine.js'), SUBS = src('subs.js'), SRT = src('srt.js'), AI =
 
 // ---- 3. the Mark button left of Links in the player (the bottom row is LTR)
 {
-  ok(/ze\.append\(markB, otherB, nextB, fullB\);/.test(PL), 'Mark is placed right before Links (otherB)');
+  ok(/ze\.append\(markB, otherB, guideB, chansB, nextB, fullB\);/.test(PL), 'Mark is placed right before Links (otherB)');
   ok(/bottom\.dir = 'ltr';/.test(PL), 'the bottom bar is LTR, so "before" is "left of"');
   ok(/const otherB = btn\('pl-other', 'list', t\('pl_other'\)/.test(PL), 'otherB is the Links button');
   ok(/markB\.hidden = !s\.key \|\| s\.live;/.test(PL) && /TN\.load\('marks'\)\.then\(markShow/.test(PL), 'Mark shows for a video with a place once marks.js is there');

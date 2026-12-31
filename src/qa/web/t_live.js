@@ -93,6 +93,18 @@ const ctx = vm.createContext({TN, console, URLSearchParams, setTimeout, clearTim
   fetch: fetchMock, document: dom.document, AbortController, Audio: FakeAudio, TextDecoder, Uint8Array,
   MutationObserver: class { observe() {} disconnect() {} }, navigator: {clipboard: {writeText: async () => {}}}, window: {prompt() {}, open() {}}});
 ctx.self = ctx;
+// V12: a channel plays in the one built-in player (player.js, o.chan; its own test: t_channel_1200.js). A stand-in player here:
+// it asks the channel for its sources one by one, refuses each of them, and keeps what the channel says in the end
+const played = [];
+provs.player = {open(o) {
+  const rec = {o, kinds: [], fail: null, on: true};
+  played.push(rec);
+  let run = null;
+  run = o.chan.start({alive: () => rec.on, say() {}, mark: (a, b) => ctx.TNPerf.mark(a, {x: b}), fail: (f) => { rec.fail = f; },
+    play: (s) => { rec.kinds.push(s.embed ? 'embed' : s.attach ? 'ts' : s.kind || 'file'); rec.last = s; if (!rec.hold) setTimeout(() => run.failed({}), 0); }});
+  rec.run = run;
+  return rec;
+}};
 ctx.TNM3u = require(path.join(WEB, 'm3ulib.js'));
 // 6.7.5: the real start-timing module (perf.js) with its own store: a channel sheet must leave a 'live' record
 const perfKept = [];
@@ -300,24 +312,33 @@ for (const f of ['epg', 'iptv', 'radio']) vm.runInContext(fs.readFileSync(path.j
   helperUrl = '';
   const text = dom.texts.join('\n');
   ok(/כאן 11/.test(text) && /LIVE/.test(text), 'channel cards drawn');
-  ok(/iptv_fail|iptv_why_idan|iptv_try/.test(text), 'the channel sheet shows its state');
+  ok(played.length > 3 && played.every((r) => r.o.live === true && r.o.chan && r.o.title), 'every channel card opens the built-in player: ' + played.length);
+  await new Promise((r) => setTimeout(r, 300));
+  const over = played.filter((r) => r.fail);
+  ok(over.length > 3 && over.every((r) => /iptv_fail/.test(r.fail.text) && /iptv_why|iptv_yt_noadfree|iptv_site_info/.test(r.fail.sub)), 'no source played: the channel says which channel and why');
+  const kan = over.find((r) => r.o.chan.fav && r.o.chan.fav.id === 'il:kan11' && r.kinds.length > 1);
+  ok(kan && kan.kinds.length >= 2 && kan.kinds[0] === 'hls' && kan.fail.retry === true, 'Kan 11: every source was tried in order: ' + (kan && kan.kinds));
+  {
+    const c0 = kan.o.chan, l = c0.list();
+    ok(l.items.length > 1 && l.items[l.index].name === c0.title && l.pick(l.index).title === c0.title, 'the channel list of the player, this channel marked');
+    ok(c0.step(1).title === l.items[(l.index + 1) % l.items.length].name && c0.step(1).step(-1).title === c0.title, 'next and previous channel');
+    ok(c0.fav.kind === 'web_channel' && c0.fav.id === 'il:kan11' && c0.day().length > 0 && c0.epg() !== undefined, 'favourite and guide of the channel');
+  }
   ok(/epg_channel/.test(text), 'the guide grid drawn');
   ok(/Own One/.test(text), 'the viewer\'s own playlist drawn');
   ok(history.some((h) => /^ch:/.test(h.key)), 'opening a channel notes it in the history');
-  ok(histHandlers.some((h) => h({key: 'ch:il:kan11', label: 'Kan 11'}) === true) && !histHandlers.some((h) => h({key: 'movie:1'}) === true), 'a channel history row opens the channel sheet');
+  ok(histHandlers.some((h) => h({key: 'ch:il:kan11', label: 'Kan 11'}) === true) && !histHandlers.some((h) => h({key: 'movie:1'}) === true), 'a channel history row opens the channel');
   ok(await I.openKey('kan11') === true && await I.openKey('nosuch') === false, 'openKey for other modules');
-  // 6.7.5: start timing - a channel sheet marks its stages; a second sheet closes the first record
+  // 6.7.5: start timing of a channel
   {
+    await new Promise((r) => setTimeout(r, 20));
     const cur = ctx.TNPerf.current();
-    ok(cur && cur.kind === 'live' && cur.from === 'iptv' && !!cur.title, 'a channel sheet starts a live timing record');
-    const stages = cur ? cur.st.map((x) => x.s) : [];
-    ok(['click', 'open', 'link_ready'].every((x) => stages.includes(x)), 'the live record has click, open and link_ready: ' + stages.join(','));
-    ok(stages.includes('engine_pick') || stages.includes('module') || stages.includes('ticket'), 'the start itself is marked before the guide is drawn: ' + stages.join(','));
-    I.close();
-    ok(ctx.TNPerf.current() === null && perfKept.length > 0 && perfKept[perfKept.length - 1].out === 'closed', 'closing the sheet before the picture ends the record as closed');
+    ok(cur && cur.kind === 'live' && cur.from === 'iptv' && !!cur.title, 'a channel starts a live timing record');
+    ok(cur && cur.st.some((x) => x.s === 'link_ready'), 'the live record says when its sources were known');
+    ctx.TNPerf.end('closed');
     ok(!/:[/][/]/.test(JSON.stringify(perfKept)), 'no address in the kept timing records');
   }
-  // 6.7.5 (R3): the channel sheet has no way out of the app - no new window, no other player
+  // 6.7.5 (R3): a channel has no way out of the app - no new window, no other player
   {
     const src = fs.readFileSync(path.join(WEB, 'iptv.js'), 'utf8');
     ok(!/_blank|window[.]open|vlc:[/][/]/.test(src), 'iptv.js: nothing opens outside the app');
@@ -335,74 +356,6 @@ for (const f of ['epg', 'iptv', 'radio']) vm.runInContext(fs.readFileSync(path.j
   await draw('radio', 'IL');
   ok(/radio_fail/.test(dom.texts.join('\n')) && /radio_retry/.test(dom.texts.join('\n')), 'radio servers down: a clear message with "try again"');
   radioDown = 0;
-  liveAiChecks();
   console.log(`${n} checks, ${bad} failures`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('CRASH', e); process.exit(1); });
-
-// ---- V7.0 live AI (app.js liveAi): time-shift, Back to live, channel change resets, own subtitle track, strings
-// The block is cut out of app.js and run against a MOCK engine (no network, no keys).
-function liveAiChecks() {
-  const src = fs.readFileSync(path.join(WEB, 'app.js'), 'utf8');
-  const a = src.indexOf('const LIVE_AI_TX'), b = src.indexOf('// A live channel in the sheet.');
-  ok(a > 0 && b > a, 'app.js has the live AI block');
-  if (!(a > 0 && b > a)) return;
-  const tables = [], intervals = [];
-  const calls = [];
-  const handlers = {};
-  const engine = {on: true, start: (c) => calls.push(['start', c]), stop: () => calls.push(['stop']), enabled() { return this.on; },
-    on(evt, fn) { (handlers[evt] = handlers[evt] || []).push(fn); return () => { handlers[evt] = handlers[evt].filter((f) => f !== fn); }; }};
-  // `on` is both a flag and a method in the real API only as `enabled`; keep the flag separate
-  let aiOn = true; engine.enabled = () => aiOn;
-  const mkBtn = () => ({hidden: false, textContent: '', title: '', attrs: {}, cls: new Set(), removed: false, onclick: null,
-    setAttribute(k, v) { this.attrs[k] = v; }, remove() { this.removed = true; }, classList: {toggle() {}}});
-  const box = {kids: [], append(...x) { this.kids.push(...x); }};
-  const sb = {cfg: {lang: 'he'}, I18N: {add: (t) => tables.push(t)}, N: (k) => k, Math, Number, String,
-    button: (cls, text, fn) => { const x = mkBtn(); x.className = cls; x.textContent = text; x.onclick = fn; return x; },
-    window: {TNSubEngine: engine}, setInterval: (f) => { intervals.push(f); return intervals.length; }, clearInterval() {}};
-  vm.createContext(sb);
-  vm.runInContext(src.slice(a, b) + '\nthis.liveAi = liveAi; this.liveAiCfg = liveAiCfg; this.liveLeadS = liveLeadS;', sb);
-  const T = tables[0] || {};
-  eq(['he', 'en', 'ru'].map((l) => Object.keys(T[l] || {}).sort().join()), Array(3).fill(Object.keys(T.he || {}).sort().join()), 'live AI strings in he/en/ru');
-  const mkVideo = (end) => { const ls = {}; return {readyState: 1, currentTime: end, seekable: {length: 1, end: () => end}, textTracks: [],
-    addEventListener(e, f) { ls[e] = f; }, removeEventListener(e) { delete ls[e]; }, ls}; };
-  // 1: AI on, hls.js with its own subtitle track -> engine starts kind 'live' from the track, picture moved 10 s back
-  const v = mkVideo(100), h = {subtitleTracks: [{lang: 'he'}, {lang: 'en'}], subtitleTrack: -1, config: {}};
-  const hd = sb.liveAi({video: v, hls: () => h, acts: box, name: 'Kan', titleId: 'live:kan'});
-  const st = calls.find((c) => c[0] === 'start');
-  ok(st && st[1].kind === 'live' && st[1].lang.dst === 'he' && st[1].hls === h, 'engine started with kind live');
-  ok(st && st[1].track && st[1].track.kind === 'hls' && st[1].track.index === 1 && h.subtitleTrack === 1, "channel's own (foreign) subtitle track preferred");
-  ok(v.currentTime === 90 && h.config.liveSyncDuration === 10, 'time-shift: 10 s behind the live edge by default: ' + v.currentTime);
-  ok(box.kids.length === 2 && box.kids[1].hidden === false && box.kids[1].textContent === 'ai_live_back', 'AI button and "Back to live" shown');
-  // 2: the engine reports a slower production -> the delay adapts (clamped)
-  (handlers.progress || []).forEach((f) => f({targetLeadMs: 14000}));
-  ok(v.currentTime === 86 && hd.delayS() === 14, 'delay follows the engine target lead: ' + v.currentTime);
-  (handlers.progress || []).forEach((f) => f({targetLeadMs: 90000}));
-  ok(hd.delayS() === 20, 'delay clamped to 20 s');
-  eq([sb.liveLeadS({latencyMs: 5000}), sb.liveLeadS({}), sb.liveLeadS({targetLeadMs: 1000})], [9, 0, 6], 'lead from latency, none, min clamp');
-  // 3: Back to live
-  box.kids[1].onclick();
-  ok(v.currentTime === 99 && hd.delayS() === 0 && h.config.liveSyncDuration === 3 && box.kids[1].textContent === 'ai_live_delay', 'Back to live drops the delay');
-  intervals.forEach((f) => f());
-  ok(v.currentTime === 99, 'no shift while at the live edge');
-  // 4: source change resets (stop at once, start again), channel change stops the old one and removes its buttons
-  calls.length = 0;
-  hd.reset();
-  eq(calls.map((c) => c[0]), ['stop', 'start'], 'reset: engine stopped then started');
-  calls.length = 0;
-  const box2 = {kids: [], append(...x) { this.kids.push(...x); }};
-  const hd2 = sb.liveAi({video: mkVideo(50), hls: () => null, acts: box2, name: 'K12'});
-  ok(calls[0] && calls[0][0] === 'stop' && box.kids.every((x) => x.removed), 'channel change: old engine run stopped, old buttons gone');
-  hd2.stop();
-  // 5: AI off -> nothing starts, no delay, button starts it on demand; no engine -> a no-op handle
-  aiOn = false; calls.length = 0;
-  const box3 = {kids: [], append(...x) { this.kids.push(...x); }};
-  const v3 = mkVideo(200), hd3 = sb.liveAi({video: v3, hls: () => null, acts: box3, name: 'X'});
-  ok(!calls.length && v3.currentTime === 200 && JSON.stringify(sb.liveAiCfg()) === '{}', 'AI off: no engine, no delay');
-  box3.kids[0].onclick();
-  ok(calls.some((c) => c[0] === 'start') && v3.currentTime === 190, 'AI button starts it on demand');
-  hd3.stop();
-  sb.window.TNSubEngine = null;
-  const hd4 = sb.liveAi({video: mkVideo(10), hls: () => null, acts: box3, name: 'Y'});
-  ok(hd4.delayS() === 0 && typeof hd4.stop === 'function', 'no engine in the build: no-op handle');
-}
