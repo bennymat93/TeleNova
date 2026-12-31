@@ -85,7 +85,7 @@
     ['live', 'live', 'watch'], ['radio', 'radio', 'watch'], ['telegram', 'telegram', 'watch'], ['youtube', 'youtube', 'watch'],
     ['topics', 'topics', 'watch'],
     // 11.7.0: Continue watching (#/continue, web/marks.js) had no way in on the old interface: listed beside Favourites
-    ['history', 'history', 'mine'], ['favs', 'heart', 'mine'], ['continue', 'mine', 'mine'], ['users', 'users', 'mine'], ['srcedit', 'library', 'mine'], ['ha', 'smarthome', 'mine'],
+    ['history', 'history', 'mine'], ['favs', 'heart', 'mine'], ['continue', 'mine', 'mine'], ['upcoming', 'calendar', 'mine'], ['users', 'users', 'mine'], ['srcedit', 'library', 'mine'], ['ha', 'smarthome', 'mine'],
     ['premium', 'star', 'system'], ['freesrc', 'globe', 'system'], ['services', 'key', 'system'], ['backup', 'backup', 'system'], ['settings', 'settings', 'system'], ['info', 'help', 'system'],
   ];
   const GROUPS = ['watch', 'mine', 'system'];
@@ -93,7 +93,7 @@
                 null, ['favs', 'heart'], ['continue', 'mine'], ['history', 'history'], ['srcedit', 'library'], null, ['ha', 'smarthome'], ['menu', 'more']];   // 11.7.0: + Continue watching
   const TABS = [['', 'home'], ['hub', 'search'], ['live', 'live'], ['mine', 'mine'], ['ha', 'smarthome'], ['menu', 'more']];
   // where "back" leads from a page, and which bar item it lights up
-  const PARENT = {catalog: 'movies', search: 'hub', searchhist: 'hub', title: 'movies', youtube: 'menu', topics: 'menu', users: 'menu',
+  const PARENT = {upcoming: 'menu', catalog: 'movies', search: 'hub', searchhist: 'hub', title: 'movies', youtube: 'menu', topics: 'menu', users: 'menu',
                   services: 'menu', backup: 'menu', gdrive: 'backup', fit: 'settings', status: 'info', help: 'info', device: 'settings', settings: 'menu', bn: 'info',
                   about: 'info', library: 'srcedit', srcedit: 'menu', info: 'menu', aio: 'services', tglogin: 'settings',
                   browse: 'movies', stats: 'settings', ha: 'menu', premium: 'menu', freesrc: 'menu'};

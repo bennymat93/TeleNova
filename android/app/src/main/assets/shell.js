@@ -243,7 +243,8 @@
   // ---- "Files" button on the pages where files are made or needed
   function fab() {
     if (!document.body || !bridge()) return;
-    var want = /^#\/(backup|settings)/.test(location.hash || '');   // 6.0: only where files are made; small, so it covers nothing
+    // 12.0: a page that has the app's menu as a row (web/appkit.js, Settings > App) needs no button over it
+    var want = !document.documentElement.hasAttribute('data-app-row') && /^#\/(backup|settings)/.test(location.hash || '');   // 6.0: only where files are made; small, so it covers nothing
     var b = document.getElementById('tn-android-files');
     if (want && !b) {
       b = document.createElement('button');
@@ -402,6 +403,19 @@
     noBrowser: !!window.__tnNoBrowser,
     save: function (blob, name) { return save(blob, name); },
     files: function () { post({t: 'files'}); },
+    // 12.0 (web/appkit.js; the iOS app has the same names): the app's menu; the system share sheet; a light tap of the
+    // motor; reminders = notifications the app shows by itself at `at` (phones; state 'none' on a TV or a car screen);
+    // shelf = the running titles on the Android TV home screen / behind a long press on the app's icon
+    menu: function () { post({t: 'menu'}); },
+    share: function (o) { o = o || {}; return askV({t: 'share', title: String(o.title || ''), url: String(o.url || '')}, 8000).then(function (v) { return v === true; }); },
+    haptic: function (kind) { post({t: 'haptic', kind: String(kind || 'tick')}); },
+    reminders: {
+      v: 1,
+      state: function () { return askV({t: 'rem-state'}, 5000).then(function (v) { return typeof v === 'string' ? v : 'none'; }); },
+      ask: function () { return askV({t: 'rem-ask'}, 120000).then(function (v) { return v === true; }); },
+      set: function (list) { return askV({t: 'rem-set', list: list || []}, 8000); }
+    },
+    shelf: {v: 1, set: function (list) { return askV({t: 'shelf-set', list: list || []}, 15000); }},
     // 7.0.1: QR code -> its text (Google Play services scanner); only where Play services exist
     scanQr: window.__tnQr ? function () { return askV({t: 'scanqr'}, 120000).then(function (v) { return typeof v === 'string' && v ? v : null; }); } : undefined,
     // 10.0.1: "cast" = the system chooser of apps that play a video address; voice = the speech recogniser (text or null);

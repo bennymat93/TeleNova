@@ -12,7 +12,7 @@
     <string name="about_text">אפליקציה %1$s\nגרסת ווב מובנית %2$s\nגרסת ווב באתר %3$s\nמוצג עכשיו: %4$s\nתיקיית הקבצים: %5$s</string>
     <string name="src_site">האתר</string>
     <string name="src_bundled">העותק המובנה</string>
-    <string name="hint_menu">תפריט האפליקציה (קבצים, רענון): לחיצה ארוכה על \"חזור\", מקש התפריט, או הכפתור בדפי הגיבוי וההגדרות.</string>
+    <string name="hint_menu">תפריט האפליקציה (קבצים, רענון): לחיצה ארוכה על \"חזור\", מקש התפריט, או הגדרות, האפליקציה.</string>
     <string name="back_again">לחצו שוב על \"חזור\" ליציאה</string>
     <string name="saved_title">הקובץ נשמר</string>
     <string name="saved_text">%1$s\nתיקייה: %2$s</string>
@@ -86,4 +86,5 @@
     <string name="f_in_downloads">הועתק אל Downloads / BN Stream</string>
     <string name="remote_title">שלט לטלוויזיה</string>
     <string name="remote_send">שליחה לטלוויזיה</string>
+    <string name="rem_channel">פרקים חדשים</string>
 </resources>

@@ -517,7 +517,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if ignorable(error) { return }
-        if mode == .live { goLocal() } else { showLoadError() }
+        if mode == .live { goLocal() } else { updateMenuButton(pageFailed: true); showLoadError() }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -703,6 +703,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             replyHandler((try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? NSNull(), nil)
         case "files": showFiles(); replyHandler(true, nil)
         case "import": importFiles(); replyHandler(true, nil)
+        // 12.0 (web/appkit.js, Resources/bridge.js): the menu's row, share, a light tap, reminders, titles behind the icon
+        case "menu": menuSheet(); replyHandler(true, nil)
+        case "menuRow":
+            UserDefaults.standard.set(true, forKey: "menuRow")
+            updateMenuButton()
+            replyHandler(true, nil)
+        case "share": replyHandler(sharePage((body["title"] as? String) ?? "", (body["url"] as? String) ?? ""), nil)
+        case "haptic":
+            if (body["kind"] as? String) == "press" { press.impactOccurred() } else { tick.selectionChanged() }
+            replyHandler(true, nil)
+        case "remState": Reminders.state { replyHandler($0, nil) }
+        case "remAsk": Reminders.ask { replyHandler($0, nil) }
+        case "remSet": Reminders.set((body["list"] as? [[String: Any]]) ?? []); replyHandler(true, nil)
+        case "shelfSet": Reminders.shortcuts((body["list"] as? [[String: Any]]) ?? []); replyHandler(true, nil)
         case "scan": scanPair(); replyHandler(true, nil)
         case "scanQr": scanQr { replyHandler($0 ?? NSNull(), nil) }
         case "hrStart":                                  // 11.18.0: the sleep watch's sensor (HeartRate.swift)
@@ -1014,33 +1028,76 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         b.alpha = 0.7
         b.accessibilityLabel = "תפריט האפליקציה"
         b.showsMenuAsPrimaryAction = true
-        func item(_ title: String, _ icon: String, _ run: @escaping () -> Void) -> UIAction {
-            UIAction(title: title, image: UIImage(systemName: icon)) { _ in run() }
-        }
-        // V10: the QR item only where a camera exists
-        var items: [UIMenuElement] = [
-            item("קבצי האפליקציה", "folder") { [weak self] in self?.showFiles() },
-            item("ייבוא קבצים לאפליקציה", "square.and.arrow.down") { [weak self] in self?.importFiles() }
+        // 12.0: made at each opening (the "show the floating button" line has a state), the same list as menuSheet()
+        b.menu = UIMenu(title: "BN Stream", children: [UIDeferredMenuElement.uncached { [weak self] done in
+            done((self?.menuItems() ?? []).map { i in UIAction(title: i.title, image: UIImage(systemName: i.icon)) { _ in i.run() } })
+        }])
+        b.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(dragMenu(_:))))
+        view.addSubview(b)
+        updateMenuButton()
+    }
+
+    private struct MenuItem { let title: String, icon: String, run: () -> Void }
+
+    // the app's own menu, one list for the floating button and for the row "App menu" in the page's settings
+    private func menuItems() -> [MenuItem] {
+        var items = [
+            MenuItem(title: "קבצי האפליקציה", icon: "folder") { [weak self] in self?.showFiles() },
+            MenuItem(title: "ייבוא קבצים לאפליקציה", icon: "square.and.arrow.down") { [weak self] in self?.importFiles() }
         ]
-        if DeviceSignalsReader.hasCamera {
-            items.append(item("סריקת קוד צימוד (QR)", "qrcode.viewfinder") { [weak self] in self?.scanPair() })
+        if DeviceSignalsReader.hasCamera {               // V10: the QR item only where a camera exists
+            items.append(MenuItem(title: "סריקת קוד צימוד (QR)", icon: "qrcode.viewfinder") { [weak self] in self?.scanPair() })
         }
-        b.menu = UIMenu(title: "BN Stream", children: items + [
-            item("הדבקת קישור (צימוד / t.me)", "doc.on.clipboard") { [weak self] in self?.pasteLink() },
-            item("רענון", "arrow.clockwise") { [weak self] in
-                guard let self = self else { return }
-                if self.mode == .local || self.webView.url == nil { self.loadSite() } else { self.webView.reload() }
-            },
-            item("החזרת הכפתור לפינה התחתונה", "arrow.down.left") { [weak self] in
+        items.append(MenuItem(title: "הדבקת קישור (צימוד / t.me)", icon: "doc.on.clipboard") { [weak self] in self?.pasteLink() })
+        items.append(MenuItem(title: "רענון", icon: "arrow.clockwise") { [weak self] in
+            guard let self = self else { return }
+            if self.mode == .local || self.webView.url == nil { self.loadSite() } else { self.webView.reload() }
+        })
+        let floats = !menuButton.isHidden
+        if floats {
+            items.append(MenuItem(title: "החזרת הכפתור לפינה התחתונה", icon: "arrow.down.left") { [weak self] in
                 UserDefaults.standard.removeObject(forKey: "menuPosX")
                 UserDefaults.standard.removeObject(forKey: "menuPosY")
                 self?.view.setNeedsLayout()
-            },
-            item("הסתרת הכפתור עד ההפעלה הבאה", "eye.slash") { [weak self] in self?.menuButton.isHidden = true }
-        ])
-        b.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(dragMenu(_:))))
-        b.isHidden = selftest && ProcessInfo.processInfo.arguments.contains("-noMenuButton")
-        view.addSubview(b)
+            })
+        }
+        items.append(MenuItem(title: floats ? "הסתרת הכפתור הצף" : "הצגת כפתור צף על המסך", icon: floats ? "eye.slash" : "eye") { [weak self] in
+            UserDefaults.standard.set(!floats, forKey: "menuFloat")
+            self?.updateMenuButton()
+        })
+        return items
+    }
+
+    // 12.0: the page has a row for this menu (Settings > App, web/appkit.js), so nothing floats over it any more unless the
+    // viewer asks for the button. It comes back by itself when the page cannot be loaded, and with a page that has no row.
+    private func updateMenuButton(pageFailed: Bool = false) {
+        let d = UserDefaults.standard
+        let off = selftest && ProcessInfo.processInfo.arguments.contains("-noMenuButton")
+        menuButton.isHidden = off || (d.bool(forKey: "menuRow") && !d.bool(forKey: "menuFloat") && !pageFailed)
+    }
+
+    private func menuSheet() {
+        guard canPresentNow else { return }
+        let a = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        for i in menuItems() { a.addAction(UIAlertAction(title: i.title, style: .default) { _ in i.run() }) }
+        a.addAction(UIAlertAction(title: "ביטול", style: .cancel))
+        show(a)
+    }
+
+    // 12.0: the share sheet with a title's address (only our own site's pages)
+    private func sharePage(_ title: String, _ address: String) -> Bool {
+        guard canPresentNow, address.hasPrefix("https://bennymat93.github.io/TeleNova/web/#/title/"), let u = URL(string: address) else { return false }
+        show(UIActivityViewController(activityItems: title.isEmpty ? [u] : [title, u], applicationActivities: nil))
+        return true
+    }
+
+    private let tick = UISelectionFeedbackGenerator()
+    private let press = UIImpactFeedbackGenerator(style: .medium)
+
+    // a page of the app opened from outside the web view: a reminder that was tapped, a title behind the app's icon
+    func open(page hash: String) {
+        guard Reminders.okHash(hash) else { return }
+        go(hash: hash, reload: false)
     }
 
     // Where the button may sit. Its home is the bottom corner, inside the strip under the page's tab bar (beside the
