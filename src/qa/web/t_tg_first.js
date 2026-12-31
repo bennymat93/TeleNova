@@ -1,7 +1,7 @@
 'use strict';
 // node src/qa/web/t_tg_first.js - 6.7.5, Telegram playback (web/tgplay.js) with a mocked service worker and client:
 //   1. first bytes first: a cold open range ('bytes=a-', open:true in the read message) is answered with part 0 alone,
-//      parts 1-3 are queued behind it; a closed range and a message without the flag are answered as before
+//      parts 1-3 are queued behind it; a closed range and a message without the flag are 12.0: the first part at once, the rest beside it
 //   2. the head map: a link test keeps the source and part 0; open() of that file asks Telegram for neither again
 //   3. a starting stream owns the line: queued tests are dropped, running ones ended (the iterator's return())
 //   4. info(): the type of a file sent as a document comes from its extension
@@ -105,10 +105,10 @@ function telegram(o) {
     got = await ask({tgplay: 'read', key: h.key, start: 1000, end: 1000 + 2 * 1048576 - 1, open: true});
     ok(got.bytes.byteLength === PART - 1000 && new Uint8Array(got.bytes)[4096 - 1000] === byteAt(4096), 'cold + open from byte 1000: up to the end of part 0');
     tp.close(h.key);
-    // cold + open, but the range starts past part 0 (a resume / the tail): answered as before
+    // cold + open, but the range starts past part 0 (a resume / the tail): 12.0: the first part at once, the rest beside it
     s = source(SIZE); h = await tp.openSource(s.src, {});
     got = await ask({tgplay: 'read', key: h.key, start: 2 * PART, end: 4 * PART - 1, open: true});
-    eq([got.bytes.byteLength, s.reads.slice().sort()], [2 * PART, [2, 3]], 'cold + open past part 0: every part asked, nothing else');
+    eq([got.bytes.byteLength, s.reads.slice().sort()], [PART, [2, 3]], 'cold + open past part 0: answered with the first part, the rest is on its way, nothing else');
     tp.close(h.key);
     // cold + closed range (the engine asks 1 MiB + 1 and treats a short answer as a broken file): every byte
     s = source(SIZE); h = await tp.openSource(s.src, {});

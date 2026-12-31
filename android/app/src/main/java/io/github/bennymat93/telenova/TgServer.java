@@ -39,6 +39,8 @@ final class TgServer {
     interface Asker { void ask(String key, long start, long end, String pushUrl); }
 
     static final int CHUNK = 1 << 20;                 // one request to the page = 1 MiB (its own parts cache is of this order)
+    static final int PART = 1 << 19;                  // a Telegram part of web/tgplay.js
+    static final int AHEAD = 2;                       // pieces asked for behind the one being written
     static final int MAX_PUSH = 4 << 20;              // a push bigger than this is refused
     static final long WAIT_MS = 90000;                // a Telegram flood wait can take this long; then the player gets an error
 
@@ -138,6 +140,15 @@ final class TgServer {
             if (st < 0 || st >= size || en < st) return null;
             return new long[]{st, en};
         } catch (NumberFormatException e) { return all; }
+    }
+
+    /** the last byte of the piece that starts at `at` of a read from `first` to `last`: the first piece ends with the
+     *  Telegram part it starts in (with the next one when under 64 KB is left of it), the others are CHUNK long */
+    static long pieceEnd(long at, long first, long last) {
+        if (at != first) return Math.min(last, at + CHUNK - 1);
+        long e = (at / PART + 1) * PART - 1;
+        if (e - at + 1 < 65536) e += PART;
+        return Math.min(last, e);
     }
 
     // ------------------------------------------------------------------ server
@@ -274,20 +285,27 @@ final class TgServer {
         if (headOnly) return;
         List<String> mine = new ArrayList<>();
         try {
-            long pos = r[0];
-            Pending cur = request(st, pos, Math.min(r[1], pos + CHUNK - 1), mine);
-            while (cur != null) {
-                long ce = Math.min(r[1], pos + CHUNK - 1), next = ce + 1;
-                Pending nxt = next <= r[1] ? request(st, next, Math.min(r[1], next + CHUNK - 1), mine) : null;     // the next chunk is asked for while this one is written
+            // 12.0: the first piece is one Telegram part (the picture does not wait for two), and two more pieces are always
+            // on their way behind the one being written: a single slow answer of Telegram is hidden by them
+            long asked = r[0];
+            java.util.ArrayDeque<Pending> q = new java.util.ArrayDeque<>();
+            java.util.ArrayDeque<Long> lens = new java.util.ArrayDeque<>();
+            while (true) {
+                while (q.size() < 1 + AHEAD && asked <= r[1]) {
+                    long e = pieceEnd(asked, r[0], r[1]);
+                    q.add(request(st, asked, e, mine));
+                    lens.add(e - asked + 1);
+                    asked = e + 1;
+                }
+                Pending cur = q.poll();
+                if (cur == null) return;
+                long want = lens.poll();
                 byte[] d = await(cur);
-                long want = ce - pos + 1;
                 if (d == null || d.length == 0) return;                      // closing short: the player sees a failed read and retries
                 int n = (int) Math.min(d.length, want);
                 out.write(d, 0, n);
                 out.flush();
                 if (n < want) return;
-                pos = next;
-                cur = nxt;
             }
         } finally {
             for (String id : mine) pending.remove(id);

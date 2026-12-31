@@ -23,10 +23,8 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.datasource.DefaultHttpDataSource;
-import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.ui.SubtitleView;
@@ -330,6 +328,13 @@ final class NativePlayer {
         live = o.optBoolean("live");
         if (ua != null) http.setUserAgent(ua);
         curUa = ua;
+        // 12.0: one file from a host on the network: RangeReader (a silent connection is replaced within seconds, several of
+        // them on a line slower than the film); HLS / DASH and this device's own servers as before
+        String lo = url.toLowerCase(java.util.Locale.ROOT), mi = o.optString("mime").toLowerCase(java.util.Locale.ROOT);
+        boolean list = mi.contains("mpegurl") || mi.contains("dash") || lo.contains(".m3u8") || lo.contains(".mpd");
+        RangeReader.needBps = 0; RangeSource.lastSize = 0;
+        final androidx.media3.datasource.DataSource.Factory files = live || list || url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")
+                ? http : new RangeSource.Factory(hd, ua);
         // V10: audio focus (a navigation prompt, a call or another player pauses / ducks it - critical in a car) and
         // "becoming noisy" (headphones / Bluetooth gone: pause)
         // Audio the phone cannot decode in hardware (AC3 / E-AC3 / DTS / TrueHD) goes to the FFmpeg software decoder
@@ -347,15 +352,9 @@ final class NativePlayer {
         // the Wi-Fi stays in its high-performance mode while the film plays (WAKE_MODE_NETWORK: a TV box's Wi-Fi power saving
         // throttled the line), and the network estimate (the stall line of the fault log) comes from the shared meter
         plan = planNow(live);
-        DefaultLoadControl lc = new DefaultLoadControl.Builder()
-                .setAllocator(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
-                .setBufferDurationsMs(plan.minMs, plan.maxMs, plan.playMs, plan.rebufMs)
-                .setTargetBufferBytes(plan.bytes)
-                .setPrioritizeTimeOverSizeThresholds(false)
-                .setBackBuffer(0, false)
-                .build();
+        StartControl lc = new StartControl(plan);
         try { bw = DefaultBandwidthMeter.getSingletonInstance(a); } catch (Throwable t) { bw = null; }
-        ExoPlayer.Builder pb = new ExoPlayer.Builder(a, rf).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http)
+        ExoPlayer.Builder pb = new ExoPlayer.Builder(a, rf).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(files)
                         .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(live ? DefaultLoadErrorHandlingPolicy.DEFAULT_MIN_LOADABLE_RETRY_COUNT_PROGRESSIVE_LIVE : LOAD_RETRIES)))
                 .setLoadControl(lc)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -663,6 +662,7 @@ final class NativePlayer {
             VideoSize vs = p.getVideoSize();
             if (vs.width > 0) { w = vs.width; h = vs.height; }
             double dur = d == C.TIME_UNSET ? 0 : d / 1000.0;
+            if (dur > 60 && RangeSource.lastSize > 0) RangeReader.needBps = (long) (RangeSource.lastSize * 8 / dur);      // 12.0: what this film needs of the line
             String sig = TrackPolicy.readySig(tr.toString(), dur, live, w > 0 && h > 0);
             if (sig.equals(readySig)) return;
             readySig = sig;
