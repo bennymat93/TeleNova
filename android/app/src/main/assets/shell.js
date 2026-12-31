@@ -390,6 +390,8 @@
   window.TeleNovaNative = {
     helper: HELPER,
     platform: 'android',
+    // one request of the viewer's own add-ons and plugins (web/addons.js nfetch): public hosts only, no CORS (AddonFetch.java)
+    xfetch: function (o) { return askV({t: 'xfetch', o: o || {}}, ((o && o.ms) || 25000) + 5000).then(function (r) { return r || {error: 'net'}; }); },
     // 24/12: the app's own version (versionName / versionCode) and the web copy built into it - the page had only the
     // user agent's TeleNovaApp/<version> (fault log, remote log, "what's new")
     version: String(window.__tnAppVer || ''),

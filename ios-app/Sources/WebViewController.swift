@@ -673,6 +673,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             replyHandler(["ok": true, "path": FileStore.shortPath(dst)] as [String: Any], nil)
             saved(dst)
         case "relay": HelperRelay.shared.handle(body) { replyHandler($0, nil) }
+        case "xfetch": AddonFetch.shared.run((body["o"] as? [String: Any]) ?? [:]) { replyHandler($0, nil) }      // web/addons.js, web/nuvio.js
         case "adecode":                                  // 11.5.0: AC-3 / E-AC-3 -> PCM for the AI reader (AudioDecode.swift)
             let o = (body["o"] as? [String: Any]) ?? [:]
             DispatchQueue.global(qos: .userInitiated).async {

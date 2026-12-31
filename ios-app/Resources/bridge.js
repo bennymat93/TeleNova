@@ -240,6 +240,8 @@
   window.TeleNovaNative = {
     helper: HELPER,                                                    // the built-in relay's address
     platform: 'ios',
+    // one request of the viewer's own add-ons and plugins (web/addons.js nfetch): public hosts only, no CORS (HelperRelay.swift AddonFetch)
+    xfetch: function (o) { return mh.postMessage({op: 'xfetch', o: JSON.parse(JSON.stringify(o || {}))}); },
     save: save,                                                        // save(blob, name) -> {ok, path}
     files: function () { return mh.postMessage({op: 'files'}); },      // opens the app's file browser
     importFiles: function () { return mh.postMessage({op: 'import'}); },

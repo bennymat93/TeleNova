@@ -134,12 +134,12 @@
     if (/\[RD\+\]|\[RD ✓\]|RD\+|\[RD\s?⚡|\bRD\s*⚡|\[RD\s?C\]/.test(name)) status = 'cached';       // 10.0.5: Comet marks a cached row with a lightning bolt
     else if (/\[RD( download)?\]|\[RD ⏳\]|\[RD\s?(⬇|U\])|\bRD\b/.test(name)) status = 'rd';
     if (!s || !s.url) status = s && s.infoHash ? 'torrent' : 'external';
-    const url = s && typeof s.url === 'string' && /^https:\/\//i.test(s.url) ? s.url : '';
+    const url = s && typeof s.url === 'string' && (/^https:\/\//i.test(s.url) || (/^http:\/\//i.test(s.url) && G.TeleNovaNative && G.TeleNovaNative.platform === 'android')) ? s.url : '';
     const seeds = /👤\s*(\d+)/.exec(title);
     const hash = s && /^[a-fA-F0-9]{40}$/.test(String(s.infoHash || '')) ? String(s.infoHash).toLowerCase() : '';
     const row = {label: String(file).trim(), atext: all, quality: quality(all), lang: langs(all).join(','), size: sizeBytes(title) || Number(hint.videoSize) || 0,
       seeds: seeds ? +seeds[1] : 0, seedsKnown: !!seeds, status: url ? status : (status === 'direct' ? 'external' : status), url,
-      ext: !url && s && /^https:\/\//i.test(s.externalUrl || '') ? s.externalUrl : '', addon: addon || '',
+      ext: !url && s && /^[\w-]{11}$/.test(String(s.ytId || '')) ? 'https://www.youtube.com/watch?v=' + s.ytId : !url && s && /^https:\/\//i.test(s.externalUrl || '') ? s.externalUrl : '', addon: addon || '',
       notWeb: !!hint.notWebReady};
     // 9.4.8: what the add-on gives with the stream reaches the player: its subtitles (a target-language one keeps the
     // AI dormant, another language is translated as text - faster than the sound) and its request headers
@@ -763,7 +763,7 @@
   // an addon manifest URL -> its base (stremio://, trailing /manifest.json, https only)
   function addonBase(u) {
     let s = String(u || '').trim().replace(/^stremio:\/\//i, 'https://');
-    s = s.replace(/\/manifest\.json(\?.*)?$/i, '').replace(/\/+$/, '');
+    s = s.replace(/\/(?:manifest\.json|configure)(?:\/+)?([?#].*)?$/i, '').replace(/\/+$/, '');
     return /^https:\/\/[^\s/]+(\/[^\s]*)?$/i.test(s) ? s : '';
   }
   // 11.0.3: what an add-on's manifest lets us ask: {ok, why, prefixes}. No manifest (could not be read): ask as before
@@ -799,7 +799,7 @@
     (mine || []).forEach((s) => { if (s && s.type === 'stremio' && s.on !== false) add(s.url); });
     return out;
   }
-  function addonName(base) { try { return new URL(base).hostname.replace(/^www\./, ''); } catch (e) { return 'addon'; } }
+  function addonName(base) { if (G.TNAddons && G.TNAddons.name) return G.TNAddons.name(base); try { return new URL(base).hostname.replace(/^www\./, ''); } catch (e) { return 'addon'; } }
   function keyOf(req) {
     if (req.resumeKey) return req.resumeKey;
     if (!req.id) return '';
@@ -1058,7 +1058,7 @@
   }
   // how long each source is waited for: soft = the source is shown as "still searching" and the list does not wait for
   // it; hard = given up (the rows it already sent stay)
-  const DEADLINES = {tgsearch: [15000, 60000], rd: [8000, 25000], torbox: [8000, 25000], addons: [8000, 25000], ia: [6000, 15000], freevid: [7000, 16000], dm: [5000, 12000], yt: [6000, 15000]};
+  const DEADLINES = {tgsearch: [15000, 60000], rd: [8000, 25000], torbox: [8000, 25000], addons: [8000, 25000], nuvio: [9000, 70000], ia: [6000, 15000], freevid: [7000, 16000], dm: [5000, 12000], yt: [6000, 15000]};
   const deadlineOf = (g) => { const d = DEADLINES[g] || [8000, 25000]; return {soft: d[0], hard: d[1]}; };
   // the sources that need only a title (no IMDb id, no TMDb details): they start before the request is completed
   const TITLE_ONLY = ['ia', 'dm'];
@@ -1373,7 +1373,7 @@
   // source (add-on servers, Internet Archive, then the rest as they came), Dailymotion always last
   // the owner's order (31/12): the app's own Telegram, Telemedia, Real-Debrid, torrents, then the rest (TorBox and
   // YouTube lead it); each shows its best 2
-  const SRC_FIRST = ['tgsearch', 'telemedia', 'rd', 'torrent', 'torbox', 'yt'], SRC_MID = ['addons', 'ia', 'freevid'], SRC_LAST = ['dm'], GROUP_TOP = 2;
+  const SRC_FIRST = ['tgsearch', 'telemedia', 'rd', 'torrent', 'torbox', 'yt'], SRC_MID = ['addons', 'nuvio', 'ia', 'freevid'], SRC_LAST = ['dm'], GROUP_TOP = 2;
   // the list group of one row: its source, but every YouTube video joins YouTube and every torrent that is not on a
   // debrid service joins "torrents" (a torrent found in Telegram or an add-on server too); an add-on's Real-Debrid
   // link (norm: r.rd) joins Real-Debrid
@@ -1381,7 +1381,7 @@
     const g = String((r && r.group) || '');
     if (g === 'rd' || g === 'torbox') return g;
     if (g === 'yt' || r.yt) return 'yt';
-    if (r.rd === true && r.url && g === 'addons') return 'rd';
+    if (r.rd === true && r.url && (g === 'addons' || g === 'nuvio')) return 'rd';
     if (r.status === 'torrent' || (r.hash && !r.url) || /^magnet:/i.test(String(r.url || ''))) return 'torrent';
     return g === 'tgsearch' && r.tm === true ? 'telemedia' : g;
   }
@@ -1566,14 +1566,14 @@
   // 11.0.3: a source that did not run, as one line under the list: {text key, fix: where it is set up ('' = nothing to
   // set)}. tg_login is said by its own note above the list.
   const SKIP_FIX = {rd_no_token: '#/services/rd', rd_off: '#/services/rd', tb_no_key: '#/services/torbox', tb_off: '#/services/torbox', tb_auth: '#/services/torbox',
-    yt_no_key: '#/services', none_added: '#/mysources', tg_login: '#/tglogin', no_imdb: '#/services/tmdb', no_stream: '#/mysources', no_type: '', no_id: '', tb_error: '',
+    yt_no_key: '#/services', none_added: '#/addons', addon_rest: '#/addons', tg_login: '#/tglogin', no_imdb: '#/services/tmdb', no_stream: '#/mysources', no_type: '', no_id: '', tb_error: '',
     flood: '', time_budget: '', no_access: '#/tglogin', tg_other_tab: '', tg_offline: '', tg_login_running: '', no_title: '', no_episode: ''};
   // 11.0.4: a skip a source reported itself (tgsearch rows.skipped, My sources skipped()): its reason as one key
   const skipWhy = (w) => { const x = String(w || 'error').replace(/^SKIP_/i, '').toLowerCase(); return /^flood/.test(x) ? 'flood' : x; };
   function skipInfo(sk) {
     const why = String((sk && sk.why) || '').toLowerCase(), known = Object.prototype.hasOwnProperty.call(SKIP_FIX, why);
     // a reason this list does not know keeps the source's own words (My sources skipText); My sources fix there
-    const fix = SKIP_FIX[why] || (sk && sk.group === 'mysrc' ? '#/mysources' : '');
+    const fix = SKIP_FIX[why] || (sk && sk.group === 'mysrc' ? '#/mysources' : sk && sk.group === 'nuvio' ? '#/addons' : '');
     return {key: 'src_skip_' + (known ? why : 'other'), fix, why, text: !known && sk && sk.text ? String(sk.text) : '', n: (sk && sk.n) || 1};
   }
   // rows.skipped of a source that ran: one entry per reason (with how many), into out.skipped
@@ -1589,7 +1589,7 @@
     const by = {};
     list.forEach((x) => {
       if (!x) return;
-      const why = skipWhy(x.why), from = g === 'mysrc' && x.from ? String(x.from) : label, k = from + '|' + why;
+      const why = skipWhy(x.why), from = (g === 'mysrc' || g === 'nuvio') && x.from ? String(x.from) : label, k = from + '|' + why;
       if (by[k]) { by[k].n++; return; }
       by[k] = {group: g, from, why, text: x.text || '', n: 1, own: 1};
     });
@@ -1624,21 +1624,21 @@
       src_skip_rd_no_token: 'Real-Debrid לא מחובר', src_skip_rd_off: 'החיפוש ב-Real-Debrid כבוי', src_skip_tb_no_key: 'TorBox לא מחובר',
       src_skip_tb_off: 'TorBox כבוי', src_skip_tb_auth: 'TorBox דחה את המפתח', src_skip_tb_error: 'TorBox לא נטען', src_skip_yt_no_key: 'אין מפתח YouTube',
       src_skip_none_added: 'טיפ: הוסיפו תוספי Stremio (או Real-Debrid) לעוד קישורים', src_skip_tg_login: 'טלגרם לא מחובר', src_skip_no_imdb: 'לא נמצא מזהה IMDb לכותר הזה',
-      src_skip_no_stream: 'התוסף לא נותן קישורי צפייה', src_skip_no_type: 'התוסף לא עונה על סוג הכותר הזה (סרט / סדרה)', src_skip_no_id: 'התוסף לא מכיר אף מזהה של הכותר הזה',
+      src_skip_no_stream: 'התוסף לא נותן קישורי צפייה', src_skip_addon_rest: 'ההרחבה לא ענתה כמה פעמים ברצף, לכן דילגתי עליה לזמן קצר', src_skip_no_type: 'התוסף לא עונה על סוג הכותר הזה (סרט / סדרה)', src_skip_no_id: 'התוסף לא מכיר אף מזהה של הכותר הזה',
       src_skip_other: 'לא רץ לכותר הזה',
       src_skip_flood: 'טלגרם ביקש להמתין בין חיפושים', src_skip_time_budget: 'זמן החיפוש נגמר לפני השאילתה הזו', src_skip_no_access: 'אין גישה לערוץ', src_skip_tg_other_tab: 'טלגרם פתוח בלשונית אחרת', src_skip_tg_offline: 'אין חיבור לטלגרם', src_skip_tg_login_running: 'ההתחברות לטלגרם עוד רצה', src_skip_no_title: 'אין שם לכותר', src_skip_no_episode: 'אין מספר פרק'},
     en: {src_tb: 'TorBox', src_tm: 'Telemedia', src_skip_n: 'Sources that did not search (%s)', src_skip_fix: 'Set up',
       src_skip_rd_no_token: 'Real-Debrid is not connected', src_skip_rd_off: 'Real-Debrid search is off', src_skip_tb_no_key: 'TorBox is not connected',
       src_skip_tb_off: 'TorBox is off', src_skip_tb_auth: 'TorBox refused the key', src_skip_tb_error: 'TorBox did not load', src_skip_yt_no_key: 'No YouTube key',
       src_skip_none_added: 'Tip: add Stremio add-ons (or Real-Debrid) for more links', src_skip_tg_login: 'Telegram is not connected', src_skip_no_imdb: 'No IMDb id found for this title',
-      src_skip_no_stream: 'The add-on gives no streams', src_skip_no_type: 'The add-on does not serve this kind of title (film / series)', src_skip_no_id: 'The add-on knows none of this title\'s ids',
+      src_skip_no_stream: 'The add-on gives no streams', src_skip_addon_rest: 'The add-on failed several times in a row, so it is skipped for a short while', src_skip_no_type: 'The add-on does not serve this kind of title (film / series)', src_skip_no_id: 'The add-on knows none of this title\'s ids',
       src_skip_other: 'Did not run for this title',
       src_skip_flood: 'Telegram asked to wait between searches', src_skip_time_budget: 'Search time ran out before this query', src_skip_no_access: 'No access to the chat', src_skip_tg_other_tab: 'Telegram is open in another tab', src_skip_tg_offline: 'Telegram is offline', src_skip_tg_login_running: 'Telegram sign-in is still running', src_skip_no_title: 'The title has no name', src_skip_no_episode: 'No episode number'},
     ru: {src_tb: 'TorBox', src_tm: 'Telemedia', src_skip_n: 'Источники, которые не искали (%s)', src_skip_fix: 'Настроить',
       src_skip_rd_no_token: 'Real-Debrid не подключён', src_skip_rd_off: 'Поиск в Real-Debrid выключен', src_skip_tb_no_key: 'TorBox не подключён',
       src_skip_tb_off: 'TorBox выключен', src_skip_tb_auth: 'TorBox отклонил ключ', src_skip_tb_error: 'TorBox не загрузился', src_skip_yt_no_key: 'Нет ключа YouTube',
       src_skip_none_added: 'Совет: добавьте дополнения Stremio (или Real-Debrid), чтобы найти больше ссылок', src_skip_tg_login: 'Telegram не подключён', src_skip_no_imdb: 'Для этого названия не найден IMDb id',
-      src_skip_no_stream: 'Дополнение не даёт ссылок на просмотр', src_skip_no_type: 'Дополнение не работает с этим типом (фильм / сериал)', src_skip_no_id: 'Дополнение не знает ни одного id этого названия',
+      src_skip_no_stream: 'Дополнение не даёт ссылок на просмотр', src_skip_addon_rest: 'Дополнение несколько раз подряд не ответило, поэтому ненадолго пропущено', src_skip_no_type: 'Дополнение не работает с этим типом (фильм / сериал)', src_skip_no_id: 'Дополнение не знает ни одного id этого названия',
       src_skip_other: 'Не запускался для этого названия',
       src_skip_flood: 'Telegram попросил подождать между поисками', src_skip_time_budget: 'Время поиска закончилось до этого запроса', src_skip_no_access: 'Нет доступа к чату', src_skip_tg_other_tab: 'Telegram открыт в другой вкладке', src_skip_tg_offline: 'Нет связи с Telegram', src_skip_tg_login_running: 'Вход в Telegram ещё идёт', src_skip_no_title: 'У названия нет имени', src_skip_no_episode: 'Нет номера эпизода'},
   });
@@ -1677,7 +1677,7 @@
       src_why_addon_key: 'מפתח לא תקין בתוסף', src_why_addon_expired: 'המנוי בשירות פג', src_why_addon_wait: 'עדיין לא מוכן בשירות', src_why_addon_error: 'התוסף החזיר שגיאה', src_ae_svc: 'שירות ה-Debrid', src_ae_addon: 'התוסף',
       src_no_addon_key: 'המפתח של %s בתוסף %s לא תקין. תקנו אותו בהגדרות התוסף ובחרו קישור אחר בינתיים.', src_no_addon_expired: 'המנוי של %s שמחובר לתוסף %s פג. חדשו אותו או בחרו קישור אחר.', src_no_addon_wait: 'הקובץ עדיין לא מוכן ב-%s (התוסף %s מוריד אותו). נסו שוב מאוחר יותר או בחרו קישור אחר.', src_no_addon_error: 'התוסף %s החזיר שגיאה במקום סרט. בחרו קישור אחר.',
       src_why_needdm: 'Dailymotion לא מאפשר ניגון כאן בלי Player ID עסקי', src_no_needdm: 'Dailymotion לא מאפשר לנגן את הסרטון הזה כאן בלי Player ID, שזמין רק ללקוחות העסקיים שלו. בחרו קישור אחר.',
-      src_grp_more: 'עוד קישורים מ%s (%s)', src_torr: 'טורנטים', src_grp_less: 'הצג פחות',
+      src_addons_page: 'הרחבות Nuvio ועוד', src_grp_more: 'עוד קישורים מ%s (%s)', src_torr: 'טורנטים', src_grp_less: 'הצג פחות',
       src_why_external: 'רק באתר חיצוני', src_why_format: 'פורמט שלא מתנגן במכשיר הזה', src_why_noplay: 'אין מה לנגן', src_mysrc: 'המקורות שלי', src_why_pref: 'לפי ההגדרות', src_why_cap: 'מעבר ל-40 בקבוצה', src_slow: 'מקור איטי – עלול להיעצר', src_tier_verified: 'מאומת', src_tier_pending: 'בבדיקה', src_rd_nr_t: 'הקובץ לא מוכן ב-Real-Debrid', src_rd_nr: 'הקובץ הזה עוד לא מוכן ב-Real-Debrid. להתחיל להוריד אותו?', src_rd_nr_ok: 'כן, להוריד', src_addons_full: 'אפשר עד %s תוספי Stremio – הסירו אחד כדי להוסיף.', src_why_private: 'סרטון פרטי או מוגבל',
       src_no_external: 'הקישור הזה קיים רק באתר חיצוני, ואי אפשר לנגן אותו בתוך האפליקציה. בחרו קישור אחר.',
       src_no_format: 'סוג הקובץ הזה לא מתנגן במכשיר הזה. בחרו קישור אחר.', src_no_noplay: 'בקישור הזה אין קובץ שאפשר לנגן. בחרו קישור אחר.',
@@ -1717,7 +1717,7 @@
       src_why_addon_key: 'invalid key in the add-on', src_why_addon_expired: 'service subscription expired', src_why_addon_wait: 'not ready at the service yet', src_why_addon_error: 'the add-on answered with an error', src_ae_svc: 'the debrid service', src_ae_addon: 'the add-on',
       src_no_addon_key: 'The %s key in the %s add-on is invalid. Fix it in the add-on\'s settings, and choose another link meanwhile.', src_no_addon_expired: 'The %s subscription connected to the %s add-on has expired. Renew it or choose another link.', src_no_addon_wait: 'The file is not ready at %s yet (the %s add-on is downloading it). Try again later or choose another link.', src_no_addon_error: 'The %s add-on answered with an error instead of a film. Choose another link.',
       src_why_needdm: 'Dailymotion does not allow playing here without a business Player ID', src_no_needdm: 'Dailymotion does not let this video play here without a Player ID, which only its business customers can get. Choose another link.',
-      src_grp_more: 'More %s links (%s)', src_torr: 'Torrents', src_grp_less: 'Show less',
+      src_addons_page: 'Nuvio extensions and more', src_grp_more: 'More %s links (%s)', src_torr: 'Torrents', src_grp_less: 'Show less',
       src_why_external: 'only on another site', src_why_format: 'a format this device cannot play', src_why_noplay: 'nothing to play', src_mysrc: 'My sources', src_why_pref: 'by your settings', src_why_cap: 'past 40 in the group', src_slow: 'Slow source - may stall', src_tier_verified: 'Verified', src_tier_pending: 'Checking', src_rd_nr_t: 'Not ready on Real-Debrid', src_rd_nr: 'This file is not ready on Real-Debrid. Start downloading it?', src_rd_nr_ok: 'Yes, download', src_addons_full: 'Up to %s Stremio add-ons - remove one to add another.', src_why_private: 'private or restricted video',
       src_no_external: 'This link exists only on another site and cannot be played inside the app. Choose another link.',
       src_no_format: 'This device cannot play this file type. Choose another link.', src_no_noplay: 'This link has no file that can be played. Choose another link.',
@@ -1758,7 +1758,7 @@
       src_why_addon_key: 'неверный ключ в дополнении', src_why_addon_expired: 'подписка сервиса истекла', src_why_addon_wait: 'ещё не готово в сервисе', src_why_addon_error: 'дополнение вернуло ошибку', src_ae_svc: 'debrid-сервис', src_ae_addon: 'дополнение',
       src_no_addon_key: 'Ключ %s в дополнении %s неверный. Исправьте его в настройках дополнения, а пока выберите другую ссылку.', src_no_addon_expired: 'Подписка %s, подключённая к дополнению %s, истекла. Продлите её или выберите другую ссылку.', src_no_addon_wait: 'Файл ещё не готов в %s (дополнение %s его скачивает). Попробуйте позже или выберите другую ссылку.', src_no_addon_error: 'Дополнение %s вернуло ошибку вместо фильма. Выберите другую ссылку.',
       src_why_needdm: 'Dailymotion не разрешает воспроизведение здесь без бизнес-Player ID', src_no_needdm: 'Dailymotion не даёт воспроизвести это видео здесь без Player ID, который доступен только его бизнес-клиентам. Выберите другую ссылку.',
-      src_grp_more: 'Ещё ссылки: %s (%s)', src_torr: 'Торренты', src_grp_less: 'Показать меньше',
+      src_addons_page: 'Расширения Nuvio и другое', src_grp_more: 'Ещё ссылки: %s (%s)', src_torr: 'Торренты', src_grp_less: 'Показать меньше',
       src_why_external: 'только на другом сайте', src_why_format: 'формат не воспроизводится на этом устройстве', src_why_noplay: 'нечего воспроизводить', src_mysrc: 'Мои источники', src_why_pref: 'по настройкам', src_why_cap: 'больше 40 в группе', src_slow: 'Медленный источник — может останавливаться', src_tier_verified: 'Проверено', src_tier_pending: 'Проверяется', src_rd_nr_t: 'Не готово в Real-Debrid', src_rd_nr: 'Этот файл ещё не готов в Real-Debrid. Начать его загрузку?', src_rd_nr_ok: 'Да, загрузить', src_addons_full: 'Можно до %s дополнений Stremio — удалите одно, чтобы добавить.', src_why_private: 'закрытое или ограниченное видео',
       src_no_external: 'Эта ссылка есть только на другом сайте, и внутри приложения её воспроизвести нельзя. Выберите другую ссылку.',
       src_no_format: 'Это устройство не воспроизводит такой тип файла. Выберите другую ссылку.', src_no_noplay: 'В этой ссылке нет файла, который можно воспроизвести. Выберите другую ссылку.',
@@ -1777,10 +1777,13 @@
   // 7.0.3 (My sources hook 2): 40 add-ons, and a visible message past it (was a silent 12)
   const ADDON_CAP = 40;
   // 11.0.3: My sources' Stremio entries are searched too (one list, no add-on twice)
-  const addons = () => mergeAddons(TN.get('sources_addons', []) || [], TN.get('mysrc', []) || []).slice(0, ADDON_CAP);
+  // (next: an add-on switched off in the list, web/addons.js, stays in it and is not asked)
+  const addonsAll = () => mergeAddons(TN.get('sources_addons', []) || [], TN.get('mysrc', []) || []).slice(0, ADDON_CAP);
+  const addons = () => { const off = [].concat(TN.get('sources_addons_off', []) || []); return off.length ? addonsAll().filter((b) => off.indexOf(b) < 0) : addonsAll(); };
   // an add-on's manifest (what it answers, by which ids), kept a day; null when it cannot be read (it is asked as before)
   const MAN_MS = 86400000, manMem = new Map();
   async function addonManifest(base, signal) {
+    if (G.TNAddons) return G.TNAddons.manifest(base, signal);
     const kept = manMem.get(base);
     if (kept && Date.now() - kept.at < MAN_MS) return kept.man;
     const store = TN.get('sources_addon_man', {}) || {}, s = store[base];
@@ -1803,19 +1806,21 @@
   }
   const skipErr = (c) => { const e = new Error(c); e.code = 'SKIP_' + String(c).toUpperCase(); return e; };
   function setAddons(list) {
-    const all = [...new Set((list || []).map(addonBase).filter(Boolean))];
+    // (the callers build the new list from addons(), which leaves the switched-off ones out: they stay in the list)
+    const off = [].concat(TN.get('sources_addons_off', []) || []);
+    const all = [...new Set((list || []).concat(addonsAll().filter((b) => off.indexOf(b) >= 0)).map(addonBase).filter(Boolean))];
     if (all.length > ADDON_CAP && TN.toast) TN.toast(t('src_addons_full', ADDON_CAP), {kind: 'error'});
     TN.put('sources_addons', all.slice(0, ADDON_CAP));
     return all.length <= ADDON_CAP;
   }
   // the IMDb ids in order (the first with rows wins: S/E, then the absolute number); tmdb: / kitsu: ids side by side; the
   // rows of all of them, the same link once. A failure is thrown only when every id failed.
-  async function addonRows(base, req, signal, ids0) {
+  async function addonRows(base, req, signal, ids0, fresh) {
     const ids = ids0 || episodeIds(req);
     if (!ids.length) return [];
     const imdb = ids.filter((x) => /^tt/.test(x)), other = ids.filter((x) => !/^tt/.test(x));
     let fails = 0, last = null;
-    const one = (id) => addonRowsFor(base, id, req, signal).catch((e) => { fails++; last = e; return []; });
+    const one = (id) => addonRowsFor(base, id, req, signal, fresh).catch((e) => { fails++; last = e; return []; });
     const seq = async () => { for (const id of imdb) { const r = await one(id); if (r.length) return r; } return []; };
     const parts = await Promise.all([seq()].concat(other.map(one)));
     if (fails === ids.length && last) throw last;
@@ -1823,7 +1828,8 @@
     [].concat.apply([], parts).forEach((r) => { const k = r.url || (r.hash ? r.hash + ':' + r.fileIdx : r.ext || r.label); if (!seen.has(k)) { seen.add(k); out.push(r); } });
     return out;
   }
-  async function addonRowsFor(base, id, req, signal) {
+  async function addonRowsFor(base, id, req, signal, fresh) {
+    if (G.TNAddons) return streamsOf(await G.TNAddons.streams(base, req.type === 'tv' ? 'series' : 'movie', id, {signal, fresh})).map((s) => parseStream(s, addonName(base)));
     // 6.2.1: the fetch itself is dropped after 25 s (find()'s withTimeout only stops waiting for it); no AbortSignal.any
     // (older Safari)
     const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -2010,7 +2016,7 @@
   }
 
   // ------------------------------------------------------------ find: every group, progressively
-  const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', telemedia: 'src_tm', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', freevid: 'src_fv', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
+  const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', telemedia: 'src_tm', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', nuvio: 'nv_title', ia: 'src_ia', freevid: 'src_fv', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
       if (signal && signal.aborted) { Promise.resolve(p).catch(() => {}); rej(new Error('aborted')); return; }   // 11.6.0: an abort before the call never fired its event: the wait ran its whole time
@@ -2295,7 +2301,7 @@
       if (!q.imdb && (!cap.prefixes || cap.prefixes.some((p) => /^tt/.test(p)))) await imdbOnce();
       const ids = addonIds(q, cap.prefixes);
       if (!ids.length) throw skipErr(q.imdb ? 'no_id' : 'no_imdb');
-      return addonRows(b, q, signal, ids);
+      return addonRows(b, q, signal, ids, o.fresh);
     }));
     // 11.0.4: no add-ons is a hint, not a failure: only when there is no Real-Debrid either, once per page
     if (noneHint(abl.length, !!TN.get('rd_token', ''))) skip('addons', 'Stremio', 'none_added');
@@ -2612,6 +2618,9 @@
   function perfMark(stage, extra) { const P = G.TNPerf; if (P && P.mark) { try { P.mark(stage, extra); } catch (e) { /* no timer */ } } }
   // V10 (debug layer only, a no-op otherwise): a link that failed before the player opened closes its record with the reason
   function perfFail(why) { const P = G.TNPerf; if (P && P.fail) { try { P.fail(why); } catch (e) { /* no timer */ } } }
+  // a link that needs headers of its own (an add-on's or a plugin's Referer ...) is tested with them where the app can send
+  // them: without them its host answers 403 and a good link was marked dead
+  const reader0 = (own) => (own && Object.keys(own).length && G.TNAddons && G.TNAddons.native() ? (url, o) => G.TNAddons.nfetch(url, {signal: o.signal, ms: 12000, max: 262144, headers: Object.assign({}, own, o.headers)}) : fetch);
   async function probeUrl(url, signal, want, opt) {
     if (actionUrl(url)) return {ok: false, status: 0, why: 'noplay'};     // a row kept from an older version
     const ctl = new AbortController();
@@ -2620,7 +2629,7 @@
     if (signal) signal.addEventListener('abort', () => ctl.abort(), {once: true});
     const t0 = Date.now();
     try {
-      const r = await fetch(url, {headers: {Range: 'bytes=0-131071'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
+      const r = await reader0(opt && opt.headers)(url, {headers: {Range: 'bytes=0-131071'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
       if (!r.ok) return {ok: false, status: r.status};
       // 6.7.2: an add-on's stand-in video (redirect to its own /videos/*.mp4, a few MB) is a failure
       const cr = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''), total = cr ? +cr[1] : (r.status === 200 ? Number(r.headers.get('content-length')) || 0 : 0);
@@ -2667,7 +2676,7 @@
         return {ok: false, status: 0};
       }
     }
-    if (r.url && (r.status === 'cached' || r.status === 'direct')) return probeUrl(r.url, signal, viaAddon(r) ? Number(r.size) || 0 : -1);
+    if (r.url && (r.status === 'cached' || r.status === 'direct')) return probeUrl(r.url, signal, viaAddon(r) ? Number(r.size) || 0 : -1, {headers: r.headers});
     return {ok: null};
   }
   // 6.7.2: just before a debrid / add-on link plays: where does it lead, and how big is it? (2 bytes, at most 6 s)
@@ -2682,7 +2691,7 @@
   async function preflight(r, check) {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
     try {
-      const x = await fetch(r.url, {headers: {Range: 'bytes=0-1'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
+      const x = await reader0(r.headers)(r.url, {headers: {Range: 'bytes=0-1'}, credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal, cache: 'no-store'});
       try { x.body && x.body.cancel && x.body.cancel(); } catch (e) { /* done */ }
       const cr = /\/(\d+)\s*$/.exec(x.headers.get('content-range') || ''), total = cr ? +cr[1] : (x.status === 200 ? Number(x.headers.get('content-length')) || 0 : 0);
       const ok = x.status === 200 || x.status === 206;
@@ -2701,7 +2710,7 @@
       return true;
     } catch (e) { return false; } finally { clearTimeout(to); }
   }
-  const viaAddon = (r) => !!r.url && !r.tg && (r.group === 'addons' || r.group === 'rd' || r.status === 'cached' || r.status === 'rd');
+  const viaAddon = (r) => !!r.url && !r.tg && (r.group === 'addons' || r.group === 'nuvio' || r.group === 'rd' || r.status === 'cached' || r.status === 'rd');
   const mem = linkMemory({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
   const health = sourceHealth({get: (k, d) => TN.get(k, d), put: (k, v) => TN.put(k, v)});
   function rdConnected() {
@@ -3566,8 +3575,8 @@
     const addon = own && viaAddon(r), size = Number(r.size) || 0;
     const quick = !!p || (own && mem.good(k));
     const run = quick
-      ? preflight({url, size}, addon).then((pf) => (pf.bad ? {state: 'bad', why: pf.bad} : pf.good ? {state: 'good'} : {state: 'unknown'}))
-      : probeUrl(url, null, addon ? size : -1).then((pb) => {
+      ? preflight({url, size, headers: r.headers}, addon).then((pf) => (pf.bad ? {state: 'bad', why: pf.bad} : pf.good ? {state: 'good'} : {state: 'unknown'}))
+      : probeUrl(url, null, addon ? size : -1, {headers: r.headers}).then((pb) => {
         const res = preOutcome(pb);
         if (pb && pb.ok !== false) {
           res.probe = probeOut(pb, canType);
@@ -4559,8 +4568,7 @@
         `<label class="sw"><input type="checkbox" id="src_fx"${f.autoTest ? ' checked' : ''}><span>${esc(t('src_autotest'))}</span></label>` +
         `<label class="sw"><input type="checkbox" id="src_fg"${f.onlyGood ? ' checked' : ''}><span>${esc(t('src_onlygood'))}</span></label>` +
         `<h4>${esc(t('src_addons'))}</h4><div id="src_al"></div>` +
-        `<form class="links" id="src_af"><input id="src_ai" type="url" inputmode="url" dir="ltr" placeholder="https://.../manifest.json" aria-label="${esc(t('src_addon_url'))}">` +
-        `<button class="btn" type="submit">${esc(t('src_add'))}</button></form><p class="hint" id="src_am" role="status"></p><div id="src_rd"></div>` +
+        `<div class="links"><a class="btn ghost" href="#/addons">${esc(t('src_addons_page'))}</a></div><div id="src_rd"></div>` +
         `<div class="links"><button class="btn ghost" type="button" id="src_sb" aria-expanded="false">${esc(t('src_subs'))}</button></div><div id="src_subs"></div></div>`;
       const set = (k, v) => { TN.settings.set('sources_' + k, v); changed(); };
       el.querySelector('#src_fq').onchange = (e) => set('minq', Number(e.target.value) || 0);
@@ -4570,20 +4578,7 @@
       el.querySelector('#src_fa').onchange = (e) => set('auto', !!e.target.checked);
       el.querySelector('#src_fx').onchange = (e) => set('autotest', !!e.target.checked);
       el.querySelector('#src_fg').onchange = (e) => set('onlygood', !!e.target.checked);
-      const list = el.querySelector('#src_al');
-      addons().forEach((b) => {
-        const row = document.createElement('div');
-        row.className = 'links';
-        row.innerHTML = `<span dir="ltr" style="flex:1;overflow-wrap:anywhere">${esc(addonName(b))}</span>`;
-        row.append(TN.button('btn ghost', t('src_remove'), () => { setAddons(addons().filter((x) => x !== b)); draw(); }));
-        list.append(row);
-      });
-      el.querySelector('#src_af').onsubmit = (e) => {
-        e.preventDefault();
-        const v = addonBase(el.querySelector('#src_ai').value);
-        if (!v) { el.querySelector('#src_am').textContent = t('src_addon_bad'); return; }
-        setAddons(addons().concat(v)); draw();
-      };
+      TN.provider('addons').then(() => { const b = el.querySelector('#src_al'); if (b && G.TNAddons) G.TNAddons.panel(b, changed); }).catch(() => {});
       TN.provider('rd').then((rd) => rd && rd.settingsPanel && rd.settingsPanel(el.querySelector('#src_rd'))).catch(() => {});
       el.querySelector('#src_sb').onclick = (e) => {
         const box = el.querySelector('#src_subs');
@@ -4655,6 +4650,6 @@
 
   TN.registerProvider('sources', Object.assign({kinds: ['service'], label: t('src_title'),
     ready: readyOf, readyTitle, prepare,
-    open: pick, openNext, pick, find, play, playMagnet, arrange, iaBest, register, addons, setAddons, nextEpisode, nextOfFile, resumeOf, dropResume, complete, settingsPanel,
+    open: pick, openNext, pick, find, play, playMagnet, arrange, iaBest, register, addons, addonsAll, setAddons, nextEpisode, nextOfFile, resumeOf, dropResume, complete, settingsPanel,
     servicesPanel: settingsPanel, testRow, probeUrl, addonRows, startPre, devEnv, inShell, filters, altTitles, links}, pure));
 })(typeof self !== 'undefined' ? self : globalThis);

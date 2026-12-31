@@ -114,6 +114,8 @@
 
   window.TeleNovaNative = {
     helper: HELPER, platform: 'mac',
+    // one request of the viewer's own add-ons and plugins (web/addons.js nfetch): public hosts only, no CORS (HelperRelay.swift AddonFetch)
+    xfetch: function (o) { return mh.postMessage({op: 'xfetch', o: JSON.parse(JSON.stringify(o || {}))}); },
     // 6.7: a paid service's own web player inside the app; the page hears 'tn-official' {closed, to: 'close'|'guide'}
     official: function (o) { return mh.postMessage({op: 'official', url: String(o.url || ''), title: String(o.title || ''),
       service: String(o.service || ''), hosts: (o.hosts || []).map(String)}); },

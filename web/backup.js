@@ -380,7 +380,7 @@
     const src = await sourcesSvc();
     const cfg = Object.assign({}, cfgNow());
     CFG_SKIP.forEach((k) => delete cfg[k]);
-    const addons = src && src.addons ? src.addons() : [];
+    const addons = src && src.addonsAll ? src.addonsAll() : src && src.addons ? src.addons() : [];
     const kodi = webToKodi(cfg, addons), web = {cfg, v: TN.version};
     // 5.2.1 (transfer to another device, always sealed with a code): the connections as well - the Real-Debrid
     // sign-in and the Telegram application details. NEVER a Telegram session: two devices on one session lose both
