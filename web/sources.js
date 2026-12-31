@@ -1174,6 +1174,8 @@
     if (r.tagged) return true;
     const why = Array.isArray(r.why) ? r.why : [];
     if (why.some((w) => NAME_WHY[w] || w === 'placeholder')) return false;
+    if (r.ai === false) return false;              // the AI check (linkai.js): not the requested video
+    if (r.ai === true) return true;                // the AI check: the requested video, sure
     const label = String(r.file || r.label || ''), tv = q.type === 'tv' || q.season != null;
     const epOk = () => { const m = episodeMark(label); return !!m || r.fileIdx >= 0; };
     if (!TITLE_GROUPS[r.group]) return tv && q.episode != null ? epOk() : true;
@@ -4213,7 +4215,17 @@
         }
         r.testing = testingKeys.has(k);
       }
+      if (G.TNLinkAI) for (const g of Object.keys(out.groups)) G.TNLinkAI.mark(out.groups[g], out.req);      // 11.18.1: kept AI verdicts first
       const ar = arrange(out, showAll);
+      // 11.18.1 (owner): the links most likely to meet the owner's conditions are checked at once (2 a source, 8 at a
+      // time, never twice), and the names nothing settles go to the AI check in one batch; each answer redraws the list
+      if (LL && LL.ownerOk && !heHold) {
+        const hopeful = (r) => { if (r.ai === false || (r.why || []).length) return false; const f = G.TNLinkList.facts(r, readyOf(r, out.req || {})); return f.sub === 'he' || f.sub === 'q' || f.langs.indexOf('he') >= 0 || f.langs.indexOf('en') >= 0; };
+        const go = [];
+        for (const g of ar.groups) { let n = 0; for (const r of g.rows) { if (n >= 2 || go.length >= 8) break; if (!hopeful(r)) continue; n++; if (testable(r) && !r.probe && !testingKeys.has(rowKey(r)) && !heDone.has(rowKey(r))) go.push(r); } }
+        if (go.length) tester.add(go, rowKey);
+      }
+      if (G.TNLinkAI) G.TNLinkAI.ask([].concat(...ar.groups.map((g) => g.rows)), out.req, later);
       if (LL) {
         // with "only good links" off the weak rows are in the groups: they go to the bottom group too (unless all are weak)
         const weak = (r) => (r.why || []).length > 0;

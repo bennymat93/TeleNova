@@ -39,8 +39,9 @@
   const qOf = (r) => { const q = Number(r.quality) || 0; return q >= 2160 ? '4K' : q >= 1440 ? '1440p' : q >= 1080 ? '1080p' : q >= 720 ? '720p' : q ? 'SD' : ''; };
   // what the filters ask: only what the row carries. sub: 'he' = Hebrew subtitles, 'q' = "Hebrew", sound or subtitles not said
   function facts(r, v) {
-    const l = String(r.lang || '').toLowerCase().split(',').map((x) => x.trim()), a = (r.alang && r.alang.codes) || [], sn = r.probe && r.probe.sniff;
-    const raw = (r.full || '') + ' ' + (r.label || ''), dub = /מדובב|heb[ ._-]?dub/i.test(raw), guess = !r.alang || !a.length || r.alang.how === 'guess';
+    const sn = r.probe && r.probe.sniff, fa = sn && Array.isArray(sn.alang) && sn.alang.length ? sn.alang : null;      // 11.18.1: the file's own sound tracks, once tested
+    const l = String(r.lang || '').toLowerCase().split(',').map((x) => x.trim()), a = fa || (r.alang && r.alang.codes) || [];
+    const raw = (r.full || '') + ' ' + (r.label || ''), dub = /מדובב|heb[ ._-]?dub/i.test(raw), guess = !fa && (!r.alang || !a.length || r.alang.how === 'guess');
     const sub = l.indexOf('he_sub') >= 0 || /תרגום מובנה|כתוביות (?:ב)?עברית|תרגום לעברית|heb[ ._-]?subs?\b/i.test(raw) || (sn && sn.subs && sn.he) || (Array.isArray(r.subs) && r.subs.some((x) => /^(he|iw)/i.test(x && x.lang))) ? 'he' : l.indexOf('he') >= 0 && a.indexOf('he') < 0 && !dub ? 'q' : '';
     const k = stateOf(r, v).k;
     return {k, ready: k === 'now', q: qOf(r), langs: dub && guess ? ['he'] : a, guess: guess && !dub, sub};
