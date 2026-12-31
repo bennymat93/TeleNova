@@ -221,7 +221,7 @@
       return `<span class="lk_q${f.q ? '' : ' no'}" dir="ltr">${f.q || '–'}${hdr ? `<small>${hdr}</small>` : ''}</span><span class="lk_s ${s.k}">${ico(busy ? 'refresh' : ICO[s.k])}<span>${esc(busy ? t('ll_open') : stText(s))}</span></span>` +
         (sb ? zCell(esc(size(r.size) || r.dur || ''), sb) : `<span class="lk_z"><bdi dir="ltr">${esc(size(r.size) || r.dur || '')}</bdi></span>`) +
         `<span class="lk_a">${[esc(langText(f) || t('ll_lang_no')), subChip, size(r.size) && r.dur ? `<bdi dir="ltr">${esc(r.dur)}</bdi>` : '', n ? esc(t('ll_src_n', n + 1)) : ''].filter(Boolean).map((x) => `<i class="lk_ch">${x}</i>`).join('')}</span>` +
-        `<span class="lk_n">${mark ? `<span class="lk_m">${esc(mark)}</span> · ` : ''}<bdi>${esc(r.from || host.group(r.group))}</bdi> · ${r.tagged ? '🏷️ ' : ''}<bdi>${esc(shortName(r.label || r.from))}</bdi></span>`;
+        `<span class="lk_n">${mark ? `<span class="lk_m">${esc(mark)}</span> · ` : ''}<bdi>${esc(r.tm ? host.group('telemedia') : r.from || host.group(r.group))}</bdi> · ${r.tagged ? '🏷️ ' : ''}<bdi>${esc(shortName(r.label || r.from))}</bdi></span>`;
     }
     // the details and actions of a row, built when they are opened
     function panel(el) {
@@ -355,7 +355,7 @@
       if (!r) { if (card.getAttribute('data-w') !== '1') looking(); return; }
       const v = host.ready(r), f = facts(r, v), s = stateOf(r, v), z = size(r.size);
       const h = `<small>${esc(t('ll_best'))}</small><b>${[f.q ? `<bdi dir="ltr">${f.q}</bdi>` : '', esc(langText(f)), esc(subText(f))].filter(Boolean).join(' · ') || `<bdi>${esc(shortName(r.label))}</bdi>`}</b>` +
-        `<span class="lk_bl">${[`<span class="lk_s ${s.k}">${esc(stText(s))}</span>`, z ? `<bdi dir="ltr">${z}</bdi>` : '', esc(host.group(r.group))].filter(Boolean).join(' · ')}</span>`;
+        `<span class="lk_bl">${[`<span class="lk_s ${s.k}">${esc(stText(s))}</span>`, z ? `<bdi dir="ltr">${z}</bdi>` : '', esc(host.group(r.tm ? 'telemedia' : r.group))].filter(Boolean).join(' · ')}</span>`;
       if (card._h !== h) { card._h = h; txt.innerHTML = h; }
       if (card._k !== r) { card._k = r; card._mv = Date.now(); }
       const b = ico('play') + '<span>' + esc(from ? t('ll_resume', from) : t('ll_play')) + '</span>';

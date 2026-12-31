@@ -1371,15 +1371,29 @@
   }
   // 6.7.6: every list of links is grouped by source in one fixed order - Telegram, Real-Debrid, YouTube, every other
   // source (add-on servers, Internet Archive, then the rest as they came), Dailymotion always last
-  // 11.2: the link list - Telegram, Real-Debrid (TorBox), YouTube, torrents, then the rest; each shows its best 2
-  const SRC_FIRST = ['tgsearch', 'rd', 'torbox', 'yt', 'torrent'], SRC_MID = ['addons', 'ia', 'freevid'], SRC_LAST = ['dm'], GROUP_TOP = 2;
+  // the owner's order (31/12): the app's own Telegram, Telemedia, Real-Debrid, torrents, then the rest (TorBox and
+  // YouTube lead it); each shows its best 2
+  const SRC_FIRST = ['tgsearch', 'telemedia', 'rd', 'torrent', 'torbox', 'yt'], SRC_MID = ['addons', 'ia', 'freevid'], SRC_LAST = ['dm'], GROUP_TOP = 2;
   // the list group of one row: its source, but every YouTube video joins YouTube and every torrent that is not on a
-  // debrid service joins "torrents" (a torrent found in Telegram or an add-on server too)
+  // debrid service joins "torrents" (a torrent found in Telegram or an add-on server too); an add-on's Real-Debrid
+  // link (norm: r.rd) joins Real-Debrid
   function bucketOf(r) {
     const g = String((r && r.group) || '');
     if (g === 'rd' || g === 'torbox') return g;
     if (g === 'yt' || r.yt) return 'yt';
+    if (r.rd === true && r.url && g === 'addons') return 'rd';
     if (r.status === 'torrent' || (r.hash && !r.url) || /^magnet:/i.test(String(r.url || ''))) return 'torrent';
+    return g === 'tgsearch' && r.tm === true ? 'telemedia' : g;
+  }
+  // Telemedia (telemedia.js): the chats the viewer marked as Telemedia's (setting telemedia_chats), read through the app's
+  // own Telegram. Their rows leave the Telegram group for one of their own; r.group stays, so every check is the same. Pure.
+  const tmIds = (list) => new Set((Array.isArray(list) ? list : []).map((x) => String((x && x.id) || '')).filter(Boolean));
+  function tmSplit(groups, ids) {
+    const all = (groups && groups.tgsearch) || [], of = (r) => String((r.tg && r.tg.chat_id) || (r.tglink && r.tglink.chat_id) || r.tgchat || '');
+    all.forEach((r) => { r.tm = ids.size > 0 && ids.has(of(r)); });
+    if (!all.some((r) => r.tm)) return groups;
+    const own = all.filter((r) => !r.tm), g = Object.assign({}, groups, {tgsearch: own, telemedia: all.filter((r) => r.tm)});
+    if (!own.length) delete g.tgsearch;
     return g;
   }
   function sourceOrder(names) {
@@ -1595,7 +1609,7 @@
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
-  const pure = {likeFacts, likeScore, likePick, sureOf, cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {tmIds, tmSplit, likeFacts, likeScore, likePick, sureOf, cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, heCardState, heCardParts, heCardWait, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
@@ -1606,21 +1620,21 @@
   // ------------------------------------------------------------ texts
   // 11.0.3: the link list - sources that did not run for this title, each with its reason and where it is set up
   TN.i18n.add({
-    he: {src_tb: 'TorBox', src_skip_n: 'מקורות שלא חיפשו (%s)', src_skip_fix: 'להגדרה',
+    he: {src_tb: 'TorBox', src_tm: 'Telemedia', src_skip_n: 'מקורות שלא חיפשו (%s)', src_skip_fix: 'להגדרה',
       src_skip_rd_no_token: 'Real-Debrid לא מחובר', src_skip_rd_off: 'החיפוש ב-Real-Debrid כבוי', src_skip_tb_no_key: 'TorBox לא מחובר',
       src_skip_tb_off: 'TorBox כבוי', src_skip_tb_auth: 'TorBox דחה את המפתח', src_skip_tb_error: 'TorBox לא נטען', src_skip_yt_no_key: 'אין מפתח YouTube',
       src_skip_none_added: 'טיפ: הוסיפו תוספי Stremio (או Real-Debrid) לעוד קישורים', src_skip_tg_login: 'טלגרם לא מחובר', src_skip_no_imdb: 'לא נמצא מזהה IMDb לכותר הזה',
       src_skip_no_stream: 'התוסף לא נותן קישורי צפייה', src_skip_no_type: 'התוסף לא עונה על סוג הכותר הזה (סרט / סדרה)', src_skip_no_id: 'התוסף לא מכיר אף מזהה של הכותר הזה',
       src_skip_other: 'לא רץ לכותר הזה',
       src_skip_flood: 'טלגרם ביקש להמתין בין חיפושים', src_skip_time_budget: 'זמן החיפוש נגמר לפני השאילתה הזו', src_skip_no_access: 'אין גישה לערוץ', src_skip_tg_other_tab: 'טלגרם פתוח בלשונית אחרת', src_skip_tg_offline: 'אין חיבור לטלגרם', src_skip_tg_login_running: 'ההתחברות לטלגרם עוד רצה', src_skip_no_title: 'אין שם לכותר', src_skip_no_episode: 'אין מספר פרק'},
-    en: {src_tb: 'TorBox', src_skip_n: 'Sources that did not search (%s)', src_skip_fix: 'Set up',
+    en: {src_tb: 'TorBox', src_tm: 'Telemedia', src_skip_n: 'Sources that did not search (%s)', src_skip_fix: 'Set up',
       src_skip_rd_no_token: 'Real-Debrid is not connected', src_skip_rd_off: 'Real-Debrid search is off', src_skip_tb_no_key: 'TorBox is not connected',
       src_skip_tb_off: 'TorBox is off', src_skip_tb_auth: 'TorBox refused the key', src_skip_tb_error: 'TorBox did not load', src_skip_yt_no_key: 'No YouTube key',
       src_skip_none_added: 'Tip: add Stremio add-ons (or Real-Debrid) for more links', src_skip_tg_login: 'Telegram is not connected', src_skip_no_imdb: 'No IMDb id found for this title',
       src_skip_no_stream: 'The add-on gives no streams', src_skip_no_type: 'The add-on does not serve this kind of title (film / series)', src_skip_no_id: 'The add-on knows none of this title\'s ids',
       src_skip_other: 'Did not run for this title',
       src_skip_flood: 'Telegram asked to wait between searches', src_skip_time_budget: 'Search time ran out before this query', src_skip_no_access: 'No access to the chat', src_skip_tg_other_tab: 'Telegram is open in another tab', src_skip_tg_offline: 'Telegram is offline', src_skip_tg_login_running: 'Telegram sign-in is still running', src_skip_no_title: 'The title has no name', src_skip_no_episode: 'No episode number'},
-    ru: {src_tb: 'TorBox', src_skip_n: 'Источники, которые не искали (%s)', src_skip_fix: 'Настроить',
+    ru: {src_tb: 'TorBox', src_tm: 'Telemedia', src_skip_n: 'Источники, которые не искали (%s)', src_skip_fix: 'Настроить',
       src_skip_rd_no_token: 'Real-Debrid не подключён', src_skip_rd_off: 'Поиск в Real-Debrid выключен', src_skip_tb_no_key: 'TorBox не подключён',
       src_skip_tb_off: 'TorBox выключен', src_skip_tb_auth: 'TorBox отклонил ключ', src_skip_tb_error: 'TorBox не загрузился', src_skip_yt_no_key: 'Нет ключа YouTube',
       src_skip_none_added: 'Совет: добавьте дополнения Stremio (или Real-Debrid), чтобы найти больше ссылок', src_skip_tg_login: 'Telegram не подключён', src_skip_no_imdb: 'Для этого названия не найден IMDb id',
@@ -1996,7 +2010,7 @@
   }
 
   // ------------------------------------------------------------ find: every group, progressively
-  const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', freevid: 'src_fv', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
+  const groupLabel = (g) => t({_best: 'src_bestlist', torrent: 'src_torr', tgsearch: 'src_tg', telemedia: 'src_tm', rd: 'src_rd', torbox: 'src_tb', addons: 'src_addons', ia: 'src_ia', freevid: 'src_fv', yt: 'src_yt', dm: 'src_dm', mysrc: 'src_mysrc'}[g] || 'src_other');
   function withTimeout(p, ms, signal) {
     return new Promise((res, rej) => {
       if (signal && signal.aborted) { Promise.resolve(p).catch(() => {}); rej(new Error('aborted')); return; }   // 11.6.0: an abort before the call never fired its event: the wait ran its whole time
@@ -2310,8 +2324,9 @@
   function arrange(out, showAll) {
     const f = filters();
     // 6.7.6: one fixed order of the sources, whatever the settings say (sourceOrder)
-    const gs = sourceOrder(Object.keys(out.groups));
-    const kinds = gs.map((g) => ({name: g, n: out.groups[g].length})).filter((k) => k.n);
+    const have = tmSplit(out.groups, tmIds(TN.settings.get('telemedia_chats', [])));
+    const gs = sourceOrder(Object.keys(have));
+    const kinds = gs.map((g) => ({name: g, n: have[g].length})).filter((k) => k.n);
     let all = [], hidden = 0;
     netBps = liveNet;                              // 6.1.3: the speed measured for this search only (0 = not yet / unknown)
     runtimeSec = (Number(out.req && out.req.runtime) || 0) * 60;
@@ -2340,14 +2355,14 @@
         return false;
       });
     };
-    if (!showAll && f.onlyGood && use.some((g) => filterRows(out.groups[g], f).length) &&
-        !use.some((g) => keepGood(out.groups[g]).length)) loose = true;
+    if (!showAll && f.onlyGood && use.some((g) => filterRows(have[g], f).length) &&
+        !use.some((g) => keepGood(have[g]).length)) loose = true;
     gone = [];
     cant = 0;
     // 6.7.6: always by source; inside a source the "best first" ranking (known to play, tested, fits the line, the
     // recommendation number). The same release found in two sources stays in the earlier one.
     for (const g of use) {
-      const raw = out.groups[g], kept = keepGood(raw);
+      const raw = have[g], kept = keepGood(raw);
       kept.forEach((r) => { r.alang = audioOf(r, out.req && out.req.olang); });
       all = all.concat(bestRows(kept, f.lang));
     }

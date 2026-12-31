@@ -114,6 +114,7 @@
          sv_save: 'שמירה', sv_saved: 'נשמר', sv_del: 'מחיקה', sv_deleted: 'נמחק', sv_test: 'בדיקה עכשיו', sv_testing: 'בודק...', sv_ok: 'עובד', sv_bad: 'לא עבד (%s)',
          sv_net: 'אין תשובה (רשת או חסימת דפדפן)', sv_get: 'קבלת מפתח', sv_open: 'פתיחה', sv_site: 'אתר השירות', sv_bad_key: 'זה לא נראה כמו מפתח תקין', sv_odd_key: 'המפתח נשמר בצורה לא מוכרת - בודקים אותו עכשיו מול השירות', sv_bad_url: 'כתובת https בלבד',
          sv_key_ph: 'הדביקו כאן את המפתח', sv_key_kept: 'מפתח שמור (לא מוצג)', sv_switch_on: 'להפעיל', sv_switch_off: 'לכבות',
+         sv_tm: 'Telemedia', sv_tm_hint: 'הערוצים של Telemedia כמקור בכל חיפוש, דרך חיבור הטלגרם שלך באפליקציה.', sv_tm_n: 'ערוצים מסומנים: %s', sv_tm_off: 'לא מוגדר', sv_tm_set: 'הגדרה',
          sv_tg: 'טלגרם', sv_tg_hint: 'מקור לסרטים ולסדרות, וסנכרון משתמשים, היסטוריה ומועדפים בין כל המכשירים. כל מכשיר מתחבר בעצמו.',
          sv_tg_on: 'מחובר', sv_tg_saved: 'שמור במכשיר', sv_tg_off: 'לא מחובר', sv_tg_connect: 'התחברות', sv_tg_manage: 'ניהול החיבור', sv_sync: 'סנכרון עכשיו', sv_sync_done: 'הסנכרון רץ',
          sv_quiet: 'מצב שקט', sv_quiet_hint: 'ערוצים שהאתר מצטרף אליהם מושתקים ועוברים לארכיון, כדי שהטלפון לא יצלצל.',
@@ -158,6 +159,7 @@
          sv_save: 'Save', sv_saved: 'Saved', sv_del: 'Delete', sv_deleted: 'Deleted', sv_test: 'Test now', sv_testing: 'Checking...', sv_ok: 'Works', sv_bad: 'Did not work (%s)',
          sv_net: 'No answer (network, or the browser was refused)', sv_get: 'Get a key', sv_open: 'Open', sv_site: 'The service\'s site', sv_bad_key: 'That does not look like a valid key', sv_odd_key: 'Saved, though the key has an unfamiliar shape - testing it with the service now', sv_bad_url: 'https addresses only',
          sv_key_ph: 'Paste the key here', sv_key_kept: 'A key is stored (not shown)', sv_switch_on: 'Turn on', sv_switch_off: 'Turn off',
+         sv_tm: 'Telemedia', sv_tm_hint: 'The Telemedia channels as a source in every search, through your own Telegram connection in this app.', sv_tm_n: 'Channels marked: %s', sv_tm_off: 'Not set up', sv_tm_set: 'Set up',
          sv_tg: 'Telegram', sv_tg_hint: 'A source of films and series, and the sync of users, history and favourites between all devices. Every device signs in by itself.',
          sv_tg_on: 'Connected', sv_tg_saved: 'Saved on this device', sv_tg_off: 'Not connected', sv_tg_connect: 'Connect', sv_tg_manage: 'Manage the connection', sv_sync: 'Sync now', sv_sync_done: 'The sync ran',
          sv_quiet: 'Quiet mode', sv_quiet_hint: 'Channels the site joins are muted and archived, so the phone does not ring.',
@@ -202,6 +204,7 @@
          sv_save: 'Сохранить', sv_saved: 'Сохранено', sv_del: 'Удалить', sv_deleted: 'Удалено', sv_test: 'Проверить', sv_testing: 'Проверка...', sv_ok: 'Работает', sv_bad: 'Не сработало (%s)',
          sv_net: 'Нет ответа (сеть или браузеру отказано)', sv_get: 'Получить ключ', sv_open: 'Открыть', sv_site: 'Сайт сервиса', sv_bad_key: 'Это не похоже на правильный ключ', sv_odd_key: 'Сохранено, но формат ключа непривычный - проверяем его в сервисе', sv_bad_url: 'Только адреса https',
          sv_key_ph: 'Вставьте ключ сюда', sv_key_kept: 'Ключ сохранён (не показывается)', sv_switch_on: 'Включить', sv_switch_off: 'Выключить',
+         sv_tm: 'Telemedia', sv_tm_hint: 'Каналы Telemedia как источник в каждом поиске через ваше подключение Telegram в приложении.', sv_tm_n: 'Отмечено каналов: %s', sv_tm_off: 'Не настроено', sv_tm_set: 'Настроить',
          sv_tg: 'Telegram', sv_tg_hint: 'Источник фильмов и сериалов и синхронизация пользователей, истории и избранного между устройствами. Каждое устройство входит само.',
          sv_tg_on: 'Подключено', sv_tg_saved: 'Сохранено на устройстве', sv_tg_off: 'Не подключено', sv_tg_connect: 'Подключить', sv_tg_manage: 'Управление подключением', sv_sync: 'Синхронизировать', sv_sync_done: 'Синхронизация выполнена',
          sv_quiet: 'Тихий режим', sv_quiet_hint: 'Каналы, в которые вступает сайт, отключают звук и уходят в архив, чтобы телефон не звонил.',
@@ -709,6 +712,10 @@
     tg.body.append(switchLine(t('sv_quiet'), t('sv_quiet_hint'), () => S.get('telegram_quiet', true) !== false, (v) => S.set('telegram_quiet', !!v)),
                    switchLine(t('sv_bots'), t('sv_bots_hint'), () => S.get('tgsearch_bots', true) !== false, (v) => S.set('tgsearch_bots', !!v)));
     paintTg();
+
+    // Telemedia: its channels through this same Telegram connection (telemedia.js, #/telemedia)
+    const tm = add(list, row(t('sv_tm'), t('sv_tm_hint')));
+    { const n = (S.get('telemedia_chats', []) || []).length; tm.setState(n ? 'on' : 'off', n ? t('sv_tm_n').replace('%s', n) : t('sv_tm_off')); tm.acts.append(linkBtn('btn' + (n ? ' ghost' : ''), t(n ? 'sv_tg_manage' : 'sv_tm_set'), '#/telemedia')); }
 
     // X02 Real-Debrid: rd.js's own panel (device code, token, account state)
     const rd = add(list, row(t('sv_rd'), t('sv_rd_hint')));

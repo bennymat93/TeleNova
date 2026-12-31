@@ -1457,7 +1457,8 @@
     // best first: chats that gave hits for this very search, chats that gave files before, then the most recent ones
     const hits = new Map(), good = TN.get('tg_cover_good', {}) || {};
     for (const cd of s.base) hits.set(String(cd.chat_id), (hits.get(String(cd.chat_id)) || 0) + 1);
-    const score = (id) => (hits.get(id) || 0) * 1000 + (good[id] || 0);
+    const tmSet = new Set(tmChats().map((x) => String(x.id)));
+    const score = (id) => (tmSet.has(id) ? 1e9 : 0) + (hits.get(id) || 0) * 1000 + (good[id] || 0);
     let queue = [...list.keys()].filter((id) => !s.askedIds.has(id) && !s.skip.has(id)).sort((a, b) => score(b) - score(a));
     const names = s.names.map((x) => (M.cleanQuery ? M.cleanQuery(x) : x) || x).filter(Boolean);
     if (!names.length) { s.stop = 'no_name'; return; }
@@ -1584,6 +1585,8 @@
     }
     return out;
   }
+  // the chats marked as Telemedia's (telemedia.js): asked by name in every search and read first by the sweep
+  const tmChats = () => { const l = TN.settings.get('telemedia_chats', []); return (Array.isArray(l) ? l : []).filter((x) => x && x.id); };
   const fitted = (cd, target) => (cd.drive && self.TNDrives ? self.TNDrives.fit(withParsed(cd), target) : withParsed(cd));
   function withParsed(cd) { if (!cd.parsed) { cd.parsed = M.parse(cd.file, cd.caption, cd.chat_title); cd.ext = cd.parsed.ext; } return cd; }
   // target: {kind:'movie'|'episode', aliases[], year, season, episode, runtime, total_seasons}
@@ -1625,6 +1628,7 @@
       globalTasks.push(timed('global:' + q, () => searchGlobal(c, Api, q, S.per_query, signal, {until}).catch((e) => { failed++; throw e; })));
       for (const p of pins) chatTasks.push(timed('chat:' + (p.username || p.id), async () => floodRetry(async () => searchChat(c, Api, await resolve(p.id, p.username), q, S.per_chat), signal, until)));
     }
+    for (const q of queries.slice(0, 2)) for (const p of tmChats().slice(0, 12)) chatTasks.push(timed('chat:' + (p.username || p.id), async () => floodRetry(async () => searchChat(c, Api, await resolve(p.id, p.username), q, S.per_chat), signal, until)));
     // 11.15.1 (owner): a page of the plain search is mostly talk; the first names are also asked for videos and files only
     for (const q of queries.slice(0, 3)) for (const f of MEDIA) globalTasks.push(timed('media:' + q, () => searchGlobal(c, Api, q, 100, signal, {until}, f)));
     for (const q of queries.slice(0, S.saved_q)) chatTasks.push(timed('saved', () => floodRetry(() => searchChat(c, Api, 'me', q, S.per_chat), signal, until)));
@@ -1967,7 +1971,7 @@
   const noEngine = (r) => { const m = /\.(wmv|asf|rm|rmvb)$/i.exec(String((r && r.file) || '').trim()); return m ? m[1].toLowerCase() : ''; };
   // ctx: {req: a sources request of a TMDb title (the play is then booked under the title's own key by sources.play),
   //       rows: the list on the screen ("another link" = the row after this one), back: () => reopen that list}
-  const driveRow = (r) => ({drive: r.drive, key: histKey(r), status: 'direct', from: [self.TNDrives && self.TNDrives.NAMES[r.drive.drive], r.chat_title].filter(Boolean).join(' · '), open: () => play(r)});
+  const driveRow = (r) => ({tgchat: r.chat_id, drive: r.drive, key: histKey(r), status: 'direct', from: [self.TNDrives && self.TNDrives.NAMES[r.drive.drive], r.chat_title].filter(Boolean).join(' · '), open: () => play(r)});
   async function play(r, title, ctx) {
     ctx = ctx || {};
     { const ne = noEngine(r); if (ne) return noPlayer(r, TN.t('tgs_noformat', ne.toUpperCase())); }
