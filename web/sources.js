@@ -1332,6 +1332,17 @@
     if (g === 'yt' || r.yt) return 'yt';
     if (r.rd === true && r.url && g === 'addons') return 'rd';
     if (r.status === 'torrent' || (r.hash && !r.url) || /^magnet:/i.test(String(r.url || ''))) return 'torrent';
+    return g === 'tgsearch' && r.tm === true ? 'telemedia' : g;
+  }
+  // Telemedia (telemedia.js): the chats the viewer marked as Telemedia's (setting telemedia_chats), read through the app's
+  // own Telegram. Their rows leave the Telegram group for one of their own; r.group stays, so every check is the same. Pure.
+  const tmIds = (list) => new Set((Array.isArray(list) ? list : []).map((x) => String((x && x.id) || '')).filter(Boolean));
+  function tmSplit(groups, ids) {
+    const all = (groups && groups.tgsearch) || [], of = (r) => String((r.tg && r.tg.chat_id) || (r.tglink && r.tglink.chat_id) || r.tgchat || '');
+    all.forEach((r) => { r.tm = ids.size > 0 && ids.has(of(r)); });
+    if (!all.some((r) => r.tm)) return groups;
+    const own = all.filter((r) => !r.tm), g = Object.assign({}, groups, {tgsearch: own, telemedia: all.filter((r) => r.tm)});
+    if (!own.length) delete g.tgsearch;
     return g;
   }
   function sourceOrder(names) {
@@ -1547,7 +1558,7 @@
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
-  const pure = {sureOf, cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {tmIds, tmSplit, sureOf, cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, heCardState, heCardParts, heCardWait, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
@@ -2246,8 +2257,9 @@
   function arrange(out, showAll) {
     const f = filters();
     // 6.7.6: one fixed order of the sources, whatever the settings say (sourceOrder)
-    const gs = sourceOrder(Object.keys(out.groups));
-    const kinds = gs.map((g) => ({name: g, n: out.groups[g].length})).filter((k) => k.n);
+    const have = tmSplit(out.groups, tmIds(TN.settings.get('telemedia_chats', [])));
+    const gs = sourceOrder(Object.keys(have));
+    const kinds = gs.map((g) => ({name: g, n: have[g].length})).filter((k) => k.n);
     let all = [], hidden = 0;
     netBps = liveNet;                              // 6.1.3: the speed measured for this search only (0 = not yet / unknown)
     runtimeSec = (Number(out.req && out.req.runtime) || 0) * 60;
@@ -2276,14 +2288,14 @@
         return false;
       });
     };
-    if (!showAll && f.onlyGood && use.some((g) => filterRows(out.groups[g], f).length) &&
-        !use.some((g) => keepGood(out.groups[g]).length)) loose = true;
+    if (!showAll && f.onlyGood && use.some((g) => filterRows(have[g], f).length) &&
+        !use.some((g) => keepGood(have[g]).length)) loose = true;
     gone = [];
     cant = 0;
     // 6.7.6: always by source; inside a source the "best first" ranking (known to play, tested, fits the line, the
     // recommendation number). The same release found in two sources stays in the earlier one.
     for (const g of use) {
-      const raw = out.groups[g], kept = keepGood(raw);
+      const raw = have[g], kept = keepGood(raw);
       kept.forEach((r) => { r.alang = audioOf(r, out.req && out.req.olang); });
       all = all.concat(bestRows(kept, f.lang));
     }

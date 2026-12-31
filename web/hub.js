@@ -37,7 +37,7 @@
   });
   const PER_TIMEOUT = 20000;
   // 11.6.0: the sources whose rows are files / videos (one episode each); catalogue titles (tmdb, metaindex), channels and stations are not filtered
-  const EXACT = {tgsearch: 1, rd: 1, tblib: 1, gdfiles: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1};                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
+  const EXACT = {tgsearch: 1, telemedia: 1, rd: 1, tblib: 1, gdfiles: 1, mysrc: 1, yt: 1, dailymotion: 1, archive: 1, freevid: 1, topics: 1};                     // 5.2.1: Telegram's deep search and a cold helper need more than 12 s
 
   // ------------------------------------------------------------ pure logic (providers.py rank, epmatch.parse subset)
   // 6.7.1: niqqud / accents and Hebrew geresh do not split or change a word (the sources' normTitle rule)
@@ -131,7 +131,7 @@
   // ("ESPN HD HEVC 1080p"), a station ("Kiss.FM.Ukraine"), a YouTube / Dailymotion video ("x264 vs x265 1080p") and
   // a catalogue title are names somebody wrote - the hub's own providers send them as kind 'wide' / 'square' / ''.
   const NAMED = {live: 1, channel: 1, radio: 1, station: 1, topic: 1};   // channel / station names are names, not files (My sources lists)
-  const FILE_SRC = {tgsearch: 1, rd: 1, mysrc: 1, tblib: 1, gdfiles: 1}, FILE_KIND = {tg: 1, telegram: 1, download: 1, torrent: 1};
+  const FILE_SRC = {tgsearch: 1, telemedia: 1, rd: 1, mysrc: 1, tblib: 1, gdfiles: 1}, FILE_KIND = {tg: 1, telegram: 1, download: 1, torrent: 1};
   function cleanItem(it, M, src) {
     if (!M || typeof M.displayName !== 'function' || !it || it.raw || typeof it.title !== 'string') return it;
     const kind = String(it.kind || '').trim().split(/\s+/)[0].toLowerCase();
@@ -1250,7 +1250,7 @@
       return aka;
     }).catch(() => []);
     // how many of them a source is asked for: a library is searched on the spot; YouTube has a daily allowance
-    const akaMax = (j) => (['title', 'radio', 'live', 'torrent'].includes(CLASS_SRC[j.name]) || j.name === 'tgsearch' ? 0 : j.name === 'yt' || j.name === 'topics' ? 1 : /^(?:rd|tblib|gdfiles|shelf)$/.test(j.name) ? 6 : 3);
+    const akaMax = (j) => (['title', 'radio', 'live', 'torrent'].includes(CLASS_SRC[j.name]) || j.name === 'tgsearch' ? 0 : j.name === 'yt' || j.name === 'topics' || j.name === 'telemedia' ? 1 : /^(?:rd|tblib|gdfiles|shelf)$/.test(j.name) ? 6 : 3);
     // the other sources are asked for those names as well, beside the typed words
     const askMore = (j, i, opts) => {
       const had = new Set([key0(q)]);

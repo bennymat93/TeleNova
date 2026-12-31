@@ -1,0 +1,24 @@
+'use strict';
+// node src/qa/web/t_telemedia.js - Telemedia's channels as a source of their own through the app's Telegram
+const assert = require('assert'), fs = require('fs'), path = require('path');
+const T = require('../../../web/telemedia.js'), S = require('../../../web/sources.js');
+let n = 0; const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+const a = {id: '-1001', title: 'Movies'}, b = {id: '-1002', title: 'טלמדיה סרטים'}, c = {id: '-1003', title: 'x', username: 'TeleMediaTV'};
+eq([a, b, c].map((x) => T.suggested(x.title, x.username)), [false, true, true], 'names that look like Telemedia');
+eq(T.ordered([a, b, c], []).map((x) => x.id), ['-1002', '-1003', '-1001'], 'likely ones first');
+eq(T.ordered([b, a], [a]).map((x) => x.id), ['-1001', '-1002'], 'marked ones before them');
+let l = T.toggled([], a); eq(l, [{id: '-1001', title: 'Movies', username: ''}], 'marked');
+eq(T.toggled(l, a), [], 'unmarked'); eq(T.clean([a, a, null, {title: 'no id'}]).length, 1, 'once, only with an id');
+const row = (chat, x) => Object.assign({group: 'tgsearch', tg: {chat_id: chat, msg_id: 1}}, x);
+const g = {tgsearch: [row('-1001'), row('-1002'), {group: 'tgsearch', tgchat: '-1002'}, row(-1002)], rd: [{group: 'rd'}]};
+const s = S.tmSplit(g, S.tmIds([b]));
+eq([s.tgsearch.length, s.telemedia.length, s.rd.length], [1, 3, 1], 'the marked chat has its own group');
+eq(s.telemedia.map(S.bucketOf), ['telemedia', 'telemedia', 'telemedia'], 'and its own place in the list');
+eq(s.telemedia.every((r) => r.group === 'tgsearch'), true, 'the rows are checked as Telegram rows');
+eq(S.sourceOrder(Object.keys(s)), ['tgsearch', 'telemedia', 'rd'], 'after Telegram, before Real-Debrid');
+eq(S.tmSplit(g, S.tmIds([])) === g && g.tgsearch.map(S.bucketOf).every((x) => x === 'tgsearch'), true, 'nothing marked (again): all Telegram');
+eq(Object.keys(S.tmSplit({tgsearch: [row('-1002')]}, S.tmIds([b]))), ['telemedia'], 'no empty Telegram group');
+const src = fs.readFileSync(path.join(__dirname, '../../../web/telemedia.js'), 'utf8');
+const keys = (lg) => [...new Set((new RegExp('\\n    ' + lg + ': \\{([\\s\\S]*?)\\},\\n').exec(src)[1].match(/\btm_\w+(?=: ')/g)))].sort().join();
+eq([keys('he'), keys('ru')], [keys('en'), keys('en')], 'the same texts in he, en, ru');
+console.log('t_telemedia ok', n);
