@@ -12,8 +12,8 @@
    "name": "app starts (debug build)",
    "ok": true,
    "info": {
-    "pid": "3069",
-    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1399\nWaitTime: 1405\nComplete",
+    "pid": "3063",
+    "am": "Starting: Intent { cmp=io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: io.github.bennymat93.telenova.debug/io.github.bennymat93.telenova.MainActivity\nTotalTime: 1232\nWaitTime: 1234\nComplete",
     "log": ""
    }
   },
@@ -22,13 +22,13 @@
    "ok": true,
    "info": {
     "ready": true,
-    "web": "11.15.4",
+    "web": "11.18.1",
     "android": true,
     "native": true,
     "shell": true,
-    "ua": "Mozilla/5.0 (Linux; Android 11; AOSP TV on x86 Build/RTU1.221129.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/90.0.4430.91 Mobile Safari/537.36 Android TV TeleNovaApp/11.15.4-debug BNStream/11.15.4-debug",
+    "ua": "Mozilla/5.0 (Linux; Android 11; AOSP TV on x86 Build/RTU1.221129.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/90.0.4430.91 Mobile Safari/537.36 Android TV TeleNovaApp/11.16.0-debug BNStream/11.16.0-debug",
     "early": false,
-    "appVer": "11.15.4-debug",
+    "appVer": "11.16.0-debug",
     "dataShell": "tv",
     "dev": "tv",
     "bigint": true,
@@ -43,41 +43,41 @@
    "info": {
     "reason": null,
     "reachable": [
+     5,
+     4,
      1,
      2,
-     3,
-     4,
-     5
+     3
     ],
     "dcs": [
      [
       1,
       true,
-      241,
+      5004,
       ""
      ],
      [
       2,
       true,
-      5007,
+      5009,
       ""
      ],
      [
       3,
       true,
-      5010,
+      5009,
       ""
      ],
      [
       4,
       true,
-      5020,
+      1328,
       ""
      ],
      [
       5,
       true,
-      5020,
+      1028,
       ""
      ]
     ],
@@ -100,7 +100,7 @@
      [
       "tg",
       true,
-      "1,2,3,4,5"
+      "5,4,1,2,3"
      ]
     ]
    }
@@ -111,11 +111,11 @@
    "info": {
     "lib": true,
     "connected": true,
-    "connectMs": 3206,
+    "connectMs": 2432,
     "authKey": true,
     "dc": 4,
     "answer": "ok:US",
-    "ms": 3310
+    "ms": 2607
    }
   },
   {
@@ -132,7 +132,7 @@
    "ok": true,
    "info": {
     "status": 200,
-    "body": "2026-12-26 00:01:42",
+    "body": "2026-12-31 17:23:42",
     "helper": "https://helper.telenova.invalid"
    }
   },
@@ -162,27 +162,27 @@
      [
       "movies",
       "movies",
-      296
+      962
      ],
      [
       "tv",
       "tv",
-      296
+      853
      ],
      [
       "live",
       "live",
-      3223
+      3097
      ],
      [
       "radio",
       "radio",
-      7622
+      20
      ],
      [
       "youtube",
       "youtube",
-      109
+      1923
      ],
      [
       "telegram",
@@ -197,12 +197,12 @@
      [
       "catalog",
       "catalog",
-      1372
+      1431
      ],
      [
       "browse",
       "browse",
-      7017
+      7196
      ],
      [
       "topics",
@@ -272,7 +272,7 @@
      [
       "devcheck",
       "devcheck",
-      2016
+      2017
      ],
      [
       "status",
@@ -282,7 +282,7 @@
      [
       "stats",
       "stats",
-      2752
+      2750
      ],
      [
       "info",
@@ -378,14 +378,7 @@
     {
      "hash": "#/movies",
      "shell": "tv",
-     "el": "button.card \"En nombre de otro2026\"",
-     "inView": true,
-     "mark": true
-    },
-    {
-     "hash": "#/movies",
-     "shell": "tv",
-     "el": "button.card \"Dune: Part Two2024 · ★ 8\"",
+     "el": "button.card \"Dune2021 · ★ 8.0\"",
      "inView": true,
      "mark": true
     },
@@ -393,6 +386,13 @@
      "hash": "#/movies",
      "shell": "tv",
      "el": "button.card \"En nombre de otro2026\"",
+     "inView": true,
+     "mark": true
+    },
+    {
+     "hash": "#/movies",
+     "shell": "tv",
+     "el": "button.card \"Dune2021 · ★ 8.0\"",
      "inView": true,
      "mark": true
     }
@@ -416,7 +416,7 @@
     "after": {
      "hash": "#/catalog/m=movie&v=cine&title=cat_popular&cat=top",
      "shell": "tv",
-     "el": "button.card \"Ray Gunn2026 · ★ 7.5\"",
+     "el": "button.card \"The Further Mis-Adventur\"",
      "inView": true,
      "mark": true
     },
