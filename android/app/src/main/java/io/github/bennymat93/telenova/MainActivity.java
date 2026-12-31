@@ -1989,11 +1989,11 @@ public class MainActivity extends Activity {
                     final boolean tvBox = profile.isTv(), hand = profile.handheldOrDesk();
                     final String hk = k;
                     heavy.execute(() -> {
-                        boolean ok = true;
-                        try { if (tvBox) Shelf.tv(getApplicationContext(), items); else if (hand) Shelf.phone(getApplicationContext(), items); }
-                        catch (Exception e) { ok = false; }        // a TV box without the system's list, or a launcher that refuses
-                        final boolean fine = ok;
-                        ui.post(() -> value(reply, hk, fine ? "true" : "false"));
+                        int n = -1;
+                        try { n = tvBox ? Shelf.tv(getApplicationContext(), items) : hand ? Shelf.phone(getApplicationContext(), items) : 0; }
+                        catch (Exception e) { /* -1 */ }        // a TV box without the system's list, or a launcher that refuses
+                        final int shown = n;
+                        ui.post(() -> value(reply, hk, String.valueOf(shown)));
                     });
                     return;
                 }

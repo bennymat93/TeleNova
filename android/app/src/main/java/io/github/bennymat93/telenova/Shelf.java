@@ -72,8 +72,9 @@ final class Shelf {
     }
 
     // ------------------------------------------------------------------ Android TV
-    static void tv(Context c, List<Item> list) {
-        if (Build.VERSION.SDK_INT < 26) return;
+    /** @return how many rows of ours the TV's list holds now. */
+    static int tv(Context c, List<Item> list) {
+        if (Build.VERSION.SDK_INT < 26) return 0;
         Uri base = TvContract.WatchNextPrograms.CONTENT_URI;
         SharedPreferences marks = c.getSharedPreferences("shelf", Context.MODE_PRIVATE);
         Map<String, Item> want = new HashMap<>();
@@ -95,6 +96,7 @@ final class Shelf {
         }
         for (Item x : want.values()) { c.getContentResolver().insert(base, values(c, x)); ed.putString(x.id, mark(x)); }
         ed.apply();
+        try (Cursor q = c.getContentResolver().query(base, new String[]{TvContract.WatchNextPrograms._ID}, null, null, null)) { return q == null ? 0 : q.getCount(); }
     }
 
     private static ContentValues values(Context c, Item x) {
@@ -123,16 +125,16 @@ final class Shelf {
     }
 
     // ------------------------------------------------------------------ phone / tablet: a long press on the icon
-    static void phone(Context c, List<Item> list) {
-        if (Build.VERSION.SDK_INT < 25) return;
+    static int phone(Context c, List<Item> list) {
+        if (Build.VERSION.SDK_INT < 25) return 0;
         ShortcutManager m = c.getSystemService(ShortcutManager.class);
-        if (m == null) return;
+        if (m == null) return 0;
         List<ShortcutInfo> out = new ArrayList<>();
         for (int i = 0; i < list.size() && i < 2; i++) {      // launchers show four in all; two are the app's own
             Item x = list.get(i);
             out.add(new ShortcutInfo.Builder(c, "cw-" + i).setShortLabel(x.title).setLongLabel(x.sub.isEmpty() ? x.title : x.title + " \u00b7 " + x.sub)
                     .setIcon(Icon.createWithResource(c, R.drawable.ic_sc_play)).setIntent(Reminders.open(c, x.hash)).setRank(i).build());
         }
-        m.setDynamicShortcuts(out);
+        return m.setDynamicShortcuts(out) ? out.size() : 0;
     }
 }
