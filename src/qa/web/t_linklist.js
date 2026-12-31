@@ -70,5 +70,21 @@ eq(L.hold([{name: 'torrent', rows: R('o')}, {name: 'yt', rows: R('y')}, {name: '
   ok(/function html\(r, keep\)/.test(ll) && /const sb = subsOf\(r, keep\)/.test(ll) && /el\.innerHTML = el\._h = html\(el\._r, markIn\(el\._h\)\)/.test(ll), 'html() draws the mark (host.subs or the kept one), busy() keeps it');
   ok(/typeof host\.subs === 'function'/.test(ll), 'the host may hand the mark (subs(r) -> html)');
 }
+// ---- 11.18.1 (owner): rows that meet every condition come first in each source, in their own order
+{
+  const fo = (r) => L.facts(r, {state: 'ready'});
+  const good = (id, o) => Object.assign({id, sure: true, lang: 'he_sub', alang: {codes: ['en'], how: 'tag'}, status: 'tg', probe: {ok: true}}, o);
+  const rows = [good(1, {sure: false}), good(2, {alang: {codes: ['ru'], how: 'tag'}}), good(3), good(4, {lang: ''}), good(5, {alang: {codes: ['en'], how: 'guess'}}), good(6, {alang: {codes: ['he'], how: 'tag'}}), good(7, {probe: {ok: false}})];
+  eq(L.ownerFirst(rows, (r) => L.facts(r)).map((r) => r.id), [3, 6, 1, 2, 4, 5, 7], 'owner conditions first: en / he sound, Hebrew subtitles, checked, sure');
+  eq(L.ownerFirst([good(1, {lang: ''}), good(2, {lang: ''})], fo).map((r) => r.id), [1, 2], 'none meets them: the order stays');
+  ok(!L.ownerOk(good(9, {probe: null, status: 'rd'}), L.facts(good(9, {probe: null, status: 'rd'}))), 'a link not checked yet does not meet them');
+  const q = {title: 'The Matrix', year: 1999}, qt = {title: 'Fauda', type: 'tv', season: 2, episode: 3};
+  eq([S.sureOf({group: 'yt', label: 'The Matrix 1999 full movie', why: []}, q), S.sureOf({group: 'yt', label: 'Matrix scene', why: []}, q), S.sureOf({group: 'yt', label: 'The Matrix', why: []}, q),
+    S.sureOf({group: 'addon', label: 'The.Matrix.1080p', why: []}, q), S.sureOf({group: 'addon', label: 'x', why: ['year']}, q), S.sureOf({group: 'tgsearch', label: 'Fauda S02E03 720p', why: []}, qt),
+    S.sureOf({group: 'tgsearch', label: 'Fauda 720p', why: []}, qt), S.sureOf({group: 'rd', label: 'Fauda.S02.pack', why: []}, qt), S.sureOf({group: 'rd', label: 'Fauda.S02.pack', fileIdx: 4, why: []}, qt), S.sureOf({group: 'yt', label: 'x', tagged: true, why: ['offtopic']}, q)],
+  [true, false, false, true, false, true, false, false, true, true], 'sure to be the requested video');
+  const src = fs.readFileSync(W + 'sources.js', 'utf8'), ll = fs.readFileSync(W + 'linklist.js', 'utf8');
+  ok(/r\.sure = sureOf\(r, out\.req\)/.test(src) && /ownerBest/.test(src) && /sort: \(rows\) => ownerFirst\(sortRows\(rows, view\.sort\), fact\)/.test(ll), 'the list and the card use the owner conditions');
+}
 console.log((bad ? 'FAILED ' + bad + ' of ' : 'ok ') + n);
 process.exit(bad ? 1 : 0);

@@ -1165,6 +1165,25 @@
     return r.tagged ? why.filter((w) => !NAME_WHY[w]) : why;
   }
   const NAME_WHY = {trailer: 1, sample: 1, junk: 1, cam: 1, year: 1, episode: 1, pack: 1, offtopic: 1, duration: 1};
+  // 11.18.1 (owner, 31/12): a row that leads to the requested video for sure - no reason in its name against it, and
+  // either tied by hand, or found by the title's id (add-ons, Real-Debrid, TorBox) with the episode named or its file
+  // known, or found by name with the whole name in it plus the year / a fitting length (a film) or the episode (a series).
+  // Rows that are not sure still show; they only lose the first places (TNLinkList.ownerFirst). Pure.
+  function sureOf(r, q) {
+    r = r || {}; q = q || {};
+    if (r.tagged) return true;
+    const why = Array.isArray(r.why) ? r.why : [];
+    if (why.some((w) => NAME_WHY[w] || w === 'placeholder')) return false;
+    const label = String(r.file || r.label || ''), tv = q.type === 'tv' || q.season != null;
+    const epOk = () => { const m = episodeMark(label); return !!m || r.fileIdx >= 0; };
+    if (!TITLE_GROUPS[r.group]) return tv && q.episode != null ? epOk() : true;
+    const names = [q.title, q.original].concat(q.alts || []).filter(Boolean);
+    if (!names.length || titleMatch(label, names) !== 1) return false;
+    if (tv) return q.episode == null || !!episodeMark(label);
+    const y = parseInt(q.year, 10), ny = nameYears(q);
+    const ys = (label.match(/(?:19|20)\d\d/g) || []).map(Number).filter((v) => !ny.includes(v));
+    return (y > 0 && ys.some((v) => Math.abs(v - y) <= 1)) || embedIsFilm(r, q);
+  }
   const taggedFirst = (rows) => { const a = rows.filter((r) => r.tagged); return a.length ? a.concat(rows.filter((r) => !r.tagged)) : rows; };
   // 7.0.3 (design_linkfilter 3.2): three visibility tiers. rejected = hidden with its reasons ("show hidden");
   // verified = positive evidence (the test answered, a kept good start, cached or an RD ok verdict); pending = shown,
@@ -1523,7 +1542,7 @@
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
-  const pure = {cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {sureOf, cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, heCardState, heCardParts, heCardWait, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
@@ -2242,6 +2261,7 @@
         const k = rowKey(r);
         r.verified = mem.good(k); r.sick = health.rank(r.from);
         r.why = judge(r, out.req, {rdOn, p2pOn: TN.get('torrent_p2p', false) === true, bad: (x) => mem.bad(rowKey(x)), device});
+        r.sure = sureOf(r, out.req);                  // 11.18.1: the owner's conditions (TNLinkList.ownerFirst)
         // 6.7.5: a link nothing here can play is hidden whatever the "only good links" setting says
         const hard = r.why.some((w) => HARD_WHY[w]);
         if (hard && showAll) cant++;
@@ -4257,7 +4277,9 @@
       const heWait = heHold ? [] : heCardWait(hePool, usable, (r) => testable(r) && !r.probe && !heDone.has(rowKey(r)));
       if (heWait.length) tester.add(heWait.filter((r) => !testingKeys.has(rowKey(r))), rowKey);
       const heBest = heCardPick(hePool, usable);
-      const best = hePool.find((r) => r.tagged && usable(r)) || heBest || (ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1));
+      // 11.18.1 (owner): a link that meets all of the owner's conditions (TNLinkList.ownerOk) takes the card first
+      const LLp = G.TNLinkList, ownerBest = LLp && LLp.ownerOk ? hePool.find((r) => usable(r) && LLp.ownerOk(r, LLp.facts(r, readyOf(r, r.rq || {})))) : null;
+      const best = hePool.find((r) => r.tagged && usable(r)) || ownerBest || heBest || (ar.one ? ar.top.length && (ar.top.find(usable) || ar.top.find(alive1)) || undefined : bestRowsNow.find((r) => usable(r) && r.probe && r.probe.ok === true) || bestRowsNow.find((r) => usable(r) && r.verified) || bestRowsNow.find(usable) || bestRowsNow.find(alive1));
       // V10 LINKS: after the first touch the card keeps its link while that link still works
       const held = LL && touched && bestNow && !LL.on() ? ladRows.find((r) => rowKey(r) === rowKey(bestNow) && usable(r)) : null;
       bestNow = held || best || null;
