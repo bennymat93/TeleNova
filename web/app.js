@@ -3805,6 +3805,7 @@ const MODULES = {
   p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service', 'source']},             // 7.0.3 M: My sources (providers mysrc + mysources)
+  addons: {pages: ['addons'], kinds: ['service']}, nuvio: {pages: [], kinds: ['source', 'service']},      // 31/12: Stremio add-ons + Nuvio plugins (#/addons)
   srccheck: {pages: ['srccheck'], kinds: []},                                  // V10: source checker (#/srccheck)
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
@@ -3844,12 +3845,12 @@ function registerProvider(name, impl) {
   PROVIDERS.set(name, impl);
   emit('provider', impl);
 }
-const NEEDS = {iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
+const NEEDS = {nuvio: 'addons', iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
 function loadModule(name) {
   if (!MODULES[name]) return Promise.reject(new Error('unknown module ' + name));
   if (!modState[name]) {
     // V10 LINKS: how the link list looks comes with sources.js (beside it; without it the old rows are drawn)
-    const p = name === 'sources' ? Promise.all([loadScript('sources.js'), loadModule('linklist').catch(() => {}), loadModule('linkai').catch(() => {})]).then((a) => a[0]) : NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
+    const p = name === 'sources' ? Promise.all([loadScript('sources.js'), loadModule('linklist').catch(() => {}), loadModule('addons').catch(() => {}), loadModule('linkai').catch(() => {})]).then((a) => a[0]) : NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
     modState[name] = p;
     p.catch(() => { if (modState[name] === p) delete modState[name]; });
   }

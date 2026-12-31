@@ -310,7 +310,7 @@
     /^rd_verdicts$/, /^rdv_added$/, /^rd_journal$/, /^tb_journal$/, /^tb_xadd$/, /^rd_packs$/, /^tb_mem$/, /^rd_stats$/, /^src_linkmem$/, /^src_linktest$/, /^src_health$/,
     // 7.0.3: My-sources tokens / passwords stay on the device (sealed sync only, mysources HOOKS 7); the error log and
     // boot record are local (safe HOOKS X1); YouTube verdicts are a cache
-    /^mysrc_tokens$/, /^errlog$/, /^boot$/, /^src_ytchk$/];
+    /^mysrc_tokens$/, /^errlog$/, /^boot$/, /^src_ytchk$/, /^sources_addon_(man|health)$/, /^nuvio_health$/];
   const DEVICE_RX = [/^device$/, /^zoom$/, /^lite$/, /^pl_perf$/, /^net_bw/, /^player_vol$/, /^osk_/, /^readahead$/, /^cache_mb$/,
     /^max_mbit$/, /^device_profile$/, /^ui_sounds$/, /^open_on_start$/, /^sub_server$/, /^fit_(cal|offer)$/];   // 11.15: + this screen's fit
   const SAME_SHELL_RX = [/^home_rows(_v)?$/, /^clip_hist$/];

@@ -11,24 +11,28 @@ const src = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
 (async () => {
   const toasts = [], saved = [], played = [];
   let list = [], asked = null, answer = true, provs = {};
-  const noop = () => {};
+  const noop = () => {}, kv = {};
   const TN = new Proxy({
     i18n: {add: noop}, registerPage: noop, settings: {get: () => '', set: noop},
+    get: (k, d) => (k === 'sources_addons' ? list.slice() : k in kv ? kv[k] : d), put: (k, v) => { kv[k] = v; },
     t: (k) => k, toast: (m) => toasts.push(m),
     registerProvider: (name, o) => { provs[name] = o; },
     provider: async (name) => {
       if (name === 'sources') return {addonBase: (u) => { const s = String(u).replace(/^stremio:\/\//i, 'https://').replace(/\/manifest\.json$/i, ''); return /^https:\/\/[^\s/]+/.test(s) ? s : ''; },
         addons: () => list.slice(), setAddons: (l) => { list = l.slice(); saved.push(l); }};
+      if (name === 'addons') return provs.addons;
       if (name === 'rd') return {hasToken: () => true, magnet: async (u) => { played.push(u); }};
       if (name === 'drives') return {play: noop};
       throw new Error('no ' + name);
     },
     confirm: async (o) => { asked = o; return answer; },
   }, {get: (t, k) => (k in t ? t[k] : noop)});
-  const ctx = {TN, document: {}, window: {}, self: {}};
+  const fetch = async (u) => (/example\.com\/manifest\.json$/.test(u) ? {ok: true, status: 200, headers: {get: () => null}, text: async () => JSON.stringify({id: 'x', name: 'Ex', resources: ['stream']})} : Promise.reject(new Error('net')));
+  const ctx = {TN, document: {}, window: {}, self: {}, URL, fetch, AbortController, setTimeout, clearTimeout};
   ctx.self = ctx;
   vm.createContext(ctx);
   vm.runInContext(src('services.js').replace('if (typeof module === \'object\' && module.exports) { module.exports = core; return; }', ''), ctx);
+  vm.runInContext(src('addons.js'), ctx);          // the list of add-ons: what a stremio:// link is added to
   const S = provs.services;
   ok(S && typeof S.openAppLink === 'function', 'services provider has openAppLink');
   ok(await S.openAppLink('stremio://example.com/manifest.json', 'stremio') === true, 'stremio link handled');

@@ -1575,6 +1575,7 @@
           // 7.1: no saved check is not a reason to skip; the search catalogs' metas become playable rows via /stream
           if (o.noStremio) return;   // the links page asks the same add-on itself (sources_addons facade)
           const base = addonBase(s.url);
+          if (root.TNAddons ? !root.TNAddons.isOn(base) : [].concat(TN.get('sources_addons_off', []) || []).indexOf(base) >= 0) return;   // switched off in the extensions list (web/addons.js)
           const j = await manifestOf(base, o.signal);
           const hasStream = (j.resources || []).some((r) => (typeof r === 'string' ? r : r && r.name) === 'stream');
           const name = s.name && s.name !== hostOf(s.url) ? s.name : str(j.name) || s.name;

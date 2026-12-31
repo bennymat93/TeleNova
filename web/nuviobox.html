@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The closed room of Nuvio plugins (web/nuvio.js opens it hidden, sandbox="allow-scripts": an origin of its own, so no
+     storage, cookies, accounts or page of the app). This policy leaves it no network at all: a plugin's requests go through
+     nuvio.js, which decides. Each run gets its own worker, thrown away at the end. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<title>plugin box</title>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+  var jobs = {}, src = null;
+  function say(o) { parent.postMessage(o, '*'); }
+  addEventListener('message', function (e) {
+    if (e.source !== parent) return;
+    var m = e.data || {};
+    if (m.nv === 'src') { if (src) URL.revokeObjectURL(src); src = URL.createObjectURL(new Blob(m.parts, {type: 'text/javascript'})); say({nv: 'ready'}); return; }
+    if (m.nv === 'end') { if (jobs[m.id]) { jobs[m.id].terminate(); delete jobs[m.id]; } return; }
+    if (m.nv !== 'run' || !e.ports[0]) return;
+    try {
+      var w = new Worker(src);
+      jobs[m.id] = w;
+      w.onerror = function (x) { if (x.preventDefault) x.preventDefault(); say({nv: 'err', id: m.id, msg: String(x.message || 'worker').slice(0, 200)}); };
+      w.postMessage(m.job, [e.ports[0]]);
+    } catch (x) { say({nv: 'err', id: m.id, msg: 'no_worker'}); }
+  });
+  say({nv: 'up'});
+})();
+</script>
+</body>
+</html>

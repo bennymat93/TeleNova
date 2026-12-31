@@ -42,7 +42,7 @@ const MODULES = ['remote/index.html', 'remote/remote.css', 'remote/remote.js', '
                  // 7.2 (4יב): torrent rows (pure core) and the engine adapters of this device
                  'torrent.js', 'p2p.js',
                  // 7.0.3 A: AI search (engine, the type picker UI, the picture / clip / sound normaliser); M: My sources
-                 'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js', 'srcstat.js', 'srcscan.js', 'srccheck.js',
+                 'aisearch.js', 'searchui.js', 'imgnorm.js', 'mysources.js', 'addons.js', 'nuvio.js', 'nuviorun.js', 'nuviobox.html', 'vendor/nuviolibs-1.js', 'srcstat.js', 'srcscan.js', 'srccheck.js',
                  // 9.4.9: Device check and the local fault log (both on demand; cached so they open offline too)
                  'devcheck.js', 'faultlog.js', 'archscan.js', 'tgshelf.js', 'tglive.js', 'logsync.js',   // 23/12: logsync.js = the logs saved as a file / copied to Drive and Telegram
                  'ha.js', 'freevid.js',          // 11.5.0: free video (PeerTube, Wikimedia Commons)

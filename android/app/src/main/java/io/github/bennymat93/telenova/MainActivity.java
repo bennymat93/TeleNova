@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
     private int pendingTries;
     private final Map<String, Save> saves = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ExecutorService relays = java.util.concurrent.Executors.newFixedThreadPool(4);
+    private final java.util.concurrent.ExecutorService addonNet = java.util.concurrent.Executors.newFixedThreadPool(8);
     // 22/12: decoding audio and copying shared files have a thread of their own: they kept the 4 relay threads busy and
     // the link search's helper calls waited past their time limits on slow boxes
     private final java.util.concurrent.ExecutorService torrents = java.util.concurrent.Executors.newCachedThreadPool(r -> { Thread t = new Thread(r, "tn-torcall"); t.setDaemon(true); return t; });
@@ -718,6 +719,7 @@ public class MainActivity extends Activity {
         if (netCb != null) { try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception e) { /* gone */ } netCb = null; }
         cancelRelays();
         relays.shutdownNow();
+        addonNet.shutdownNow();
         heavy.shutdownNow();
         torrents.shutdownNow();
         { final TorrentCore tc = tor; tor = null; if (tc != null) tc.stop(); }
@@ -1836,6 +1838,16 @@ public class MainActivity extends Activity {
                 case "officialClose": official.close(); return;
                 case "officialShow": official.show(); return;
                 case "scanqr": { final String sk = k; Scanner.scan(this, txt -> value(reply, sk, txt == null ? "null" : JSONObject.quote(txt))); return; }
+                case "xfetch": {                                                             // web/addons.js, web/nuvio.js: a request of the viewer's own add-ons
+                    final String xk = k; final JSONObject xo = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
+                    addonNet.execute(() -> {
+                        String res;
+                        try { res = AddonFetch.run(xo).toString(); } catch (Throwable e) { res = "{\"error\":\"net\"}"; }
+                        final String r2 = res;
+                        ui.post(() -> value(reply, xk, r2));
+                    });
+                    return;
+                }
                 case "mrange": {
                     final String mk = k; final JSONObject mo = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
                     relays.execute(() -> {
