@@ -533,7 +533,7 @@
   });
 
   // 6.7.6: the hub's provider names as sources.js knows them (its fixed order and its "show more" rule)
-  const SRC_KEY = {dailymotion: 'dm', archive: 'ia'};
+  const SRC_KEY = {dailymotion: 'dm', archive: 'ia', torrents: 'torrent', tblib: 'torbox'};
   const keyOf = (name) => SRC_KEY[name] || name;
   function srcOrder(S, names) {                // -> the hub names in the sources' fixed order
     // 11.6.0 (owner): the open catalogue's section first, whatever the sources' order says
@@ -688,7 +688,7 @@
         return shown.map((v) => ({title: v.title, sub: v.channel, img: v.img, kind: 'wide', open: () => Y.play(v, {list: shown}), embed: {kind: 'youtube', id: v.id}}));
       }});
     } catch (e) {}
-    // 6.7.6: the sources in one fixed order (Telegram, Real-Debrid, YouTube, the others, Dailymotion last) - now the
+    // 6.7.6: the sources in one fixed order (sources.js SRC_FIRST) - now the
     // order of the chips and of the files of no title inside the single-files group
     await warmP;
     let SRC = null;
