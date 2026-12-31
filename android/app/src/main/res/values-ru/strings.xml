@@ -12,7 +12,7 @@
     <string name="about_text">Приложение %1$s\nВстроенная веб-версия %2$s\nВеб-версия на сайте %3$s\nСейчас показано: %4$s\nПапка файлов: %5$s</string>
     <string name="src_site">сайт</string>
     <string name="src_bundled">встроенная копия</string>
-    <string name="hint_menu">Меню приложения (файлы, обновление): удерживайте «Назад», нажмите «Меню» или кнопку на страницах копий и настроек.</string>
+    <string name="hint_menu">Меню приложения (файлы, обновление): удерживайте «Назад», нажмите «Меню» или откройте «Настройки», «Приложение».</string>
     <string name="back_again">Нажмите «Назад» ещё раз для выхода</string>
     <string name="saved_title">Файл сохранён</string>
     <string name="saved_text">%1$s\nПапка: %2$s</string>
@@ -86,4 +86,5 @@
     <string name="f_in_downloads">Скопировано в Downloads / BN Stream</string>
     <string name="remote_title">Пульт для ТВ</string>
     <string name="remote_send">Отправить на ТВ</string>
+    <string name="rem_channel">Новые серии</string>
 </resources>

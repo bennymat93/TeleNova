@@ -1,0 +1,81 @@
+/* 12.0: how the page sits in the phone, car and TV apps (loaded after cinema.css, only for the V10 interface).
+   Selectors start like cinema.css's, to win over it. ES/CSS of old web views only: no :has, :is, inset, clamp. */
+
+/* ---- a phone on its side: the bottom bar took a quarter of the height and the banner filled the rest, so Home and a
+   title's page were a picture with no button. The bar stands at the side, the banner leaves room for what follows. */
+@media (orientation:landscape) and (max-height:500px){
+html:root:root:root:root[data-ui="v10"][data-shell="phone"]{--tabs-h:0px;--side-w:64px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="rtl"] body{padding-right:calc(var(--side-w) + env(safe-area-inset-right,0px))}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="ltr"] body{padding-left:calc(var(--side-w) + env(safe-area-inset-left,0px))}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"].kbd body,html:root:root:root:root[data-ui="v10"][data-shell="phone"].immersive body,html:root:root:root:root[data-ui="v10"][data-shell="phone"].osk_on body{padding-left:0;padding-right:0}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .tabs{top:0;bottom:0;height:auto;width:auto;-webkit-box-orient:vertical;-webkit-box-direction:normal;flex-direction:column;justify-content:center;padding:4px 0;border:0;box-shadow:none;overflow:hidden}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="rtl"] .tabs{right:0;left:auto;padding-right:env(safe-area-inset-right,0px);width:calc(var(--side-w) + env(safe-area-inset-right,0px));box-shadow:-1px 0 0 var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="ltr"] .tabs{left:0;right:auto;padding-left:env(safe-area-inset-left,0px);width:calc(var(--side-w) + env(safe-area-inset-left,0px));box-shadow:1px 0 0 var(--dp-edge)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .tab{-webkit-box-flex:1;flex:1 1 0;width:100%;max-height:56px;min-height:0}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="rtl"] .radiobar{right:calc(var(--side-w) + env(safe-area-inset-right,0px))}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="ltr"] .radiobar{left:calc(var(--side-w) + env(safe-area-inset-left,0px))}
+/* (the side bar already keeps the page out of the notch on its side) */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="rtl"] main,html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="rtl"] .top{padding-right:var(--gutter)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="ltr"] main,html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="ltr"] .top{padding-left:var(--gutter)}
+/* Home's banner and a title's block: the words beside the picture, the buttons in sight */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="home"],html:root:root:root:root[data-ui="v10"][data-shell="phone"] #cine[data-mode="title"]{height:100vh;max-height:none}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.cine-hero.hero-home,html:root:root:root:root[data-ui="v10"][data-shell="phone"] .skelhero.hero-home{height:calc(82vh - var(--top-h));min-height:0;max-height:none}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero.vtitle.cine-title{min-height:0;padding-top:4vh}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-in{justify-content:flex-start}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-txt{text-align:start;max-width:56vw}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home.cine-hero .hero-txt>.cine-logo,html:root:root:root:root[data-ui="v10"][data-shell="phone"] .hero-home.cine-hero .hero-txt>.hero-t{align-self:flex-start}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hero-t{font-size:30px;text-align:start;margin-bottom:6px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .hmeta,html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .actions{justify-content:flex-start}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-hero .actions{margin-top:10px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo,html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-logo[data-r="tall"]{max-width:38vw;max-height:20vh;margin:0 0 8px;object-position:0 100%}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"][dir="rtl"] .cine-logo{object-position:100% 100%}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-dots{justify-content:flex-start;margin-top:0}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .cine-title .gemrow{margin:6px 0 0;justify-content:flex-start}
+}
+
+/* ---- Movies / Series: the categories are one line to swipe (or to walk with the arrows), the posters come right after */
+html:root:root:root:root[data-ui="v10"]:not([data-shell="desktop"]) #view .menu.cat-nav{display:-webkit-box;display:flex;flex-wrap:nowrap;grid-template-columns:none;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 calc(-1 * var(--gutter)) var(--sp-3);padding:4px var(--gutter)}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="desktop"]) #view .menu.cat-nav::-webkit-scrollbar{display:none}
+html:root:root:root:root[data-ui="v10"]:not([data-shell="desktop"]) #view .menu.cat-nav>*{-webkit-box-flex:0;flex:0 0 auto;width:auto;min-height:44px;margin:0;margin-inline-end:8px;padding:0 14px;white-space:nowrap}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .menu.cat-nav{padding-top:.75rem;padding-bottom:.75rem;margin-left:-1rem;margin-right:-1rem;padding-left:1rem;padding-right:1rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .menu.cat-nav>*{min-height:4.5rem;margin-inline-end:1rem;padding:0 1.75rem}
+
+/* ---- a phone's search line is one line: the field, the kind of search (its sign), the button */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform{flex-wrap:nowrap}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>input{-webkit-box-flex:1;flex:1 1 0;min-width:0;margin:0}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>.btn{-webkit-box-flex:0;flex:0 0 auto;margin:0;margin-inline-start:8px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>.ais-mbtn{margin:0;margin-inline-start:8px;padding:0 12px}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>.ais-mbtn .ais-lbl{display:none}
+
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .hubform>.ais-mbtn{font-size:32px;line-height:1}
+/* an empty field reads in the page's direction: a long hint in Hebrew lost its first letters (dir=auto of an empty field is left to right) */
+html:root:root:root:root[data-ui="v10"][dir="rtl"] input[dir="auto"]:placeholder-shown{direction:rtl;text-overflow:ellipsis}
+
+/* ---- Fit to screen on a phone: a control's name has its own line, its two buttons and the value stand together */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .fc-panel{padding-left:calc(var(--fit-l) + 20px);padding-right:calc(var(--fit-r) + 20px)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .fc-ctl{justify-content:space-between}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .fc-ctl>b{-webkit-box-flex:1;flex:1 1 100%}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] .fc-ctl>.btn{-webkit-box-flex:1;flex:1 1 0}
+
+/* ---- TV: what was too small to read or to see from the sofa */
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] .card .rate{font-size:1.5rem}
+html:root:root:root:root[data-ui="v10"][data-shell="tv"] #view .chip{min-height:3.5rem;padding-top:0;padding-bottom:0}
+
+/* ---- a message that has a button under it (radio): both in the middle, as every other empty / failed page */
+html:root:root:root:root[data-ui="v10"] #view .failbox{display:-webkit-box;display:flex;-webkit-box-orient:vertical;-webkit-box-direction:normal;flex-direction:column;align-items:center;padding:8vh 0;text-align:center}
+
+/* ---- the app's menu is a row in Settings > App (appkit.js): no button floats over the page, also with an older app */
+html:root:root:root:root[data-ui="v10"][data-app-row] #tn-android-files{display:none!important}
+
+/* ---- the next episodes (#/upcoming) */
+html:root:root:root:root[data-ui="v10"] #view .ak-next .ak-when{color:var(--text);font-weight:600}
+html:root:root:root:root[data-ui="v10"] #view .ak-rem{margin:0 0 16px}
+
+/* ---- a phone names the page in its top bar: a page with buttons beside its title does not say it twice */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .pagehead:not(.solo) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .pagehead:not(.solo){justify-content:flex-end}
+
+/* ---- phone: a button beside a field is as tall as the field (44 px, also on an iPhone), and a form's fields fill their lines */
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .links>.btn,html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view .pageacts>.btn,html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view form .btn{min-height:44px;padding-top:0;padding-bottom:0}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view form.links>input{-webkit-box-flex:1;flex:1 1 60%;min-width:0;max-width:none;width:auto}
+html:root:root:root:root[data-ui="v10"][data-shell="phone"] #view form.links>.btn{-webkit-box-flex:0;flex:0 0 auto}

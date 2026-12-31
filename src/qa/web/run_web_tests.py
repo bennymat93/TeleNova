@@ -181,6 +181,8 @@ def main():
         run('t_v10.js (Node)', [node, os.path.join(HERE, 't_v10.js')], quiet=True)
         # the cinema look (cinema.js / cinema.css): logo and picture choice, logo plates, old engines and weak devices
         run('t_cinema.js (Node)', [node, os.path.join(HERE, 't_cinema.js')], quiet=True)
+        # 12.0: share, upcoming episodes, reminders, the app's menu row and the two app bridges behind them
+        run('t_appkit.js (Node)', [node, os.path.join(HERE, 't_appkit.js')], quiet=True)
         # 11.5: Home Assistant - tiles core and the user-name sign-in / discovery / Smart home bar entry
         run('t_ha.js (Node)', [node, os.path.join(HERE, 't_ha.js')], quiet=True)
         run('t_ha_login.js (Node)', [node, os.path.join(HERE, 't_ha_login.js')], quiet=True)

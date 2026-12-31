@@ -1051,7 +1051,8 @@ html.reduce-motion .ha *,html.reduce-motion .ha-mini,html.reduce-motion .ha-mini
       } finally { go.removeAttribute('aria-busy'); }
     };
     box.append(f, msg, adv);
-    setTimeout(() => { try { (u.value ? p : u).focus(); } catch (e) { /* none */ } }, 0);
+    // 12.0: not under a finger - the keyboard covered half the page before anything was read
+    if ((TN.input && TN.input()) !== 'touch') setTimeout(() => { try { (u.value ? p : u).focus(); } catch (e) { /* none */ } }, 0);
   }
 
   let timer = 0;
