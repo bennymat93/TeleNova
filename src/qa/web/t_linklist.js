@@ -48,7 +48,7 @@ ok(keys('he') === keys('en') && keys('en') === keys('ru') && keys('he').length >
 // ---- 11.2: the row's second line is small chips; the group button is a quiet focusable row; the order of the groups
 ok(/class="lk_ch"/.test(ll) && /\.lk_ch\{/.test(ll), 'the language / subtitles / length / copies are chips, not a wall of text');
 ok(/\.lkb \.src_mb\{/.test(ll) && /src_mb:focus/.test(ll), 'the "More ... links (N)" button is styled and shows its focus');
-eq(L.hold([{name: 'torrent', rows: R('o')}, {name: 'yt', rows: R('y')}, {name: 'rd', rows: R('r')}, {name: 'tgsearch', rows: R('t')}], [], {}, k, S.sourceOrder).groups.map((g) => g.name), ['tgsearch', 'rd', 'yt', 'torrent'], 'held list: Telegram, Real-Debrid, YouTube, torrents');
+eq(L.hold([{name: 'torrent', rows: R('o')}, {name: 'yt', rows: R('y')}, {name: 'rd', rows: R('r')}, {name: 'tgsearch', rows: R('t')}], [], {}, k, S.sourceOrder).groups.map((g) => g.name), ['tgsearch', 'rd', 'torrent', 'yt'], 'held list: Telegram, Real-Debrid, torrents, YouTube');
 // ---- 11.7.0: the subtitles-inside mark is drawn by linklist.js in the size cell (and kept by busy()); its "Hebrew" takes the
 // "Hebrew subtitles" chip off; sources.js putMark makes the very same row, and adds nothing to a row that has the mark
 {

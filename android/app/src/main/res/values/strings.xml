@@ -13,7 +13,7 @@
     <string name="about_text">App %1$s\nBuilt-in web version %2$s\nSite web version %3$s\nShowing now: %4$s\nFiles folder: %5$s</string>
     <string name="src_site">the site</string>
     <string name="src_bundled">the built-in copy</string>
-    <string name="hint_menu">App menu (files, refresh): hold Back, press Menu, or the button on the Backup and Settings pages.</string>
+    <string name="hint_menu">App menu (files, refresh): hold Back, press Menu, or open Settings, App.</string>
     <string name="back_again">Press Back again to exit</string>
     <string name="saved_title">File saved</string>
     <string name="saved_text">%1$s\nFolder: %2$s</string>
@@ -87,4 +87,5 @@
     <string name="f_in_downloads">Copied to Downloads / BN Stream</string>
     <string name="remote_title">Remote for the TV</string>
     <string name="remote_send">Send to TV</string>
+    <string name="rem_channel">New episodes</string>
 </resources>

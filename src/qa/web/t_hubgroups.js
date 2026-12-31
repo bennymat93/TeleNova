@@ -37,6 +37,7 @@ const H = sb.TNHub;
 // ---- H1: the hub's providers in the sources' fixed order (hub names: dailymotion = dm, archive = ia)
 eq(H.srcOrder(S, ['tmdb', 'dailymotion', 'yt', 'archive', 'tgsearch', 'topics']), ['tgsearch', 'yt', 'archive', 'tmdb', 'topics', 'dailymotion'], 'Telegram, YouTube, the others, Dailymotion last');
 eq(H.srcOrder(S, ['dailymotion', 'rd', 'live']), ['rd', 'live', 'dailymotion'], 'Real-Debrid leads without Telegram');
+eq(H.srcOrder(S, ['yt', 'tblib', 'torrents', 'rd', 'telemedia', 'tgsearch']), ['tgsearch', 'telemedia', 'rd', 'torrents', 'tblib', 'yt'], 'the owner\'s order in the general search');
 eq(H.srcOrder(null, ['b', 'a']), ['b', 'a'], 'no sources service: the order kept');
 
 // ---- H2: three per source, the same cut as the links sheet

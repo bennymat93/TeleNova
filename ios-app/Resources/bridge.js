@@ -240,6 +240,8 @@
   window.TeleNovaNative = {
     helper: HELPER,                                                    // the built-in relay's address
     platform: 'ios',
+    // one request of the viewer's own add-ons and plugins (web/addons.js nfetch): public hosts only, no CORS (HelperRelay.swift AddonFetch)
+    xfetch: function (o) { return mh.postMessage({op: 'xfetch', o: JSON.parse(JSON.stringify(o || {}))}); },
     save: save,                                                        // save(blob, name) -> {ok, path}
     files: function () { return mh.postMessage({op: 'files'}); },      // opens the app's file browser
     importFiles: function () { return mh.postMessage({op: 'import'}); },
@@ -275,6 +277,24 @@
   TNN.deviceNow = function () {
     return mh.postMessage({op: 'device'}).then(function (d) { if (d && d.v === 1) window.__tnDev(d); return dev; });
   };
+
+  // ---- 12.0 (web/appkit.js; the Android app has the same names): the app's menu as a sheet, and the page's word that it
+  // has a row for it (the floating button then goes); the share sheet; a light tap; reminders (Reminders.swift); the
+  // running titles behind a long press on the app's icon
+  TNN.menu = function () { return mh.postMessage({op: 'menu'}); };
+  TNN.menuRow = function () { return mh.postMessage({op: 'menuRow'}); };
+  TNN.share = function (o) {
+    o = o || {};
+    return mh.postMessage({op: 'share', title: String(o.title || ''), url: String(o.url || '')}).then(function (v) { return v === true; }, function () { return false; });
+  };
+  TNN.haptic = function (kind) { return mh.postMessage({op: 'haptic', kind: String(kind || 'tick')}); };
+  TNN.reminders = {
+    v: 1,
+    state: function () { return mh.postMessage({op: 'remState'}); },                  // granted | denied | ask
+    ask: function () { return mh.postMessage({op: 'remAsk'}).then(function (v) { return v === true; }); },
+    set: function (list) { return mh.postMessage({op: 'remSet', list: list || []}); }
+  };
+  TNN.shelf = {v: 1, set: function (list) { return mh.postMessage({op: 'shelfSet', list: list || []}); }};
 
   // 7.0.1: the media-range relay for the AI audio reader (web/helper.js via:'media'). The page registers the URL and
   // headers of the current play (play({url, headers}); play(null) = stop); range() reads only that URL, GET with

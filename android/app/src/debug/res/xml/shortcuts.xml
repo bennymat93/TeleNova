@@ -11,16 +11,6 @@
             android:targetClass="io.github.bennymat93.telenova.MainActivity" />
     </shortcut>
     <shortcut
-        android:shortcutId="refresh"
-        android:enabled="true"
-        android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/sc_refresh">
-        <intent
-            android:action="io.github.bennymat93.telenova.REFRESH"
-            android:targetPackage="io.github.bennymat93.telenova.debug"
-            android:targetClass="io.github.bennymat93.telenova.MainActivity" />
-    </shortcut>
-    <shortcut
         android:shortcutId="menu"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"

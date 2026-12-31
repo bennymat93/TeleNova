@@ -510,7 +510,7 @@ const Q = {type: 'movie', id: 603, title: 'Film', year: '2020', runtime: 100};
       {type: 'stremio', url: 'https://d.test', on: false}, {type: 'm3u', url: 'https://e.test/l.m3u'}]), ['https://a.test/x', 'https://b.test', 'https://c.test'], 'mergeAddons: My sources Stremio entries join, once, only on ones');
     eq(S.skipInfo({why: 'rd_no_token'}), {key: 'src_skip_rd_no_token', fix: '#/services/rd', why: 'rd_no_token', text: '', n: 1}, 'skipInfo: Real-Debrid');
     eq(S.skipInfo({why: 'tb_no_key'}).fix, '#/services/torbox', 'skipInfo: TorBox');
-    eq(S.skipInfo({why: 'none_added'}).fix, '#/mysources', 'skipInfo: add-ons');
+    eq(S.skipInfo({why: 'none_added'}).fix, '#/addons', 'skipInfo: add-ons');
     eq(S.skipInfo({why: 'weird'}), {key: 'src_skip_other', fix: '', why: 'weird', text: '', n: 1}, 'skipInfo: an unknown reason');
     eq(S.skipLines([{group: 'tgsearch', from: 'Telegram', why: 'tg_login'}, {group: 'rd', from: 'Real-Debrid', why: 'rd_off'}, {group: 'rd', from: 'Real-Debrid', why: 'rd_off'}, null]).map((x) => [x.from, x.key, x.fix]),
       [['Real-Debrid', 'src_skip_rd_off', '#/services/rd']], 'skipLines: Telegram has its own note, the same line once');

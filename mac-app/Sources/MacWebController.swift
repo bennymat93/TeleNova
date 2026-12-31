@@ -421,6 +421,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         guard trusted, let body = message.body as? [String: Any], let op = body["op"] as? String else { replyHandler(nil, "refused"); return }
         switch op {
         case "relay": HelperRelay.shared.handle(body) { replyHandler($0, nil) }
+        case "xfetch": AddonFetch.shared.run((body["o"] as? [String: Any]) ?? [:]) { replyHandler($0, nil) }      // web/addons.js, web/nuvio.js
         case "gauth":
             guard let s = body["url"] as? String, let u = URL(string: s), u.host == "accounts.google.com" else { replyHandler(nil, "bad"); return }
             googleSignIn(u) { replyHandler(true, nil) }

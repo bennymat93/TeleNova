@@ -1128,6 +1128,8 @@ function hero(o) {
 // DOM (hidden), so their own listeners (e.g. the favourite toggle) keep working and the menu shows their current label.
 I18N.add({he: {core_more_acts: 'פעולות נוספות'}, en: {core_more_acts: 'More actions'}, ru: {core_more_acts: 'Другие действия'}});
 // 11.6.0: Continue watching (web/marks.js): the menu entry's name is needed before the module loads
+// 12.0: the next episodes of the viewer's series (web/appkit.js), named here for the same reason
+I18N.add({he: {m_upcoming: 'פרקים קרובים', ms_upcoming: 'מתי יוצא הפרק הבא בסדרות שלכם'}, en: {m_upcoming: 'Upcoming episodes', ms_upcoming: 'When the next episode of your series is out'}, ru: {m_upcoming: 'Ближайшие серии', ms_upcoming: 'Когда выйдет следующая серия ваших сериалов'}});
 I18N.add({he: {m_continue: 'המשך צפייה', ms_continue: 'מה שסימנתם בנגן'}, en: {m_continue: 'Continue watching', ms_continue: 'What you marked in the player'}, ru: {m_continue: 'Продолжить просмотр', ms_continue: 'Отмеченное в плеере'}});
 function tidyActs(acts, keep) {
   const rest = [...acts.children].filter((b) => b.matches('.btn,button,a') && !keep(b));
@@ -1472,7 +1474,7 @@ function attachMenu(el, items) {
     const t = e.touches && e.touches[0];
     if (!t || e.touches.length > 1) return;
     x0 = t.clientX; y0 = t.clientY;
-    timer = setTimeout(() => { if (!popOpen) { fired = true; menu(el, items); } }, 600);
+    timer = setTimeout(() => { if (!popOpen) { fired = true; menu(el, items); emit('longpress', el); } }, 600);
   }, {passive: true});
   el.addEventListener('touchmove', (e) => { const t = e.touches && e.touches[0]; if (!t || e.touches.length > 1 || Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) cancel(); }, {passive: true});
   el.addEventListener('touchcancel', cancel);
@@ -2556,6 +2558,7 @@ async function pageTitle(arg, ctx) {
   const enPlot = !d.overview && tmdbLang() !== 'en-US' ? tmdb(`/${type}/${id}`, {language: 'en-US'}).then((x) => (x && x.overview) || '', () => '') : null;
   await loadModule('sources').catch(() => {});
   await loadModule('watch').catch(() => {});        // 6.7.0: watchlist + where to watch (its title action)
+  await loadModule('appkit').catch(() => {});       // 12.0: share
   if (enPlot) d.overview = await Promise.race([enPlot, new Promise((ok) => setTimeout(() => ok(''), 4000))]);     // (a slow line: no plot, not a held page)
   if (!ctx.current()) return;
   loadModule('player').catch(() => {});          // (not awaited: the viewer is one press from playing)
@@ -3316,7 +3319,8 @@ function pageSettings(arg) {
   } else {
     const l = list(N('set_app'));
     const isIn = standalone();
-    l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
+    // (12.0: not inside the Android / iPhone app: it is the installed app, and has no browser menu to point at)
+    if (!window.TeleNovaNative) l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
       installEvt && !isIn ? labelButton('btn', 'install', X('install'), () => { installNow(); route(true); }) : null, true));
     l.append(setRow(N('core_version', SC.verLabel(WEB_VERSION) + ' (' + WEB_VERSION + ')'), N('core_sw', N(navigator.serviceWorker && navigator.serviceWorker.controller ? 'core_sw_on' : 'core_sw_off')), null, true));
     // V10 U2: the new interface, on by default (M+R; 'off' = the old interface, stored as 0). Kept in this browser only (bn_ui_v10; theme.js reads it at the start,
@@ -3329,6 +3333,8 @@ function pageSettings(arg) {
       }, vt.set_ui);
       l.append(setRow(vt.set_ui, vt.set_ui_txt, sw));
     }
+    // 12.0: the app's own menu, reminders, Continue watching outside the app - first in the list, where the app has them
+    if (!SAFE) loadModule('appkit').then(() => { const K = self.TNAppKit; if (K && l.isConnected) l.prepend(...K.settingsRows()); }).catch(() => {});
     // 9.4.9: Device check (devcheck.js) and the local fault log (faultlog.js) - both load only when opened
     {
       const dcT = ({he: ['בדיקת מכשיר', 'בדיקה עצמית מהירה של המכשיר והדפדפן. שום דבר לא נשלח.', 'יומן תקלות', 'יומן שלט'], en: ['Device check', 'A quick self-test of this device and browser. Nothing is sent.', 'Fault log', 'Remote log'],
@@ -3542,6 +3548,7 @@ const MODULES = {
   p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service', 'source']},             // 7.0.3 M: My sources (providers mysrc + mysources)
+  addons: {pages: ['addons'], kinds: ['service']}, nuvio: {pages: [], kinds: ['source', 'service']},      // 31/12: Stremio add-ons + Nuvio plugins (#/addons)
   srccheck: {pages: ['srccheck'], kinds: []},                                  // V10: source checker (#/srccheck)
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
@@ -3549,10 +3556,12 @@ const MODULES = {
   archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
   torlist: {pages: [], kinds: ['search']},                                      // 11.16.0: torrents of the typed title from the viewer's add-ons, TorBox and Real-Debrid
+  telemedia: {pages: ['telemedia'], kinds: ['search']},                         // Telemedia's channels through the app's own Telegram (#/telemedia)
   mylib: {pages: [], kinds: ['search']},                                        // 11.15.4: TorBox library, Google Drive files, the Telegram shelf in the general search
   freevid: {pages: [], kinds: ['source', 'search']},                            // 11.5.0: PeerTube + Wikimedia Commons (free, no key)
   remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)
   logsync: {pages: [], kinds: []},                                             // 23/12: the two logs saved as a file / copied to Drive and Telegram (window.TNLogSync; 12 s after start)
+  appkit: {pages: ['upcoming'], kinds: []},                                    // 12.0: share, upcoming episodes and reminders, the app's menu row (window.TNAppKit)
   marks: {pages: ['continue'], kinds: []},
   fitcal: {pages: ['fit'], kinds: []},                                         // 11.15: Fit to screen (#/fit, the manual calibration; web/fitcal.js)                                     // 11.6.0: Continue watching (#/continue, window.TNMarks; loaded 1.5 s after start)
 };
@@ -3581,12 +3590,12 @@ function registerProvider(name, impl) {
   PROVIDERS.set(name, impl);
   emit('provider', impl);
 }
-const NEEDS = {iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
+const NEEDS = {nuvio: 'addons', iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
 function loadModule(name) {
   if (!MODULES[name]) return Promise.reject(new Error('unknown module ' + name));
   if (!modState[name]) {
     // V10 LINKS: how the link list looks comes with sources.js (beside it; without it the old rows are drawn)
-    const p = name === 'sources' ? Promise.all([loadScript('sources.js'), loadModule('linklist').catch(() => {}), loadModule('linkai').catch(() => {})]).then((a) => a[0]) : NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
+    const p = name === 'sources' ? Promise.all([loadScript('sources.js'), loadModule('linklist').catch(() => {}), loadModule('addons').catch(() => {}), loadModule('linkai').catch(() => {})]).then((a) => a[0]) : NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
     modState[name] = p;
     p.catch(() => { if (modState[name] === p) delete modState[name]; });
   }
@@ -4886,6 +4895,8 @@ if (!SAFE) setTimeout(() => { loadModule('logsync').catch(() => {}); }, 12000);
 setTimeout(() => { loadModule('remotelog').catch(() => {}); }, 1200);
 // 11.6.0: the marks (Continue watching) answer the player at its start (the place to start at): loaded early, not on the first visit of #/continue
 setTimeout(() => { loadModule('marks').catch(() => {}); }, 1500);
+// 12.0: the app's menu row, reminders and the running titles outside the app (appkit.js)
+setTimeout(() => { loadModule('appkit').catch(() => {}); }, 3000);
 if (!SAFE && self.TNSafe && TNSafe.repairStorage) (window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(() => { try { TNSafe.repairStorage(); } catch (e) { /* best effort */ } });
 if (!SAFE) {   // 7.0.3 R: background preloads skipped in safe mode
 // the module that adds Play to a title and resumes history rows is fetched in the background, so both are there

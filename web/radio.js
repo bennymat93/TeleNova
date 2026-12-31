@@ -309,9 +309,11 @@
   TN.on('clearcache', () => { countryRows = null; tagRows = null; });
 
   function failBox(e) {
-    const v = TN.view();
-    v.insertAdjacentHTML('beforeend', `<p class="msg">${esc(t('radio_fail'))}</p>`);
+    const v = document.createElement('div');
+    v.className = 'failbox';
+    v.innerHTML = `<p class="msg">${esc(t('radio_fail'))}</p>`;
     v.append(TN.button('btn', t('radio_retry'), () => TN.route()));
+    TN.view().append(v);
   }
   function tiles(rows, href, label, sub) {
     const box = document.createElement('div');

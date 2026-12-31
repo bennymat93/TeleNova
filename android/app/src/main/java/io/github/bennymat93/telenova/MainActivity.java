@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
     static final String ACTION_REFRESH = "io.github.bennymat93.telenova.REFRESH";
     static final String ACTION_MENU = "io.github.bennymat93.telenova.MENU";
     private static final String SW_UPDATE = "try{navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(function(r){r&&r.update()})}catch(e){}";
-    private static final int REQ_CHOOSE_DEVICE = 1, REQ_CHOOSE_APP = 2, REQ_VOICE = 3, REQ_NOTIF = 4;
+    private static final int REQ_CHOOSE_DEVICE = 1, REQ_CHOOSE_APP = 2, REQ_VOICE = 3, REQ_NOTIF = 4, REQ_REMIND = 5;
 
     private WebView web;
     private FrameLayout rootView;
@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
     private int pendingTries;
     private final Map<String, Save> saves = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ExecutorService relays = java.util.concurrent.Executors.newFixedThreadPool(4);
+    private final java.util.concurrent.ExecutorService addonNet = java.util.concurrent.Executors.newFixedThreadPool(8);
     // 22/12: decoding audio and copying shared files have a thread of their own: they kept the 4 relay threads busy and
     // the link search's helper calls waited past their time limits on slow boxes
     private final java.util.concurrent.ExecutorService torrents = java.util.concurrent.Executors.newCachedThreadPool(r -> { Thread t = new Thread(r, "tn-torcall"); t.setDaemon(true); return t; });
@@ -644,6 +645,11 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_REMIND) {                                  // 12.0: "remind me of new episodes" (web/appkit.js)
+            if (remReply != null) value(remReply, remKey, Reminders.allowed(this) ? "true" : "false");
+            remReply = null;
+            return;
+        }
         if (req != HeartRate.REQ_PERM || hr == null) return;
         boolean ok = res.length > 0;
         for (int r : res) if (r != PackageManager.PERMISSION_GRANTED) ok = false;
@@ -718,6 +724,7 @@ public class MainActivity extends Activity {
         if (netCb != null) { try { ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception e) { /* gone */ } netCb = null; }
         cancelRelays();
         relays.shutdownNow();
+        addonNet.shutdownNow();
         heavy.shutdownNow();
         torrents.shutdownNow();
         { final TorrentCore tc = tor; tor = null; if (tc != null) tc.stop(); }
@@ -1622,6 +1629,35 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** 12.0: the share sheet with a title's address (only our own site's pages). */
+    private boolean sharePage(String title, String url) {
+        if (!url.startsWith("https://bennymat93.github.io/TeleNova/web/#/title/")) return false;
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title)
+                    .putExtra(Intent.EXTRA_TEXT, title.isEmpty() ? url : title + "\n" + url);
+            startActivity(Intent.createChooser(i, null));
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    // 12.0: the new-episode reminders (Reminders.java): granted | denied | ask | none (a TV or a car shows no notifications)
+    private String remState() {
+        if (profile == null || !profile.handheldOrDesk()) return "none";
+        if (Reminders.allowed(this)) return "granted";
+        return Build.VERSION.SDK_INT >= 33 && (!prefs.getBoolean("remAsked", false) || shouldShowRequestPermissionRationale("android.permission.POST_NOTIFICATIONS")) ? "ask" : "denied";
+    }
+
+    private String remKey;
+    private Reply remReply;
+
+    private void askReminders(String k, Reply reply) {
+        if (!"ask".equals(remState())) { value(reply, k, "granted".equals(remState()) ? "true" : "false"); return; }
+        remKey = k; remReply = reply;
+        prefs.edit().putBoolean("remAsked", true).putBoolean("notifAsked", true).apply();
+        try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_REMIND); }
+        catch (Exception e) { remReply = null; value(reply, k, "false"); }
+    }
+
     /** "Refresh": the page again from the site, and the service worker looks for a new web version. */
     private void refresh() {
         if (web == null) return;
@@ -1836,6 +1872,16 @@ public class MainActivity extends Activity {
                 case "officialClose": official.close(); return;
                 case "officialShow": official.show(); return;
                 case "scanqr": { final String sk = k; Scanner.scan(this, txt -> value(reply, sk, txt == null ? "null" : JSONObject.quote(txt))); return; }
+                case "xfetch": {                                                             // web/addons.js, web/nuvio.js: a request of the viewer's own add-ons
+                    final String xk = k; final JSONObject xo = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
+                    addonNet.execute(() -> {
+                        String res;
+                        try { res = AddonFetch.run(xo).toString(); } catch (Throwable e) { res = "{\"error\":\"net\"}"; }
+                        final String r2 = res;
+                        ui.post(() -> value(reply, xk, r2));
+                    });
+                    return;
+                }
                 case "mrange": {
                     final String mk = k; final JSONObject mo = o.optJSONObject("o") == null ? new JSONObject() : o.optJSONObject("o");
                     relays.execute(() -> {
@@ -1940,6 +1986,29 @@ public class MainActivity extends Activity {
                 case "remote-revoke": remote().revoke(o.optString("id")); value(reply, k, remote().info().toString()); return;
                 case "remote-ctl": startActivity(new Intent(this, RemoteControllerActivity.class)); return;
                 case "menu": showMenu(); return;
+                // 12.0 (web/appkit.js)
+                case "share": value(reply, k, sharePage(o.optString("title"), o.optString("url")) ? "true" : "false"); return;
+                case "haptic": {
+                    boolean press = "press".equals(o.optString("kind"));
+                    if (web != null) web.performHapticFeedback(press ? android.view.HapticFeedbackConstants.LONG_PRESS : android.view.HapticFeedbackConstants.CLOCK_TICK);
+                    return;
+                }
+                case "rem-state": value(reply, k, JSONObject.quote(remState())); return;
+                case "rem-ask": askReminders(k, reply); return;
+                case "rem-set": value(reply, k, String.valueOf("none".equals(remState()) ? 0 : Reminders.set(this, String.valueOf(o.optJSONArray("list"))))); return;
+                case "shelf-set": {
+                    final java.util.List<Shelf.Item> items = Shelf.parse(o.optJSONArray("list"));
+                    final boolean tvBox = profile.isTv(), hand = profile.handheldOrDesk();
+                    final String hk = k;
+                    heavy.execute(() -> {
+                        int n = -1;
+                        try { n = tvBox ? Shelf.tv(getApplicationContext(), items) : hand ? Shelf.phone(getApplicationContext(), items) : 0; }
+                        catch (Exception e) { /* -1 */ }        // a TV box without the system's list, or a launcher that refuses
+                        final int shown = n;
+                        ui.post(() -> value(reply, hk, String.valueOf(shown)));
+                    });
+                    return;
+                }
                 case "remotelog-get": value(reply, k, RemoteJournal.get().json()); return;                  // 11.4.4: TNShell.remoteLog()
                 case "remotelog-clear": RemoteJournal.get().clear(); RemoteKeys.clear(); value(reply, k, "true"); return;
                 case "remotelog-snap": journalSnapshot(o.optString("why", "page")); value(reply, k, "true"); return;

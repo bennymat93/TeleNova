@@ -40,6 +40,7 @@ const ALLOW = {
   // V9.4: attribution links the data licences require (TMDB notice, CC BY-SA / ODbL credits) - information pages, not players
   'metaindex.js': [[/mi_from/, 'the credit link of a synopsis (Wikipedia / TVmaze / AniList / Internet Archive licence page)']],
   'stats.js': [[/c\.href/, 'Credits and licences: each data source and its licence page']],
+  'addons.js': [[/b \+ '\/configure'/, 'the settings page of the viewer\'s own Stremio add-on (its own form, not a player)']],
   'services.js': [
     [/\/\^https:\/\.test\(href\)/, 'linkBtn: the setup pages of the services\' keys'],
   ],

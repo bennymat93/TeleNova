@@ -114,6 +114,7 @@
          sv_save: 'שמירה', sv_saved: 'נשמר', sv_del: 'מחיקה', sv_deleted: 'נמחק', sv_test: 'בדיקה עכשיו', sv_testing: 'בודק...', sv_ok: 'עובד', sv_bad: 'לא עבד (%s)',
          sv_net: 'אין תשובה (רשת או חסימת דפדפן)', sv_get: 'קבלת מפתח', sv_open: 'פתיחה', sv_site: 'אתר השירות', sv_bad_key: 'זה לא נראה כמו מפתח תקין', sv_odd_key: 'המפתח נשמר בצורה לא מוכרת - בודקים אותו עכשיו מול השירות', sv_bad_url: 'כתובת https בלבד',
          sv_key_ph: 'הדביקו כאן את המפתח', sv_key_kept: 'מפתח שמור (לא מוצג)', sv_switch_on: 'להפעיל', sv_switch_off: 'לכבות',
+         sv_tm: 'Telemedia', sv_tm_hint: 'הערוצים של Telemedia כמקור בכל חיפוש, דרך חיבור הטלגרם שלך באפליקציה.', sv_tm_n: 'ערוצים מסומנים: %s', sv_tm_off: 'לא מוגדר', sv_tm_set: 'הגדרה',
          sv_tg: 'טלגרם', sv_tg_hint: 'מקור לסרטים ולסדרות, וסנכרון משתמשים, היסטוריה ומועדפים בין כל המכשירים. כל מכשיר מתחבר בעצמו.',
          sv_tg_on: 'מחובר', sv_tg_saved: 'שמור במכשיר', sv_tg_off: 'לא מחובר', sv_tg_connect: 'התחברות', sv_tg_manage: 'ניהול החיבור', sv_sync: 'סנכרון עכשיו', sv_sync_done: 'הסנכרון רץ',
          sv_quiet: 'מצב שקט', sv_quiet_hint: 'ערוצים שהאתר מצטרף אליהם מושתקים ועוברים לארכיון, כדי שהטלפון לא יצלצל.',
@@ -146,7 +147,7 @@
          sv_reset_q: 'ללחוץ שוב כדי לאפס את הגדרות הדפדפן הזה (הרשימות והחיבורים נשארים)', sv_done: 'בוצע', sv_upd_none: 'זו כבר הגרסה האחרונה',
          sv_upd_got: 'נמצאה גרסה חדשה, טוען מחדש...', sv_paste: 'הדבקת קישור', sv_paste_hint: 'קישור t.me, YouTube, archive.org, כונן ענן, קישור וידאו ישיר או magnet',
          sv_paste_btn: 'הדבקה מהלוח', sv_paste_go: 'פתיחה', sv_paste_no: 'הלוח לא זמין כאן; הדביקו בתיבה', sv_paste_unknown: 'לא זוהה קישור שאפשר לפתוח',
-         sv_addon_ask: 'להוסיף את שרת ה-Stremio הזה למקורות?', sv_addon_added: 'השרת נוסף למקורות', sv_addon_bad: 'כתובת ה-add-on לא תקינה', sv_addon_have: 'השרת כבר ברשימה', sv_magnet_need: 'הקישור הזה לא נפתח: אין בו מזהה טורנט תקין', sv_web_try: 'בודק אם Real-Debrid מכיר את הקישור…', sv_web_no: 'אי אפשר לנגן דף של האתר הזה בתוך האפליקציה. הדביקו קישור ישיר לקובץ וידאו, או קישור של YouTube, archive.org או Telegram.', sv_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב.',
+         sv_ext_count: '%s פעילות מתוך %s', sv_ext_all: 'הרחבות Stremio ו-Nuvio בדף אחד', sv_addon_ask: 'להוסיף את שרת ה-Stremio הזה למקורות?', sv_addon_added: 'השרת נוסף למקורות', sv_addon_bad: 'כתובת ה-add-on לא תקינה', sv_addon_have: 'השרת כבר ברשימה', sv_magnet_need: 'הקישור הזה לא נפתח: אין בו מזהה טורנט תקין', sv_web_try: 'בודק אם Real-Debrid מכיר את הקישור…', sv_web_no: 'אי אפשר לנגן דף של האתר הזה בתוך האפליקציה. הדביקו קישור ישיר לקובץ וידאו, או קישור של YouTube, archive.org או Telegram.', sv_noplayer: 'הנגן לא נטען. בדקו את החיבור ונסו שוב.',
          dv_intro: 'איך האתר מסודר במכשיר הזה.', dv_auto: 'אוטומטי', dv_tv: 'טלוויזיה (שלט / מקלדת)', dv_phone: 'טלפון', dv_desktop: 'מחשב',
          dv_tv_hint: 'בטלוויזיה החצים עוברים בין הכפתורים, Enter בוחר ו-Back חוזר.'},
     en: {sv_srccheck: 'Source checker', sv_backup_btn: 'Full backup / restore / move to another device', sv_quick: 'Quick setup', sv_quick_txt: 'The two accounts worth connecting. One press each - and a confirmation.', sv_q_tg_txt: 'Films and series from your own channels and groups. Press, confirm in the Telegram app - done.',
@@ -158,6 +159,7 @@
          sv_save: 'Save', sv_saved: 'Saved', sv_del: 'Delete', sv_deleted: 'Deleted', sv_test: 'Test now', sv_testing: 'Checking...', sv_ok: 'Works', sv_bad: 'Did not work (%s)',
          sv_net: 'No answer (network, or the browser was refused)', sv_get: 'Get a key', sv_open: 'Open', sv_site: 'The service\'s site', sv_bad_key: 'That does not look like a valid key', sv_odd_key: 'Saved, though the key has an unfamiliar shape - testing it with the service now', sv_bad_url: 'https addresses only',
          sv_key_ph: 'Paste the key here', sv_key_kept: 'A key is stored (not shown)', sv_switch_on: 'Turn on', sv_switch_off: 'Turn off',
+         sv_tm: 'Telemedia', sv_tm_hint: 'The Telemedia channels as a source in every search, through your own Telegram connection in this app.', sv_tm_n: 'Channels marked: %s', sv_tm_off: 'Not set up', sv_tm_set: 'Set up',
          sv_tg: 'Telegram', sv_tg_hint: 'A source of films and series, and the sync of users, history and favourites between all devices. Every device signs in by itself.',
          sv_tg_on: 'Connected', sv_tg_saved: 'Saved on this device', sv_tg_off: 'Not connected', sv_tg_connect: 'Connect', sv_tg_manage: 'Manage the connection', sv_sync: 'Sync now', sv_sync_done: 'The sync ran',
          sv_quiet: 'Quiet mode', sv_quiet_hint: 'Channels the site joins are muted and archived, so the phone does not ring.',
@@ -190,7 +192,7 @@
          sv_reset_q: 'Press again to reset this browser\'s settings (your lists and connections stay)', sv_done: 'Done', sv_upd_none: 'This is already the latest version',
          sv_upd_got: 'A new version was found, reloading...', sv_paste: 'Paste a link', sv_paste_hint: 'A t.me, YouTube, archive.org or cloud drive link, a direct video link or a magnet',
          sv_paste_btn: 'Paste from the clipboard', sv_paste_go: 'Open', sv_paste_no: 'The clipboard is not available here; paste into the box', sv_paste_unknown: 'No link that can be opened was found',
-         sv_addon_ask: 'Add this Stremio server to your sources?', sv_addon_added: 'Server added to your sources', sv_addon_bad: 'The add-on address is not valid', sv_addon_have: 'This server is already in the list', sv_magnet_need: 'This link did not open: it holds no valid torrent id', sv_web_try: 'Checking whether Real-Debrid knows this link…', sv_web_no: 'A page of this site cannot play inside the app. Paste a direct link to a video file, or a YouTube, archive.org or Telegram link.', sv_noplayer: 'The player did not load. Check the connection and try again.',
+         sv_ext_count: '%s of %s on', sv_ext_all: 'Stremio and Nuvio extensions on one page', sv_addon_ask: 'Add this Stremio server to your sources?', sv_addon_added: 'Server added to your sources', sv_addon_bad: 'The add-on address is not valid', sv_addon_have: 'This server is already in the list', sv_magnet_need: 'This link did not open: it holds no valid torrent id', sv_web_try: 'Checking whether Real-Debrid knows this link…', sv_web_no: 'A page of this site cannot play inside the app. Paste a direct link to a video file, or a YouTube, archive.org or Telegram link.', sv_noplayer: 'The player did not load. Check the connection and try again.',
          dv_intro: 'How the site is laid out on this device.', dv_auto: 'Automatic', dv_tv: 'TV (remote / keyboard)', dv_phone: 'Phone', dv_desktop: 'Computer',
          dv_tv_hint: 'On a TV the arrows move between buttons, Enter chooses and Back goes back.'},
     ru: {sv_srccheck: 'Проверка источника', sv_backup_btn: 'Полная копия / восстановление / перенос на другое устройство', sv_quick: 'Быстрая настройка', sv_quick_txt: 'Два аккаунта, которые стоит подключить. Одно нажатие и подтверждение.', sv_q_tg_txt: 'Фильмы и сериалы из ваших каналов и групп. Нажмите, подтвердите в приложении Telegram - готово.',
@@ -202,6 +204,7 @@
          sv_save: 'Сохранить', sv_saved: 'Сохранено', sv_del: 'Удалить', sv_deleted: 'Удалено', sv_test: 'Проверить', sv_testing: 'Проверка...', sv_ok: 'Работает', sv_bad: 'Не сработало (%s)',
          sv_net: 'Нет ответа (сеть или браузеру отказано)', sv_get: 'Получить ключ', sv_open: 'Открыть', sv_site: 'Сайт сервиса', sv_bad_key: 'Это не похоже на правильный ключ', sv_odd_key: 'Сохранено, но формат ключа непривычный - проверяем его в сервисе', sv_bad_url: 'Только адреса https',
          sv_key_ph: 'Вставьте ключ сюда', sv_key_kept: 'Ключ сохранён (не показывается)', sv_switch_on: 'Включить', sv_switch_off: 'Выключить',
+         sv_tm: 'Telemedia', sv_tm_hint: 'Каналы Telemedia как источник в каждом поиске через ваше подключение Telegram в приложении.', sv_tm_n: 'Отмечено каналов: %s', sv_tm_off: 'Не настроено', sv_tm_set: 'Настроить',
          sv_tg: 'Telegram', sv_tg_hint: 'Источник фильмов и сериалов и синхронизация пользователей, истории и избранного между устройствами. Каждое устройство входит само.',
          sv_tg_on: 'Подключено', sv_tg_saved: 'Сохранено на устройстве', sv_tg_off: 'Не подключено', sv_tg_connect: 'Подключить', sv_tg_manage: 'Управление подключением', sv_sync: 'Синхронизировать', sv_sync_done: 'Синхронизация выполнена',
          sv_quiet: 'Тихий режим', sv_quiet_hint: 'Каналы, в которые вступает сайт, отключают звук и уходят в архив, чтобы телефон не звонил.',
@@ -235,7 +238,7 @@
          sv_reset_q: 'Нажмите ещё раз, чтобы сбросить настройки этого браузера (списки и подключения останутся)', sv_done: 'Готово', sv_upd_none: 'Это уже последняя версия',
          sv_upd_got: 'Найдена новая версия, перезагрузка...', sv_paste: 'Вставить ссылку', sv_paste_hint: 'Ссылка t.me, YouTube, archive.org или облачного диска, прямая ссылка на видео или magnet',
          sv_paste_btn: 'Вставить из буфера', sv_paste_go: 'Открыть', sv_paste_no: 'Буфер здесь недоступен; вставьте в поле', sv_paste_unknown: 'Не найдено ссылки, которую можно открыть',
-         sv_addon_ask: 'Добавить этот сервер Stremio в источники?', sv_addon_added: 'Сервер добавлен в источники', sv_addon_bad: 'Адрес add-on недопустим', sv_addon_have: 'Этот сервер уже в списке', sv_magnet_need: 'Ссылка не открылась: в ней нет верного кода торрента', sv_web_try: 'Проверяю, знает ли Real-Debrid эту ссылку…', sv_web_no: 'Страницу этого сайта нельзя воспроизвести в приложении. Вставьте прямую ссылку на видеофайл или ссылку YouTube, archive.org или Telegram.', sv_noplayer: 'Плеер не загрузился. Проверьте соединение и попробуйте ещё раз.',
+         sv_ext_count: 'Включено %s из %s', sv_ext_all: 'Расширения Stremio и Nuvio на одной странице', sv_addon_ask: 'Добавить этот сервер Stremio в источники?', sv_addon_added: 'Сервер добавлен в источники', sv_addon_bad: 'Адрес add-on недопустим', sv_addon_have: 'Этот сервер уже в списке', sv_magnet_need: 'Ссылка не открылась: в ней нет верного кода торрента', sv_web_try: 'Проверяю, знает ли Real-Debrid эту ссылку…', sv_web_no: 'Страницу этого сайта нельзя воспроизвести в приложении. Вставьте прямую ссылку на видеофайл или ссылку YouTube, archive.org или Telegram.', sv_noplayer: 'Плеер не загрузился. Проверьте соединение и попробуйте ещё раз.',
          dv_intro: 'Как сайт выглядит на этом устройстве.', dv_auto: 'Автоматически', dv_tv: 'Телевизор (пульт / клавиатура)', dv_phone: 'Телефон', dv_desktop: 'Компьютер',
          dv_tv_hint: 'На телевизоре стрелки переходят между кнопками, Enter выбирает, Back возвращает.'},
   });
@@ -621,12 +624,12 @@
     const text = String(url || '').trim();
     if (!text) return false;
     if (kind === 'stremio' || /^stremio(?:-[a-z]+)?:/i.test(text)) {
-      const S = await TN.provider('sources').catch(() => null);
-      const base = S && S.addonBase ? S.addonBase(text.replace(/^stremio-[a-z]+:\/\//i, 'stremio://')) : '';
+      await TN.provider('addons').catch(() => null);
+      const A = self.TNAddons, base = A ? A.baseOf(text.replace(/^stremio-[a-z]+:\/\//i, 'stremio://')) : '';
       if (!base) { say(t('sv_addon_bad')); return true; }
-      if ((S.addons() || []).indexOf(base) >= 0) { say(t('sv_addon_have')); return true; }
-      const okAdd = typeof TN.confirm === 'function' ? await TN.confirm({title: t('sv_addon_ask'), text: base}) : true;
-      if (okAdd) { S.setAddons(S.addons().concat(base)); say(t('sv_addon_added')); }
+      if (A.all().some((x) => x.toLowerCase() === base.toLowerCase())) { say(t('sv_addon_have')); return true; }
+      const okAdd = typeof TN.confirm === 'function' ? await TN.confirm({title: t('sv_addon_ask'), text: 'https://' + A.hostOf(base)}) : true;
+      if (okAdd) { const r = await A.add(base); if (r.why !== 'full') say(r.ok ? t('sv_addon_added') : t(['ad', r.why].join('_'))); }
       return true;
     }
     if (kind === 'magnet') {          // nothing here can open it: say so and open the page where an account is set up (a toast alone points at a page that is not open)
@@ -710,6 +713,10 @@
                    switchLine(t('sv_bots'), t('sv_bots_hint'), () => S.get('tgsearch_bots', true) !== false, (v) => S.set('tgsearch_bots', !!v)));
     paintTg();
 
+    // Telemedia: its channels through this same Telegram connection (telemedia.js, #/telemedia)
+    const tm = add(list, row(t('sv_tm'), t('sv_tm_hint')));
+    { const n = (S.get('telemedia_chats', []) || []).length; tm.setState(n ? 'on' : 'off', n ? t('sv_tm_n').replace('%s', n) : t('sv_tm_off')); tm.acts.append(linkBtn('btn' + (n ? ' ghost' : ''), t(n ? 'sv_tg_manage' : 'sv_tm_set'), '#/telemedia')); }
+
     // X02 Real-Debrid: rd.js's own panel (device code, token, account state)
     const rd = add(list, row(t('sv_rd'), t('sv_rd_hint')));
     const rdBox = el('div'); rd.body.append(rdBox);
@@ -788,37 +795,14 @@
 
     // X06 Stremio servers (sources.js keeps the list)
     const sm = add(list, row(t('sv_stremio'), t('sv_stremio_hint')));
-    const smList = el('div', 'sv_row'); sm.body.append(smList);
-    TN.provider('sources').then((SRC) => {
+    const smList = el('div'); sm.body.append(smList);
+    const smLinks = el('div', 'links'), smAll = el('a', 'btn ghost', t('sv_ext_all')); smAll.href = '#/addons'; smLinks.append(smAll); sm.body.append(smLinks);
+    TN.provider('addons').then(() => {
       if (!ctx.current()) return;
-      if (!SRC || !SRC.addons || !SRC.setAddons) { sm.setState('off'); sm.say(t('sv_rd_missing')); return; }
-      const paint = () => {
-        const cur = SRC.addons();
-        smList.textContent = '';
-        if (!cur.length) smList.append(el('p', 'hint', t('sv_stremio_none')));
-        cur.forEach((b) => {
-          const line = el('div', 'sv_sw');
-          const nm = el('span', '', b.replace(/^https:\/\//, '')); nm.dir = 'ltr'; nm.style.overflowWrap = 'anywhere';
-          line.append(nm, TN.button('btn ghost', t('sv_stremio_rm'), () => { SRC.setAddons(SRC.addons().filter((x) => x !== b)); paint(); }));
-          smList.append(line);
-        });
-        sm.setState(cur.length ? 'on' : 'off', cur.length ? String(cur.length) : t('sv_unset'));
-      };
-      const f = el('form', 'links');
-      const inp = el('input'); inp.type = 'url'; inp.inputMode = 'url'; inp.dir = 'ltr'; inp.placeholder = 'https://.../manifest.json'; inp.setAttribute('aria-label', t('sv_stremio'));
-      const b = el('button', 'btn', t('sv_stremio_add')); b.type = 'submit';
-      f.append(inp, b);
-      f.onsubmit = (e) => {
-        e.preventDefault();
-        const before = SRC.addons().length;
-        const base = SRC.addonBase ? SRC.addonBase(inp.value.trim()) : inp.value.trim();
-        if (!base) return sm.say(t('sv_stremio_bad'));
-        SRC.setAddons(SRC.addons().concat(base));
-        sm.say(SRC.addons().length > before ? t('sv_saved') : '');
-        inp.value = ''; paint();
-      };
-      sm.body.append(f);
-      paint();
+      const A = self.TNAddons;
+      if (!A) return sm.say(t('sv_rd_missing'));
+      const count = () => { const n = A.all().length; sm.setState(A.list().length ? 'on' : 'off', n ? t('sv_ext_count', A.list().length, n) : t('sv_unset')); };
+      A.panel(smList, count); count();
     }, () => sm.say(t('sv_rd_missing')));
     sm.setState('off', t('sv_unset'));
 
