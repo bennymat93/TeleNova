@@ -113,7 +113,7 @@ const eq = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
   const is = fn('initSubs');
   ok(is.indexOf('await biSettled();') > 0 && is.indexOf('await biSettled();') < is.indexOf("if (s.emb.ph === 'on')") && is.indexOf("if (s.emb.ph === 'on')") < is.indexOf('const x0 = '), 'initSubs: the file\'s track first - no given subtitle, no search, no AI, no free translators');
   ok(!/subImprove\(showingTrack\(\)\)/.test(src), 'a track of the file is never improved');
-  ok(/if \(!got\.embedded && got\.lang && normL\(got\.lang\) === aiDst\(\)\) subImprove\(\)/.test(is), 'nor when the search\'s pick is a track of the file');
+  ok(/if \(!got\.embedded && got\.lang && normL\(got\.lang\) === aiDst\(\)\) \{ subImprove\(\); subVerify\(got\)[^}]*\}/.test(is), 'nor when the search\'s pick is a track of the file');
   ok(/skipEmbedded: s\.emb\.ph === 'fb'/.test(is) && /s\.emb\.ph === 'fb' \? null : await sv\.auto/.test(is), 'after a fallback the empty track is not taken again');
   ok(/s\.emb\.man = true; s\.aiAuto = null;/.test(fn('aiOnNow')) && /if \(!opt\.auto\) s\.emb\.man = true;/.test(fn('aiNow')), 'the AI button stays: a press is the viewer\'s own choice');
   const on = fn('embOn');

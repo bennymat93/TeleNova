@@ -814,13 +814,13 @@
       const j = await r.json();
       const own = String(q.olang || '').toLowerCase().slice(0, 2);
       const want = new Set([q.lang || prefLang(), 'he', 'en', own === 'cn' ? 'zh' : own].filter(Boolean));
-      const seen = {}, out = [];
+      const seen = {}, out = [], far = [];
       for (const it of (j && j.subtitles) || []) {
         const lang = L3TO2[String(it.lang || '').toLowerCase()] || String(it.lang || '').slice(0, 2).toLowerCase();
-        if (!want.has(lang) || !/^https:\/\//i.test(String(it.url || ''))) continue;
+        if (!lang || !/^https:\/\//i.test(String(it.url || ''))) continue;
         seen[lang] = (seen[lang] || 0) + 1;
-        if (seen[lang] > 6) continue;                     // the first few per language are the most downloaded
-        out.push({
+        if (seen[lang] > (want.has(lang) ? 6 : 2)) continue;                     // the first few per language are the most downloaded
+        (want.has(lang) ? out : far).push({
           label: 'OpenSubtitles #' + seen[lang], lang, source: 'osfree', score: 0.05 - seen[lang] * 0.005,
           fetchVtt: memo(async () => {
             const f = await S._fetch(String(it.url), {timeout: 30000});
@@ -829,8 +829,60 @@
           }),
         });
       }
-      return out;
+      // 11.19.0: nothing in the languages asked for: a subtitle in any other one is still a text the AI can translate from
+      return out.length ? out : far.slice(0, 12);
     },
+  };
+
+  // 11.19.0 (owner: the search runs in every playback): a file that came with no id - its name says the title. Only a name with
+  // an episode (S01E02 / 1x02) or a year, and only a title of exactly that name (and year) counts; else nothing is searched
+  S.nameParts = function (name) {
+    const x = String(name || '').replace(/^.*[\\/]/, '').replace(/^\[[^\]]*\]\s*/, '');
+    const e = /^(.{2,}?)[\s._\-\[(]+s(\d{1,2})[\s._-]*e(\d{1,3})(?!\d)/i.exec(x) || /^(.{2,}?)[\s._\-\[(]+(\d{1,2})x(\d{2,3})(?!\d)/i.exec(x);
+    const clean = (y) => y.replace(/[._]+/g, ' ').replace(/[\s\-[(]+$/, '').replace(/\s+/g, ' ').trim();
+    const ok = (y) => y.replace(/[^0-9A-Za-z\u0590-\u05FF\u0400-\u04FF]/g, '').length >= 2;
+    if (e) {
+      let title = clean(e[1]), year = '';
+      const y = /\s*[\[(]?((?:19|20)\d\d)[\])]?$/.exec(title);
+      if (y && y.index > 0) { year = y[1]; title = clean(title.slice(0, y.index)); }
+      return ok(title) ? {type: 'tv', title, year, season: Number(e[2]), episode: Number(e[3])} : null;
+    }
+    // the last year of the name before the quality words ("2012 2009 1080p" = the film 2012 of 2009)
+    const head = x.split(/[\s._\-\[(]+(?:\d{3,4}p|4k|uhd|web|web-?dl|bluray|brrip|bdrip|hdtv|dvdrip|x26[45]|h26[45]|hevc)\b/i)[0];
+    const m = /^(.{2,})[\s._\-\[(]+((?:19[2-9]|20[0-4])\d)(?!\d)/.exec(head);
+    const title = m ? clean(m[1]) : '';
+    return title && ok(title) ? {type: 'movie', title, year: m[2]} : null;
+  };
+  const flatName = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/&/g, 'and').replace(/[^0-9a-z\u05D0-\u05EA\u0400-\u04FF]+/g, '');
+  const idents = {};
+  S.ident = async function (q) {
+    if (q.imdb || q.tmdb) return q;
+    for (const name of [q.release, q.title]) {
+      const p = S.nameParts(name);
+      if (!p) continue;
+      const key = [p.type, flatName(p.title), p.year].join('|');
+      if (!(key in idents)) {
+        let hit = null;
+        const near = (y) => !p.year || !y || Math.abs(parseInt(y, 10) - Number(p.year)) <= 1;
+        try {
+          if (TN && TN.tmdb && TN.hasTmdbKey && TN.hasTmdbKey()) {
+            const r = ((await TN.tmdb(p.type === 'tv' ? '/search/tv' : '/search/movie', {query: p.title})) || {}).results || [];
+            const h = r.find((y) => [y.name, y.original_name, y.title, y.original_title].some((n) => n && flatName(n) === flatName(p.title)) && near(y.first_air_date || y.release_date));
+            if (h) hit = {tmdb: h.id, title: h.original_name || h.original_title || p.title, olang: h.original_language || ''};
+          }
+        } catch (e) { hit = null; }
+        if (!hit) {
+          try {
+            const r = await S._fetch('https://v3-cinemeta.strem.io/catalog/' + (p.type === 'tv' ? 'series' : 'movie') + '/top/search=' + encodeURIComponent(p.title) + '.json', {timeout: 8000});
+            const h = r.ok ? (((await r.json()) || {}).metas || []).find((y) => y && /^tt\d+$/.test(String(y.imdb_id || y.id)) && flatName(y.name) === flatName(p.title) && near(y.releaseInfo)) : null;
+            if (h) hit = {imdb: String(h.imdb_id || h.id), title: h.name};
+          } catch (e) { continue; }                         // (no answer: asked again next time)
+        }
+        idents[key] = hit;
+      }
+      if (idents[key]) return Object.assign({}, q, {type: p.type, year: q.year || p.year, season: p.season, episode: p.episode, release: q.release || q.title}, idents[key]);
+    }
+    return q;
   };
 
   // ------------------------------------------------------------ aggregate
@@ -838,6 +890,7 @@
   S.find = async function (q, opts) {
     q = Object.assign({}, q);
     if (TN && TN.providerOn && !TN.providerOn('subs')) return [];      // the Library switch "subtitles"
+    q = await S.ident(q);                            // 11.19.0: a file without an id
     q.imdb = await imdbOf(q);
     const lang = q.lang || prefLang();
     q.lang = lang;
@@ -853,7 +906,7 @@
     all.sort((a, b) => rank(a) - rank(b) || b.score - a.score);
     if (!all.some((x) => x.lang === lang) && lang !== 'en' && (TN ? TN.providerOn('subs_ai') : true) && subsAi.enabled()) {
       // the AI translates from English when there is one, else from the original language (or any other foreign one)
-      const en = all.find((x) => x.lang === 'en') || (ownL && all.find((x) => x.lang === ownL));
+      const en = all.find((x) => x.lang === 'en') || (ownL && all.find((x) => x.lang === ownL)) || all.find((x) => x.lang && x.lang !== lang);
       if (en) all.push(subsAi.fromEnglish(en, lang, {src: en.lang === 'en' ? '' : en.lang}));
     }
     if (opts && opts.errors) Object.assign(opts.errors, errors);
@@ -1505,7 +1558,7 @@ sure: best.phi >= 0.15 && (ws.length === 1 ? best.z >= 5.3 && lead >= 1.45 : ws.
   // -> {label, lang, source, embedded?} or null. S.autoOn() is the viewer's switch (browser setting subs_auto).
   S.autoOn = () => getS('subs_auto', true) !== false;
   S.pickAuto = function (list, lang) {
-    const human = list.filter((x) => x.lang === lang && x.source !== 'subs_ai' && x.source !== 'subsrv');
+    const human = list.filter((x) => x.lang === lang && !x.bad && x.source !== 'subs_ai' && x.source !== 'subsrv');
     const ai = list.filter((x) => x.source === 'subs_ai').concat(list.filter((x) => x.source === 'subsrv'));
     return human.slice(0, 4).concat(ai);
   };
