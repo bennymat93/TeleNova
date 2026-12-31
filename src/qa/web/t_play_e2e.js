@@ -51,7 +51,7 @@ const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'
   const base = 'http://localhost:' + srv.address().port + '/';
   const b = await pw.chromium.launch({executablePath: process.env.CHROME_BIN, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required']});
   try {
-    for (const [name, w, h, touch, tg] of [['phone', 390, 844, true, false], ['land', 844, 390, true, true], ['car', 1000, 580, true, false], ['tv', 1920, 1080, false, true]]) {
+    for (const [name, w, h, touch, tg] of [['phone', 390, 844, true, false], ['land', 844, 390, true, true], ['car', 1000, 580, true, false], ['tv', 1920, 1080, false, true]].filter((x) => !process.env.E2E_ONLY || x[0] === process.env.E2E_ONLY)) {
       const cx = await b.newContext({viewport: {width: w, height: h}, hasTouch: touch, isMobile: touch, userAgent: name === 'tv' ? 'Mozilla/5.0 (Linux; Android 12; Google TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Android TV' : undefined}), errs = [];
       await cx.addInitScript(() => { localStorage.setItem('bn_cfg', JSON.stringify({lang: 'he'})); localStorage.setItem('bn_fit_offer', '1'); window.__tnDomCues = true; });
       await cx.route(/^https:/, (r) => r.abort());
@@ -106,7 +106,10 @@ const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'
         await p.waitForFunction(() => document.querySelector('.pl-root video').ended, null, {timeout: 20000}).catch(() => {}); await p.waitForTimeout(1500);
         ok((await p.evaluate(() => window.__next.length)) === 0, at + 'and the next one is not opened by itself');
       } else {
-        await p.click('.pl-nextup .pl-pri'); await p.waitForTimeout(1200);
+        // 11.19.0: on a TV the remote's OK presses it, also when the focus is on the picture and not on the button
+        if (name === 'tv') { await p.evaluate(() => document.querySelector('.pl-root').focus()); await p.waitForTimeout(200); ok(!(await popup()).foc, at + 'the focus is on the picture'); await p.keyboard.press('Enter'); }
+        else await p.click('.pl-nextup .pl-pri');
+        await p.waitForTimeout(1200);
         ok((await p.evaluate(() => window.__next.map((n) => n.episode).join())) === '3', at + 'its button opens the next episode, once');
       }
       ok(!errs.length, at + 'no page errors ' + JSON.stringify(errs.slice(0, 4)));
