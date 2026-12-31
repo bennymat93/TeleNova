@@ -4,7 +4,7 @@ The files are made by ios-app/make_samples.sh (the same set as the iPhone and Ma
 machine through `adb reverse`, with Range answers like a real host. A file plays when the clock of the player moves past
 1.5 s; how long it took to start is measured too. Run alone with a device attached: smoke.py <apk> <report> --bundled.
 """
-import http.server, json, os, re, subprocess, threading
+import http.server, json, os, re, threading, time
 
 PORT = 8099
 MIME = {"mp4": "video/mp4", "mkv": "video/x-matroska", "webm": "video/webm", "mp3": "audio/mpeg", "m4a": "audio/mp4"}
@@ -90,15 +90,21 @@ return r;
 """
 
 
+LIMIT = 900       # seconds for all the files together: a page that stops answering must not eat the job
+
+
 def run(page, adb, folder, check):
     names = [n for n in json.load(open(os.path.join(folder, "index.json"))) if os.path.isfile(os.path.join(folder, n))]
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler(folder))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    out = []
+    out, end, late = [], time.time() + LIMIT, []
     try:
         adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
         for n in names:
-            r = page.js(JS % (json.dumps(n), PORT), 60)
+            if time.time() > end:
+                late.append(n)
+                continue
+            r = page.js(JS % (json.dumps(n), PORT), 45)
             r = r if isinstance(r, dict) else {"answer": r}
             r["file"] = n
             out.append(r)
@@ -106,6 +112,8 @@ def run(page, adb, folder, check):
     finally:
         srv.shutdown()
         adb("reverse", "--remove", "tcp:%d" % PORT, check=False)
+    if late:
+        check("file types: every file had its turn", False, {"not tried": late})
     bad = [r for r in out if not r.get("plays")]
     check("file types: all the common kinds play (%d of %d kinds)" % (len(out) - len(bad), len(out)),
           not [r for r in bad if r["file"] in MUST], {"no": [[r["file"], r.get("text") or r.get("__err") or r.get("t")] for r in bad]})

@@ -128,8 +128,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
           npm init -y > /dev/null && npm i --no-audit --no-fund playwright-core@1.66.1 webtorrent@1.9.7 --ignore-scripts > /dev/null
           command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          # 12.0: the hls.js the page itself loads (web/app.js HLS_SRC / HLS_SRI), for t_channel_1200
+          node -e "
+            const s = require('fs').readFileSync(process.env.GITHUB_WORKSPACE + '/web/app.js', 'utf8'), u = /HLS_SRC = '([^']+)'/.exec(s)[1], h = /HLS_SRI = 'sha384-([^']+)'/.exec(s)[1];
+            fetch(u).then((r) => r.arrayBuffer()).then((b) => { b = Buffer.from(b); if (require('crypto').createHash('sha384').update(b).digest('base64') !== h) throw new Error('hls.js: not the pinned file'); require('fs').writeFileSync('hls.min.js', b); });"
           printf '#!/bin/sh\nexec /usr/bin/google-chrome --no-sandbox "$@"\n' > chrome.sh && chmod +x chrome.sh
-          { echo "PW_DIR=$RUNNER_TEMP/pw"; echo "CHROME_BIN=$RUNNER_TEMP/pw/chrome.sh"; echo "WT_JS=$RUNNER_TEMP/pw/node_modules/webtorrent/webtorrent.min.js"; } >> "$GITHUB_ENV"
+          { echo "PW_DIR=$RUNNER_TEMP/pw"; echo "CHROME_BIN=$RUNNER_TEMP/pw/chrome.sh"; echo "WT_JS=$RUNNER_TEMP/pw/node_modules/webtorrent/webtorrent.min.js"; echo "HLS_JS=$RUNNER_TEMP/pw/hls.min.js"; } >> "$GITHUB_ENV"
       - name: Every web test that opens a browser
         run: |
           set +e
