@@ -2003,7 +2003,7 @@
       let ahead = 0;
       try { for (let i = 0; i < v.buffered.length; i++) ahead = Math.max(ahead, v.buffered.end(i)); } catch (e) { /* none */ }
       // 6.1.5: no clearInterval here - the watchdog in start() handles the network case
-      if (v.currentTime < 0.3 && v.readyState >= 1 && ahead > 1.5) { if (++stuckN >= 4) { stuckN = 0; tryCompat(0); } } else stuckN = 0;
+      if (v.currentTime < 0.3 && v.readyState >= 1 && ahead > 1.5) { if (++stuckN >= 4) { stuckN = 0; tryCompat(0).then((ok) => { if (!ok && alive() && !s.failed && !s.compat && v.error) fail('media', {code: v.error.code}); }); } } else stuckN = 0;
     }, 2000);
     s.cleanup.push(() => clearInterval(stuckT));
 
@@ -3178,6 +3178,9 @@
     on(v, 'ended', () => { if (alive()) netPlay('pause'); });
     on(v, 'error', () => {
       if (!alive() || s.hls || !v.error) return;
+      // 12.0: another engine is already opening this file (engineNow found out that the browser cannot): the <video> giving up on
+      // it meanwhile says nothing new. It put the error card over the picture that began a moment later
+      if (s.compatBusy && !s.compat) return;
       if (s.chEng) { fail('media', {code: v.error.code}); return; }
       if (s.embed) { embedFail(); return; }           // the embedded player gave up (a removed video, embedding refused)
       // 6.1.5: a dropped connection on a plain file: the same link again after 1, 2, 4 s, from the same place
