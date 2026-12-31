@@ -23,8 +23,9 @@
   ה-APK מצורף רק אם יש בקובץ שורה `<!-- include-apk -->`, וזה דורש אישור מפורש של בני לאותה גרסה.
 - **iOS** - אוטומטי: כל בנייה ירוקה של `.github/workflows/ios-app.yml` יוצרת Release חדש עם הגרסה הבאה (`ios-2.6.1`, `ios-2.6.2`, ...; הסדרה כתובה ב-`ios-app/VERSION`)
   ומחליפה את הקובץ שב-`ios/`.
-- **Android** - ההורדה הציבורית נשארת 11.14.3. גרסאות חדשות נשמרות בטיוטה הפרטית `apk-private`
-  (ראו "the APK is private" ב-[docs/ANDROID_APP.md](docs/ANDROID_APP.md)).
+- **Android** - מ-11.18.0 ה-APK מצורף לשחרור הרשמי (`BN-Stream-Android-<גרסה>.apk`, לבקשת בני, 31/12).
+  הבנייה עצמה נשמרת קודם בטיוטה הפרטית `apk-private` (ראו "the APK is private" ב-[docs/ANDROID_APP.md](docs/ANDROID_APP.md)),
+  ו-`apk/version.json` / `apk/TeleNova.apk` באתר נשארים 11.14.3 עד שה-Worker יקבל את הסודות שלו.
 
 האפליקציות מציגות את האתר החי, ולכן רוב העדכונים מגיעים ברענון בלי להתקין קובץ חדש. גרסה ישנה נדרשת רק אם
 גרסה חדשה של האפליקציה עצמה עושה בעיה במכשיר.
