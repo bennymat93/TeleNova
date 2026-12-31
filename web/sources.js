@@ -503,6 +503,57 @@
     return {st: '', langs: [], multi: false};
   }
   const heEmbedded = (r) => { const x = embSubs(r); return x.st === 'yes' && x.langs.indexOf('he') >= 0; };
+  // 11.18.2 (owner, 31/12): "next episode" plays the link that is the same as the one that just played: the same source and
+  // the same make-up (Hebrew subtitles inside, sound, picture, release). likeFacts = what is compared; likeScore(row, facts
+  // of the played one) -> {ok: true | false | null (its subtitles / sound are not known), exact, same, score}; likePick ->
+  // {go: the row to play, wait: [rows to test first], order: the most alike first}. o = {done: the search and the tests
+  // ended, late: waited long enough, need(r): the row can still be tested}. Pure.
+  const likeChat = (r) => (r.tg ? String(r.tg.chat_id || r.tg.chat_username || r.tg.chat || '') : '');
+  const likeWords = (r) => String(r.file || r.label || '').toLowerCase().replace(/\.(?:mkv|mp4|avi|m4v|ts|webm)$/, '').split(/[^0-9a-z\u05D0-\u05EA\u0400-\u04FF]+/)
+    .filter((w) => w.length > 1 && !/^(?:s\d+(?:e\d+)?|e?\d{1,3}|\d+x\d+|פרק|עונה)$/.test(w));
+  function likeFacts(r) {
+    const sn = (r.probe && r.probe.sniff) || {}, tg = tags(r.label + ' ' + (r.full || '')), es = embSubs(r), a = r.alang || null;
+    return {group: r.group || '', from: r.from || '', hash: String(r.hash || r.ih || '').toLowerCase(), chat: likeChat(r), q: Number(r.quality) || 0,
+      codec: ({hevc: 'HEVC', h264: 'H.264', av1: 'AV1', vp9: 'VP9'})[sn.video] || tg.codec, hdr: tg.hdr, audio: tg.audio, src: tg.src,
+      langs: Array.isArray(sn.alang) && sn.alang.length ? sn.alang : a && a.how !== 'guess' ? a.codes || [] : [],
+      he: es.st === 'yes' && es.langs.indexOf('he') >= 0 ? 'yes' : es.st === 'no' || (es.langs.length && !es.multi) || Array.isArray(sn.slang) && sn.slang.length ? 'no' : '',
+      heFile: (r.subs || []).some((x) => /^(?:he|iw)/i.test(String((x && x.lang) || ''))), size: Number(r.size) || 0, words: likeWords(r)};
+  }
+  function likeScore(r, L) {
+    const F = likeFacts(r), same = !!L.from && F.from === L.from && F.group === L.group || !!L.chat && F.chat === L.chat;
+    const dub = L.langs.indexOf('he') >= 0;           // Hebrew sound played: another language is not the same link
+    let ok = true, n = 0, near = 0;
+    if (L.he === 'yes') { if (F.he === 'no') ok = false; else if (!F.he) ok = null; }
+    if (dub && ok !== false) { if (F.langs.length) { if (F.langs.indexOf('he') < 0) ok = false; } else ok = null; }
+    if (same) n += 200;
+    if (L.hash && F.hash === L.hash) n += 60;         // the same torrent (a season pack)
+    if (L.chat && F.chat === L.chat) n += 60;
+    if (L.he === 'yes') n += F.he === 'yes' ? 60 : 0; else if (L.he === F.he) n += 6;
+    if (L.heFile) n += F.heFile ? 30 : 0;
+    if (L.q && F.q) n += F.q === L.q ? 40 : -Math.min(20, Math.abs(F.q - L.q) / 60);
+    if (L.langs.length && F.langs.length) n += L.langs.some((c) => F.langs.indexOf(c) >= 0) ? 20 : -20;
+    ['codec', 'hdr', 'audio', 'src'].forEach((k) => { if (L[k] === F[k]) n += L[k] ? 8 : 2; else if (L[k] && F[k]) n -= 4; });
+    if (L.words.length && F.words.length) { const set = new Set(L.words), hit = F.words.filter((w) => set.has(w)).length; near = hit / Math.max(L.words.length, F.words.length); n += 30 * near; }
+    if (L.size && F.size) { const k = F.size / L.size; if (k > 0.6 && k < 1.6) n += 8; }
+    if (r.probe && r.probe.ok === true) n += 3;
+    return {ok, same, twin: same && near >= 0.7 && (!L.q || F.q === L.q), exact: ok === true && same && (!L.q || F.q === L.q) && (!L.heFile || F.heFile), score: n};
+  }
+  function likePick(rows, L, o) {
+    o = o || {};
+    const all = (rows || []).map((r, i) => ({r, i, s: likeScore(r, L)})).filter((x) => x.s.ok !== false).sort((a, b) => b.s.score - a.s.score || a.i - b.i);
+    const order = all.map((x) => x.r), need = (x) => x.s.ok === null && !!(o.need && o.need(x.r));
+    const sure = all.find((x) => x.s.ok === true), end = !!(o.done || o.late);
+    // not known yet, and more alike than what is sure: tested first (the first three of the same source, else of any)
+    const near = all.filter((x) => x.s.ok === null && x.s.same && (!sure || x.s.score + 60 > sure.s.score));
+    const wait = (near.length ? near : sure ? [] : all.filter((x) => x.s.ok === null)).slice(0, 3).filter(need).map((x) => x.r);
+    if (sure && sure.s.exact && (!wait.length || o.late)) return {go: sure.r, wait: [], order};
+    if (wait.length && !o.late) return {go: null, wait, order};
+    if (!end) return {go: null, wait: [], order};
+    // the end: the same source and sure; the next file of the same release, though nothing says what is inside; another
+    // source that is sure; the same source with nothing said; never one known to differ
+    const go = sure && sure.s.same ? sure : all.find((x) => x.s.twin) || sure || all.find((x) => x.s.same) || null;
+    return {go: go ? go.r : null, wait: [], order};
+  }
   // 11.6.0: a row's html of linklist.js + a mark -> the mark at the start of its size cell (.lk_z), then a separator and
   // the size; an empty size cell gets the mark alone. Not that row (no .lk_z) -> unchanged
   function putMark(h, m) {
@@ -1544,7 +1595,7 @@
     return x.n > 1 ? w + ' (' + x.n + ')' : w;
   }
   // 11.9.0: norm / nameYears exported for src/qa/web/t_search119.js
-  const pure = {sureOf, cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
+  const pure = {likeFacts, likeScore, likePick, sureOf, cineAfter: (v, a, b, n) => cineAfter(v, a, b, n), norm, nameYears, episodeMark, addonCaps, addonIds, mergeAddons, skipInfo, skipLines, takeSkips, skipText, skipWhy, noneHint, rankRows, audioOf, audioTier, ytItemWhy, ytOembedWhy, ytCheck, mysrcToRows, tierOf, hiddenCount, GROUP_CAP, ADDON_CAP: 40, SNIFF_V, dmId, embedOf, unplayable, HARD_WHY, probeOut, preOutcome, absEpisode, asianOf, episodeIds, nextInShow, cinemetaPick, linkChain, scoutRow, playedWhy, CHAIN_MAX, placeholderWhy, addonErrOf, preflightOutcome, firstLine, titleMatch, durSec, embedIsFilm, engineHere, judge, linkMemory, sourceHealth, compactYt, sourceOrder, bucketOf, cutGroups, GROUP_TOP, classRank, streamsOf, actionUrl, actionStream, taggedFirst, quality, sizeBytes, langs, sizeText, tags, ytId, parseStream, sortRows, recOf, needMbit, bestRows, onlyKinds, kindOf, releaseKey, dedup, filterRows, sniff, verdict, audioPlayable, streamId,
     addonBase, addonName, keyOf, epCode, clock, lastEpisodeOf, seCode, normTitle, searchForms, altNames, rowKey, frozenOrder, linkCache, workPool, rowPool, deadlineOf, TITLE_ONLY,
     LINK_OK_MS, LINK_FAIL_MS, dmPidOf, embSubs, heEmbedded, heFirst, heCardOk, heCardPick, heCardState, heCardParts, heCardWait, mkvSubs, putMark,
     listStep, nearKey, anchorAt, rowJumped, tapTooSoon, TAP_GUARD_MS, endFocus};
@@ -1607,7 +1658,7 @@
       src_why_p2p_pieces_missing: 'טורנט: חלקים חסרים', src_why_p2p_no_browser_peers: 'טורנט: אין עמיתים לדפדפן', src_why_p2p_engine_error: 'טורנט: שגיאת מנוע', src_why_p2p_no_space: 'אין מספיק מקום פנוי במכשיר לטורנט הזה', src_why_p2p_aborted: 'בוטל',
       src_dev_play: 'לנגן במכשיר הזה (טורנט)', src_dev_again: 'לנסות שוב', src_dev_more: 'אפשר גם לנגן את הטורנט ישירות במכשיר הזה, בלי חשבון:', src_dev_none: 'לא נמצאו עמיתים שהמכשיר הזה יכול להתחבר אליהם. חשבון Real-Debrid או TorBox מנגן גם טורנטים כאלה.',
       src_why_needrd: 'דורש Real-Debrid', src_why_notcached: 'לא מוכן ב-RD', src_why_failed: 'נכשל', src_why_placeholder: 'סרטון חלופי', src_why_tiny: 'קובץ זעיר', src_why_offtopic: 'לא בנושא', src_why_duration: 'אורך לא מתאים', src_why_rd_removed: 'הוסר ב-Real-Debrid', src_why_rd_gone: 'הקובץ כבר לא קיים', src_why_rd_notcached: 'לא מוכן ב-RD', src_why_rd_placeholder: 'סרטון חלופי',
-      src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא',
+      src_auto_in: 'מנגן את הקישור הטוב ביותר בעוד %s…', src_cancel: 'ביטול', src_continue: '▶ המשך %s', src_next_ep: '▶ הפרק הבא', src_like: 'מחפש לפרק הבא קישור זהה לזה שנוגן…', src_like_no: 'לא נמצא קישור דומה לפרק הבא. בחר קישור מהרשימה.',
       src_still: 'עוד %s מקורות מחפשים…', src_new: 'חדש', src_testing1: 'בודק…', src_errs_n: 'מקורות שלא ענו: %s', src_seeds: 'מפיצים',
       src_why_addon_key: 'מפתח לא תקין בתוסף', src_why_addon_expired: 'המנוי בשירות פג', src_why_addon_wait: 'עדיין לא מוכן בשירות', src_why_addon_error: 'התוסף החזיר שגיאה', src_ae_svc: 'שירות ה-Debrid', src_ae_addon: 'התוסף',
       src_no_addon_key: 'המפתח של %s בתוסף %s לא תקין. תקנו אותו בהגדרות התוסף ובחרו קישור אחר בינתיים.', src_no_addon_expired: 'המנוי של %s שמחובר לתוסף %s פג. חדשו אותו או בחרו קישור אחר.', src_no_addon_wait: 'הקובץ עדיין לא מוכן ב-%s (התוסף %s מוריד אותו). נסו שוב מאוחר יותר או בחרו קישור אחר.', src_no_addon_error: 'התוסף %s החזיר שגיאה במקום סרט. בחרו קישור אחר.',
@@ -1647,7 +1698,7 @@
       src_why_p2p_pieces_missing: 'torrent: pieces missing', src_why_p2p_no_browser_peers: 'torrent: no browser peers', src_why_p2p_engine_error: 'torrent: engine error', src_why_p2p_no_space: 'not enough free space on this device for this torrent', src_why_p2p_aborted: 'cancelled',
       src_dev_play: 'Play on this device (torrent)', src_dev_again: 'Try again', src_dev_more: 'The torrent can also play directly on this device, with no account:', src_dev_none: 'No peers this device can connect to were found. A Real-Debrid or TorBox account plays such torrents too.',
       src_why_needrd: 'needs Real-Debrid', src_why_notcached: 'not ready at RD', src_why_failed: 'failed', src_why_placeholder: 'stand-in video', src_why_tiny: 'tiny file', src_why_offtopic: 'off topic', src_why_duration: 'wrong length', src_why_rd_removed: 'removed by Real-Debrid', src_why_rd_gone: 'the file is gone', src_why_rd_notcached: 'not ready at RD', src_why_rd_placeholder: 'stand-in video',
-      src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode',
+      src_auto_in: 'Playing the best link in %s…', src_cancel: 'Cancel', src_continue: '▶ Continue %s', src_next_ep: '▶ Next episode', src_like: 'Looking for the same kind of link for the next episode…', src_like_no: 'No similar link for the next episode. Choose one from the list.',
       src_still: '%s sources still searching…', src_new: 'New', src_testing1: 'Testing…', src_errs_n: 'Sources that did not answer: %s', src_seeds: 'Seeders',
       src_why_addon_key: 'invalid key in the add-on', src_why_addon_expired: 'service subscription expired', src_why_addon_wait: 'not ready at the service yet', src_why_addon_error: 'the add-on answered with an error', src_ae_svc: 'the debrid service', src_ae_addon: 'the add-on',
       src_no_addon_key: 'The %s key in the %s add-on is invalid. Fix it in the add-on\'s settings, and choose another link meanwhile.', src_no_addon_expired: 'The %s subscription connected to the %s add-on has expired. Renew it or choose another link.', src_no_addon_wait: 'The file is not ready at %s yet (the %s add-on is downloading it). Try again later or choose another link.', src_no_addon_error: 'The %s add-on answered with an error instead of a film. Choose another link.',
@@ -1688,7 +1739,7 @@
       src_why_p2p_pieces_missing: 'торрент: нет частей', src_why_p2p_no_browser_peers: 'торрент: нет пиров для браузера', src_why_p2p_engine_error: 'торрент: ошибка движка', src_why_p2p_no_space: 'на устройстве мало места для этого торрента', src_why_p2p_aborted: 'отменено',
       src_dev_play: 'Играть на этом устройстве (торрент)', src_dev_again: 'Повторить', src_dev_more: 'Торрент можно играть и прямо на этом устройстве, без аккаунта:', src_dev_none: 'Не найдено пиров, доступных этому устройству. Аккаунт Real-Debrid или TorBox играет и такие торренты.',
       src_why_needrd: 'нужен Real-Debrid', src_why_notcached: 'не готово в RD', src_why_failed: 'не сработала', src_why_placeholder: 'заглушка', src_why_tiny: 'крошечный файл', src_why_offtopic: 'не по теме', src_why_duration: 'не та длина', src_why_rd_removed: 'удалено в Real-Debrid', src_why_rd_gone: 'файла больше нет', src_why_rd_notcached: 'не готово в RD', src_why_rd_placeholder: 'заглушка',
-      src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия',
+      src_auto_in: 'Лучшая ссылка включится через %s…', src_cancel: 'Отмена', src_continue: '▶ Продолжить %s', src_next_ep: '▶ Следующая серия', src_like: 'Ищу для следующей серии такую же ссылку…', src_like_no: 'Похожей ссылки для следующей серии нет. Выберите из списка.',
       src_still: 'Ещё ищут источников: %s…', src_new: 'Новое', src_testing1: 'Проверка…', src_errs_n: 'Источники без ответа: %s', src_seeds: 'Сиды',
       src_why_addon_key: 'неверный ключ в дополнении', src_why_addon_expired: 'подписка сервиса истекла', src_why_addon_wait: 'ещё не готово в сервисе', src_why_addon_error: 'дополнение вернуло ошибку', src_ae_svc: 'debrid-сервис', src_ae_addon: 'дополнение',
       src_no_addon_key: 'Ключ %s в дополнении %s неверный. Исправьте его в настройках дополнения, а пока выберите другую ссылку.', src_no_addon_expired: 'Подписка %s, подключённая к дополнению %s, истекла. Продлите её или выберите другую ссылку.', src_no_addon_wait: 'Файл ещё не готов в %s (дополнение %s его скачивает). Попробуйте позже или выберите другую ссылку.', src_no_addon_error: 'Дополнение %s вернуло ошибку вместо фильма. Выберите другую ссылку.',
@@ -2065,6 +2116,7 @@
   // like the link that plays (source, quality, sound) when it is among the first. -> stop(), called when the player closes
   const aheadRow = (rows, like) => {
     const ok = rows.filter((r) => playable(r) && !r.yt && !r.dm && !r.dead && !(r.probe && r.probe.ok === false) && rdAuto(r));
+    if (like) { const m = likePick(ok, likeFacts(like), {late: true}); if (m.go) return m.go; }
     return (like && ok.slice(0, 8).find((r) => r.from === like.from && r.quality === like.quality && audioTier(r) === audioTier(like))) || ok[0] || null;
   };
   const nextRows = new Map();                      // keyOf -> {r, q, rows} of the prepared next episode
@@ -2087,12 +2139,27 @@
     return () => setTimeout(() => { if (!(run && run.joined)) ctl.abort(); }, 1500);
   }
   // the "next episode" press: the prepared link plays at once, else the list opens as before
-  function openNext(n) {
+  // like (11.18.2) = the row that just played (its facts): the list opens and plays the link most like it by itself
+  let nextLike = null;                             // {key: likeKey(next request), row(): the link that plays}
+  const likeKey = (n) => [keyOf(n), n && n.title, n && n.season, n && n.episode].join('|');
+  function nextFor(q, row) {
+    return async () => { const n = await nextEpisode(q); if (n) nextLike = {key: likeKey(n), row}; return n; };
+  }
+  function openNext(n, seen) {
     if (n && typeof n.drvOpen === 'function') return n.drvOpen();      // V10 DRIVES: the next file of an open drive folder
+    // 11.18.2: an episode opened from a Telegram channel: its next file there (tgsearch.js chose the most alike) plays at once
+    if (n && n.tgRow && typeof n.open === 'function') return n.open();
     const k = keyOf(n), x = nextRows.get(k);
     nextRows.delete(k);
-    if (x && lflag('nextready') && readyOf(x.r, x.q).state === 'ready') return play(x.r, Object.assign({}, n, x.q), {rows: x.rows});
-    return pick(n);
+    let like = null;
+    if (nextLike && nextLike.key === likeKey(n)) {
+      const r = nextLike.row();
+      // (a link that was never tested: what the player read of the file says which subtitles / sound are inside)
+      if (r && !r.yt && !r.dm) like = likeFacts(seen && seen.sniff && !(r.probe && r.probe.sniff) ? Object.assign({}, r, {probe: {sniff: seen.sniff}}) : r);
+    }
+    nextLike = null;
+    if (x && lflag('nextready') && readyOf(x.r, x.q).state === 'ready' && (!like || likeScore(x.r, like).ok !== false)) return play(x.r, Object.assign({}, n, x.q), {rows: x.rows});
+    return pick(n, like ? {like} : undefined);
   }
   // V10 POOL: files the background sweep (every Telegram source, late bots) finds after the list is complete join the open
   // list. Rows already there stay the same objects (their tests, the focus)
@@ -2989,7 +3056,7 @@
     // 6.7.6: the list is grouped by source, so a link known to play in another source (played / tested OK / cached)
     // comes before the untested next rows of this source - else the 5-link chain never leaves the first group
     const known = (x) => x.verified || x.rdOk || (x.probe && x.probe.ok === true) || (x.status === 'cached' && !rdPending(x));
-    const cross = rest.filter((x) => x.group !== r.group && known(x) && alts.indexOf(x) < 0);
+    const cross = ctx.like ? [] : rest.filter((x) => x.group !== r.group && known(x) && alts.indexOf(x) < 0);
     let after = alts.concat(cross, rest.filter((x) => (ctx.rows || []).indexOf(x) > at && cross.indexOf(x) < 0));
     // RD start: after a Real-Debrid link the next ones keep its picture quality as far as possible (the list's own order
     // within the same distance)
@@ -3138,7 +3205,7 @@
       const nx = after.find((x) => !chain.tried().has(x));
       raceEnd(nx);
       if (!nx) return pick(q);
-      return play(nx, q, {auto: true, rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, signal: ctx.signal, tried: [...new Set([...tried, ...chain.tried()])], at});
+      return play(nx, q, {auto: true, like: ctx.like, rows: ctx.rows, tries: chain.n(), onPlay: ctx.onPlay, signal: ctx.signal, tried: [...new Set([...tried, ...chain.tried()])], at});
     } : null;
     const next = alt ? () => alt() : null;
     const key = keyOf(q);
@@ -3466,7 +3533,7 @@
       // 6.7.4: a link that fails while the player is open (an error, a stall, a stand-in video) is replaced inside the
       // player, from the same position; see linkChain for the contract
       links: hand.links,
-      next: q.type === 'tv' ? () => nextEpisode(q) : null,
+      next: q.type === 'tv' ? nextFor(q, () => chain.current() || r) : null,
       neighbor: q.type === 'tv' && q.episode != null ? (ep) => neighborSrc(q, r, ep) : null,
       history});
   }
@@ -3556,6 +3623,7 @@
     // V10 P9: the link core (its flags) is loaded with the first list, also without a Real-Debrid account
     if (!G.TNLink && TN.loadScript) Promise.resolve().then(() => TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')).catch(() => null);
     let q = req, last = null, showAll = false, shown = [], autoDone = !!(opts && opts.noAuto), net = 0;
+    let like = (opts && opts.like) || null, likeT = 0, searched = false;      // 11.18.2: the next episode: the link most like the one that played starts by itself
     const ctx = {rows: shown, onPlay: () => quiet()};           // one object: the rows' click handlers see the newest list
     $('src_set').onclick = () => { const b = $('src_setbox'); if (b.firstChild) b.innerHTML = ''; else settingsPanel(b, () => last && draw(last)); };
     // 6.7.3: every change of the list (rows arriving, a test result, "show hidden") goes through view(): the row the
@@ -3775,13 +3843,30 @@
     const onTouch = (e) => {
       const el = e && e.target;
       if (el && el.closest && el.closest('#src_auto')) return;           // the countdown's own buttons
-      touched = true; autoDone = true; stopAuto();
+      if (like && e && e.type === 'keydown' && e.repeat) return;         // (the OK that pressed "next episode" is still held)
+      touched = true; autoDone = true; stopAuto(); likeEnd();
     };
     const touchBox = document.getElementById('modal') || sheet.closest('.src_box');
     const TOUCH_EV = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
     if (touchBox) {
       TOUCH_EV.forEach((ev) => touchBox.addEventListener(ev, onTouch, {capture: true, passive: true}));
       ctl.signal.addEventListener('abort', () => { stopAuto(); TOUCH_EV.forEach((ev) => touchBox.removeEventListener(ev, onTouch, {capture: true})); }, {once: true});
+    }
+    const likeEnd = () => { if (like) { like = null; clearTimeout(likeT); const a = $('src_auto'); if (a) { a.innerHTML = ''; a.className = ''; } } };
+    const LIKE_MS = 15000;                       // the most the next episode waits for a better match
+    const likeAt = Date.now();
+    function likeStep(rows, usable, need, done) {
+      if (!like || !alive() || touched) return;
+      const a = $('src_auto');
+      if (a && !a.firstChild) {
+        const p = document.createElement('p'); p.className = 'src_info'; p.setAttribute('role', 'status'); p.textContent = t('src_like');
+        a.className = 'links'; a.append(p, TN.button('btn ghost', t('src_cancel'), () => { touched = true; autoDone = true; likeEnd(); }));
+        likeT = setTimeout(later, LIKE_MS + 50);
+      }
+      const late = Date.now() - likeAt >= LIKE_MS, m = likePick(rows.filter((r) => usable(r) && !(r.why || []).length && r.ai !== false), like, {done, late, need});
+      if (m.wait.length) { const add = m.wait.filter((r) => !testingKeys.has(rowKey(r))); if (add.length) tester.add(add, rowKey); return; }
+      if (m.go) { autoDone = true; likeEnd(); play(m.go, q, Object.assign({}, ctx, {auto: true, like: true, rows: [m.go].concat(m.order.filter((r) => r !== m.go), rows.filter((r) => m.order.indexOf(r) < 0))})); return; }
+      if (done) { likeEnd(); autoDone = true; if (rows.length) note(t('src_like_no')); }
     }
     function startAuto(row) {
       const a = $('src_auto');
@@ -4401,7 +4486,8 @@
       }
       // 6.7.5 (A11): automatic play does not wait for every source and every test: the first link that was tested,
       // answered and is rated "top" starts the countdown; without one it waits for the end as before
-      if (netDone && !autoDone && !touched && filters().auto && !resumeBlocked()) {
+      likeStep(hePool, usable, (r) => testable(r) && !r.probe && !heDone.has(rowKey(r)), searched);
+      if (!like && netDone && !autoDone && !touched && filters().auto && !resumeBlocked()) {
         // 11.14.0: when a link qualifies for the best card by the Hebrew-subtitles rule, automatic play takes that link
         // (early once it was tested good), never another "top" link before it
         // 11.14.1: nothing starts early while the card still waits on a check (heWait): its answer may change the card
@@ -4426,6 +4512,7 @@
     const resumeBlocked = () => !alive() || !!$('src_setbox').firstChild;
     try {
       const out = opts && opts.seed ? opts.seed : await find(req, {signal: ctl.signal, onRows: draw, fresh: !!(opts && opts.fresh)});
+      searched = true;                             // (done >= total alone is also true between the first source and the others)
       draw(out);
       const first = (LL && !LL.play.disabled && LL.play) || sheet.querySelector('.src_row:not(.dead)') || sheet.querySelector('.src_row');
       const sh = document.getElementById('sheet');

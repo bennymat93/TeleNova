@@ -1298,7 +1298,7 @@
       card.hidden = false;
       const f = first || bs.querySelector('.pl-cbtn');
       // (the small popup takes the focus only from a remote / keyboard: a mouse or a finger goes on as it was)
-      if (f && (!c.small || tv || (TN.input && TN.input() === 'key'))) f.focus({preventScroll: true});
+      if (f && (!c.small || tv || (TN.input && TN.input() === 'key') || (TN.remoteNav && TN.remoteNav()))) f.focus({preventScroll: true});
       if (c.ms) cardT = setTimeout(() => { if (alive() && s.cardKind === c.kind) hideCard(); }, c.ms);
       poke();
     }
@@ -3259,7 +3259,8 @@
       s.nexting = true;
       const src = await TN.provider('sources').catch(() => null);
       if (!alive()) return;
-      leave(() => { if (src) (src.openNext || src.open)(n); });
+      const seen = {sniff: s.sniff || null};           // 11.18.2: what this file holds: the next link is to be like it (sources.js openNext)
+      leave(() => { if (src) (src.openNext || src.open)(n, seen); });
     }
 
     // ---------- subtitles (through subs.js)
@@ -5315,6 +5316,13 @@
       const act = keyAction(e, {tv, typing, panel: inPanel, ctl, seek: a === seek, card: (!card.hidden && card.contains(a)) || inPre});
       if (s.cardKind === 'error' && s.errTick && act !== 'back') { clearInterval(s.errTick); s.errTick = 0; }   // 11.5.2: any key stops the move to the next link
       const enter = e.key === 'Enter' || e.key === ' ' || e.keyCode === 13 || e.keyCode === 32;
+      // 11.18.2 (owner): while the "next episode" popup is up, OK is its button without moving to it first, wherever the focus
+      // went meanwhile (the picture, a control that hid). Not over an open menu, nor on a control the viewer moved to
+      if ((s.cardKind === 'next' || s.cardKind === 'count') && !card.hidden && !inPanel && !inPre && !typing && !card.contains(a) && (!ctl || hidden()) && (e.key === 'Enter' || e.keyCode === 13)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!e.repeat) goNext();
+        return;
+      }
       // any key ends the next-episode countdown (Enter on its button still plays)
       if (s.cardKind === 'count' && !(enter && card.contains(a)) && act !== 'back') { s.nextOff = true; clearInterval(s.countT); endCard(); e.preventDefault(); e.stopImmediatePropagation(); return; }
       const wasHidden = hidden();
