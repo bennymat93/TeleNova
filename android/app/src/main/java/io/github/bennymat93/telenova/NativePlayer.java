@@ -170,7 +170,7 @@ final class NativePlayer {
                 }
                 @Override public void onTracks() { ui.post(() -> { if (me == id && v != null) { vlcNoAutoSub(); sendReady(me); } }); }
             });
-        } catch (Throwable t) {                               // no libVLC for this ABI: Media3 goes on as before
+        } catch (Throwable t) {                               // no libVLC for this ABI: Media3's own error goes to the page
             vlcBroken = true;
             v = null;
             return false;
@@ -273,15 +273,23 @@ final class NativePlayer {
         // AC3 / E-AC3 / DTS / TrueHD: the device's own decoder, or else the bundled FFmpeg software decoder (FfmpegAudio)
         for (String[] v : AUDIO_HW) if (FFMPEG_AUDIO || decoders.contains(v[1])) audio.put(v[0]);
         return new JSONObject().put("v", 1).put("engine", "media3")
-                .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash",
-                        // 11.4.0: libVLC (VlcEngine) plays these inside the app
-                        "wmv", "asf", "wma", "rm", "rmvb", "vob", "mpg", "mpeg", "divx", "3gp", "3g2", "f4v", "mxf", "ogm", "mka", "ape", "wv"}))
+                .put("containers", new JSONArray(containers(VlcEngine.present() && !vlcBroken)))
                 .put("video", video).put("audio", audio)
                 .put("tg", true).put("pip", pip)
                 // 11.2.2: embedded subtitle tracks the player shows (text ones go to the page as cues, pictures drawn here)
                 .put("subs", new JSONArray(new String[]{"srt", "ass", "ssa", "webvtt", "ttml", "tx3g", "pgs", "vobsub", "dvb"}))
                 .put("tenbit", true)
-                .put("engines", new JSONArray(new String[]{"media3", "vlc"}));
+                .put("engines", new JSONArray(VlcEngine.present() && !vlcBroken ? new String[]{"media3", "vlc"} : new String[]{"media3"}));
+    }
+
+    /** The file kinds offered to the page. 12.0.0: the ones only libVLC opens are offered only where libVLC is (an x86
+     *  release has none): the page then goes straight to its built-in engine. Pure. */
+    static java.util.List<String> containers(boolean vlc) {
+        java.util.List<String> out = new java.util.ArrayList<>(java.util.Arrays.asList("mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts",
+                "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash", "vob", "mpg", "mpeg", "divx", "3gp", "3g2", "f4v", "mka"));
+        // 11.4.0: libVLC (VlcEngine) plays these inside the app
+        if (vlc) out.addAll(java.util.Arrays.asList("wmv", "asf", "wma", "rm", "rmvb", "mxf", "ogm", "ape", "wv"));
+        return out;
     }
 
     /** 11.2.2: the video codecs offered to the page. The device's own decoders, plus - with the bundled FFmpeg extension

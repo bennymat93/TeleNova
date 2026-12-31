@@ -444,7 +444,7 @@ def main():
         folder = os.environ.get("TN_SAMPLES", "samples/_samples")
         if BUNDLED and os.path.exists(os.path.join(folder, "index.json")):
             import filetypes
-            rep["filetypes"] = filetypes.run(page, adb, folder, check)
+            rep["filetypes"] = filetypes.run(page, adb, folder, check, PKG)
             print("file types, time to the first picture: " + json.dumps(rep["filetypes"]["startMs"]), flush=True)
             shot(outdir, "1c-after-files")
         # 11.16.0: the torrent engine inside the app: its library loads, it starts, and an address nobody has ends by itself
