@@ -39,8 +39,9 @@
   const qOf = (r) => { const q = Number(r.quality) || 0; return q >= 2160 ? '4K' : q >= 1440 ? '1440p' : q >= 1080 ? '1080p' : q >= 720 ? '720p' : q ? 'SD' : ''; };
   // what the filters ask: only what the row carries. sub: 'he' = Hebrew subtitles, 'q' = "Hebrew", sound or subtitles not said
   function facts(r, v) {
-    const l = String(r.lang || '').toLowerCase().split(',').map((x) => x.trim()), a = (r.alang && r.alang.codes) || [], sn = r.probe && r.probe.sniff;
-    const raw = (r.full || '') + ' ' + (r.label || ''), dub = /מדובב|heb[ ._-]?dub/i.test(raw), guess = !r.alang || !a.length || r.alang.how === 'guess';
+    const sn = r.probe && r.probe.sniff, fa = sn && Array.isArray(sn.alang) && sn.alang.length ? sn.alang : null;      // 11.18.1: the file's own sound tracks, once tested
+    const l = String(r.lang || '').toLowerCase().split(',').map((x) => x.trim()), a = fa || (r.alang && r.alang.codes) || [];
+    const raw = (r.full || '') + ' ' + (r.label || ''), dub = /מדובב|heb[ ._-]?dub/i.test(raw), guess = !fa && (!r.alang || !a.length || r.alang.how === 'guess');
     const sub = l.indexOf('he_sub') >= 0 || /תרגום מובנה|כתוביות (?:ב)?עברית|תרגום לעברית|heb[ ._-]?subs?\b/i.test(raw) || (sn && sn.subs && sn.he) || (Array.isArray(r.subs) && r.subs.some((x) => /^(he|iw)/i.test(x && x.lang))) ? 'he' : l.indexOf('he') >= 0 && a.indexOf('he') < 0 && !dub ? 'q' : '';
     const k = stateOf(r, v).k;
     return {k, ready: k === 'now', q: qOf(r), langs: dub && guess ? ['he'] : a, guess: guess && !dub, sub};
@@ -58,6 +59,15 @@
     if (how !== 'quality' && how !== 'small' && how !== 'big') return rows;
     const s = (r) => Number(r.size) || 0, q = (r) => Number(r.quality) || 0;
     return rows.map((r, i) => [r, i]).sort((a, b) => (how === 'quality' ? q(b[0]) - q(a[0]) : how === 'big' ? s(b[0]) - s(a[0]) : (s(a[0]) || 1e15) - (s(b[0]) || 1e15)) || a[1] - b[1]).map((x) => x[0]);
+  }
+  // 11.18.1 (owner, 31/12): in every source, first the rows that meet all of these, in their own order, then the rest:
+  // sound in Hebrew or English (known, not guessed), Hebrew subtitles, checked and playing here ('now'), and sure to be
+  // the requested video (sources.js sureOf -> r.sure). f = facts of a row. Pure.
+  const ownerOk = (r, f) => !!(f && f.ready && f.sub === 'he' && !f.guess && (f.langs.indexOf('he') >= 0 || f.langs.indexOf('en') >= 0) && r && r.sure === true);
+  function ownerFirst(rows, factOf) {
+    const a = [], b = [];
+    rows.forEach((r) => (ownerOk(r, factOf(r)) ? a : b).push(r));
+    return a.length && b.length ? a.concat(b) : rows;
   }
   // the same file under another name: equal quality and byte size. A size that came as text ("5.63 GB") is rounded, so
   // there picture source, codec, HDR and sound languages must be equal too. The first (better) copy stays; the others
@@ -102,7 +112,7 @@
   // the mark a drawn row's html carries ('' = none), and whether it says Hebrew (it lists Hebrew first)
   const markIn = (h) => { const m = /<span class="lk_z">(<span class="lk_sb[\s\S]*?)(?:<i class="lk_sep" aria-hidden="true"><\/i><bdi dir="ltr">[\s\S]*?<\/bdi>)?<\/span><span class="lk_a">/.exec(String(h || '')); return m ? m[1] : ''; };
   const heMark = (sb) => /^<span class="lk_sb he[" ]/.test(sb || '');
-  const pure = {shortName, stateOf, facts, viewKeep, viewOn, counts, sortRows, mergeSame, hold, qOf, zCell, markIn, heMark};
+  const pure = {ownerOk, ownerFirst, shortName, stateOf, facts, viewKeep, viewOn, counts, sortRows, mergeSame, hold, qOf, zCell, markIn, heMark};
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
   const TN = G.TN;
   if (!TN) return;
@@ -360,7 +370,7 @@
       line.classList.toggle('done', !!done);
       if (card.hidden !== (!!done && !n)) card.hidden = !!done && !n;      // 11.18.0: the search ended with nothing: the card said "looking for the best link" for ever
     }
-    return {html, wrap, busy, draw, best, search, card, play, on: () => viewOn(view), name: () => 'v', sig: () => JSON.stringify(view), sort: (rows) => sortRows(rows, view.sort), keep: (r) => viewKeep(view, fact(r))};
+    return {html, wrap, busy, draw, best, search, card, play, on: () => viewOn(view), name: () => 'v', sig: () => JSON.stringify(view), sort: (rows) => ownerFirst(sortRows(rows, view.sort), fact), keep: (r) => viewKeep(view, fact(r))};
   }
   G.TNLinkList = Object.assign({ui}, pure);
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -186,6 +186,7 @@ def main():
         run('t_ha_login.js (Node)', [node, os.path.join(HERE, 't_ha_login.js')], quiet=True)
         run('t_freevid.js (Node)', [node, os.path.join(HERE, 't_freevid.js')], quiet=True)
         run('t_changelog.js (Node)', [node, os.path.join(HERE, 't_changelog.js')], quiet=True)
+        run('t_one_version.js (Node)', [node, os.path.join(HERE, 't_one_version.js')], quiet=True)
         run('t_ha_page.js (Node)', [node, os.path.join(HERE, 't_ha_page.js')], quiet=True)
         run('t_ha_design.js (Node)', [node, os.path.join(HERE, 't_ha_design.js')], quiet=True)
         run('t_remote_focus.js (Node)', [node, os.path.join(HERE, 't_remote_focus.js')], quiet=True)
@@ -303,6 +304,7 @@ def main():
         run('RD state machine wiring, Kodi side (Python)', [sys.executable, os.path.join(HERE, '..', 't_rdcore.py')], quiet=True)
         # V10 TORBOX: TorBox, the choice between two accounts, the faster torrent engines
         run('t_linklist.js (Node)', [node, os.path.join(HERE, 't_linklist.js')], quiet=True)
+        run('t_linkai.js (Node)', [node, os.path.join(HERE, 't_linkai.js')], quiet=True)
         run('t_torbox.js (Node)', [node, os.path.join(HERE, 't_torbox.js')], quiet=True)
         # 11.0.4: every source in link search - Telegram reach (Saved Messages, wordings, skips) and My sources title links
         run('t_tgreach.js (Node)', [node, os.path.join(HERE, 't_tgreach.js')], quiet=True)

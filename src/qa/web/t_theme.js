@@ -127,7 +127,10 @@ ok(clsBlock && ['--accent-hi', '--glow-accent', '--sheen', '--glass', '--glass-b
 ok(!/tp-switching \*/.test(CSS) && /tp-switching:not\(\.lite\):not\(\.reduce-motion\):not\(\[data-shell="tv"\]\)/.test(CSS) && !/tp-switching[^{]*\{[^}]*!important/.test(CSS), 'switch cross-fade: big surfaces only, not on TV / lite / reduced motion, no !important');
 const tiles = T.tokens('tiles', 'dark');
 ok(['--hue-live', '--hue-radio', '--hue-sports', '--hue-links', '--hue-ai'].every((h) => cr(tiles['--on-hue-ink'], tiles[h]) >= 4.5) && cr(tiles['--on-hue'], tiles['--hue-series']) >= 4.5, 'Tile Grid tile text AA on every hue');
-ok(/\.tile small\{color:inherit\}/.test(WEBF('themes/tiles.css')), 'Tile Grid subtitle follows the tile text colour');
+{ const tc = WEBF('themes/tiles.css');
+  ok(!/nth-child\(6n/.test(tc) && !/var\(--hue-/.test(tc), 'Tile Grid: no colour by position any more (11.18.1, owner: one colour)');
+  ok(/\.tile:nth-child\(n\)\{background:linear-gradient\(/.test(tc) && /\.tile:nth-child\(n\) \.ic\{background:linear-gradient\(135deg,var\(--accent-hi\)/.test(tc), 'Tile Grid: one gradient on every tile and its icon plate');
+  ok(/\.tile:nth-child\(n\) small\{color:var\(--text2\)\}/.test(tc), 'Tile Grid subtitle in the second text colour'); }
 ok(cr(T.tokens('frost', 'light')['--on-accent'], T.tokens('frost', 'light')['--accent']) >= 4.5 && /\.btn:not\(\.ghost\)\{background-image:none/.test(WEBF('themes/frost.css')), 'Frost buttons flat accent (AA)');
 ok(/not\(\[data-theme-pack="classic"\]\)\[data-shell="phone"\]:not\(\.lite\) \.tabs\{background:var\(--glass-solid\)/.test(WEBF('style.css')), 'phone tab bar: packs use their own surface');
 b = boot({});
