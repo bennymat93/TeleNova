@@ -3056,7 +3056,7 @@
     // 6.7.6: the list is grouped by source, so a link known to play in another source (played / tested OK / cached)
     // comes before the untested next rows of this source - else the 5-link chain never leaves the first group
     const known = (x) => x.verified || x.rdOk || (x.probe && x.probe.ok === true) || (x.status === 'cached' && !rdPending(x));
-    const cross = ctx.like ? [] : rest.filter((x) => x.group !== r.group && known(x) && alts.indexOf(x) < 0);
+    const cross = rest.filter((x) => !ctx.like && x.group !== r.group && known(x) && alts.indexOf(x) < 0);
     let after = alts.concat(cross, rest.filter((x) => (ctx.rows || []).indexOf(x) > at && cross.indexOf(x) < 0));
     // RD start: after a Real-Debrid link the next ones keep its picture quality as far as possible (the list's own order
     // within the same distance)
