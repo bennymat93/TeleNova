@@ -23,10 +23,8 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.datasource.DefaultHttpDataSource;
-import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.upstream.DefaultAllocator;
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.ui.SubtitleView;
@@ -172,7 +170,7 @@ final class NativePlayer {
                 }
                 @Override public void onTracks() { ui.post(() -> { if (me == id && v != null) { vlcNoAutoSub(); sendReady(me); } }); }
             });
-        } catch (Throwable t) {                               // no libVLC for this ABI: Media3 goes on as before
+        } catch (Throwable t) {                               // no libVLC for this ABI: Media3's own error goes to the page
             vlcBroken = true;
             v = null;
             return false;
@@ -275,15 +273,23 @@ final class NativePlayer {
         // AC3 / E-AC3 / DTS / TrueHD: the device's own decoder, or else the bundled FFmpeg software decoder (FfmpegAudio)
         for (String[] v : AUDIO_HW) if (FFMPEG_AUDIO || decoders.contains(v[1])) audio.put(v[0]);
         return new JSONObject().put("v", 1).put("engine", "media3")
-                .put("containers", new JSONArray(new String[]{"mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts", "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash",
-                        // 11.4.0: libVLC (VlcEngine) plays these inside the app
-                        "wmv", "asf", "wma", "rm", "rmvb", "vob", "mpg", "mpeg", "divx", "3gp", "3g2", "f4v", "mxf", "ogm", "mka", "ape", "wv"}))
+                .put("containers", new JSONArray(containers(VlcEngine.present() && !vlcBroken)))
                 .put("video", video).put("audio", audio)
                 .put("tg", true).put("pip", pip)
                 // 11.2.2: embedded subtitle tracks the player shows (text ones go to the page as cues, pictures drawn here)
                 .put("subs", new JSONArray(new String[]{"srt", "ass", "ssa", "webvtt", "ttml", "tx3g", "pgs", "vobsub", "dvb"}))
                 .put("tenbit", true)
-                .put("engines", new JSONArray(new String[]{"media3", "vlc"}));
+                .put("engines", new JSONArray(VlcEngine.present() && !vlcBroken ? new String[]{"media3", "vlc"} : new String[]{"media3"}));
+    }
+
+    /** The file kinds offered to the page. 12.0.0: the ones only libVLC opens are offered only where libVLC is (an x86
+     *  release has none): the page then goes straight to its built-in engine. Pure. */
+    static java.util.List<String> containers(boolean vlc) {
+        java.util.List<String> out = new java.util.ArrayList<>(java.util.Arrays.asList("mp4", "m4v", "mov", "mkv", "webm", "ts", "m2ts", "mpegts",
+                "flv", "avi", "ogg", "mp3", "aac", "flac", "wav", "hls", "dash", "vob", "mpg", "mpeg", "divx", "3gp", "3g2", "f4v", "mka"));
+        // 11.4.0: libVLC (VlcEngine) plays these inside the app
+        if (vlc) out.addAll(java.util.Arrays.asList("wmv", "asf", "wma", "rm", "rmvb", "mxf", "ogm", "ape", "wv"));
+        return out;
     }
 
     /** 11.2.2: the video codecs offered to the page. The device's own decoders, plus - with the bundled FFmpeg extension
@@ -330,6 +336,13 @@ final class NativePlayer {
         live = o.optBoolean("live");
         if (ua != null) http.setUserAgent(ua);
         curUa = ua;
+        // 12.0: one file from a host on the network: RangeReader (a silent connection is replaced within seconds, several of
+        // them on a line slower than the film); HLS / DASH and this device's own servers as before
+        String lo = url.toLowerCase(java.util.Locale.ROOT), mi = o.optString("mime").toLowerCase(java.util.Locale.ROOT);
+        boolean list = mi.contains("mpegurl") || mi.contains("dash") || lo.contains(".m3u8") || lo.contains(".mpd");
+        RangeReader.needBps = 0; RangeSource.lastSize = 0;
+        final androidx.media3.datasource.DataSource.Factory files = live || list || url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")
+                ? http : new RangeSource.Factory(hd, ua);
         // V10: audio focus (a navigation prompt, a call or another player pauses / ducks it - critical in a car) and
         // "becoming noisy" (headphones / Bluetooth gone: pause)
         // Audio the phone cannot decode in hardware (AC3 / E-AC3 / DTS / TrueHD) goes to the FFmpeg software decoder
@@ -347,15 +360,9 @@ final class NativePlayer {
         // the Wi-Fi stays in its high-performance mode while the film plays (WAKE_MODE_NETWORK: a TV box's Wi-Fi power saving
         // throttled the line), and the network estimate (the stall line of the fault log) comes from the shared meter
         plan = planNow(live);
-        DefaultLoadControl lc = new DefaultLoadControl.Builder()
-                .setAllocator(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
-                .setBufferDurationsMs(plan.minMs, plan.maxMs, plan.playMs, plan.rebufMs)
-                .setTargetBufferBytes(plan.bytes)
-                .setPrioritizeTimeOverSizeThresholds(false)
-                .setBackBuffer(0, false)
-                .build();
+        StartControl lc = new StartControl(plan);
         try { bw = DefaultBandwidthMeter.getSingletonInstance(a); } catch (Throwable t) { bw = null; }
-        ExoPlayer.Builder pb = new ExoPlayer.Builder(a, rf).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(http)
+        ExoPlayer.Builder pb = new ExoPlayer.Builder(a, rf).setMediaSourceFactory(new DefaultMediaSourceFactory(a).setDataSourceFactory(files)
                         .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(live ? DefaultLoadErrorHandlingPolicy.DEFAULT_MIN_LOADABLE_RETRY_COUNT_PROGRESSIVE_LIVE : LOAD_RETRIES)))
                 .setLoadControl(lc)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -517,6 +524,7 @@ final class NativePlayer {
 
     void cmd(int which, String name, Object value) {
         if (which != id) return;
+        if ("fit".equals(name)) { cover = "cover".equals(String.valueOf(value)); fit(); return; }      // 12.0: "fill the screen"
         if (v != null) { vlcCmd(name, value); return; }
         if (p == null) return;
         switch (name) {
@@ -604,7 +612,7 @@ final class NativePlayer {
         if (W <= 0 || H <= 0) return;
         float r = (float) w / h;
         int vw = W, vh = Math.round(W / r);
-        if (vh > H) { vh = H; vw = Math.round(H * r); }
+        if (cover ? vh < H : vh > H) { vh = H; vw = Math.round(H * r); }      // (cover: the rest is cut at the screen's edge)
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sv.getLayoutParams();
         lp.width = vw; lp.height = vh; lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
         lp.leftMargin = X + (W - vw) / 2; lp.topMargin = Y + (H - vh) / 2;
@@ -615,7 +623,7 @@ final class NativePlayer {
 
     void relayout() { ui.post(this::fit); }
 
-    private boolean full;
+    private boolean full, cover;
     /** the page's full screen covers the whole window (also the bar / cut-out margins): the picture follows it */
     void setFull(boolean on) { if (full != on) { full = on; relayout(); } }
 
@@ -663,6 +671,7 @@ final class NativePlayer {
             VideoSize vs = p.getVideoSize();
             if (vs.width > 0) { w = vs.width; h = vs.height; }
             double dur = d == C.TIME_UNSET ? 0 : d / 1000.0;
+            if (dur > 60 && RangeSource.lastSize > 0) RangeReader.needBps = (long) (RangeSource.lastSize * 8 / dur);      // 12.0: what this film needs of the line
             String sig = TrackPolicy.readySig(tr.toString(), dur, live, w > 0 && h > 0);
             if (sig.equals(readySig)) return;
             readySig = sig;

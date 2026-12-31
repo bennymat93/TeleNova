@@ -76,6 +76,9 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         super.viewDidLoad()
         let z = UserDefaults.standard.double(forKey: "pageZoom")       // 6.5: the zoom is kept between launches
         if z >= 0.5 && z <= 2.0 { webView.pageZoom = CGFloat(z) }
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(fullScreenChanged(_:)), name: name, object: nil)
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(appActive), name: NSApplication.didBecomeActiveNotification, object: nil)
         // 6.5: back to the live site by itself when the connection returns (as on iOS)
         monitor.pathUpdateHandler = { [weak self] path in
@@ -98,6 +101,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         // 6.5: measured from the window (title bar height differs by macOS version and toolbar; 0 in full screen)
         let top: CGFloat = view.window.map { max(0, $0.frame.height - $0.contentLayoutRect.height) } ?? 28
         webView.frame = NSRect(x: 0, y: 0, width: view.bounds.width, height: max(0, view.bounds.height - top))
+        if let p = nplayer, p.frame != webView.frame { p.frame = webView.frame }
         official?.topInset = top                            // 6.7: the official player's bar follows full screen
     }
 
@@ -289,7 +293,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { closeNativePlayer(); heartRate.stop(); if playing { setPlaying(false) } }
 
     // 11.4.0: a new page (or a crashed one) has no player to drive the app's own player: it closes with it
-    private func closeNativePlayer() { if let p = nplayer { nplayer = nil; p.finish(nil) } }
+    private func closeNativePlayer() { if let p = nplayer { nplayer = nil; p.finish(); pageUnder(false) } }
 
     // 6.5: the display does not sleep while a video plays
     private func setPlaying(_ on: Bool) {
@@ -417,6 +421,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         guard trusted, let body = message.body as? [String: Any], let op = body["op"] as? String else { replyHandler(nil, "refused"); return }
         switch op {
         case "relay": HelperRelay.shared.handle(body) { replyHandler($0, nil) }
+        case "xfetch": AddonFetch.shared.run((body["o"] as? [String: Any]) ?? [:]) { replyHandler($0, nil) }      // web/addons.js, web/nuvio.js
         case "gauth":
             guard let s = body["url"] as? String, let u = URL(string: s), u.host == "accounts.google.com" else { replyHandler(nil, "bad"); return }
             googleSignIn(u) { replyHandler(true, nil) }
@@ -444,14 +449,12 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
             if let p = nplayer, p.id == id {
                 let name = (body["name"] as? String) ?? ""
                 p.command(name, body["value"])
-                if name == "close" { nplayer = nil; setPlaying(false); view.window?.makeFirstResponder(webView) }
+                if name == "close" { nplayer = nil; setPlaying(false); pageUnder(false) }
             }
             replyHandler(true, nil)
-        case "npCues": nplayer?.showCues((body["text"] as? String) ?? "", style: (body["style"] as? [String: Any]) ?? [:]); replyHandler(true, nil)
-        case "npNext":                                   // 11.17.0: the small popup of the next episode
-            nplayer?.showNext(text: (body["text"] as? String) ?? "", name: (body["name"] as? String) ?? "",
-                              play: (body["play"] as? String) ?? "", close: (body["close"] as? String) ?? "")
-            replyHandler(true, nil)
+        // 12.0: the page's full screen is the window's own (WebKit's element full screen moves the page to another window,
+        // away from the picture under it)
+        case "fill": setFill((body["on"] as? Bool) ?? false, gone: (body["gone"] as? Bool) ?? false); replyHandler(true, nil)
         default: replyHandler(nil, "unknown op")
         }
     }
@@ -459,6 +462,28 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
     // ------------------------------------------------------------------ 11.4.0: the app's own player
     private var nplayer: NativePlayerView?
     private var npSeq = 0
+
+    /// the strip under the title bar goes black with the film
+    private func pageUnder(_ on: Bool) {
+        view.layer?.backgroundColor = on ? NSColor.black.cgColor : MacWebController.background.cgColor
+        if #available(macOS 12.0, *) { webView.underPageBackgroundColor = on ? .clear : nil }
+    }
+
+    private var filled = false                       // this full screen is the player's: it leaves with the player
+    private func setFill(_ on: Bool, gone: Bool) {
+        guard let w = view.window else { return }
+        let full = w.styleMask.contains(.fullScreen)
+        if on && !full { filled = true; w.toggleFullScreen(nil) }
+        else if !on && full && (filled || !gone) { filled = false; w.toggleFullScreen(nil) }
+        else if !on { filled = false }
+    }
+
+    @objc private func fullScreenChanged(_ n: Notification) {
+        guard let w = view.window, (n.object as? NSWindow) === w else { return }
+        let full = w.styleMask.contains(.fullScreen)
+        if !full { filled = false }
+        webView.evaluateJavaScript("try{window.__tnFull&&window.__tnFull(\(full))}catch(e){}", completionHandler: nil)
+    }
 
     // {url, at, live, mime, headers, title, paused, tg} -> {id} | {error}
     private func npOpen(_ body: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
@@ -478,24 +503,15 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         }
         let go: (URL, [String]) -> Void = { [weak self] url, opts in
             guard let self = self else { done(["error": "busy"]); return }
-            if let old = self.nplayer { self.nplayer = nil; old.finish(nil) }
-            let p = NativePlayerView(frame: self.view.bounds, id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
+            if let old = self.nplayer { self.nplayer = nil; old.finish() }
+            let p = NativePlayerView(frame: self.webView.frame, id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
             p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: media keys / AirPods next, previous, stop
-            p.onNext = { [weak self] play in             // 11.17.0: the popup's button / its x, for web/player.js
-                self?.webView.evaluateJavaScript("try{window.dispatchEvent(new CustomEvent('tn-nplayer-next',{detail:{play:" + (play ? "true" : "false") + "}}))}catch(e){}", completionHandler: nil)
-            }
-            p.onBack = { [weak self] in
-                guard let self = self else { return }
-                self.nplayer = nil
-                self.setPlaying(false)
-                self.view.window?.makeFirstResponder(self.webView)
-                self.webView.evaluateJavaScript("try{history.back()}catch(e){}", completionHandler: nil)
-            }
-            self.view.addSubview(p)
+            // 12.0: UNDER the page, which is see-through while it plays (html.nplay): the page's one player is on every film
+            self.view.addSubview(p, positioned: .below, relativeTo: self.webView)
             self.nplayer = p
             self.setPlaying(true)
-            self.view.window?.makeFirstResponder(p)
+            self.pageUnder(true)
             done(["id": id])
         }
         if let tg = body["tg"] as? [String: Any], let key = tg["key"] as? String, !key.isEmpty {
@@ -508,7 +524,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         }
         guard let s = body["url"] as? String, let u = URL(string: s), let sc = u.scheme?.lowercased(),
               sc == "http" || sc == "https" || sc == "file" else { done(["error": "source"]); return }
-        let plan = NativePlayerHub.plan(headers)
+        let plan = NativePlayerHub.plan(headers, url: s, mime: (body["mime"] as? String) ?? "", live: live)
         if plan.proxy && sc != "file" {
             MediaProxy.shared.address(for: .http(u, headers)) { pu in
                 if let pu = pu { go(pu, []) } else { go(u, plan.options) }
@@ -702,8 +718,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         for (let i = 0; i < 40 && !self.TN; i++) await wait(250);
         await wait(2000);
-        const names = ['mp4_h264_aac.mp4', 'mkv_h264_ac3.mkv', 'mkv_hevc_eac3.mkv', 'avi_mpeg4_mp3.avi', 'webm_vp9_opus.webm',
-          'mkv_hevc10_eac351.mkv', 'mkv_h264_dts51.mkv', 'mkv_hevc_2160p.mkv'];
+        const names = await fetch('_samples/index.json').then((r) => r.json()).catch(() => ['mp4_h264_aac.mp4']);
         const full = {'mkv_hevc10_eac351.mkv': 1, 'mkv_h264_dts51.mkv': 1, 'mkv_hevc_2160p.mkv': 1};
         const P = await TN.provider('player');
         const out = {results: []};

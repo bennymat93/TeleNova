@@ -137,7 +137,7 @@ const info = (o) => Object.assign({sid: 1, key: 'tv:1399:1:2', pos: 0, dur: 3600
 
 // ---- the wiring
 const pl = rd('player.js'), app = rd('app.js'), sw = rd('sw.js'), src = rd('marks.js'), css = rd('style.css');
-ok(/ze\.append\(markB, otherB, nextB, fullB\)/.test(pl), 'player: Mark sits left of Links (the bottom row is LTR)');
+ok(/ze\.append\(markB, otherB, guideB, chansB, nextB, fullB\)/.test(pl), 'player: Mark sits left of Links (the bottom row is LTR)');
 ok(/const rp = s\.live \? null : \(markEv\(s, 'start'\) \|\| resumeOf\(s\.key\)\)/.test(pl), 'player: the lock is the place to start at');
 for (const ev of ['close', 'playing', 'play', 'pause', 'ended', 'mark']) ok(pl.indexOf("markEv(s, '" + ev + "')") > 0, 'player tells marks: ' + ev);
 {

@@ -23,6 +23,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 12.0: the new-episode reminders (Reminders.java) are set again after a restart; Continue watching on the Android TV
+         home screen (Shelf.java): the app reads and writes its own rows of that list only -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+
     <!-- 11.5 phone remote (RemoteHost / RemoteServer / RemoteNsd): the TV's address on the Wi-Fi, finding it by name
          (multicast DNS-SD), and Wi-Fi + CPU kept awake only while a phone is connected -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -208,5 +213,14 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <!-- 12.0: exported false - the system's own broadcasts still arrive -->
+        <receiver android:name=".Reminders" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

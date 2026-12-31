@@ -134,16 +134,16 @@ const srv = http.createServer((q, r) => {
     const can = await pg.evaluate(() => MediaSource.isTypeSupported('video/mp4; codecs="avc1.64000c,mp4a.40.2"'));
     if (!can) console.log('t_tgshelf_browser: the live part SKIPPED (this Chromium has no H.264)');
     else {
-      const T = () => pg.evaluate(() => { const v = document.querySelector('.pl-host video'); return v ? v.currentTime : -1; });
-      await pg.waitForFunction(() => (document.querySelector('.pl-host video') || {}).currentTime > 2, null, {timeout: 30000});
-      ok(await pg.evaluate(() => document.querySelector('.pl-host video').videoWidth) === 160 && await pg.evaluate(() => window.__liveq) === 2, 'the live picture plays');
+      const T = () => pg.evaluate(() => { const v = document.querySelector('.pl-root video'); return v ? v.currentTime : -1; });
+      await pg.waitForFunction(() => (document.querySelector('.pl-root video') || {}).currentTime > 2, null, {timeout: 30000});
+      ok(await pg.evaluate(() => document.querySelector('.pl-root video').videoWidth) === 160 && await pg.evaluate(() => window.__liveq) === 2, 'the live picture plays');
       const t0 = await T();
       await pg.waitForTimeout(4000);
       const t1 = await T();
       ok(t1 - t0 > 3 && t1 - t0 < 5, 'and goes on: ' + (t1 - t0).toFixed(1) + ' s in 4 s');
       await shot('8_live');
     }
-    await pg.evaluate(() => TN.closeModal());
+    await pg.evaluate(async () => (await TN.provider('player')).close());         // 12.0: the broadcast is in the one built-in player
     await pg.waitForFunction(() => window.__sent.some((x) => x[0] === 'LeaveGroupCall'));
     ok(JSON.stringify(await pg.evaluate(() => window.__sent)) === '[["JoinGroupCall"],["LeaveGroupCall"]]', 'joined on the press, left on closing');
     // ---- three languages: every text there, nothing wider than the screen

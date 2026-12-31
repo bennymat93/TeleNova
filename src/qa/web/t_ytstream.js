@@ -104,7 +104,7 @@ const code = async (p) => { try { await p; return 'resolved'; } catch (e) { retu
   ok(await code(Y.live('LiVeFaKe123')) === 'no_pc', 'video id without relay -> PC road');
   delete Y._env.pc; Y._env.relayUrl = null;
   const ip = fs.readFileSync(path.join(WEB, 'iptv.js'), 'utf8');
-  ok(/TNYtStream\.live\(ref\)/.test(ip) && /cd\.kind === 'yt' && !cd\.ads/.test(ip) && /ask: true/.test(ip), 'iptv.js: ad-free first, iframe only via the with-ads button');
+  ok(/TNYtStream\.live\(cd\.url\)/.test(ip) && /if \(cd\.ads\) return x\.play\(\{embed:/.test(ip) && (ip.match(/\.ads = true/g) || []).length === 1 && !/iframe/i.test(ip.slice(ip.indexOf('function run('), ip.indexOf('function badge('))), 'iptv.js: ad-free first, iframe only via the with-ads button');
   ok((ip.match(/iptv_yt_ads:/g) || []).length === 3 && (ip.match(/iptv_yt_noadfree:/g) || []).length === 3, 'iptv.js he/en/ru strings');
 
   if (bad.length) { console.log('FAIL ' + bad.length + '/' + n); bad.forEach((x) => console.log('  - ' + x)); process.exit(1); }

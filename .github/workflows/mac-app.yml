@@ -64,7 +64,7 @@ jobs:
           codesign --force --deep --sign - /tmp/playtest.app
           OUT="$PWD/mac-app/build/selftest/play"; mkdir -p "$OUT"
           open -n /tmp/playtest.app --args -selftest -forceOffline -playtest -out "$OUT"
-          for i in $(seq 1 150); do [ -f "$OUT/playtest.json" ] && break; sleep 3; done
+          for i in $(seq 1 240); do [ -f "$OUT/playtest.json" ] && break; sleep 3; done
           pkill -f playtest.app || true
           cat "$OUT/playtest.json" || echo "NO PLAYTEST"
       - uses: actions/upload-artifact@v4

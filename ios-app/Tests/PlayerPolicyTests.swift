@@ -43,7 +43,7 @@ final class PlayerPolicyTests: XCTestCase {
         XCTAssertFalse(PlayerPolicy.waiting(wantPlay: false, sinceAdvance: 9, engineBusy: true))
         XCTAssertFalse(PlayerPolicy.waiting(wantPlay: true, sinceAdvance: 9, engineBusy: false))
         XCTAssertLessThanOrEqual(PlayerPolicy.plan(cacheMs: 6000, retry: 3).count, 24)
-        XCTAssertEqual(PlayerPolicy.cacheMs(retry: 0), 3000)
+        XCTAssertEqual(PlayerPolicy.cacheMs(retry: 0), 1500)
         XCTAssertEqual(PlayerPolicy.cacheMs(retry: 1), 6000)
     }
 
@@ -64,21 +64,31 @@ final class PlayerPolicyTests: XCTestCase {
         XCTAssertEqual(PlayerPolicy.recover(kind: "error", pos: 50, dur: 0, live: true, played: true, tries: 1), .reopen(at: 0, after: 2))
     }
 
-    func testStyle() {
-        XCTAssertEqual(PlayerPolicy.color("#fff"), PlayerPolicy.RGBA(r: 1, g: 1, b: 1, a: 1))
-        XCTAssertEqual(PlayerPolicy.color("transparent")?.a, 0)
-        let y = PlayerPolicy.color("#ffeb3b")
-        XCTAssertEqual(y?.r, 1)
-        XCTAssertEqual(y?.b ?? 0, 59.0 / 255, accuracy: 0.001)
-        let half = PlayerPolicy.color("rgba(0,0,0,.55)")
-        XCTAssertEqual(half?.a ?? 0, 0.55, accuracy: 0.001)
-        XCTAssertEqual(PlayerPolicy.color("rgb(255, 0, 0)"), PlayerPolicy.RGBA(r: 1, g: 0, b: 0, a: 1))
-        XCTAssertNil(PlayerPolicy.color("blue"))
-        XCTAssertEqual(PlayerPolicy.scale("130%"), 1.3, accuracy: 0.001)
-        XCTAssertEqual(PlayerPolicy.scale("x"), 1)
-        XCTAssertNil(PlayerPolicy.cueBottom(share: nil, height: 800, minimum: 40))
-        XCTAssertEqual(PlayerPolicy.cueBottom(share: 0.12, height: 800, minimum: 40) ?? 0, 96, accuracy: 0.001)
-        XCTAssertEqual(PlayerPolicy.cueBottom(share: 0.9, height: 800, minimum: 40), 400)
-        XCTAssertEqual(PlayerPolicy.cueBottom(share: 0.01, height: 800, minimum: 40), 40)
+    func testPicturePlace() {
+        let v = CGSize(width: 800, height: 400)
+        XCTAssertEqual(PlayerPolicy.pictureFrame(view: v, picture: CGSize(width: 1920, height: 1080), cover: false), CGRect(x: 0, y: 0, width: 800, height: 400))
+        XCTAssertEqual(PlayerPolicy.pictureFrame(view: v, picture: .zero, cover: true), CGRect(x: 0, y: 0, width: 800, height: 400))
+        XCTAssertEqual(PlayerPolicy.pictureFrame(view: v, picture: CGSize(width: 1600, height: 900), cover: true), CGRect(x: 0, y: -25, width: 800, height: 450))
+    }
+
+    func testReadingALink() {
+        XCTAssertEqual(PlayerPolicy.silence(tries: 0), 5)
+        XCTAssertEqual(PlayerPolicy.silence(tries: 99), 14)
+        XCTAssertTrue(PlayerPolicy.readsLink(url: "https://a.b/film.mkv?x=1", mime: "", live: false, needsHeaders: false))
+        XCTAssertFalse(PlayerPolicy.readsLink(url: "https://a.b/film.mkv", mime: "", live: true, needsHeaders: false))
+        XCTAssertFalse(PlayerPolicy.readsLink(url: "https://a.b/x.m3u8?t=.mkv", mime: "", live: false, needsHeaders: false))
+        XCTAssertFalse(PlayerPolicy.readsLink(url: "https://a.b/x", mime: "application/vnd.apple.mpegurl", live: false, needsHeaders: false))
+        XCTAssertFalse(PlayerPolicy.readsLink(url: "http://192.168.1.5/film.mkv", mime: "", live: false, needsHeaders: false))
+        XCTAssertTrue(PlayerPolicy.readsLink(url: "http://192.168.1.5/film.mkv", mime: "", live: true, needsHeaders: true))
+        XCTAssertEqual(PlayerPolicy.contentRange("bytes 100-199/1000")?.start, 100)
+        XCTAssertEqual(PlayerPolicy.contentRange("bytes 100-199/1000")?.total, 1000)
+        XCTAssertNil(PlayerPolicy.contentRange("none"))
+    }
+
+    func testTelegramPieces() {
+        XCTAssertEqual(PlayerPolicy.tgPieceEnd(at: 0, first: true, last: 9_999_999), 524_287)
+        XCTAssertEqual(PlayerPolicy.tgPieceEnd(at: 600_000, first: true, last: 9_999_999), 1_048_575)
+        XCTAssertEqual(PlayerPolicy.tgPieceEnd(at: 524_288, first: false, last: 9_999_999), 1_572_863)
+        XCTAssertEqual(PlayerPolicy.tgPieceEnd(at: 0, first: true, last: 100), 100)
     }
 }

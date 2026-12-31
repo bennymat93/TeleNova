@@ -17,6 +17,21 @@ public class BufferPlanTest {
         assertEquals(2500, p.playMs);                                     // the start is not delayed
         assertEquals(6000, p.rebufMs);
     }
+    @Test public void aFastLineStartsAtOnce() {
+        assertTrue(BufferPlan.quickStart(900, 900, 200, false));          // 4.5 times faster than it plays
+        assertFalse(BufferPlan.quickStart(900, 900, 600, false));         // 1.5 times: the full 2.5 s first
+        assertFalse(BufferPlan.quickStart(500, 500, 10, false));          // too little for a picture that goes on
+        assertFalse(BufferPlan.quickStart(900, 900, 200, true));          // after a stall more is needed
+        assertTrue(BufferPlan.quickStart(2600, 2600, 700, true));
+        assertTrue(BufferPlan.quickStart(900, 900, 0, false));
+    }
+    @Test public void stallsMakeTheNextWaitLonger() {
+        assertEquals(6000, BufferPlan.rebufAfter(6000, 1, 180000));
+        assertEquals(10000, BufferPlan.rebufAfter(6000, 2, 180000));
+        assertEquals(15000, BufferPlan.rebufAfter(6000, 9, 180000));
+        assertEquals(15000, BufferPlan.rebufAfter(5000, 9, 30000));
+        assertEquals(5000, BufferPlan.rebufAfter(5000, 1, 60000));
+    }
     @Test public void capAt320MB() {
         assertEquals(BufferPlan.MAX_BYTES, BufferPlan.of(2048 * MB, 10 * MB, false, false).bytes);
     }

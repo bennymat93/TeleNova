@@ -285,3 +285,188 @@ final class MediaRangeRelay: NSObject, URLSessionDataDelegate {
                   "body": job.data.base64EncodedString()])
     }
 }
+
+// TeleNovaNative.xfetch: one request of the viewer's own add-ons and plugins (web/addons.js, web/nuvio.js), done by the app
+// because the browser may not read a site without CORS. The Android twin is AddonFetch.java (keep both in step).
+// Rules: http(s) to public hosts only - the name, the addresses it resolves to and every redirect are checked, so a plugin
+// never reaches the home network or this device; none of the app's cookies or accounts; a size and a time limit; at most 10
+// redirects, and a secret header does not follow one to another host. Nothing is stored or logged. iOS allows no plain http
+// to public sites (ATS), so such an address is asked over https.
+final class AddonFetch: NSObject, URLSessionDataDelegate {
+    static let shared = AddonFetch()
+    static let maxBytes = 8 << 20, maxBody = 1 << 20, hops = 10
+    private static let methods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+    private static let notSent: Set<String> = ["host", "content-length", "connection", "keep-alive", "transfer-encoding", "te", "trailer",
+                                               "upgrade", "expect", "accept-encoding", "proxy-authorization", "proxy-connection"]
+
+    private final class Job {
+        var data = Data()
+        var response: HTTPURLResponse?
+        var hop = 0
+        var stop = ""                                   // why it was ended here
+        let cap: Int, manual: Bool, ranged: Bool
+        let done: ([String: Any]) -> Void
+        init(cap: Int, manual: Bool, ranged: Bool, _ done: @escaping ([String: Any]) -> Void) { self.cap = cap; self.manual = manual; self.ranged = ranged; self.done = done }
+    }
+    private var jobs: [Int: Job] = [:]                  // by task id, touched on the session's serial queue only
+    private let queue: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 1; return q }()
+    private let names = DispatchQueue(label: "tn.addonfetch.dns", attributes: .concurrent)
+
+    private lazy var session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.httpCookieStorage = nil
+        c.httpShouldSetCookies = false
+        c.urlCache = nil
+        c.urlCredentialStorage = nil
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.timeoutIntervalForRequest = 60
+        c.timeoutIntervalForResource = 60
+        return URLSession(configuration: c, delegate: self, delegateQueue: queue)
+    }()
+
+    static func publicName(_ host: String) -> Bool {
+        var h = host.lowercased()
+        if h.hasSuffix(".") { h.removeLast() }
+        if h.isEmpty || h.contains(":") || h.contains("[") || !h.contains(".") { return false }
+        return h.range(of: "^(.*\\.)?(localhost|local|localdomain|lan|home|internal|intranet|corp|private|test|invalid|example|onion|arpa|ts\\.net)$",
+                       options: .regularExpression) == nil
+    }
+
+    static func publicIp(_ a: [UInt8]) -> Bool {
+        if a.count == 16 {
+            if a[0..<10].allSatisfy({ $0 == 0 }) && a[10] == 255 && a[11] == 255 { return publicIp(Array(a[12..<16])) }
+            if a[0] == 0 && a[1] == 0x64 && a[2] == 0xff && a[3] == 0x9b { return publicIp(Array(a[12..<16])) }      // NAT64
+            return a[0] & 0xe0 == 0x20                  // 2000::/3, the global addresses
+        }
+        guard a.count == 4 else { return false }
+        let x = a[0], y = a[1]
+        if x == 0 || x == 10 || x == 127 || x >= 224 { return false }
+        if x == 100 && (64...127).contains(y) { return false }
+        if x == 169 && y == 254 { return false }
+        if x == 172 && (16...31).contains(y) { return false }
+        return !(x == 192 && (y == 168 || (y == 0 && a[2] == 0)))
+    }
+
+    // nil = every address of this name is public
+    private static func dnsFault(_ host: String) -> String? {
+        var hints = addrinfo()
+        hints.ai_socktype = SOCK_STREAM
+        var list: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &list) == 0, let first = list else { return "dns" }
+        defer { freeaddrinfo(first) }
+        var one: UnsafeMutablePointer<addrinfo>? = first
+        var n = 0
+        while let p = one {
+            var bytes: [UInt8] = []
+            if p.pointee.ai_family == AF_INET {
+                bytes = p.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { s in withUnsafeBytes(of: s.pointee.sin_addr) { Array($0) } }
+            } else if p.pointee.ai_family == AF_INET6 {
+                bytes = p.pointee.ai_addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { s in withUnsafeBytes(of: s.pointee.sin6_addr) { Array($0) } }
+            }
+            if !bytes.isEmpty { n += 1; if !publicIp(bytes) { return "blocked" } }
+            one = p.pointee.ai_next
+        }
+        return n == 0 ? "dns" : nil
+    }
+
+    // the address as it is asked (https), or why not
+    private static func target(_ s: String) -> (url: URL?, error: String) {
+        guard var c = URLComponents(string: s), let sc = c.scheme?.lowercased(), sc == "http" || sc == "https", c.user == nil, c.password == nil,
+              let host = c.host else { return (nil, "bad_url") }
+        if !publicName(host) { return (nil, "blocked") }
+        if sc == "http" { c.scheme = "https"; if c.port == 80 { c.port = nil } }
+        return (c.url, "bad_url")
+    }
+
+    // {url, method, headers, body (base64), ms, max, redirect} -> {status, url, headers, body (base64), cut} | {error}
+    func run(_ msg: [String: Any], reply: @escaping ([String: Any]) -> Void) {
+        let t = AddonFetch.target((msg["url"] as? String) ?? "")
+        guard let url = t.url, let host = url.host else { reply(["error": t.error]); return }
+        let method = ((msg["method"] as? String) ?? "GET").uppercased()
+        guard AddonFetch.methods.contains(method) else { reply(["error": "bad_method"]); return }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        var ranged = false
+        for (k, v) in (msg["headers"] as? [String: Any]) ?? [:] {
+            guard let s = v as? String, !AddonFetch.notSent.contains(k.lowercased()), !s.contains("\r"), !s.contains("\n"),
+                  k.range(of: "^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,80}$", options: .regularExpression) != nil else { continue }
+            if k.lowercased() == "range" { ranged = true }
+            req.setValue(s, forHTTPHeaderField: k)
+        }
+        if method != "GET" && method != "HEAD", let b = msg["body"] as? String, !b.isEmpty {
+            guard let d = Data(base64Encoded: b), d.count <= AddonFetch.maxBody else { reply(["error": "too_large"]); return }
+            req.httpBody = d
+        }
+        let ms = max(1000, min(60000, (msg["ms"] as? NSNumber)?.doubleValue ?? 25000))
+        let cap = max(1024, min(AddonFetch.maxBytes, (msg["max"] as? NSNumber)?.intValue ?? AddonFetch.maxBytes))
+        let job = Job(cap: cap, manual: (msg["redirect"] as? String) == "manual", ranged: ranged) { r in DispatchQueue.main.async { reply(r) } }
+        names.async { [weak self] in
+            guard let self = self else { return }
+            if let no = AddonFetch.dnsFault(host) { job.done(["error": no]); return }
+            let task = self.session.dataTask(with: req)
+            self.queue.addOperation { self.jobs[task.taskIdentifier] = job; task.resume() }
+            self.names.asyncAfter(deadline: .now() + ms / 1000) { [weak self] in
+                self?.queue.addOperation { if self?.jobs[task.taskIdentifier] === job { job.stop = "timeout"; task.cancel() } }
+            }
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let job = jobs[task.taskIdentifier], !job.manual else { completionHandler(nil); return }
+        job.hop += 1
+        let t = AddonFetch.target(request.url?.absoluteString ?? "")
+        guard job.hop <= AddonFetch.hops, let next = t.url, let host = next.host else {
+            job.stop = job.hop > AddonFetch.hops ? "redirects" : t.error
+            completionHandler(nil); task.cancel(); return
+        }
+        var req = request
+        req.url = next
+        if host.lowercased() != (response.url?.host ?? "").lowercased() {
+            req.setValue(nil, forHTTPHeaderField: "Authorization")
+            req.setValue(nil, forHTTPHeaderField: "Cookie")
+        } else if let from = response.url, let all = response.allHeaderFields as? [String: String] {
+            // a site that sets a cookie and sends the reader on to itself expects it back in that same request
+            var jar: [(String, String)] = []
+            for p in (task.currentRequest?.value(forHTTPHeaderField: "Cookie") ?? "").components(separatedBy: "; ") {
+                if let i = p.firstIndex(of: "=") { jar.append((String(p[..<i]), String(p[p.index(after: i)...]))) }
+            }
+            for c in HTTPCookie.cookies(withResponseHeaderFields: all, for: from) { jar.removeAll { $0.0 == c.name }; jar.append((c.name, c.value)) }
+            if !jar.isEmpty { req.setValue(jar.map { $0.0 + "=" + $0.1 }.joined(separator: "; "), forHTTPHeaderField: "Cookie") }
+        }
+        names.async {
+            if let no = AddonFetch.dnsFault(host) { self.queue.addOperation { job.stop = no; completionHandler(nil); task.cancel() }; return }
+            completionHandler(req)
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        jobs[dataTask.taskIdentifier]?.response = response as? HTTPURLResponse
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard let job = jobs[dataTask.taskIdentifier] else { return }
+        if job.data.count + data.count <= job.cap { job.data.append(data); return }
+        if job.ranged { jobs[dataTask.taskIdentifier] = nil; dataTask.cancel(); finish(job, cut: true) } else { job.stop = "too_large"; dataTask.cancel() }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let job = jobs.removeValue(forKey: task.taskIdentifier) else { return }
+        if !job.stop.isEmpty { job.done(["error": job.stop]); return }
+        if let e = error { job.done(["error": (e as? URLError)?.code == .timedOut ? "timeout" : "net"]); return }
+        finish(job, cut: false)
+    }
+
+    private func finish(_ job: Job, cut: Bool) {
+        guard let r = job.response else { job.done(["error": "net"]); return }
+        var h: [String: String] = [:]
+        for (k, v) in r.allHeaderFields {
+            guard let ks = (k as? String)?.lowercased(), let vs = v as? String,
+                  !["content-encoding", "content-length", "transfer-encoding"].contains(ks) else { continue }       // the body arrives decoded
+            h[ks] = vs
+        }
+        job.done(["status": r.statusCode, "url": r.url?.absoluteString ?? "", "headers": h, "cut": cut, "body": job.data.base64EncodedString()])
+    }
+}

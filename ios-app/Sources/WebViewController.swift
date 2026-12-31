@@ -171,6 +171,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let barHeight: CGFloat = pageFill ? 0 : (offlineBar.isHidden ? top : top + 34)
         let frame = CGRect(x: 0, y: barHeight, width: view.bounds.width, height: view.bounds.height - barHeight)
         if webView.frame != frame { webView.frame = frame }
+        if let p = nplayer, p.frame != frame { p.frame = frame }
         offlineBar.contentEdgeInsets = UIEdgeInsets(top: top, left: 12, bottom: 0, right: 12)
         scheduleDevice()                 // rotation, Split View / Stage Manager resize, offline bar, safe area
     }
@@ -222,8 +223,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func updateOrientationLock() {
         var want = false
         if #available(iOS 16.0, *), let wv = webView, playing {
-            // 24/12: also the page's own full screen (pageFill) and the app's own player (a full-screen view)
-            let fs = wv.fullscreenState == .inFullscreen || wv.fullscreenState == .enteringFullscreen || pageFill || nplayer != nil
+            // 24/12: also the page's own full screen (pageFill); 12.0: the app's picture lies under the page and follows it
+            let fs = wv.fullscreenState == .inFullscreen || wv.fullscreenState == .enteringFullscreen || pageFill
             want = fs && currentProfile().fullscreenOrientation(videoW: videoW, videoH: videoH) == DeviceProfile.orientLandscape
         }
         guard want != lockLandscape else { return }
@@ -231,7 +232,6 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         setNeedsStatusBarAppearanceUpdate()
         if #available(iOS 16.0, *) {
             setNeedsUpdateOfSupportedInterfaceOrientations()
-            nplayer?.setNeedsUpdateOfSupportedInterfaceOrientations()
             if want, let scene = view.window?.windowScene {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { _ in /* the system said no: stays */ }
             }
@@ -517,7 +517,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if ignorable(error) { return }
-        if mode == .live { goLocal() } else { showLoadError() }
+        if mode == .live { goLocal() } else { updateMenuButton(pageFailed: true); showLoadError() }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -673,6 +673,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             replyHandler(["ok": true, "path": FileStore.shortPath(dst)] as [String: Any], nil)
             saved(dst)
         case "relay": HelperRelay.shared.handle(body) { replyHandler($0, nil) }
+        case "xfetch": AddonFetch.shared.run((body["o"] as? [String: Any]) ?? [:]) { replyHandler($0, nil) }      // web/addons.js, web/nuvio.js
         case "adecode":                                  // 11.5.0: AC-3 / E-AC-3 -> PCM for the AI reader (AudioDecode.swift)
             let o = (body["o"] as? [String: Any]) ?? [:]
             DispatchQueue.global(qos: .userInitiated).async {
@@ -702,6 +703,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             replyHandler((try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? NSNull(), nil)
         case "files": showFiles(); replyHandler(true, nil)
         case "import": importFiles(); replyHandler(true, nil)
+        // 12.0 (web/appkit.js, Resources/bridge.js): the menu's row, share, a light tap, reminders, titles behind the icon
+        case "menu": menuSheet(); replyHandler(true, nil)
+        case "menuRow":
+            UserDefaults.standard.set(true, forKey: "menuRow")
+            updateMenuButton()
+            replyHandler(true, nil)
+        case "share": replyHandler(sharePage((body["title"] as? String) ?? "", (body["url"] as? String) ?? ""), nil)
+        case "haptic":
+            if (body["kind"] as? String) == "press" { press.impactOccurred() } else { tick.selectionChanged() }
+            replyHandler(true, nil)
+        case "remState": Reminders.state { replyHandler($0, nil) }
+        case "remAsk": Reminders.ask { replyHandler($0, nil) }
+        case "remSet": Reminders.set((body["list"] as? [[String: Any]]) ?? []); replyHandler(true, nil)
+        case "shelfSet": Reminders.shortcuts((body["list"] as? [[String: Any]]) ?? []); replyHandler(true, nil)
         case "scan": scanPair(); replyHandler(true, nil)
         case "scanQr": scanQr { replyHandler($0 ?? NSNull(), nil) }
         case "hrStart":                                  // 11.18.0: the sleep watch's sensor (HeartRate.swift)
@@ -721,13 +736,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let name = (body["name"] as? String) ?? ""
             if let p = nplayer, p.id == id {
                 p.command(name, body["value"])
-                if name == "close" { nplayer = nil; setPlaying(false) }
+                if name == "close" { nplayer = nil; setPlaying(false); pageUnder(false) }
             }
-            replyHandler(true, nil)
-        case "npCues": nplayer?.showCues((body["text"] as? String) ?? "", style: (body["style"] as? [String: Any]) ?? [:]); replyHandler(true, nil)
-        case "npNext":                                   // 11.17.0: the small popup of the next episode
-            nplayer?.showNext(text: (body["text"] as? String) ?? "", name: (body["name"] as? String) ?? "",
-                              play: (body["play"] as? String) ?? "", close: (body["close"] as? String) ?? "")
             replyHandler(true, nil)
         // 24/12: the page's player fills the screen (bridge.js watches .pl-root.pl-fill)
         case "fill": setPageFill((body["on"] as? Bool) ?? false); replyHandler(true, nil)
@@ -772,10 +782,27 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     // ------------------------------------------------------------------ 11.2.x: the app's own player
-    private var nplayer: NativePlayerController?
+    private var nplayer: NativePlayerView?
     private var npSeq = 0
 
-    private func closeNativePlayer() { if let p = nplayer { nplayer = nil; p.finish(nil) } }
+    private func closeNativePlayer() {
+        guard let p = nplayer else { return }
+        nplayer = nil
+        p.finish()
+        pageUnder(false)
+    }
+
+    /// 12.0: the picture lies UNDER the page while it plays: the web view is see-through then (html.nplay does the same to
+    /// the page itself), so the page's one player - its buttons, subtitles, popups and gestures - is on every film
+    private func pageUnder(_ on: Bool) {
+        let c: UIColor = on ? .clear : WebViewController.background
+        webView.backgroundColor = c
+        webView.scrollView.backgroundColor = c
+        if #available(iOS 15.0, *) { webView.underPageBackgroundColor = on ? .clear : nil }
+        view.backgroundColor = on ? .black : WebViewController.background
+        statusShade.backgroundColor = on ? .black : WebViewController.background
+        updateOrientationLock()
+    }
 
     // {url, at, live, mime, headers, title, langs, paused, tg} -> {id} | {error}
     private func npOpen(_ body: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
@@ -795,33 +822,16 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         let go: (URL, [String]) -> Void = { [weak self] url, opts in
             guard let self = self else { done(["error": "busy"]); return }
-            let p = NativePlayerController(id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
+            if let old = self.nplayer { self.nplayer = nil; old.finish() }
+            let p = NativePlayerView(frame: self.webView.frame, id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
             p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: AirPods / car / lock screen next, previous, stop
-            p.onNext = { [weak self] play in             // 11.17.0: the popup's button / its x, for web/player.js
-                self?.webView.evaluateJavaScript("try{window.dispatchEvent(new CustomEvent('tn-nplayer-next',{detail:{play:" + (play ? "true" : "false") + "}}))}catch(e){}", completionHandler: nil)
-            }
-            // 24/12: the same orientation rule as the page's full screen (a landscape film turns an iPhone sideways)
-            p.orientations = { [weak self] in self?.supportedInterfaceOrientations ?? .allButUpsideDown }
-            p.onBack = { [weak self] in
-                self?.setPlaying(false)
-                // the page's own Back: its player closes (popstate) and detaches this one (cmd close: already gone)
-                self?.webView.evaluateJavaScript("try{history.back()}catch(e){}", completionHandler: nil)
-            }
-            let show = { [weak self] in
-                guard let self = self else { return }
-                self.nplayer = p
-                self.videoW = 0; self.videoH = 0
-                self.setPlaying(true)
-                self.present(p, animated: true)
-                done(["id": id])
-            }
-            if let old = self.nplayer {
-                self.nplayer = nil
-                old.finish(show)
-            } else if let shown = self.presentedViewController {
-                shown.dismiss(animated: false, completion: show)
-            } else { show() }
+            self.view.insertSubview(p, belowSubview: self.webView)
+            self.nplayer = p
+            self.videoW = 0; self.videoH = 0
+            self.setPlaying(true)
+            self.pageUnder(true)
+            done(["id": id])
         }
         if let tg = body["tg"] as? [String: Any], let key = tg["key"] as? String, !key.isEmpty {
             let size = (tg["size"] as? NSNumber)?.int64Value ?? 0
@@ -833,7 +843,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         guard let s = body["url"] as? String, let u = URL(string: s), let sc = u.scheme?.lowercased(),
               sc == "http" || sc == "https" || sc == "file" else { done(["error": "source"]); return }
-        let plan = NativePlayerHub.plan(headers)
+        let plan = NativePlayerHub.plan(headers, url: s, mime: (body["mime"] as? String) ?? "", live: live)
         if plan.proxy && sc != "file" {
             MediaProxy.shared.address(for: .http(u, headers)) { pu in
                 if let pu = pu { go(pu, []) } else { go(u, plan.options) }
@@ -1013,33 +1023,76 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         b.alpha = 0.7
         b.accessibilityLabel = "תפריט האפליקציה"
         b.showsMenuAsPrimaryAction = true
-        func item(_ title: String, _ icon: String, _ run: @escaping () -> Void) -> UIAction {
-            UIAction(title: title, image: UIImage(systemName: icon)) { _ in run() }
-        }
-        // V10: the QR item only where a camera exists
-        var items: [UIMenuElement] = [
-            item("קבצי האפליקציה", "folder") { [weak self] in self?.showFiles() },
-            item("ייבוא קבצים לאפליקציה", "square.and.arrow.down") { [weak self] in self?.importFiles() }
+        // 12.0: made at each opening (the "show the floating button" line has a state), the same list as menuSheet()
+        b.menu = UIMenu(title: "BN Stream", children: [UIDeferredMenuElement.uncached { [weak self] done in
+            done((self?.menuItems() ?? []).map { i in UIAction(title: i.title, image: UIImage(systemName: i.icon)) { _ in i.run() } })
+        }])
+        b.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(dragMenu(_:))))
+        view.addSubview(b)
+        updateMenuButton()
+    }
+
+    private struct MenuItem { let title: String, icon: String, run: () -> Void }
+
+    // the app's own menu, one list for the floating button and for the row "App menu" in the page's settings
+    private func menuItems() -> [MenuItem] {
+        var items = [
+            MenuItem(title: "קבצי האפליקציה", icon: "folder") { [weak self] in self?.showFiles() },
+            MenuItem(title: "ייבוא קבצים לאפליקציה", icon: "square.and.arrow.down") { [weak self] in self?.importFiles() }
         ]
-        if DeviceSignalsReader.hasCamera {
-            items.append(item("סריקת קוד צימוד (QR)", "qrcode.viewfinder") { [weak self] in self?.scanPair() })
+        if DeviceSignalsReader.hasCamera {               // V10: the QR item only where a camera exists
+            items.append(MenuItem(title: "סריקת קוד צימוד (QR)", icon: "qrcode.viewfinder") { [weak self] in self?.scanPair() })
         }
-        b.menu = UIMenu(title: "BN Stream", children: items + [
-            item("הדבקת קישור (צימוד / t.me)", "doc.on.clipboard") { [weak self] in self?.pasteLink() },
-            item("רענון", "arrow.clockwise") { [weak self] in
-                guard let self = self else { return }
-                if self.mode == .local || self.webView.url == nil { self.loadSite() } else { self.webView.reload() }
-            },
-            item("החזרת הכפתור לפינה התחתונה", "arrow.down.left") { [weak self] in
+        items.append(MenuItem(title: "הדבקת קישור (צימוד / t.me)", icon: "doc.on.clipboard") { [weak self] in self?.pasteLink() })
+        items.append(MenuItem(title: "רענון", icon: "arrow.clockwise") { [weak self] in
+            guard let self = self else { return }
+            if self.mode == .local || self.webView.url == nil { self.loadSite() } else { self.webView.reload() }
+        })
+        let floats = !menuButton.isHidden
+        if floats {
+            items.append(MenuItem(title: "החזרת הכפתור לפינה התחתונה", icon: "arrow.down.left") { [weak self] in
                 UserDefaults.standard.removeObject(forKey: "menuPosX")
                 UserDefaults.standard.removeObject(forKey: "menuPosY")
                 self?.view.setNeedsLayout()
-            },
-            item("הסתרת הכפתור עד ההפעלה הבאה", "eye.slash") { [weak self] in self?.menuButton.isHidden = true }
-        ])
-        b.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(dragMenu(_:))))
-        b.isHidden = selftest && ProcessInfo.processInfo.arguments.contains("-noMenuButton")
-        view.addSubview(b)
+            })
+        }
+        items.append(MenuItem(title: floats ? "הסתרת הכפתור הצף" : "הצגת כפתור צף על המסך", icon: floats ? "eye.slash" : "eye") { [weak self] in
+            UserDefaults.standard.set(!floats, forKey: "menuFloat")
+            self?.updateMenuButton()
+        })
+        return items
+    }
+
+    // 12.0: the page has a row for this menu (Settings > App, web/appkit.js), so nothing floats over it any more unless the
+    // viewer asks for the button. It comes back by itself when the page cannot be loaded, and with a page that has no row.
+    private func updateMenuButton(pageFailed: Bool = false) {
+        let d = UserDefaults.standard
+        let off = selftest && ProcessInfo.processInfo.arguments.contains("-noMenuButton")
+        menuButton.isHidden = off || (d.bool(forKey: "menuRow") && !d.bool(forKey: "menuFloat") && !pageFailed)
+    }
+
+    private func menuSheet() {
+        guard canPresentNow else { return }
+        let a = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        for i in menuItems() { a.addAction(UIAlertAction(title: i.title, style: .default) { _ in i.run() }) }
+        a.addAction(UIAlertAction(title: "ביטול", style: .cancel))
+        show(a)
+    }
+
+    // 12.0: the share sheet with a title's address (only our own site's pages)
+    private func sharePage(_ title: String, _ address: String) -> Bool {
+        guard canPresentNow, address.hasPrefix("https://bennymat93.github.io/TeleNova/web/#/title/"), let u = URL(string: address) else { return false }
+        show(UIActivityViewController(activityItems: title.isEmpty ? [u] : [title, u], applicationActivities: nil))
+        return true
+    }
+
+    private let tick = UISelectionFeedbackGenerator()
+    private let press = UIImpactFeedbackGenerator(style: .medium)
+
+    // a page of the app opened from outside the web view: a reminder that was tapped, a title behind the app's icon
+    func open(page hash: String) {
+        guard Reminders.okHash(hash) else { return }
+        go(hash: hash, reload: false)
     }
 
     // Where the button may sit. Its home is the bottom corner, inside the strip under the page's tab bar (beside the
@@ -1465,10 +1518,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         for (let i = 0; i < 40 && !self.TN; i++) await wait(250);
         await wait(2000);
-        const names = ['mp4_h264_aac.mp4', 'mov_h264_aac.mov', 'mp4_hevc_aac.mp4', 'mkv_h264_aac.mkv', 'mkv_h264_ac3.mkv',
-          'mkv_h264_eac3.mkv', 'mkv_h264_dts.mkv', 'mkv_hevc_aac.mkv', 'mkv_hevc_eac3.mkv', 'mkv_h264_flac.mkv', 'avi_mpeg4_mp3.avi',
-          'ts_h264_aac.ts', 'webm_vp9_opus.webm', 'webm_vp8_opus.webm', 'audio.mp3', 'audio.flac', 'audio.m4a',
-          'mkv_hevc10_eac351.mkv', 'mkv_h264_dts51.mkv', 'mkv_hevc_2160p.mkv'];
+        const names = await fetch('_samples/index.json').then((r) => r.json()).catch(() => ['mp4_h264_aac.mp4']);
         const full = {'mkv_hevc10_eac351.mkv': 1, 'mkv_h264_dts51.mkv': 1, 'mkv_hevc_2160p.mkv': 1};
         const P = await TN.provider('player');
         const out = {compatSupported: null, results: []};

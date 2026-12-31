@@ -395,10 +395,10 @@
     if (can === 'http') { const e = new Error('http'); e.code = 'http'; throw e; }
     const ownReady = ownManifest();                  // 11.14.0: which decoder files this site serves itself
     const AV = await libReady;
-    // 11.14.0: at most 3 s more for the manifest (same site as the engine just read; usually long answered): without
+    // 11.14.0: at most 1.5 s more for the manifest (same site as the engine just read; usually long answered): without
     // it the engine reads jsDelivr as before
     let ownTm = null;
-    await Promise.race([ownReady, new Promise((res) => { ownTm = setTimeout(res, 3000); })]);
+    await Promise.race([ownReady, new Promise((res) => { ownTm = setTimeout(res, 1500); })]);
     clearTimeout(ownTm);
     if (sig && sig.aborted) throw abortErr();
     mark('engine_ready');
@@ -517,11 +517,11 @@
     def('play', {value: () => { if (suspended()) resumeAudio(); return run(() => (st.ended ? player.seek(toMs(0)).then(() => player.play()) : player.play())); }, writable: true});
     def('pause', {value: () => { run(() => player.pause()); }, writable: true});
 
-    // 6.1.5: stall report - no movement of the clock for 3 s while playing -> 'waiting', 30 s -> error
+    // 6.1.5: stall report - no movement of the clock for 3 s while playing -> 'waiting', 20 s -> error
     const stallTm = setInterval(() => {
       if (st.dead || st.ready < 4 || st.paused || st.seeking || st.ended) { st.moved = Date.now(); return; }
       const idle = Date.now() - st.moved;
-      if (idle >= 30000) { fail(new Error('stall')); st.moved = Date.now(); }
+      if (idle >= 20000) { fail(new Error('stall')); st.moved = Date.now(); }
       else if (idle >= 3000 && !st.stalled) { st.stalled = true; fire('waiting'); }
     }, 1000);
     function detach() {

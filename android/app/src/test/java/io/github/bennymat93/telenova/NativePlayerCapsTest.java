@@ -17,6 +17,13 @@ public class NativePlayerCapsTest {
         assertTrue(l.contains("vp9"));
         assertFalse(l.contains("av1"));      // no FFmpeg AV1 decoder in nextlib: only the device's own
     }
+    /** 12.0.0: an install without libVLC does not offer the kinds that only libVLC opens */
+    @Test public void containersFollowLibVlc() {
+        assertTrue(NativePlayer.containers(true).containsAll(Arrays.asList("mp4", "avi", "mpg", "wmv", "rmvb")));
+        assertTrue(NativePlayer.containers(false).containsAll(Arrays.asList("mp4", "avi", "mpg", "vob")));
+        assertFalse(NativePlayer.containers(false).contains("wmv"));
+        assertFalse(NativePlayer.containers(false).contains("rmvb"));
+    }
     @Test public void withoutFfmpegOnlyDevice() {
         List<String> l = NativePlayer.videoCodecs(new HashSet<>(Arrays.asList("video/avc", "video/av01")), false);
         assertEquals(Arrays.asList("h264", "av1"), l);

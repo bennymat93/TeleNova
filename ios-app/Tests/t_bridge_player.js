@@ -1,6 +1,6 @@
 // 11.2.x: the app's own player bridge (ios-app/Resources/bridge.js TeleNovaNative.player) against the page's side of
 // the contract (web/nativeplay.js), in node - no browser, no Mac: caps, open (url, headers, tg, paused), the events the
-// app sends ('tn-nplayer') moving the <video> stand-in, seek / close commands, and the cue mirror (op npCues).
+// app sends ('tn-nplayer') moving the <video> stand-in, seek / fit / close commands (12.0: no cue mirror).
 //   node ios-app/Tests/t_bridge_player.js
 'use strict';
 const fs = require('fs');
@@ -114,34 +114,24 @@ function video(doc) {
   await TNN.player.cmd(7, 'subUrl', 'https://example.com/he.srt');
   assert.ok(p.posted.some((o) => o.op === 'npCmd' && o.name === 'subUrl' && o.value === 'https://example.com/he.srt')); n++;
 
-  // the cue mirror: the page's .np-cues layer -> op npCues, once per change
-  p.cueEl.innerHTML = '<span dir="auto">שלום<br>עולם &amp; <i>x</i></span>';
+  // 12.0: the picture lies under the page: nothing of the page is copied to the app any more (no cue line, no popup), and
+  // the page's own next-episode card is used (web/player.js appNext looks for player.next)
+  p.cueEl.innerHTML = '<span dir="auto">שלום</span>';
   p.intervals.forEach((f) => { try { f(); } catch (e) { /* other timers */ } });
-  p.intervals.forEach((f) => { try { f(); } catch (e) { /* other timers */ } });
-  const cues = p.posted.filter((o) => o.op === 'npCues' && o.text);
-  assert.strictEqual(cues.length, 1); n++;
-  assert.strictEqual(cues[0].text, 'שלום\nעולם & x'); n++;
-
-  // 11.17.0: a line that changed is mirrored at once, without the timer
-  p.cueEl.innerHTML = '<span dir="rtl">עכשיו.</span>';
   p.win.dispatchEvent(new p.ctx.Event('tn-np-cue'));
-  assert.strictEqual(p.posted.filter((o) => o.op === 'npCues').pop().text, 'עכשיו.'); n++;
-  // 11.17.0: the popup of the next episode over the film
-  await TNN.player.next({text: 'הפרק הבא', name: 'S01E02', play: 'נגן עכשיו', close: 'ביטול'});
-  const nx = p.posted.filter((o) => o.op === 'npNext').pop();
-  assert.deepStrictEqual([nx.text, nx.name, nx.play, nx.close].join('|'), 'הפרק הבא|S01E02|נגן עכשיו|ביטול'); n++;
-  await TNN.player.next(null);
-  assert.strictEqual(p.posted.filter((o) => o.op === 'npNext').pop().text, ''); n++;
+  assert.strictEqual(p.posted.filter((o) => o.op === 'npCues' || o.op === 'npNext').length, 0); n++;
+  assert.strictEqual(typeof TNN.player.next, 'undefined'); n++;
+  assert.strictEqual(typeof TNN.fill, 'function', 'the app gives the player the whole screen'); n++;
+  await TNN.fill(true);
+  assert.ok(p.posted.some((o) => o.op === 'fill' && o.on === true)); n++;
+  h.fit(true);
+  assert.ok(p.posted.some((o) => o.op === 'npCmd' && o.name === 'fit' && o.value === 'cover'), 'fill the screen reaches the picture'); n++;
 
   // the end of the file and the close
   p.send({id: 7, ev: 'ended'});
   assert.strictEqual(v.ended, true); n++;
   h.detach();
   assert.ok(p.posted.some((o) => o.op === 'npCmd' && o.id === 7 && o.name === 'close')); n++;
-  const before = p.posted.filter((o) => o.op === 'npCues').length;
-  p.cueEl.innerHTML = 'later';
-  p.intervals.forEach((f) => { try { f(); } catch (e) { /* other timers */ } });
-  assert.strictEqual(p.posted.filter((o) => o.op === 'npCues').length, before, 'no mirror after close'); n++;
 
   // a Telegram stream of the page: the key goes to the app, no url
   const v2 = video(p.ctx.document);

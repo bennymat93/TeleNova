@@ -1,6 +1,6 @@
 'use strict';
 // node src/qa/web/t_groups.js - 6.7.6: every list of links is grouped by source in one fixed order (Telegram,
-// Real-Debrid, YouTube, torrents, the others, Dailymotion last), each source shows its best two links (11.2; three before) and keeps the rest
+// Telemedia, Real-Debrid, torrents, the others, Dailymotion last), each source shows its best two links (11.2; three before) and keeps the rest
 // behind its own "show N more" button, and Dailymotion rows wait under "show hidden" until a Player ID is set.
 const assert = require('assert');
 const fs = require('fs');
@@ -21,7 +21,9 @@ eq(S.sourceOrder(['dm']), ['dm'], 'Dailymotion alone');
 eq(S.sourceOrder(['ia', 'dm', 'rd']), ['rd', 'ia', 'dm'], 'no Telegram: Real-Debrid leads');
 eq(S.sourceOrder(['yt', 'yt', 'dm', 'dm']), ['yt', 'dm'], 'a name twice is one group');
 eq([S.sourceOrder([]), S.sourceOrder(null)], [[], []], 'nothing');
-eq(S.sourceOrder(['zeta', 'torrent', 'addons', 'yt', 'torbox', 'rd', 'tgsearch']), ['tgsearch', 'rd', 'torbox', 'yt', 'torrent', 'addons', 'zeta'], '11.2: Telegram, Real-Debrid, TorBox, YouTube, torrents, then the rest');
+eq(S.sourceOrder(['zeta', 'torrent', 'addons', 'yt', 'torbox', 'rd', 'tgsearch']), ['tgsearch', 'rd', 'torrent', 'torbox', 'yt', 'addons', 'zeta'], 'Telegram, Real-Debrid, torrents, then the rest');
+eq(S.sourceOrder(['yt', 'addons', 'torrent', 'torbox', 'rd', 'telemedia', 'tgsearch']), ['tgsearch', 'telemedia', 'rd', 'torrent', 'torbox', 'yt', 'addons'], 'the owner (31/12): Telegram, Telemedia, Real-Debrid, torrents, the rest');
+eq([{group: 'addons', rd: true, url: 'https://h/a'}, {group: 'addons', status: 'cached', url: 'https://h/b'}, {group: 'tgsearch', rd: true, url: 'https://h/c'}].map(S.bucketOf), ['rd', 'addons', 'tgsearch'], 'an add-on\'s Real-Debrid link joins Real-Debrid; another debrid service stays with the add-ons');
 eq([{group: 'tgsearch', tg: {}}, {group: 'tgsearch', status: 'torrent', hash: 'a'}, {group: 'rd', hash: 'b'}, {group: 'torbox', hash: 'c'}, {group: 'addons', yt: 'x'}, {group: 'addons', hash: 'd'}, {group: 'addons', url: 'magnet:?xt=1'}, {group: 'addons', url: 'https://h/f.mkv'}, {group: 'mysrc', url: 'https://h/g.mp4'}].map(S.bucketOf),
   ['tgsearch', 'torrent', 'rd', 'torbox', 'yt', 'torrent', 'torrent', 'addons', 'mysrc'], 'bucketOf: YouTube joins YouTube, a torrent not on a debrid service joins torrents');
 

@@ -447,7 +447,7 @@
   }
   async function noKey(m, ctx) {
     TN.view().insertAdjacentHTML('beforeend', `<p class="hint">${esc(t('cat_keyless'))} <a href="#/services">${esc(t('cat_add_key'))}</a></p>`);
-    menuOf(cineRoots(m));
+    menuOf(cineRoots(m)).classList.add('cat-nav');
     drawContinue(m);
     const rows = cineRoots(m);
     await previewRow(m, 'cat_popular', rows[0].def, ctx);
@@ -480,13 +480,17 @@
     style();
     head(t(m === 'movie' ? 'cat_movies' : 'cat_series'));
     searchForm(m);
-    browseLinks(m);
-    if (!TN.hasTmdbKey()) return noKey(m, ctx);
-    menuOf(roots(m));
-    drawContinue(m);
+    if (!TN.hasTmdbKey()) { browseLinks(m); return noKey(m, ctx); }
+    // 12.0: the categories are one line (apps.css .cat-nav), the posters follow at once and go on: popular, the best rated,
+    // what is on now, Israeli; the open catalogue's links close the page (they stood above every poster)
     const r = roots(m);
-    await previewRow(m, r[0].key, r[0].def, ctx);
-    if (ctx.current()) await previewRow(m, r[2].key, r[2].def, ctx);
+    menuOf(r).classList.add('cat-nav');
+    drawContinue(m);
+    for (const i of m === 'movie' ? [0, 1, 3, 2, 5] : [0, 1, 4, 2, 3]) {
+      if (!ctx.current()) return;
+      await previewRow(m, r[i].key, r[i].def, ctx);
+    }
+    if (ctx.current()) browseLinks(m);
   }
   function pageGroup(def) {
     style();

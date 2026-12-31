@@ -206,6 +206,7 @@ class Page:
         self.ws.send(json.dumps({"id": self.n, "method": "Runtime.evaluate",
                                  "params": {"expression": body, "awaitPromise": True, "returnByValue": True, "timeout": timeout * 1000}}))
         end = time.time() + timeout + 10
+        self.ws.settimeout(timeout + 10)               # 12.0: a page that froze is noticed at this check's own limit, not at 150 s
         while time.time() < end:
             msg = json.loads(self.ws.recv())
             if msg.get("id") == self.n:
@@ -439,6 +440,13 @@ def main():
         netcheck("every page draws, no new errors", lambda: page.js(JS_ROUTES, 200),
                  lambda rt: not D(rt).get("__err") and not D(rt).get("empty") and not D(rt).get("errs") and not D(rt).get("faults") and bool(D(rt).get("pages")))
         shot(outdir, "1b-after-pages")
+        # 12.0: every kind of file in the app's one player (the built-in copy only: the web/ of this commit)
+        folder = os.environ.get("TN_SAMPLES", "samples/_samples")
+        if BUNDLED and os.path.exists(os.path.join(folder, "index.json")):
+            import filetypes
+            rep["filetypes"] = filetypes.run(page, adb, folder, check, PKG)
+            print("file types, time to the first picture: " + json.dumps(rep["filetypes"]["startMs"]), flush=True)
+            shot(outdir, "1c-after-files")
         # 11.16.0: the torrent engine inside the app: its library loads, it starts, and an address nobody has ends by itself
         abi = adb("shell", "getprop", "ro.product.cpu.abi", check=False).strip()
         tor = page.js(JS_TORRENT, 60)
@@ -476,6 +484,22 @@ def main():
                   bool(cards.get("card")) and after.get("hash") != before.get("hash") and back.get("hash") == before.get("hash")
                   and back.get("inView") and bool(pid_of(PKG_DEBUG, 5)),
                   {"cards": cards, "before": before, "after": after, "back": back})
+        # 12.0: outside the app for real - the TV's own Continue watching list / the icon's shortcuts, and a reminder
+        sdk = int(adb("shell", "getprop", "ro.build.version.sdk", check=False).strip() or 0)
+        kind = page.js("return {t: String((TeleNovaNative.device || {}).type || ''), r: await TeleNovaNative.reminders.state()}", 20)
+        if kind.get("t") in ("tv", "phone", "tablet") and sdk >= 26:
+            one = "{id: 'movie:603', type: 'movie', title: 'SmokeFilm', sub: '', poster: '', t: %d, d: 8000, at: Date.now(), hash: '#/title/movie/603'}"
+            n = page.js("const a = await TeleNovaNative.shelf.set([" + one % 600 + "]), b = await TeleNovaNative.shelf.set([" + one % 900 + "]), c = await TeleNovaNative.shelf.set([]); return {a: a, b: b, c: c}", 40)
+            check("Continue watching outside the app: put, changed, taken away", [n.get("a"), n.get("b"), n.get("c")] == [1, 1, 0], {"kind": kind, "answer": n})
+        if kind.get("t") in ("phone", "tablet"):
+            if sdk >= 33:
+                adb("shell", "pm", "grant", PKG_DEBUG, "android.permission.POST_NOTIFICATIONS", check=False)
+            n = page.js("return {st: await TeleNovaNative.reminders.state(), n: await TeleNovaNative.reminders.set([{id: 'ep-1-1-1', title: 'SmokeSeries', body: 'S', at: Date.now() + 6000, hash: '#/title/tv/1'}])}", 30)
+            seen, end = False, time.time() + 100
+            while not seen and time.time() < end:
+                time.sleep(4)
+                seen = "SmokeSeries" in adb("shell", "dumpsys", "notification", "--noredact", check=False)
+            check("a new-episode reminder shows its notification", n.get("n") == 1 and seen, {"answer": n, "seen": seen})
         crash = adb("logcat", "-d", "-b", "crash", check=False)
         check("no crash in logcat", PKG not in crash, crash[-800:])
         if release_apk:

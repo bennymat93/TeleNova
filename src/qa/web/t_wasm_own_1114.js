@@ -123,8 +123,8 @@ const OWN = SITE + 'vendor/libmedia-1.3.1/';
     const cs = rd('web/compat.js');
     const at = cs.indexOf('async function attach(');
     const body = cs.slice(at, cs.indexOf('new AV(', at));
-    ok(/const ownReady = ownManifest\(\);/.test(body) && /await Promise\.race\(\[ownReady, new Promise\(\(res\) => \{ ownTm = setTimeout\(res, 3000\); \}\)\]\);\s*clearTimeout\(ownTm\);/.test(body) &&
-       body.indexOf('ownManifest()') > body.indexOf("if (can === 'http')"), 'attach() reads the manifest after the link check (at most 3 s more) and before the engine is made');
+    ok(/const ownReady = ownManifest\(\);/.test(body) && /await Promise\.race\(\[ownReady, new Promise\(\(res\) => \{ ownTm = setTimeout\(res, 1500\); \}\)\]\);\s*clearTimeout\(ownTm\);/.test(body) &&
+       body.indexOf('ownManifest()') > body.indexOf("if (can === 'http')"), 'attach() reads the manifest after the link check (at most 1.5 s more) and before the engine is made');
     ok(/getWasm: wasmGetter\(\(\) => player\)/.test(cs), 'the engine still takes getWasm from wasmGetter');
     ok(!/\?\.|\?\?|\|\|=|&&=/.test(cs.replace(/\/\/.*$/gm, '').replace(/\/(?:[^/\n\\]|\\.)+\/[gimsuy]*/g, '')), 'compat.js stays ES2019 (no ?. ?? ||= &&=)');
   }

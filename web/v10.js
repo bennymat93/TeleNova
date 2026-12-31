@@ -23,7 +23,7 @@
   // [page key, icon id]. A key of T (below) names the tile; else the app's own 'm_<key>' / 'ms_<key>' texts.
   const MORE = {
     watch: [['radio', 'radio'], ['telegram', 'telegram'], ['youtube', 'youtube'], ['topics', 'topics'], ['browse', 'compass']],
-    mine: [['favs', 'heart'], ['continue', 'mine'], ['history', 'history'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library'], ['ha', 'smarthome']],
+    mine: [['favs', 'heart'], ['continue', 'mine'], ['history', 'history'], ['upcoming', 'calendar'], ['searchhist', 'searchhist'], ['users', 'users'], ['mysources', 'cloud'], ['srcedit', 'library'], ['ha', 'smarthome']],
     system: [['premium', 'star'], ['freesrc', 'globe'], ['services', 'key'], ['backup', 'backup'], ['settings', 'settings'], ['info', 'help'], ['devcheck', 'device'], ['faults', 'warn'], ['stats', 'status']],
   };
   const GROUPS = ['watch', 'mine', 'system'];
@@ -31,9 +31,9 @@
   const MORE_ACTS = ['update', 'sleep', 'transfer'];
   // where Back leads and which menu entry is lit, where V10 differs from shell_core PARENT
   // (11.6.0: Favourites is a menu entry now: Back from it leads Home, like Movies / Series)
-  const PARENT = {radio: 'live', telegram: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', ha: 'menu', premium: 'menu', freesrc: 'menu', srccheck: 'mysources'};
+  const PARENT = {upcoming: 'menu', radio: 'live', telegram: 'menu', history: 'menu', mine: 'menu', devcheck: 'menu', faults: 'menu', sleep: 'menu', mysources: 'menu', ha: 'menu', premium: 'menu', freesrc: 'menu', srccheck: 'mysources'};
   // pages that are reached through another page of the lists above (9.4.9 structure, unchanged): page -> the way in
-  const VIA = {archscan: 'telegram', shelf: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', drives: 'services', aio: 'services', srccheck: 'mysources',
+  const VIA = {telemedia: 'services', archscan: 'telegram', shelf: 'telegram', status: 'info', help: 'info', about: 'info', bn: 'info', library: 'srcedit', gdrive: 'backup', drives: 'services', aio: 'services', addons: 'services', srccheck: 'mysources',
                tglogin: 'settings', device: 'settings', fit: 'settings', remotelog: 'settings', mine: 'favs', search: 'hub', find: 'hub', catalog: 'movies', title: 'movies', watch: 'title', sleep: 'menu'};
   const TIME = ['t30', 't90', 'teve', 'tkids', 'tsup'];
   // 11.7.0: set_ui_txt: "a short side menu" (it said six entries; NAV has nine)

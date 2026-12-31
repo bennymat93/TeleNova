@@ -27,6 +27,8 @@ final class BufferPlan {
         this.minMs = minMs; this.maxMs = maxMs; this.playMs = playMs; this.rebufMs = rebufMs; this.bytes = bytes; this.tier = tier;
     }
 
+    boolean live() { return "live".equals(tier); }
+
     /** heapMax = Runtime.maxMemory(), heapUsed = totalMemory() - freeMemory(), lowRam = ActivityManager.isLowRamDevice() */
     static BufferPlan of(long heapMax, long heapUsed, boolean lowRam, boolean live) {
         long free = Math.max(0, heapMax - Math.max(0, heapUsed));
@@ -40,6 +42,23 @@ final class BufferPlan {
         if (bytes >= 160 * MB) return new BufferPlan(180000, 180000, 2500, 6000, bytes, "big");
         if (bytes >= 96 * MB) return new BufferPlan(120000, 120000, 2500, 6000, bytes, "mid");
         return new BufferPlan(60000, 60000, 2500, 5000, bytes, "small");
+    }
+
+    // ---- 12.0: when the picture may start before playMs / rebufMs are full
+    static final int QUICK_MS = 800, QUICK_REBUF_MS = 2500;
+    /**
+     * bufferedMs = film time read ahead now, gainedMs = how much of it came in the last overMs of real time. A line that
+     * brings the film at least 2.5 times faster than it plays starts it after 0.8 s of film (after a stall: 3 times,
+     * 2.5 s); a slower one waits for the full playMs / rebufMs, so it does not stop again a moment later.
+     */
+    static boolean quickStart(long bufferedMs, long gainedMs, long overMs, boolean rebuffering) {
+        if (bufferedMs < (rebuffering ? QUICK_REBUF_MS : QUICK_MS)) return false;
+        return gainedMs >= (rebuffering ? 3 : 2.5) * Math.max(1, overMs);
+    }
+    /** a film that stalled again and again on this line waits longer each time: 6 s, 10 s, 15 s (never more than the plan holds) */
+    static int rebufAfter(int rebufMs, int stalls, int maxMs) {
+        int ms = stalls <= 1 ? rebufMs : stalls == 2 ? 10000 : 15000;
+        return Math.min(Math.max(rebufMs, ms), Math.max(rebufMs, maxMs / 2));
     }
 
     /** the network errors that a fresh read from the same place may cure (Media3 PlaybackException codes, passed in) */

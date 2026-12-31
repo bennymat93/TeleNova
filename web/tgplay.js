@@ -58,6 +58,7 @@
   const flood = () => Math.max(floodUntil, sharedFlood());
   // the Telegram line arbiter (TG.line): parts a stream needs are class 'play', link tests 'probe'; without it as before
   const onLine = (fn, cls) => { try { if (typeof TG.line === 'function') return TG.line(fn, {cls}); } catch (e) { /* as before */ } return fn(); };
+  const EARLY_BW = 8e6;                          // 12.0: bits/s: see part()
   const HEADS = 6, HEAD_AGE = 30 * 60000;        // 6.7.5: part 0 + source of the last tested files ('peer:msg')
   const heads = new Map();                       // 'peer:msg' -> {src, head, at}
   const tests = new Set();                       // 6.7.5: running link tests: {n (its queue entry), stop()}
@@ -186,6 +187,9 @@
     }).finally(() => { pending.delete(id); queued.delete(id); });
     p.o = o;
     pending.set(id, p);
+    // 12.0: a line known to be fast: the next two parts are asked for beside the first one, so the picture does not wait
+    // another trip to Telegram after it (a slow or unknown line still gives part 0 the whole line)
+    if (i === 0 && hi && !s.got && lineBw(s) >= EARLY_BW) for (let j = 1; j <= Math.min(2, Math.floor((s.size - 1) / PART)); j++) part(key, s, j, true).catch(() => {});
     return p;
   }
   // 6.1.6: the line speed (bits/s): what this stream measured, else the app's last measurement (sources/hls)
@@ -259,6 +263,12 @@
       if (bw >= 1e6) for (let i = lastPart - 1; i >= Math.max(3, lastPart - 2); i--) part(key, s, i).catch(() => {});
     } else if (s.tailCues && bw >= 1e6) part(key, s, lastPart).catch(() => {});   // 6.7.5: a resumed Matroska (cues may sit at the end)
   }
+  // 12.0: the last byte an open request from `start` may get without waiting for more than one part
+  function readyEnd(key, start) {
+    let i = Math.floor(start / PART);
+    while (cache.has(key + ':' + (i + 1)) && cache.has(key + ':' + i)) i++;
+    return (i + 1) * PART - 1;
+  }
   // bytes [start, end] (inclusive), possibly fewer when the range crosses many parts (the browser asks again)
   // 6.7.5: open = the Range header had no end ('bytes=a-'): the browser takes any length. On a cold stream such a
   // request inside part 0 is answered with part 0 alone, so the first bytes do not wait for parts 1-3; those are
@@ -268,7 +278,11 @@
     if (!s) throw fail('TGPLAY_GONE');
     const cold = !!open && !s.got && start < PART;
     end = Math.min(end, s.size - 1, start + 4 * PART - 1);
+    const asked = end;
     if (cold) end = Math.min(end, PART - 1);
+    // 12.0: an open request is answered with what is here already, or with its first part alone: it used to wait for all
+    // four parts, so the picture started (and came back after a jump) three parts later than it could
+    else if (open) end = Math.min(end, readyEnd(key, start));
     // 11.10.0: a read at or past the end (the app's native player asks bridgeRead there) is the end of the file, not
     // a RangeError from a negative-length array that failed the player's read
     if (!(end >= start)) return new Uint8Array(0);
@@ -278,6 +292,7 @@
     ids.forEach((id) => wants.set(id, (wants.get(id) || 0) + 1));
     if (rid) reqs.set(rid, ids);
     const need = idx.map((i) => part(key, s, i, true));
+    if (!cold) for (let i = last + 1; i <= Math.floor(asked / PART); i++) part(key, s, i, true).catch(() => {});   // the rest of what was asked comes next
     // 6.1.6: read-ahead is queued now (behind the needed parts), not after they arrive, and sized to the line;
     // queued read-ahead outside the new window (left behind by a seek) is dropped so it does not eat the line
     const lastPart = Math.floor((s.size - 1) / PART), ahead = aheadParts(s), stop = Math.min(last + ahead, lastPart);

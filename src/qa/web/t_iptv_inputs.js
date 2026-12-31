@@ -15,7 +15,7 @@ const store = {}, provs = {}, files = {}, asked = [], engines = [];
 let ua = 'Chrome', proto = 'https:';
 const TN = Object.assign({i18n: {add() {}}, t: (k, ...a) => k + (a.length ? ':' + a.join(',') : ''), lang: () => 'en', rtl: () => false, registerPage() {}, registerProvider: (k, v) => { provs[k] = v; }, on() {},
   provider: async (k) => provs[k] || null, settings: {get: (k, d) => d, helper: () => ''}, get: (k, d) => (k in store ? JSON.parse(JSON.stringify(store[k])) : d), put: (k, v) => { store[k] = v; },
-  store: {favs: () => [], art: () => ''}, noteHistory() {}, loadScript: async () => {}, ensureHls: async () => ctx.Hls, hlsCfg: (x) => x, hlsWatch() {}}, dom.ui);
+  store: {favs: () => [], art: () => ''}, noteHistory() {}, loadScript: async () => {}, ensureHls: async () => null, hlsCfg: (x) => x, hlsWatch() {}}, dom.ui);
 const ctx = vm.createContext({TN, console, URLSearchParams, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, URL, Intl, TextDecoder, Uint8Array, document: dom.document, AbortController, MediaSource: class {},
   MutationObserver: class { observe() {} disconnect() {} }, navigator: {get userAgent() { return ua; }}, location: {get protocol() { return proto; }}, TNM3u: M3,
   fetch: async (u) => { asked.push(String(u)); if (!(u in files)) throw new Error('network'); return new Response(files[u]); }});
@@ -126,58 +126,64 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const l of ['/e', '/f', '/g']) await L.makoGet({link: l}, slow);
   ok(asks === 6, 'Try again asks at once; our own timeout is not a refusal');
 
-  // the engine: hls.js although the browser claims native HLS; a network failure goes to the browser's own HLS; a
-  // broadcast that broke off is tried once more
-  class Hls {
-    constructor() { this.h = {}; engines.push(this); }
-    on(e, fn) { this.h[e] = fn; }
-    loadSource(u) { this.u = u; } attachMedia(v) { this.v = v; } destroy() { this.dead = true; }
-  }
-  Object.assign(Hls, {isSupported: () => true, Events: {ERROR: 'e'}, ErrorTypes: {NETWORK_ERROR: 'net'}, DefaultConfig: {}});
-  ctx.Hls = Hls;
-  I.open({name: 'K', urls: ['https://s.test/k.m3u8'], http: []});
-  await wait(30);
-  ok(engines.length === 1 && engines[0].u === 'https://s.test/k.m3u8', 'hls.js plays although the browser says "maybe"');
-  const v = engines[0].v;
-  engines[0].h.e('e', {fatal: true, type: 'net', response: {code: 0}});
-  ok(engines[0].dead && v.src === 'https://s.test/k.m3u8', 'no CORS: the browser\'s own HLS gets the same address');
-  I.close();
-  I.open({name: 'K2', urls: ['https://s.test/k2.m3u8'], http: []});
-  await wait(30);
-  const e1 = engines[engines.length - 1], played = engines.length;
-  dom.handlers.filter((h) => /:playing$/.test(h[0])).pop()[1]({});
-  e1.h.e('e', {fatal: true, type: 'media'});
-  ok(engines.length === played + 1 && engines[played].u === 'https://s.test/k2.m3u8', 'a broadcast that broke off: the same source once more');
-  I.close();
+  // the sources of an opened channel, as the built-in player (V12: player.js, o.chan) gets them; a stand-in player here
+  let rec = null;
+  provs.player = {open(o) {
+    rec = {o, src: [], fail: null, on: true};
+    const x = rec;
+    x.run = o.chan.start({alive: () => x.on, say() {}, mark() {}, fail: (f) => { x.fail = f; }, play: (s) => { x.src.push(s); }});
+    return x;
+  }};
+  await I.open({name: 'K', urls: ['https://s.test/k.m3u8'], http: []});
+  await wait(10);
+  ok(rec.o.live && rec.o.title === 'K' && rec.src.length === 1 && rec.src[0].kind === 'hls' && rec.src[0].url === 'https://s.test/k.m3u8', 'the channel opens in the built-in player with its stream');
+  rec.run.started();
+  rec.run.failed({played: true, hls: 'media'});
+  ok(rec.src.length === 2 && rec.src[1].url === 'https://s.test/k.m3u8', 'a broadcast that broke off: the same source once more');
+  rec.run.failed({played: true, hls: 'media'});
+  ok(rec.fail && /iptv_fail/.test(rec.fail.text), 'and then the reason, not a loop');
+  rec.on = false;
   // a web page behind .m3u8: the raw engine is tried, the viewer is not told that it is an MPEG-TS broadcast
   let tsSees = false;
   ctx.mpegts = {getFeatureList: () => ({mseLivePlayback: true}), Events: {ERROR: 'err', MEDIA_INFO: 'mi'}, createPlayer: () => { const h = {}; return {on(e, fn) { h[e] = fn; }, attachMediaElement() {}, load() { setTimeout(() => { if (tsSees) h.mi(); h.err(); }, 5); }, play() {}, destroy() {}}; }};
   const tells = async (url, sees, parsing) => {
     tsSees = sees;
-    const from = dom.texts.length, eng = engines.length;
-    I.open({name: 'D', urls: [url], http: []});
+    await I.open({name: 'D', urls: [url], http: []});
+    await wait(10);
+    if (parsing) rec.run.failed({hls: 'network', status: 200, parse: true});
+    const last = rec.src[rec.src.length - 1];
+    ok(last.kind === 'ts' && last.url === url, 'the raw engine is tried: ' + url);
+    await last.attach({}, {fail: (e) => rec.run.failed(e)});
     await wait(30);
-    if (parsing) engines[eng].h.e('e', {fatal: true, type: 'net', details: 'manifestParsingError', response: {code: 200}});
-    await wait(60);
-    I.close();
-    return dom.texts.slice(from).join(' ');
+    rec.on = false;
+    return rec.fail.text + ' ' + rec.fail.sub;
   };
-  let said = await tells('https://s.test/dead.m3u8', false, true);
+  const said = await tells('https://s.test/dead.m3u8', false, true);
   ok(/iptv_fail/.test(said) && !/iptv_why_ts/.test(said), 'a dead .m3u8 is not called MPEG-TS');
   ok(/iptv_why_ts/.test(await tells('https://s.test/odd.m3u8', true, true)), 'TS data that did come is said');
   ok(/iptv_why_ts/.test(await tells('https://s.test/a.ts', false, false)), 'an address listed as .ts is said');
-  // the buttons of a failed channel: Try again asks Keshet at once
+  // a YouTube broadcast: YouTube's own player (with its ads) only when the viewer asks for it, and inside our player
+  await I.open({name: 'Y', urls: [], http: [], yt: 'UCvcdHbNAQvbe2GuIDLhlwaw'});
+  await wait(20);
+  ok(!rec.src.length && rec.fail && rec.fail.buttons.some((b) => b.label === 'iptv_yt_ads'), 'no ad-free stream: said, with the choice');
+  rec.fail.buttons.find((b) => b.label === 'iptv_yt_ads').act();
+  await wait(5);
+  ok(rec.src.length === 1 && rec.src[0].embed.id === 'live:UCvcdHbNAQvbe2GuIDLhlwaw', 'the choice plays inside the built-in player');
+  rec.on = false;
+  // a failed channel: Try again asks Keshet at once
   ctx.fetch = async () => { asks++; throw new Error('net'); };
   L.makoFresh();
   await L.makoGet({link: '/h'}, no); await L.makoGet({link: '/i'}, no);
   asks = 0;
-  I.open({name: 'M', urls: [], http: [], mako: [{link: '/j'}]});
+  const M = {name: 'M', urls: [], http: [], mako: [{link: '/j'}]};
+  await I.open(M);
   await wait(30);
-  const rested = asks, again = dom.handlers.filter((h) => h[0] === 'button:iptv_retry').pop();
-  again[1]();
+  const rested = asks;
+  ok(rec.fail && rec.fail.retry === true, 'the card offers Try again');
+  rec.on = false;
+  await I.open(M);
   await wait(1300);
   ok(rested === 0 && asks === 1, 'Try again ends the rest: ' + rested + ' ' + asks);
-  I.close();
   console.log(bad ? bad + ' of ' + n + ' FAILED' : 'all ' + n + ' passed');
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });

@@ -64,6 +64,7 @@
   const DM_PLAYER = 'https://geo.dailymotion.com';
   const YT_ID = /^[A-Za-z0-9_-]{11}$/, DM_ID = /^[a-zA-Z0-9]{5,12}$/, DM_PID = /^[A-Za-z0-9]{3,16}$/;
   // a whole YouTube playlist is the id 'list:<playlist id>' (or 'list:<playlist id>:<first video>')
+  const YT_LIVE = /^live:(UC[A-Za-z0-9_-]{22})$/;            // V12: what a YouTube channel broadcasts now
   const YT_LIST = /^list:((?:PL|UU|FL|OLAK5uy_|RD|LL)[A-Za-z0-9_-]{10,60})(?::([A-Za-z0-9_-]{11}))?$/;
   // dmApiMs: how long after the Dailymotion frame loaded an 'apiready' is waited for; dmPlayerId: a Player ID that
   // goes before the setting (tests)
@@ -187,7 +188,7 @@
     if (st > 0) out.start = st;
     return out;
   }
-  const valid = (kind, id) => (kind === 'youtube' ? YT_ID.test(String(id || '')) || YT_LIST.test(String(id || '')) : kind === 'dailymotion' ? DM_ID.test(String(id || '')) : DRIVE[kind] ? DRIVE[kind].test(String(id || '')) : false);
+  const valid = (kind, id) => (kind === 'youtube' ? YT_ID.test(String(id || '')) || YT_LIST.test(String(id || '')) || YT_LIVE.test(String(id || '')) : kind === 'dailymotion' ? DM_ID.test(String(id || '')) : DRIVE[kind] ? DRIVE[kind].test(String(id || '')) : false);
   function can(x) {
     if (!x) return null;
     if (typeof x === 'string') return parse(x);
@@ -406,12 +407,14 @@
     const p = {enablejsapi: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, fs: 0, disablekb: 1, autoplay: 1,
       mute: st.muted ? 1 : 0, hl, widgetid: 1};
     if (pageOrigin()) p.origin = pageOrigin();
+    const live = YT_LIVE.exec(id);
+    if (live) p.channel = live[1];
     const lm = YT_LIST.exec(id);                 // a playlist: YouTube walks it by itself, video after video
     if (lm) { p.listType = 'playlist'; p.list = lm[1]; }
-    if (st.t > 0 && !lm) p.start = Math.floor(st.t);
-    let plist = null, pidx = -1, vid = lm ? (lm[2] || '') : id;
+    if (st.t > 0 && !lm && !live) p.start = Math.floor(st.t);
+    let plist = null, pidx = -1, vid = live ? '' : lm ? (lm[2] || '') : id;
     const YT_ORIGIN = ytOrigin();
-    const src = YT_ORIGIN + '/embed/' + (lm ? (lm[2] || 'videoseries') : encodeURIComponent(id)) + '?' + Object.keys(p).map((k) => k + '=' + encodeURIComponent(p[k])).join('&');
+    const src = YT_ORIGIN + '/embed/' + (live ? 'live_stream' : lm ? (lm[2] || 'videoseries') : encodeURIComponent(id)) + '?' + Object.keys(p).map((k) => k + '=' + encodeURIComponent(p[k])).join('&');
     const post = (o) => { try { b.frame.contentWindow.postMessage(JSON.stringify(Object.assign(o, {id: 1, channel: 'widget'})), YT_ORIGIN); } catch (e) { /* not loaded yet */ } };
     const cmd = (func, args) => post({event: 'command', func, args: args || []});
     const hello = () => post({event: 'listening'});

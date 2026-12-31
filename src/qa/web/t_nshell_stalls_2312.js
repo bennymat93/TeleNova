@@ -238,13 +238,13 @@ const P = require(path.join(WEB, 'player.js'));
 
   // ================================================================ 4. Android (sources; CI compiles, BufferPlanTest runs on the JVM)
   {
-    const NP = read(path.join(JAVA, 'NativePlayer.java')), VE = read(path.join(JAVA, 'VlcEngine.java')), BP = read(path.join(JAVA, 'BufferPlan.java'));
+    const NP = read(path.join(JAVA, 'NativePlayer.java')), VE = read(path.join(JAVA, 'VlcEngine.java')), BP = read(path.join(JAVA, 'BufferPlan.java')), SC = read(path.join(JAVA, 'StartControl.java'));
     const MAN = read(path.join(ROOT, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
     ok(fs.existsSync(path.join(ROOT, 'android', 'app', 'src', 'test', 'java', 'io', 'github', 'bennymat93', 'telenova', 'BufferPlanTest.java')), 'BufferPlanTest (JVM) is there');
     ok(/static BufferPlan of\(long heapMax, long heapUsed, boolean lowRam, boolean live\)/.test(BP) && !/import android/.test(BP), 'BufferPlan is pure');
     const open = NP.slice(NP.indexOf('JSONObject open(JSONObject o)'), NP.indexOf('void cmd(int which'));
-    ok(/plan = planNow\(live\);/.test(open) && /\.setBufferDurationsMs\(plan\.minMs, plan\.maxMs, plan\.playMs, plan\.rebufMs\)/.test(open) && /\.setTargetBufferBytes\(plan\.bytes\)/.test(open), 'the LoadControl comes from the plan');
-    ok(/\.setPrioritizeTimeOverSizeThresholds\(false\)/.test(open) && /\.setBackBuffer\(0, false\)/.test(open), 'the byte cap holds (the heap is never overrun), no back buffer');
+    ok(/plan = planNow\(live\);/.test(open) && /new StartControl\(plan\)/.test(open) && /\.setLoadControl\(lc\)/.test(open) && /plan\.minMs, plan\.maxMs, plan\.playMs, plan\.rebufMs,\s*plan\.bytes, /.test(SC), 'the LoadControl comes from the plan');
+    ok(/plan\.bytes, false, 0, false\);/.test(SC), 'the byte cap holds (the heap is never overrun), no back buffer');
     ok(/\.setLoadControl\(lc\)/.test(open) && /\.setWakeMode\(C\.WAKE_MODE_NETWORK\)/.test(open), 'the player uses it and keeps the Wi-Fi awake while it plays');
     ok(/setLoadErrorHandlingPolicy\(new DefaultLoadErrorHandlingPolicy\(live \? DefaultLoadErrorHandlingPolicy\.DEFAULT_MIN_LOADABLE_RETRY_COUNT_PROGRESSIVE_LIVE : LOAD_RETRIES\)\)/.test(open) && /static final int LOAD_RETRIES = 6;/.test(NP), 'a failed read is retried inside the loader (6 times) first');
     ok(open.indexOf('live = o.optBoolean("live");') < open.indexOf('plan = planNow(live);'), 'live is known before the plan');

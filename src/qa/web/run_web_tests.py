@@ -181,6 +181,8 @@ def main():
         run('t_v10.js (Node)', [node, os.path.join(HERE, 't_v10.js')], quiet=True)
         # the cinema look (cinema.js / cinema.css): logo and picture choice, logo plates, old engines and weak devices
         run('t_cinema.js (Node)', [node, os.path.join(HERE, 't_cinema.js')], quiet=True)
+        # 12.0: share, upcoming episodes, reminders, the app's menu row and the two app bridges behind them
+        run('t_appkit.js (Node)', [node, os.path.join(HERE, 't_appkit.js')], quiet=True)
         # 11.5: Home Assistant - tiles core and the user-name sign-in / discovery / Smart home bar entry
         run('t_ha.js (Node)', [node, os.path.join(HERE, 't_ha.js')], quiet=True)
         run('t_ha_login.js (Node)', [node, os.path.join(HERE, 't_ha_login.js')], quiet=True)
@@ -305,6 +307,7 @@ def main():
         # V10 TORBOX: TorBox, the choice between two accounts, the faster torrent engines
         run('t_linklist.js (Node)', [node, os.path.join(HERE, 't_linklist.js')], quiet=True)
         run('t_linkai.js (Node)', [node, os.path.join(HERE, 't_linkai.js')], quiet=True)
+        run('t_telemedia.js (Node)', [node, os.path.join(HERE, 't_telemedia.js')], quiet=True)
         run('t_torbox.js (Node)', [node, os.path.join(HERE, 't_torbox.js')], quiet=True)
         # 11.0.4: every source in link search - Telegram reach (Saved Messages, wordings, skips) and My sources title links
         run('t_tgreach.js (Node)', [node, os.path.join(HERE, 't_tgreach.js')], quiet=True)
@@ -356,7 +359,7 @@ def main():
         run('t_android_2412.js (Node)', [node, os.path.join(HERE, 't_android_2412.js')], quiet=True)
         # 11.15: the Telegram shelf (ties, a channel as a series, folders, Home rows), the live reader, what a StreamGram
         # add-on sends, and the pages themselves with a made-up account (browser part SKIPPED without Playwright)
-        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser', 't_resgroup', 't_suggest', 't_meant', 't_smart', 't_search_fast', 't_torlist', 't_fullscan', 't_tor_browser', 't_like_next_1182', 't_subfit_1190', 't_subfit_e2e', 't_play_e2e'):
+        for name in ('t_tgshelf', 't_tglive', 't_streamgram', 't_tgshelf_browser', 't_resgroup', 't_suggest', 't_meant', 't_smart', 't_search_fast', 't_torlist', 't_addons', 't_nuvio', 't_fullscan', 't_tor_browser', 't_like_next_1182', 't_subfit_1190', 't_subfit_e2e', 't_play_e2e', 't_channel_1200', 't_filetypes_1200', 't_telemedia_browser'):
             run(name + '.js (Node)', [node, os.path.join(HERE, name + '.js')], quiet=True)
         static_checks()
     finally:

@@ -346,10 +346,11 @@
     var d = root.document;
     if (!uiWanted()) return false;
     d.documentElement.setAttribute('data-ui', 'v10');
-    var tags = '<link rel="preload" href="fonts/Heebo-he.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="v10.css"><link rel="stylesheet" href="cinema.css"><script src="v10.js" defer></' + 'script><script src="cinema.js" defer></' + 'script>';
+    var tags = '<link rel="preload" href="fonts/Heebo-he.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="v10.css"><link rel="stylesheet" href="cinema.css"><link rel="stylesheet" href="apps.css"><script src="v10.js" defer></' + 'script><script src="cinema.js" defer></' + 'script>';
     try { if (d.readyState === 'loading' && d.currentScript) { d.write(tags); return true; } } catch (e) { /* added below */ }
     var l = d.createElement('link'); l.rel = 'stylesheet'; l.href = 'v10.css'; (d.head || d.documentElement).appendChild(l);
     var c = d.createElement('link'); c.rel = 'stylesheet'; c.href = 'cinema.css'; (d.head || d.documentElement).appendChild(c);
+    var a = d.createElement('link'); a.rel = 'stylesheet'; a.href = 'apps.css'; (d.head || d.documentElement).appendChild(a);
     return true;
   }
   function current() { var v = readKey(KEY); return valid(v) ? v : DEFAULT; }

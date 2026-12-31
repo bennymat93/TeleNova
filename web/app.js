@@ -539,7 +539,6 @@ document.addEventListener('click', (e) => {
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; emit('install', null); });
 window.addEventListener('appinstalled', () => { installEvt = null; put('install_seen', 1); emit('install', null); });
-let hls = null;
 
 // 4.2: the build's document model. Users and each user's lists live in store.js (in the build's shapes), merged by
 // syncdoc.js; `synced` is what the account's document lets a browser read (the TMDb key, the metadata language).
@@ -1129,6 +1128,8 @@ function hero(o) {
 // DOM (hidden), so their own listeners (e.g. the favourite toggle) keep working and the menu shows their current label.
 I18N.add({he: {core_more_acts: 'פעולות נוספות'}, en: {core_more_acts: 'More actions'}, ru: {core_more_acts: 'Другие действия'}});
 // 11.6.0: Continue watching (web/marks.js): the menu entry's name is needed before the module loads
+// 12.0: the next episodes of the viewer's series (web/appkit.js), named here for the same reason
+I18N.add({he: {m_upcoming: 'פרקים קרובים', ms_upcoming: 'מתי יוצא הפרק הבא בסדרות שלכם'}, en: {m_upcoming: 'Upcoming episodes', ms_upcoming: 'When the next episode of your series is out'}, ru: {m_upcoming: 'Ближайшие серии', ms_upcoming: 'Когда выйдет следующая серия ваших сериалов'}});
 I18N.add({he: {m_continue: 'המשך צפייה', ms_continue: 'מה שסימנתם בנגן'}, en: {m_continue: 'Continue watching', ms_continue: 'What you marked in the player'}, ru: {m_continue: 'Продолжить просмотр', ms_continue: 'Отмеченное в плеере'}});
 function tidyActs(acts, keep) {
   const rest = [...acts.children].filter((b) => b.matches('.btn,button,a') && !keep(b));
@@ -1261,7 +1262,6 @@ function modal(html, opts) {
 // closeModal(): empties #sheet (player.js watches that to end a playback), gives the focus back, and takes the
 // sheet's history entry away. `fromHistory` is true when Back already did that.
 function closeModal(fromHistory) {
-  if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
   const was = sheetOpen;
   clearTimeout(focusTimer);
   sheetEl.innerHTML = '';
@@ -1474,7 +1474,7 @@ function attachMenu(el, items) {
     const t = e.touches && e.touches[0];
     if (!t || e.touches.length > 1) return;
     x0 = t.clientX; y0 = t.clientY;
-    timer = setTimeout(() => { if (!popOpen) { fired = true; menu(el, items); } }, 600);
+    timer = setTimeout(() => { if (!popOpen) { fired = true; menu(el, items); emit('longpress', el); } }, 600);
   }, {passive: true});
   el.addEventListener('touchmove', (e) => { const t = e.touches && e.touches[0]; if (!t || e.touches.length > 1 || Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10) cancel(); }, {passive: true});
   el.addEventListener('touchcancel', cancel);
@@ -1576,33 +1576,19 @@ function copyText(text) {
 }
 
 // ---------------------------------------------------------------- players
-// the trailer: a YouTube frame, opened only when the viewer asks for it (no third-party request before that)
-// 6.7.5: the trailer plays in the app's own player (YouTube's official embedded player behind our controls, the
-// same as every YouTube video); the plain frame in a sheet stays for a player module that cannot take an embed
+// the trailer plays in the built-in player (its own stream; YouTube's official frame inside the player where there is none).
+// Nothing is asked of YouTube before the viewer asks for it
 function openTrailer(key, title) {
   stopRadio();
-  const em = {kind: 'youtube', id: String(key || '')};
-  provider('player').catch(() => null).then((pl) => {
-    let can = false;
-    try { can = !!(pl && pl.open && pl.pickEngine && pl.pickEngine({embed: em})[0] === 'embed' && /^[\w-]{6,20}$/.test(em.id)); } catch (e) { can = false; }
-    if (can) { try { Promise.resolve(pl.open({embed: em, title: title || t('trailer'), from: 'trailer'})).catch(() => trailerFrame(key, title)); return; } catch (e) { /* the frame below */ } }
-    trailerFrame(key, title);
-  });
+  provider('player').then((P) => P.open({embed: {kind: 'youtube', id: String(key || '')}, title: title || t('trailer'), from: 'trailer'})).catch(() => toast(N('core_live_fail')));
 }
-function trailerFrame(key, title) {
-  modal(`<div class="player"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(t('trailer'))}"></iframe></div>` +
-        `<div class="detail one"><div><h3 dir="auto">${esc(title || t('trailer'))}</h3><div class="meta">${esc(t('trailer'))} · YouTube</div></div></div>`);
-}
+// V12 (owner: one player for every link): the item's own film / sound file, in the built-in player (sources.js iaFile picks it)
 function openArchive(d) {
-  const title = d.title || d.identifier;
+  const title = d.title || d.identifier, id = d.identifier, key = 'ia:' + id;
   stopRadio();
-  modal(`<div class="player"><iframe src="https://archive.org/embed/${encodeURIComponent(d.identifier)}" allow="autoplay; fullscreen" allowfullscreen title="${esc(title)}"></iframe></div>
-    <div class="detail one"><div><h3 dir="auto">${esc(title)}</h3><div class="meta">${bdis([d.year, 'Internet Archive'])}</div>
-    <div class="actions" id="acts"></div></div></div>`);
-  // 6.7.5: everything plays inside the app; the page on archive.org is offered as an address to copy, not as a way out
-  $('#acts').append(favButton({kind: 'web_ia', id: d.identifier, label: title, extra: '', img: iaImg(d.identifier)}),
-    button('btn ghost', N('core_copy_link'), () => copyText('https://archive.org/details/' + encodeURIComponent(d.identifier))));
-  noteHistory({key: 'ia:' + d.identifier, label: title, thumb: iaImg(d.identifier)});
+  provider('player').then((P) => P.open({title, sub: [d.year, 'Internet Archive'].filter(Boolean).join(' · '), resumeKey: key, from: 'archive',
+    history: {key, label: title, thumb: iaImg(id)}, fav: {kind: 'web_ia', id, label: title, extra: '', img: iaImg(id)},
+    wait: async () => { const S = await provider('sources'), f = await S.iaFile(id); return f || {stop: true, text: N('core_ia_none')}; }}));
 }
 // something only the Kodi build can play (an Idan+ channel, a PVR favourite, a file found through an add-on)
 function kodiOnly(title, text, fav) {
@@ -1610,277 +1596,30 @@ function kodiOnly(title, text, fav) {
     <p dir="auto">${esc(text)}</p><div class="actions" id="acts"><a class="btn" href="#/bn" data-autofocus>${esc(N('m_bn'))}</a></div></div></div>`, {size: 'm'});
   if (fav) $('#acts').append(favButton(fav));
 }
-// ---- V7.0 (addendum T): AI subtitles on live TV, shared by openChannel (here) and iptv.js open().
-// PUBLIC API (exported as TN.liveAi):
-//   liveAi({video, hls: () => hlsInstance|null, acts: Element, name, titleId}) -> handle
-//     handle.reset()      channel/source changed: engine stopped at once (no leftover cues), started again on the next
-//                         'loadedmetadata' of the video
-//     handle.stop()       sheet closed / channel changed: engine stopped, timers cleared, button removed
-//     handle.toLive()     "Back to live": drop the delay (subtitles then lag)
-//     handle.delayS()     the current time-shift target in seconds (0 when at the live edge / AI off)
-//   Only one handle lives at a time: a new liveAi() stops the previous one (channel change).
-//   liveAiCfg() -> extra hls.js config (liveSyncDuration) for a new live hls instance when AI is on.
-// CONSUMES (feature-checked, all optional): window.TNSubEngine.start(ctx)/stop()/state()/on(evt, fn)/enabled?(),
-//   evt 'progress' payload {targetLeadMs?, leadMs?, latencyMs?}; window.TNAiUi.button?({engine, ctx, compact}) -> Element.
-//   ctx = {video, hls, src, kind: 'live', lang: {src: 'auto', dst}, titleId, hold: {maxMs: 0}, track?, tier: 'fast'}
-const LIVE_AI_TX = {
-  he: {ai_live_back: 'חזרה לשידור החי', ai_live_delay: 'השהיה לכתוביות', ai_live_short: 'AI', ai_live_on: 'תרגום AI בשידור חי', ai_live_off: 'תרגום AI כבוי'},
-  en: {ai_live_back: 'Back to live', ai_live_delay: 'Delay for subtitles', ai_live_short: 'AI', ai_live_on: 'AI translation on live', ai_live_off: 'AI translation off'},
-  ru: {ai_live_back: 'Вернуться в прямой эфир', ai_live_delay: 'Задержка для субтитров', ai_live_short: 'ИИ', ai_live_on: 'Перевод ИИ в прямом эфире', ai_live_off: 'Перевод ИИ выключен'},
-};
-I18N.add(LIVE_AI_TX);
-const LIVE_LEAD_MIN = 6, LIVE_LEAD_MAX = 20, LIVE_LEAD_DEF = 10;
-let liveAiNow = null;
-function liveEngine() { const E = window.TNSubEngine; return E && typeof E.start === 'function' ? E : null; }
+function aiEngine() { const E = window.TNSubEngine; return E && typeof E.start === 'function' ? E : null; }
 // V7.0 integration: the AI engine and what it uses are loaded on demand, in order (keys, cache, library, sound reader,
 // engine). One shared promise; resolves to TNSubEngine or null (never rejects). aikeys.js is in index.html already.
 let aiLoading = null;
 function loadAi() {
-  if (liveEngine()) return Promise.resolve(liveEngine());
+  if (aiEngine()) return Promise.resolve(aiEngine());
   if (!aiLoading) {
     // 11.6.0: tmem.js (the translation memory) before the engine
     const need = [['TNAiKeys', 'aikeys.js'], ['TNAiCache', 'aicache.js'], ['TNLib', 'tmlib.js'], ['TNTMem', 'tmem.js'], ['TNAudioFetch', 'audiofetch.js'], ['TNSubEngine', 'subengine.js']];
     aiLoading = need.reduce((p, x) => p.then(() => (window[x[0]] ? null : loadAny(x[1]).catch(() => null))), Promise.resolve())
-      .then(() => { const E = liveEngine(); if (!E) aiLoading = null; return E; });
+      .then(() => { const E = aiEngine(); if (!E) aiLoading = null; return E; });
   }
   return aiLoading;
 }
-// AI wanted on live at all: not switched off, and a key of some provider exists
-function liveAiWanted() {
-  try {
-    if (String(cfg.ai_mode || 'auto') === 'off') return false;
-    const A = window.TNAI;
-    return !!(A && typeof A.keys === 'function' && A.keys().any);
-  } catch (e) { return false; }
-}
-function liveAiOn() {
-  const E = liveEngine();
-  if (!E) return false;
-  try { return typeof E.enabled === 'function' ? !!E.enabled() : true; } catch (e) { return false; }
-}
-function liveAiCfg() { return liveAiOn() ? {liveSyncDuration: LIVE_LEAD_DEF, liveMaxLatencyDuration: LIVE_LEAD_MAX + 15} : {}; }
-// the target lead from what the engine reports (ms) -> seconds, clamped
-function liveLeadS(p) {
-  if (!p) return 0;
-  let ms = Number(p.targetLeadMs) || 0;
-  if (!ms && Number(p.latencyMs)) ms = Number(p.latencyMs) * 1.3 + 2000;
-  if (!ms) return 0;
-  return Math.max(LIVE_LEAD_MIN, Math.min(LIVE_LEAD_MAX, Math.round(ms / 1000)));
-}
-// the channel's own subtitle track (hls.js first, then the video's text tracks): translated from instead of the sound
-function liveOwnTrack(v, h, dst) {
-  try {
-    const tr = h && h.subtitleTracks;
-    if (tr && tr.length) {
-      let i = tr.findIndex((x) => x && x.lang && String(x.lang).slice(0, 2) !== dst);
-      if (i < 0) i = 0;
-      try { h.subtitleTrack = i; h.subtitleDisplay = false; } catch (e) { /* read-only on old builds */ }
-      return {kind: 'hls', index: i, lang: tr[i].lang || ''};
-    }
-    const tt = v && v.textTracks;
-    for (let i = 0; tt && i < tt.length; i++) {
-      const x = tt[i];
-      if (x && (x.kind === 'subtitles' || x.kind === 'captions') && String(x.label || '').indexOf('AI') < 0) {
-        try { if (x.mode === 'disabled') x.mode = 'hidden'; } catch (e) { /* engine reads it */ }
-        return {kind: 'native', index: i, lang: x.language || ''};
-      }
-    }
-  } catch (e) { /* no track: the sound is used */ }
-  return null;
-}
-function liveAi(o) {
-  if (liveAiNow) { try { liveAiNow.stop(); } catch (e) { /* old handle */ } }
-  const v = o.video, getHls = typeof o.hls === 'function' ? o.hls : () => null;
-  let alive = true, running = false, atLive = false, delay = 0, timer = null, offs = [], btnAi = null, btnLive = null;
-  let E = liveEngine();
-  const dst = cfg.lang || 'he';
-  const hd = {reset, stop, toLive, delayS: () => (running && !atLive ? delay : 0), running: () => running};
-  liveAiNow = hd;
-  function edge() {
-    const h = getHls();
-    if (h && Number(h.liveSyncPosition) > 0 && h.latency != null) { try { return v.currentTime + Number(h.latency || 0); } catch (e) { /* below */ } }
-    try { const s = v.seekable; if (s && s.length) return s.end(s.length - 1); } catch (e) { /* none */ }
-    return 0;
-  }
-  // keep the picture `delay` seconds behind the live edge (only ever moves back; no pause)
-  function shift() {
-    if (!alive || !running || atLive || !delay || !v) return;
-    const h = getHls();
-    if (h && h.config) { try { h.config.liveSyncDuration = delay; h.config.liveMaxLatencyDuration = delay + 15; } catch (e) { /* frozen config */ } }
-    const end = edge();
-    if (!end) return;
-    const behind = end - v.currentTime;
-    if (behind < delay - 1.5) { try { v.currentTime = Math.max(0, end - delay); } catch (e) { /* not seekable yet */ } }
-    if (btnLive) btnLive.hidden = false;
-  }
-  function begin() {
-    if (!alive || !E || running || !v) return;
-    const h = getHls();
-    const ctx = {video: v, hls: h, src: o.src || '', kind: 'live', lang: {src: 'auto', dst}, titleId: o.titleId || '', hold: {maxMs: 0}, tier: 'fast'};
-    const track = liveOwnTrack(v, h, dst);
-    if (track) ctx.track = track;
-    try { E.start(ctx); running = true; } catch (e) { running = false; return; }
-    delay = LIVE_LEAD_DEF;
-    if (typeof E.on === 'function') {
-      try {
-        const off = E.on('progress', (p) => { const s = liveLeadS(p); if (s && running) { delay = s; shift(); } });
-        if (typeof off === 'function') offs.push(off);
-        // the real engine reports the measured lead as state.liveLead (seconds)
-        const off2 = E.on('state', (st) => { const s = st && Number(st.liveLead) ? liveLeadS({targetLeadMs: Number(st.liveLead) * 1000}) : 0; if (s && running && !atLive) { delay = s; shift(); } });
-        if (typeof off2 === 'function') offs.push(off2);
-      } catch (e) { /* events optional */ }
-    }
-    clearInterval(timer);
-    timer = setInterval(shift, 3000);
-    shift();
-    paint();
-  }
-  function halt() {
-    clearInterval(timer); timer = null;
-    offs.forEach((f) => { try { f(); } catch (e) { /* gone */ } }); offs = [];
-    if (running && E && typeof E.stop === 'function') { try { E.stop(); } catch (e) { /* stopped */ } }
-    running = false;
-    if (btnLive) btnLive.hidden = true;
-    paint();
-  }
-  function reset() { halt(); atLive = false; if (alive && liveAiOn() && v && v.readyState >= 1) begin(); }
-  function stop() { alive = false; halt(); if (v) v.removeEventListener('loadedmetadata', onMeta); [btnAi, btnLive].forEach((b) => { if (b) b.remove(); }); if (liveAiNow === hd) liveAiNow = null; }
-  function toLive() {
-    atLive = true;
-    const end = edge();
-    if (end && v) { try { v.currentTime = Math.max(0, end - 1); } catch (e) { /* stays */ } }
-    const h = getHls();
-    if (h && h.config) { try { h.config.liveSyncDuration = 3; } catch (e) { /* frozen */ } }
-    if (E && typeof E.backToLive === 'function') { try { E.backToLive(); } catch (e) { /* engine gone */ } }
-    paint();
-  }
-  function paint() {
-    if (btnLive) { btnLive.hidden = !running; btnLive.textContent = N(atLive ? 'ai_live_delay' : 'ai_live_back'); }
-    if (btnAi && !btnAi.tnExternal) { btnAi.setAttribute('aria-pressed', String(running)); btnAi.title = N(running ? 'ai_live_on' : 'ai_live_off'); btnAi.classList.toggle('on', running); }
-  }
-  function onMeta() { if (alive && !running && liveAiOn()) begin(); }
-  if (!E) {                                         // not loaded yet: load it when AI is wanted, then set up
-    if (liveAiWanted()) loadAi().then((x) => { if (x && alive && liveAiNow === hd) { E = x; setup(); } });
-    return hd;
-  }
-  setup();
-  return hd;
-  function setup() {
-  if (v) v.addEventListener('loadedmetadata', onMeta);
-  if (o.acts) {
-    const UI = window.TNAiUi;
-    if (UI && typeof UI.button === 'function') {
-      try { btnAi = UI.button({engine: E, compact: true, ctx: {video: v, kind: 'live', titleId: o.titleId || ''}, onStart: () => { if (!running) begin(); }, onStop: halt}); } catch (e) { btnAi = null; }
-      if (btnAi) btnAi.tnExternal = true;
-    }
-    if (!btnAi) {
-      btnAi = button('btn ghost ai-live', N('ai_live_short'), () => { if (running) halt(); else { atLive = false; begin(); } });
-    }
-    btnLive = button('btn ghost ai-live-back', N('ai_live_back'), () => { if (atLive) { atLive = false; shift(); paint(); } else toLive(); });
-    btnLive.hidden = true;
-    o.acts.append(btnAi, btnLive);
-  }
-  if (v && v.readyState >= 1) onMeta();
-  }
-}
-// A live channel in the sheet. hls.js when the browser can run it (also on Chrome for Android, which only says
-// "maybe" for native HLS), the browser's own HLS otherwise (Safari, iOS). The build's table may name several streams
-// of a channel: the next one is tried when one fails; when all failed the viewer gets a message with "try again" and
-// "copy the address" (for VLC / Kodi) instead of a black box.
+// V12 (owner: one player for every link): a live channel opens in the built-in player; web/iptv.js names its sources (the
+// build's table may list several), in the order they are tried, with the engines for MPEG-TS / DASH / http
 function openChannel(c) {
-  // IPTV shapes hls.js cannot read (raw MPEG-TS, DASH, an Xtream address, http): the Live TV player has their engines
-  if (!c.key && !c.kodi_only && (/^http:/i.test(c.url || '') || /\.(ts|mpd)([?#]|$)|\/[^/?]+\/[^/?]+\/\d+$/i.test(c.url || ''))) {
-    provider('iptv').then((I) => { if (I && I.openUrl) I.openUrl(c.name, c.url, c.logo); });
-    return undefined;
-  }
   const name = chName(c), favId = c.key ? 'il:' + c.key : c.url;
-  const fav = {kind: 'web_channel', id: favId, label: name, extra: httpsOnly(c.logo), img: c.logo || ''};
-  if (c.kodi_only || !httpsOnly(c.url)) return kodiOnly(name, X(c.why === 'youtube' ? 'kodi_yt' : 'kodi_idan'), store.isFav('web_channel', favId) ? fav : null);
-  stopRadio();
-  modal(`<div class="player" id="chp"><video id="vid" controls autoplay playsinline x-webkit-airplay="allow"></video><span class="spinner pwait" id="chw"></span></div>
-    <div class="detail one"><div><h3 dir="auto">${esc(name)}</h3><div class="meta">${bdis([c.group, 'LIVE'])}</div>
-    <div class="actions" id="acts"></div></div></div>`);
-  $('#acts').append(favButton(fav));
-  noteHistory({key: 'ch:' + favId, label: name, play: c.url, thumb: httpsOnly(c.logo)});
-  const urls = c.urls && c.urls.length ? c.urls : [c.url], v = $('#vid'), wait = $('#chw'), box = $('#chp');
-  let at = 0;
-  const mine = () => $('#vid') === v;
-  // V7.0: AI subtitles on live (liveAi above); a new channel stops the previous one, closing the sheet stops this one
-  const ai = liveAi({video: v, hls: () => (mine() ? hls : null), acts: $('#acts'), name, titleId: 'live:' + favId, src: urls[0]});
-  if (typeof MutationObserver === 'function') {
-    const mo2 = new MutationObserver(() => { if (!mine()) { ai.stop(); mo2.disconnect(); } });
-    try { mo2.observe($('#sheet') || document.body, {childList: true, subtree: true}); } catch (e) { /* stopped with the next channel */ }
+  if (c.kodi_only || !/^https?:/i.test(c.url || '')) {
+    const fav = {kind: 'web_channel', id: favId, label: name, extra: httpsOnly(c.logo), img: c.logo || ''};
+    return kodiOnly(name, X(c.why === 'youtube' ? 'kodi_yt' : 'kodi_idan'), store.isFav('web_channel', favId) ? fav : null);
   }
-  // 6.7.5: start timing (perf.js). Every stage of a live start is marked; the record ends at the picture, at the
-  // "could not play" card, or when the sheet is closed before either.
-  const PF = self.TNPerf || null;
-  let perfId = PF ? PF.begin('live', {title: name, host: urls[0], from: 'channel'}) : '', perfOpen = !!perfId;
-  const pmark = (stage, x) => { if (PF && perfOpen) PF.mark(stage, x == null ? {id: perfId} : {id: perfId, x}); };
-  const pend = (how) => { if (PF && perfOpen) { perfOpen = false; const cur = PF.current(); if (cur && cur.id === perfId) PF.end(how); } };
-  pmark('open');
-  if (PF && typeof MutationObserver === 'function') {                // the sheet was closed (it is emptied) before the picture came
-    const mo = new MutationObserver(() => { if (!perfOpen) return mo.disconnect(); if (!mine()) { pend('closed'); mo.disconnect(); } });
-    try { mo.observe($('#sheet') || document.body, {childList: true, subtree: true}); } catch (e) { /* timing only */ }
-  }
-  const over = (html) => { const old = box.querySelector('.perr'); if (old) old.remove(); if (html == null) return null; const d = document.createElement('div'); d.className = 'perr'; d.setAttribute('role', 'alert'); d.innerHTML = html; box.append(d); return d; };
-  const failed = () => {
-    if (!mine()) return;
-    pmark('error', 'all_failed'); pend('error');
-    wait.hidden = true;
-    const d = over(`<b dir="auto">${esc(N('core_live_fail'))}</b>`);
-    const acts = document.createElement('div');
-    acts.className = 'actions';
-    const again = button('btn', N('core_retry'), () => {
-      at = 0; over(null);
-      if (PF) { perfId = PF.begin('live', {title: name, host: urls[0], from: 'retry'}); perfOpen = !!perfId; pmark('open'); }
-      start();
-    });
-    again.setAttribute('data-autofocus', '');
-    acts.append(again, button('btn ghost', N('core_copy_link'), () => copyText(urls[0])));
-    d.append(acts);
-    if (inputMode === 'key' || isTvShell()) focusEl(again, true);
-  };
-  const next = () => { if (!mine()) return; if (at + 1 < urls.length) { at++; pmark('switch', at); start(); } else failed(); };
-  // 6.5.1: hls.js is no longer loaded with the page (index.html): it is fetched when something plays. With the library
-  // there, or on a browser that plays HLS itself (iPhone), the start stays synchronous, so the press still reaches play().
-  function start() {
-    wait.hidden = false;
-    ai.reset();                                   // another stream of the channel: no leftover cues
-    if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
-    const nativeHls = !!v.canPlayType('application/vnd.apple.mpegurl') && !window.MediaSource && !window.ManagedMediaSource;
-    if (window.Hls || nativeHls) { pmark('module', 'ready'); return begin(); }
-    const my = at;
-    ensureHls().then(() => { pmark('module', 'loaded'); if (mine() && at === my && !hls) begin(); });
-  }
-  function begin() {
-    if (window.Hls && window.Hls.isSupported()) {
-      pmark('engine_pick', 'hls');
-      hls = new window.Hls(hlsCfg(liveAiCfg()));
-      hlsWatch(hls);
-      hls.on(window.Hls.Events.ERROR, (ev, data) => { if (data && data.fatal) next(); });
-      if (window.Hls.Events.MANIFEST_PARSED) hls.on(window.Hls.Events.MANIFEST_PARSED, () => pmark('manifest'));
-      hls.loadSource(urls[at]);
-      hls.attachMedia(v);
-    } else { pmark('engine_pick', 'video'); v.src = urls[at]; }
-    pmark('src_set');
-    const p = v.play();
-    if (p && p.catch) p.catch((e) => {          // the browser refused to start with sound: one clear button
-      if (!mine() || !e || e.name !== 'NotAllowedError') return;
-      wait.hidden = true;
-      const d = over('');
-      const b = labelButton('btn', 'play', N('core_press_play'), () => { over(null); v.play().catch(() => {}); });
-      d.append(b);
-    });
-  }
-  v.addEventListener('error', () => { if (!hls) next(); });
-  v.addEventListener('waiting', () => { wait.hidden = false; });
-  v.addEventListener('playing', () => { wait.hidden = true; over(null); pmark('playing'); if (!v.requestVideoFrameCallback) { pmark('first_frame'); pend('playing'); } });
-  v.addEventListener('canplay', () => { wait.hidden = true; });
-  v.addEventListener('loadedmetadata', () => pmark('metadata'));
-  // the first picture: the frame callback where the browser has one, else the first moment the clock moved
-  if (v.requestVideoFrameCallback) { try { v.requestVideoFrameCallback(() => { pmark('first_frame'); pmark('playing'); pend('playing'); }); } catch (e) { /* timing only */ } }
-  else v.addEventListener('timeupdate', () => { if (v.currentTime > 0) { pmark('first_frame'); pend('playing'); } });
-  start();
+  provider('iptv').then((I) => { if (!I) return; if (c.key) I.openKey(c.key).then((ok) => { if (!ok) I.open(c); }, () => I.open(c)); else I.openUrl(name, c.url, c.logo); });
+  return undefined;
 }
 // radio plays in the mini player above the tab bar / at the bottom of the content, so the viewer can keep browsing
 const audio = new Audio();
@@ -2819,6 +2558,7 @@ async function pageTitle(arg, ctx) {
   const enPlot = !d.overview && tmdbLang() !== 'en-US' ? tmdb(`/${type}/${id}`, {language: 'en-US'}).then((x) => (x && x.overview) || '', () => '') : null;
   await loadModule('sources').catch(() => {});
   await loadModule('watch').catch(() => {});        // 6.7.0: watchlist + where to watch (its title action)
+  await loadModule('appkit').catch(() => {});       // 12.0: share
   if (enPlot) d.overview = await Promise.race([enPlot, new Promise((ok) => setTimeout(() => ok(''), 4000))]);     // (a slow line: no plot, not a held page)
   if (!ctx.current()) return;
   loadModule('player').catch(() => {});          // (not awaited: the viewer is one press from playing)
@@ -3579,7 +3319,8 @@ function pageSettings(arg) {
   } else {
     const l = list(N('set_app'));
     const isIn = standalone();
-    l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
+    // (12.0: not inside the Android / iPhone app: it is the installed app, and has no browser menu to point at)
+    if (!window.TeleNovaNative) l.append(setRow(X('install'), isIn ? N('pwa_installed') : installEvt ? N('pwa_txt') : IOS ? N('pwa_ios') : N('pwa_manual'),
       installEvt && !isIn ? labelButton('btn', 'install', X('install'), () => { installNow(); route(true); }) : null, true));
     l.append(setRow(N('core_version', SC.verLabel(WEB_VERSION) + ' (' + WEB_VERSION + ')'), N('core_sw', N(navigator.serviceWorker && navigator.serviceWorker.controller ? 'core_sw_on' : 'core_sw_off')), null, true));
     // V10 U2: the new interface, on by default (M+R; 'off' = the old interface, stored as 0). Kept in this browser only (bn_ui_v10; theme.js reads it at the start,
@@ -3592,6 +3333,8 @@ function pageSettings(arg) {
       }, vt.set_ui);
       l.append(setRow(vt.set_ui, vt.set_ui_txt, sw));
     }
+    // 12.0: the app's own menu, reminders, Continue watching outside the app - first in the list, where the app has them
+    if (!SAFE) loadModule('appkit').then(() => { const K = self.TNAppKit; if (K && l.isConnected) l.prepend(...K.settingsRows()); }).catch(() => {});
     // 9.4.9: Device check (devcheck.js) and the local fault log (faultlog.js) - both load only when opened
     {
       const dcT = ({he: ['בדיקת מכשיר', 'בדיקה עצמית מהירה של המכשיר והדפדפן. שום דבר לא נשלח.', 'יומן תקלות', 'יומן שלט'], en: ['Device check', 'A quick self-test of this device and browser. Nothing is sent.', 'Fault log', 'Remote log'],
@@ -3805,6 +3548,7 @@ const MODULES = {
   p2p: {pages: [], kinds: []},                                                  // 7.2 (4יב): torrent rows on this device's engine (window.TNP2P)                                                  // 7.0.2: Real-Debrid link verdicts (window.TNRdv)
   aisearch: {pages: ['find'], kinds: ['service']},                              // 7.0.3 A: AI search (#/find, the type picker)
   mysources: {pages: ['mysources'], kinds: ['search', 'service', 'source']},             // 7.0.3 M: My sources (providers mysrc + mysources)
+  addons: {pages: ['addons'], kinds: ['service']}, nuvio: {pages: [], kinds: ['source', 'service']},      // 31/12: Stremio add-ons + Nuvio plugins (#/addons)
   srccheck: {pages: ['srccheck'], kinds: []},                                  // V10: source checker (#/srccheck)
   sleep: {pages: ['sleep'], kinds: []},                                         // V9.0 (4יד): sleep watch (#/sleep, window.TNSleep)
   metaindex: {pages: ['browse'], kinds: ['search']},                            // V9.4: open metadata index (#/browse, TeleNova/catalog/v1)
@@ -3812,10 +3556,12 @@ const MODULES = {
   archscan: {pages: ['archscan'], kinds: []},                                   // 9.5.1: forms of links in the Telegram archive (#/archscan)
   devcheck: {pages: ['devcheck'], kinds: []}, faultlog: {pages: ['faults'], kinds: []},   // 9.4.9: Device check (#/devcheck), local fault log (#/faults, window.TNFaults)
   torlist: {pages: [], kinds: ['search']},                                      // 11.16.0: torrents of the typed title from the viewer's add-ons, TorBox and Real-Debrid
+  telemedia: {pages: ['telemedia'], kinds: ['search']},                         // Telemedia's channels through the app's own Telegram (#/telemedia)
   mylib: {pages: [], kinds: ['search']},                                        // 11.15.4: TorBox library, Google Drive files, the Telegram shelf in the general search
   freevid: {pages: [], kinds: ['source', 'search']},                            // 11.5.0: PeerTube + Wikimedia Commons (free, no key)
   remotelog: {pages: ['remotelog'], kinds: []},                                // 11.4.4: remote log (#/remotelog, window.TNRemoteLog; loaded 1.2 s after start)
   logsync: {pages: [], kinds: []},                                             // 23/12: the two logs saved as a file / copied to Drive and Telegram (window.TNLogSync; 12 s after start)
+  appkit: {pages: ['upcoming'], kinds: []},                                    // 12.0: share, upcoming episodes and reminders, the app's menu row (window.TNAppKit)
   marks: {pages: ['continue'], kinds: []},
   fitcal: {pages: ['fit'], kinds: []},                                         // 11.15: Fit to screen (#/fit, the manual calibration; web/fitcal.js)                                     // 11.6.0: Continue watching (#/continue, window.TNMarks; loaded 1.5 s after start)
 };
@@ -3844,12 +3590,12 @@ function registerProvider(name, impl) {
   PROVIDERS.set(name, impl);
   emit('provider', impl);
 }
-const NEEDS = {iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
+const NEEDS = {nuvio: 'addons', iptv: 'm3ulib', epg: 'm3ulib', mysources: 'm3ulib'};
 function loadModule(name) {
   if (!MODULES[name]) return Promise.reject(new Error('unknown module ' + name));
   if (!modState[name]) {
     // V10 LINKS: how the link list looks comes with sources.js (beside it; without it the old rows are drawn)
-    const p = name === 'sources' ? Promise.all([loadScript('sources.js'), loadModule('linklist').catch(() => {}), loadModule('linkai').catch(() => {})]).then((a) => a[0]) : NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
+    const p = name === 'sources' ? Promise.all([loadScript('sources.js'), loadModule('linklist').catch(() => {}), loadModule('addons').catch(() => {}), loadModule('linkai').catch(() => {})]).then((a) => a[0]) : NEEDS[name] ? loadModule(NEEDS[name]).then(() => loadScript(name + '.js')) : loadScript(name + '.js');
     modState[name] = p;
     p.catch(() => { if (modState[name] === p) delete modState[name]; });
   }
@@ -4161,7 +3907,7 @@ function importAll(obj, mode) {
   return changed;
 }
 const TN = Object.freeze({
-  hlsCfg, hlsWatch, ensureHls, liveAi, liveAiCfg,
+  hlsCfg, hlsWatch, ensureHls,
   progress: window.TNProgress || null,         // 6.6: the shared progress display (progress.js)
   version: WEB_VERSION,
   // registry
@@ -5149,6 +4895,8 @@ if (!SAFE) setTimeout(() => { loadModule('logsync').catch(() => {}); }, 12000);
 setTimeout(() => { loadModule('remotelog').catch(() => {}); }, 1200);
 // 11.6.0: the marks (Continue watching) answer the player at its start (the place to start at): loaded early, not on the first visit of #/continue
 setTimeout(() => { loadModule('marks').catch(() => {}); }, 1500);
+// 12.0: the app's menu row, reminders and the running titles outside the app (appkit.js)
+setTimeout(() => { loadModule('appkit').catch(() => {}); }, 3000);
 if (!SAFE && self.TNSafe && TNSafe.repairStorage) (window.requestIdleCallback || ((f) => setTimeout(f, 4000)))(() => { try { TNSafe.repairStorage(); } catch (e) { /* best effort */ } });
 if (!SAFE) {   // 7.0.3 R: background preloads skipped in safe mode
 // the module that adds Play to a title and resumes history rows is fetched in the background, so both are there
