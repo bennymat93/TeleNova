@@ -1950,7 +1950,7 @@
     const pick = (season, episode) => {
       const fit = got.filter((cd) => E.matches([season, episode], cd.file, cd.caption) && E.mentions(d.title, cd.file, cd.caption) &&
         cd.parsed.episode !== null && cd.parsed.episode !== undefined);
-      // the same release family first: Hebrew subtitles inside like the one that played (11.18.2), same quality, then the nearest size
+      // the same release family first: Hebrew subtitles inside like the one that played (11.19.0), same quality, then the nearest size
       const heb = (x) => { const s = (x.file || '') + '\n' + (x.caption || ''); return !/(?:ללא|בלי) (?:תרגום|כתוביות)|לא מתורגם/.test(s) && /תרגום|מתורגם|כתוביות|heb[ ._-]?subs?(?![a-z])/i.test(s); }, mine = heb(r);
       fit.sort((a, b) => (Number(heb(b) === mine) - Number(heb(a) === mine)) || (Number(b.parsed.quality === r.quality) - Number(a.parsed.quality === r.quality)) || Math.abs((a.size || 0) - (r.size || 0)) - Math.abs((b.size || 0) - (r.size || 0)));
       return fit[0] || null;

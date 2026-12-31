@@ -106,7 +106,7 @@ const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css'
         await p.waitForFunction(() => document.querySelector('.pl-root video').ended, null, {timeout: 20000}).catch(() => {}); await p.waitForTimeout(1500);
         ok((await p.evaluate(() => window.__next.length)) === 0, at + 'and the next one is not opened by itself');
       } else {
-        // 11.18.2: on a TV the remote's OK presses it, also when the focus is on the picture and not on the button
+        // 11.19.0: on a TV the remote's OK presses it, also when the focus is on the picture and not on the button
         if (name === 'tv') { await p.evaluate(() => document.querySelector('.pl-root').focus()); await p.waitForTimeout(200); ok(!(await popup()).foc, at + 'the focus is on the picture'); await p.keyboard.press('Enter'); }
         else await p.click('.pl-nextup .pl-pri');
         await p.waitForTimeout(1200);

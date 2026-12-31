@@ -503,7 +503,7 @@
     return {st: '', langs: [], multi: false};
   }
   const heEmbedded = (r) => { const x = embSubs(r); return x.st === 'yes' && x.langs.indexOf('he') >= 0; };
-  // 11.18.2 (owner, 31/12): "next episode" plays the link that is the same as the one that just played: the same source and
+  // 11.19.0 (owner, 31/12): "next episode" plays the link that is the same as the one that just played: the same source and
   // the same make-up (Hebrew subtitles inside, sound, picture, release). likeFacts = what is compared; likeScore(row, facts
   // of the played one) -> {ok: true | false | null (its subtitles / sound are not known), exact, same, score}; likePick ->
   // {go: the row to play, wait: [rows to test first], order: the most alike first}. o = {done: the search and the tests
@@ -2139,7 +2139,7 @@
     return () => setTimeout(() => { if (!(run && run.joined)) ctl.abort(); }, 1500);
   }
   // the "next episode" press: the prepared link plays at once, else the list opens as before
-  // like (11.18.2) = the row that just played (its facts): the list opens and plays the link most like it by itself
+  // like (11.19.0) = the row that just played (its facts): the list opens and plays the link most like it by itself
   let nextLike = null;                             // {key: likeKey(next request), row(): the link that plays}
   const likeKey = (n) => [keyOf(n), n && n.title, n && n.season, n && n.episode].join('|');
   function nextFor(q, row) {
@@ -2147,7 +2147,7 @@
   }
   function openNext(n, seen) {
     if (n && typeof n.drvOpen === 'function') return n.drvOpen();      // V10 DRIVES: the next file of an open drive folder
-    // 11.18.2: an episode opened from a Telegram channel: its next file there (tgsearch.js chose the most alike) plays at once
+    // 11.19.0: an episode opened from a Telegram channel: its next file there (tgsearch.js chose the most alike) plays at once
     if (n && n.tgRow && typeof n.open === 'function') return n.open();
     const k = keyOf(n), x = nextRows.get(k);
     nextRows.delete(k);
@@ -3623,7 +3623,7 @@
     // V10 P9: the link core (its flags) is loaded with the first list, also without a Real-Debrid account
     if (!G.TNLink && TN.loadScript) Promise.resolve().then(() => TN.loadScript('linkspec.js')).then(() => TN.loadScript('linkcore.js')).catch(() => null);
     let q = req, last = null, showAll = false, shown = [], autoDone = !!(opts && opts.noAuto), net = 0;
-    let like = (opts && opts.like) || null, likeT = 0, searched = false;      // 11.18.2: the next episode: the link most like the one that played starts by itself
+    let like = (opts && opts.like) || null, likeT = 0, searched = false;      // 11.19.0: the next episode: the link most like the one that played starts by itself
     const ctx = {rows: shown, onPlay: () => quiet()};           // one object: the rows' click handlers see the newest list
     $('src_set').onclick = () => { const b = $('src_setbox'); if (b.firstChild) b.innerHTML = ''; else settingsPanel(b, () => last && draw(last)); };
     // 6.7.3: every change of the list (rows arriving, a test result, "show hidden") goes through view(): the row the

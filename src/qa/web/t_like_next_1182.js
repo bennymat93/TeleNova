@@ -1,5 +1,5 @@
 'use strict';
-// node src/qa/web/t_like_next_1182.js - 11.18.2 (owner, 31/12): "next episode" looks for the link that is the same as the one
+// node src/qa/web/t_like_next_1182.js - 11.19.0 (owner, 31/12): "next episode" looks for the link that is the same as the one
 // that just played (source, Hebrew subtitles inside, sound, picture, release) and plays it by itself; OK on the remote presses
 // the "next episode" popup without moving to it. Part 1 the rules (Node), part 2 the app in a browser (SKIPPED without one).
 const assert = require('assert'), fs = require('fs'), path = require('path'), http = require('http');
