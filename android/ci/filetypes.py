@@ -98,10 +98,6 @@ def run(page, adb, folder, check, pkg):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler(folder))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     out, end, late = [], time.time() + LIMIT, []
-    # 12.0.0: libVLC opens the kinds nothing else here can; a 32-bit x86 install has none (app/build.gradle), and must
-    # say so on the page and stay open
-    vlc = adb("shell", "getprop", "ro.product.cpu.abi", check=False).strip() != "x86"
-    must = [n for n in MUST if vlc or not n.startswith("wmv_")]
     pid = lambda: adb("shell", "pidof", pkg, check=False).strip()
     first = pid()
     try:
@@ -124,6 +120,6 @@ def run(page, adb, folder, check, pkg):
         check("file types: every file had its turn", False, {"not tried": late})
     bad = [r for r in out if not r.get("plays")]
     check("file types: all the common kinds play (%d of %d kinds)" % (len(out) - len(bad), len(out)),
-          not [r for r in bad if r["file"] in must], {"no": [[r["file"], r.get("text") or r.get("__err") or r.get("t")] for r in bad]})
+          not [r for r in bad if r["file"] in MUST], {"no": [[r["file"], r.get("text") or r.get("__err") or r.get("t")] for r in bad]})
     ms = sorted(r["start"] for r in out if r.get("plays") and r.get("start"))
     return {"files": out, "startMs": {"median": ms[len(ms) // 2] if ms else 0, "worst": ms[-1] if ms else 0}}

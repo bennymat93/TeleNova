@@ -59,7 +59,7 @@ a second engine inside the same picture and controls, libVLC 3.7 (`VlcEngine.jav
 etc. go straight to libVLC; a Media3 "format / codec not supported" error, or a video track no decoder can show,
 reopens the same item in libVLC at the same position (page event `engine` = `vlc`). libVLC's x86 / x86_64 libraries
 are left out of the release (12.0.0: such a device goes on in the page's built-in engine; before, libVLC's own loader closed
-the app there), and the debug APK has the x86_64 ones, so android.yml plays through libVLC on its 64-bit emulators; native libraries are stored compressed, so the universal APK is ~74 MB.
+the app there), and the debug APK has them, so android.yml plays through libVLC on every emulator, as real devices do; native libraries are stored compressed, so the universal APK is ~74 MB.
 
 It copies `web/` into the app (Gradle task `syncWeb`, see `sync_web.gradle`; `web/tests` and `*.md` are left out),
 builds the signed release and writes `apk/TeleNova.apk` (local only, not committed) + `apk/version.json`. After a web
