@@ -10,7 +10,7 @@
 //     caps() -> Promise<{v: 1, engine: 'media3' | 'vlc', containers: [...], video: [...], audio: [...], tg: bool, pip: bool}>,
 //     open({url, at, live, mime, headers, title, langs, tg: {key, size, mime, name} | null}) -> Promise<{id} | {error}>,
 //       V7.0: also paused: bool (caps v: 2 opens without playing; v: 1 bridges get a 'pause' right after the open),
-//     cmd(id, name, value) -> Promise      name: play | pause | seek | rate | volume | mute | audio | sub | close}
+//     cmd(id, name, value) -> Promise      name: play | pause | seek | rate | volume | mute | audio | sub | close | fit (12.0: 'cover' | 'contain')}
 //   window 'tn-nplayer' events, detail = {id, ev, ...}   (every time is in SECONDS)
 //     ready {dur, w, h, tracks: [{id, type: 'audio' | 'sub', lang, title, on}], pics (11.6.0: true = 'cues' carries pics),
 //            engine ('media3' | 'vlc'), plan (11.14.11: the forward buffer, 'mid 120s/113MB')}, firstframe {ms},
@@ -267,6 +267,8 @@
       cueSeen: () => (st.cueN > 0 || st.picsKnown ? st.cueN : null),
       audios: () => tracksOf('audio'),
       selectAudio: (id) => { mark1('audio', id); return cmd('audio', id); },
+      // 12.0: "fill the screen" (player.js pl-cover) for the app's picture; an older app ignores the word
+      fit: (cover) => cmd('fit', cover ? 'cover' : 'contain'),
       resumeAudio: () => null, suspended: () => false};
     try {
       let res = null;
@@ -316,6 +318,7 @@
       if (opts.paused) { st.paused = true; cmd('pause'); } else st.paused = false;
       if (st.vol !== 1) cmd('volume', st.vol);
       if (st.muted) cmd('mute', true);
+      { const h1 = host(); if (h1 && h1.classList.contains('pl-cover')) api.fit(true); }
       return api;
     } catch (e) {
       detach();

@@ -8,7 +8,7 @@ import Foundation
 //    page or the viewer chooses one (the page draws its own subtitles / the AI in the viewer's style);
 //  * the stall line of the fault log: buf (waits for data now), kbps (the stream's rate), net (the line);
 //  * a dropped connection: the same link opened again where it stopped (like the Android app's loader retries);
-//  * the page's subtitle style for the app's cue line (web/subs.js cueCss: size / colour / box, and the place).
+//  * the reading of a link in MediaProxy.swift: when a silent connection is replaced, which links it may read.
 enum PlayerPolicy {
     // ------------------------------------------------------------------ tracks
     /// a forced track carries only the lines of foreign speech: the same words as web/player.js embForced
@@ -79,14 +79,31 @@ enum PlayerPolicy {
         String((retry > 0 ? "vlc \(cacheMs)ms r\(retry)" : "vlc \(cacheMs)ms").prefix(24))
     }
 
-    /// the network cache of an open: 3 s for a quick start, 6 s once the line has dropped (fewer stalls after that)
-    static func cacheMs(retry: Int) -> Int { retry > 0 ? 6000 : 3000 }
+    /// the network cache of an open: what must be read before the picture starts. 12.0: 1.5 s (it was 3 s, half of the wait
+    /// on a phone line); libVLC raises it by itself after a stall, and 6 s once the line has dropped. What keeps the film
+    /// going is the read-ahead below, which fills while it plays and does not delay the start
+    static func cacheMs(retry: Int) -> Int { retry > 0 ? 6000 : 1500 }
+
+    /// libVLC's read-ahead of a link (its prefetch filter), KiB: 64 MB is about 25 s of a 20 Mbit/s film (its own: 16 MB)
+    static let prefetchKiB = 65536
+
+    // ------------------------------------------------------------------ the picture's place
+    /// the frame of the engine's view inside the player: the whole of it (the engine keeps the film's shape, bars around
+    /// it), or, for "fill the screen", as large as the film needs to cover it (the rest is cut)
+    static func pictureFrame(view: CGSize, picture: CGSize, cover: Bool) -> CGRect {
+        guard cover, view.width > 0, view.height > 0, picture.width > 0, picture.height > 0 else {
+            return CGRect(origin: .zero, size: view)
+        }
+        let k = max(view.width / picture.width, view.height / picture.height)
+        let w = (picture.width * k).rounded(), h = (picture.height * k).rounded()
+        return CGRect(x: ((view.width - w) / 2).rounded(), y: ((view.height - h) / 2).rounded(), width: w, height: h)
+    }
 
     // ------------------------------------------------------------------ a dropped connection
     enum Recover: Equatable { case leave, reopen(at: Double, after: Double), fail }
 
     static let maxRetries = 4
-    static let stallSeconds: TimeInterval = 30
+    static let stallSeconds: TimeInterval = 20
 
     /// what an error / an early end / a long stall of a link that played means.
     /// kind: "error" | "ended" | "stall"; played: the picture was on screen once (an error before that is the page's:
@@ -108,51 +125,40 @@ enum PlayerPolicy {
         return steps[max(0, min(3, tries))]
     }
 
-    // ------------------------------------------------------------------ the page's subtitle style (web/subs.js cueCss)
-    struct RGBA: Equatable { var r: Double; var g: Double; var b: Double; var a: Double }
+    // ------------------------------------------------------------------ 12.0: reading a link (MediaProxy.swift)
+    static let agent = "VLC/3.0.21 LibVLC/3.0.21"          // what libVLC itself says when the page gives no user agent
+    static let maxReplace = 8
 
-    /// "#fff" | "#ffeb3b" | "rgba(0,0,0,.55)" | "rgb(1,2,3)" | "transparent" -> colour; nil = not understood
-    static func color(_ text: String) -> RGBA? {
-        let s = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if s == "transparent" || s == "none" { return RGBA(r: 0, g: 0, b: 0, a: 0) }
-        if s.hasPrefix("#") {
-            let hex = String(s.dropFirst())
-            guard hex.allSatisfy({ $0.isHexDigit }) else { return nil }
-            var digits = hex
-            if hex.count == 3 || hex.count == 4 { digits = hex.map { "\($0)\($0)" }.joined() }
-            guard digits.count == 6 || digits.count == 8, let v = UInt64(digits, radix: 16) else { return nil }
-            if digits.count == 6 {
-                return RGBA(r: Double((v >> 16) & 255) / 255, g: Double((v >> 8) & 255) / 255, b: Double(v & 255) / 255, a: 1)
-            }
-            return RGBA(r: Double((v >> 24) & 255) / 255, g: Double((v >> 16) & 255) / 255, b: Double((v >> 8) & 255) / 255,
-                        a: Double(v & 255) / 255)
-        }
-        if s.hasPrefix("rgb"), let open = s.firstIndex(of: "("), let close = s.lastIndex(of: ")"), open < close {
-            let parts = s[s.index(after: open)..<close].split(whereSeparator: { $0 == "," || $0 == " " || $0 == "/" })
-                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            guard parts.count == 3 || parts.count == 4 else { return nil }
-            var n: [Double] = []
-            for (i, p) in parts.enumerated() {
-                let pct = p.hasSuffix("%")
-                guard let v = Double(pct ? String(p.dropLast()) : p) else { return nil }
-                if i < 3 { n.append(max(0, min(255, pct ? v * 2.55 : v)) / 255) } else { n.append(max(0, min(1, pct ? v / 100 : v))) }
-            }
-            return RGBA(r: n[0], g: n[1], b: n[2], a: n.count == 4 ? n[3] : 1)
-        }
-        return nil
+    /// how long a connection may stay silent while the player waits: 5 s, then 7, 10, 14 s (a slow host is not a dead one)
+    static func silence(tries: Int) -> TimeInterval {
+        let steps: [TimeInterval] = [5, 7, 10, 14]
+        return steps[max(0, min(3, tries))]
     }
 
-    /// "130%" -> 1.3 (0.5 ... 2.5); anything else 1
-    static func scale(_ text: String) -> Double {
-        let s = text.trimmingCharacters(in: .whitespaces)
-        guard s.hasSuffix("%"), let v = Double(String(s.dropLast())), v > 0 else { return 1 }
-        return max(0.5, min(2.5, v / 100))
+    static func isPlaylist(url: String, mime: String) -> Bool {
+        let m = mime.lowercased(), path = (url.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? "").lowercased()
+        return m.contains("mpegurl") || m.contains("dash+xml") || path.hasSuffix(".m3u8") || path.hasSuffix(".m3u") || path.hasSuffix(".mpd")
     }
 
-    /// the place the viewer chose (a share of the player's height from its bottom) -> points from the bottom of a view
-    /// of this height; nil = the app's own place. Never under the home indicator, never above the middle.
-    static func cueBottom(share: Double?, height: Double, minimum: Double) -> Double? {
-        guard let f = share, f.isFinite, f > 0, height > 0 else { return nil }
-        return max(minimum, min(height * 0.5, f * height))
+    /// a single file over https is read by the app (a frozen connection is replaced); live channels, playlists and plain
+    /// http stay libVLC's own unless their headers need the app
+    static func readsLink(url: String, mime: String, live: Bool, needsHeaders: Bool) -> Bool {
+        if needsHeaders { return true }
+        return !live && url.lowercased().hasPrefix("https://") && !isPlaylist(url: url, mime: mime)
+    }
+
+    /// "bytes 100-199/1000" -> (100, 1000)
+    static func contentRange(_ text: String?) -> (start: Int64, total: Int64)? {
+        guard let t = text?.trimmingCharacters(in: .whitespaces).lowercased(), t.hasPrefix("bytes ") else { return nil }
+        let parts = t.dropFirst(6).split(separator: "/")
+        guard let a = parts.first?.split(separator: "-").first, let start = Int64(a) else { return nil }
+        return (start, parts.count > 1 ? Int64(parts[1]) ?? -1 : -1)
+    }
+
+    /// a piece of a Telegram file: the first one ends with the Telegram part it starts in (512 KB: the picture starts after
+    /// one part), the others are 1 MiB
+    static func tgPieceEnd(at: Int64, first: Bool, last: Int64) -> Int64 {
+        let part: Int64 = 524_288
+        return min(last, first ? (at / part + 1) * part - 1 : at + 2 * part - 1)
     }
 }

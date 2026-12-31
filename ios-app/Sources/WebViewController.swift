@@ -171,6 +171,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let barHeight: CGFloat = pageFill ? 0 : (offlineBar.isHidden ? top : top + 34)
         let frame = CGRect(x: 0, y: barHeight, width: view.bounds.width, height: view.bounds.height - barHeight)
         if webView.frame != frame { webView.frame = frame }
+        if let p = nplayer, p.frame != frame { p.frame = frame }
         offlineBar.contentEdgeInsets = UIEdgeInsets(top: top, left: 12, bottom: 0, right: 12)
         scheduleDevice()                 // rotation, Split View / Stage Manager resize, offline bar, safe area
     }
@@ -222,8 +223,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private func updateOrientationLock() {
         var want = false
         if #available(iOS 16.0, *), let wv = webView, playing {
-            // 24/12: also the page's own full screen (pageFill) and the app's own player (a full-screen view)
-            let fs = wv.fullscreenState == .inFullscreen || wv.fullscreenState == .enteringFullscreen || pageFill || nplayer != nil
+            // 24/12: also the page's own full screen (pageFill); 12.0: the app's picture lies under the page and follows it
+            let fs = wv.fullscreenState == .inFullscreen || wv.fullscreenState == .enteringFullscreen || pageFill
             want = fs && currentProfile().fullscreenOrientation(videoW: videoW, videoH: videoH) == DeviceProfile.orientLandscape
         }
         guard want != lockLandscape else { return }
@@ -231,7 +232,6 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         setNeedsStatusBarAppearanceUpdate()
         if #available(iOS 16.0, *) {
             setNeedsUpdateOfSupportedInterfaceOrientations()
-            nplayer?.setNeedsUpdateOfSupportedInterfaceOrientations()
             if want, let scene = view.window?.windowScene {
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { _ in /* the system said no: stays */ }
             }
@@ -721,13 +721,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             let name = (body["name"] as? String) ?? ""
             if let p = nplayer, p.id == id {
                 p.command(name, body["value"])
-                if name == "close" { nplayer = nil; setPlaying(false) }
+                if name == "close" { nplayer = nil; setPlaying(false); pageUnder(false) }
             }
-            replyHandler(true, nil)
-        case "npCues": nplayer?.showCues((body["text"] as? String) ?? "", style: (body["style"] as? [String: Any]) ?? [:]); replyHandler(true, nil)
-        case "npNext":                                   // 11.17.0: the small popup of the next episode
-            nplayer?.showNext(text: (body["text"] as? String) ?? "", name: (body["name"] as? String) ?? "",
-                              play: (body["play"] as? String) ?? "", close: (body["close"] as? String) ?? "")
             replyHandler(true, nil)
         // 24/12: the page's player fills the screen (bridge.js watches .pl-root.pl-fill)
         case "fill": setPageFill((body["on"] as? Bool) ?? false); replyHandler(true, nil)
@@ -772,10 +767,27 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     // ------------------------------------------------------------------ 11.2.x: the app's own player
-    private var nplayer: NativePlayerController?
+    private var nplayer: NativePlayerView?
     private var npSeq = 0
 
-    private func closeNativePlayer() { if let p = nplayer { nplayer = nil; p.finish(nil) } }
+    private func closeNativePlayer() {
+        guard let p = nplayer else { return }
+        nplayer = nil
+        p.finish()
+        pageUnder(false)
+    }
+
+    /// 12.0: the picture lies UNDER the page while it plays: the web view is see-through then (html.nplay does the same to
+    /// the page itself), so the page's one player - its buttons, subtitles, popups and gestures - is on every film
+    private func pageUnder(_ on: Bool) {
+        let c: UIColor = on ? .clear : WebViewController.background
+        webView.backgroundColor = c
+        webView.scrollView.backgroundColor = c
+        if #available(iOS 15.0, *) { webView.underPageBackgroundColor = on ? .clear : nil }
+        view.backgroundColor = on ? .black : WebViewController.background
+        statusShade.backgroundColor = on ? .black : WebViewController.background
+        updateOrientationLock()
+    }
 
     // {url, at, live, mime, headers, title, langs, paused, tg} -> {id} | {error}
     private func npOpen(_ body: [String: Any], _ done: @escaping ([String: Any]) -> Void) {
@@ -795,33 +807,16 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         let go: (URL, [String]) -> Void = { [weak self] url, opts in
             guard let self = self else { done(["error": "busy"]); return }
-            let p = NativePlayerController(id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
+            if let old = self.nplayer { self.nplayer = nil; old.finish() }
+            let p = NativePlayerView(frame: self.webView.frame, id: id, url: url, at: at, live: live, paused: paused, title: title, options: opts)
             p.emit = { [weak self] d in self?.npEmit(d) }
             p.onPageKey = { [weak self] k in self?.pageMediaKey(k) }      // 23/12: AirPods / car / lock screen next, previous, stop
-            p.onNext = { [weak self] play in             // 11.17.0: the popup's button / its x, for web/player.js
-                self?.webView.evaluateJavaScript("try{window.dispatchEvent(new CustomEvent('tn-nplayer-next',{detail:{play:" + (play ? "true" : "false") + "}}))}catch(e){}", completionHandler: nil)
-            }
-            // 24/12: the same orientation rule as the page's full screen (a landscape film turns an iPhone sideways)
-            p.orientations = { [weak self] in self?.supportedInterfaceOrientations ?? .allButUpsideDown }
-            p.onBack = { [weak self] in
-                self?.setPlaying(false)
-                // the page's own Back: its player closes (popstate) and detaches this one (cmd close: already gone)
-                self?.webView.evaluateJavaScript("try{history.back()}catch(e){}", completionHandler: nil)
-            }
-            let show = { [weak self] in
-                guard let self = self else { return }
-                self.nplayer = p
-                self.videoW = 0; self.videoH = 0
-                self.setPlaying(true)
-                self.present(p, animated: true)
-                done(["id": id])
-            }
-            if let old = self.nplayer {
-                self.nplayer = nil
-                old.finish(show)
-            } else if let shown = self.presentedViewController {
-                shown.dismiss(animated: false, completion: show)
-            } else { show() }
+            self.view.insertSubview(p, belowSubview: self.webView)
+            self.nplayer = p
+            self.videoW = 0; self.videoH = 0
+            self.setPlaying(true)
+            self.pageUnder(true)
+            done(["id": id])
         }
         if let tg = body["tg"] as? [String: Any], let key = tg["key"] as? String, !key.isEmpty {
             let size = (tg["size"] as? NSNumber)?.int64Value ?? 0
@@ -833,7 +828,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
         guard let s = body["url"] as? String, let u = URL(string: s), let sc = u.scheme?.lowercased(),
               sc == "http" || sc == "https" || sc == "file" else { done(["error": "source"]); return }
-        let plan = NativePlayerHub.plan(headers)
+        let plan = NativePlayerHub.plan(headers, url: s, mime: (body["mime"] as? String) ?? "", live: live)
         if plan.proxy && sc != "file" {
             MediaProxy.shared.address(for: .http(u, headers)) { pu in
                 if let pu = pu { go(pu, []) } else { go(u, plan.options) }

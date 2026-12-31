@@ -28,6 +28,7 @@ targets:
       - sdk: libc++.tbd
     sources:
       - path: Sources
+      - path: ../ios-app/Sources/NativePlayer.swift     # 12.0: one picture engine for the iPhone, the iPad and the Mac
       - path: ../ios-app/Sources/MediaProxy.swift
       - path: ../ios-app/Sources/HelperRelay.swift
       - path: ../ios-app/Sources/LocalServer.swift

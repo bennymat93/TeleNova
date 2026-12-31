@@ -303,10 +303,9 @@
   // ---- 11.2.x: the app's own player (NativePlayer.swift, MobileVLCKit) - the contract of web/nativeplay.js, the same
   // as the Android app's: MKV, HEVC 10-bit, AC-3 / E-AC-3 / DTS / TrueHD, AVI, WMV, FLAC, PGS play inside the app.
   //   TeleNovaNative.player = {v: 1, caps(), open(req) -> {id} | {error}, cmd(id, name, value)}; events: window
-  //   'tn-nplayer' {id, ev, ...} sent by the app. The app shows it full screen with its own controls; the page's
-  //   subtitle lines (external / AI) that nativeplay.js draws in .np-cues are mirrored to it (op npCues).
+  //   'tn-nplayer' {id, ev, ...} sent by the app. 12.0: the picture lies UNDER the page, which is
+  //   see-through while it plays (html.nplay): every control and subtitle line is the page's own player.
   //   Extra command: cmd(id, 'subUrl', address) loads an external subtitle file into the player itself.
-  var npOpenId = null;
   TNN.player = {
     v: 1,
     caps: function () { return mh.postMessage({op: 'npCaps'}); },
@@ -317,63 +316,15 @@
       var tg = req.tg && req.tg.key ? {key: String(req.tg.key), size: Number(req.tg.size) || 0, mime: String(req.tg.mime || ''), name: String(req.tg.name || '')} : null;
       return mh.postMessage({op: 'npOpen', url: String(req.url || ''), at: Number(req.at) || 0, live: !!req.live, mime: String(req.mime || ''),
         headers: h, title: String(req.title || ''), paused: !!req.paused, tg: tg})
-        .then(function (r) { if (r && r.id != null) { npOpenId = r.id; lastCue = null; } return r || {error: 'source'}; },
+        .then(function (r) { return r || {error: 'source'}; },
           function () { return {error: 'source'}; });
-    },
-    // 11.17.0: the small popup of the next episode, over the film (web/player.js nextCard): {text, name, play, close} | null.
-    // Its buttons come back as the window event 'tn-nplayer-next' {play: true | false}
-    next: function (o) {
-      o = o || {};
-      return mh.postMessage({op: 'npNext', text: String(o.text || ''), name: String(o.name || ''), play: String(o.play || ''), close: String(o.close || '')}).catch(function () {});
     },
     cmd: function (id, name, value) {
       var v = value;
       if (v != null && typeof v !== 'number' && typeof v !== 'boolean') v = String(v);
-      if (name === 'close' && id === npOpenId) npOpenId = null;
       return mh.postMessage({op: 'npCmd', id: id, name: String(name || ''), value: v == null ? null : v}).catch(function () {});
     }
   };
-  // the page's own cue layer (web/nativeplay.js: div.np-cues), as plain text lines
-  var lastCue = null;
-  function cueText() {
-    var el = document.querySelector ? document.querySelector('.np-cues') : null;
-    if (!el) return '';
-    var html = String(el.innerHTML || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '');
-    return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
-  }
-  // 24/12: with the viewer's subtitle style of the page (web/subs.js cueCss: size / colour / box) and the place they chose
-  // (the layer's bottom as a share of the player's height), so the app's cue line looks like the page's
-  function cueStyle() {
-    var o = {};
-    try { var S = self.TNSubs, c = S && typeof S.cueCss === 'function' ? S.cueCss() : null; if (c) { o.size = String(c.size || ''); o.color = String(c.color || ''); o.bg = String(c.bg || ''); } } catch (e) { /* no style */ }
-    try {
-      var el = document.querySelector('.np-cues'), host = el && el.parentNode;
-      var b = el ? parseFloat(getComputedStyle(el).bottom) : NaN, h = host && host.clientHeight;
-      if (isFinite(b) && h > 0) o.pos = Math.round(b / h * 1000) / 1000;
-    } catch (e) { /* no layer */ }
-    return o;
-  }
-  function mirrorCues() {
-    if (npOpenId == null) return;
-    var t = cueText(), st = cueStyle(), key = t + '|' + JSON.stringify(st);
-    if (key === lastCue) return;
-    lastCue = key;
-    try { mh.postMessage({op: 'npCues', text: t, style: st}).catch(function () {}); } catch (e) { /* old app */ }
-  }
-  TNN.player._cueStyle = cueStyle;                  // (tests)
-  TNN.player._cueText = cueText;                    // (tests)
-  setInterval(mirrorCues, 200);
-  try { window.addEventListener('tn-np-cue', mirrorCues); } catch (e) { /* the timer */ }      // 11.17.0: a new line at once
-
-  // 24/12: while the app's own player is up it owns the game pads (NativePlayer.swift): the page under it reads none, so
-  // one press is never handled twice (the page's pad keys would drive the same player through its commands)
-  try {
-    var realPads = navigator.getGamepads;
-    if (typeof realPads === 'function') {
-      navigator.getGamepads = function () { return npOpenId != null ? [] : realPads.apply(navigator, arguments); };
-    }
-  } catch (e) { /* the page keeps the engine's own */ }
-
   // ---- 24/12: the page's player fills the screen (iPhone) -------------------------------------------------------------
   // web/player.js puts .pl-root.pl-fill over the whole page instead of the system player (webkitEnterFullscreen showed the
   // picture without the page's subtitle / AI layer); the app then gives the page the whole screen (no status bar, no strip

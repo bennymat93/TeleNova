@@ -149,11 +149,10 @@
   // ---- 11.2.x: the app's own player (mac-app NativePlayer.swift, VLCKit for macOS; 11.4.0) - the contract of web/nativeplay.js, the same
   // as the Android app's: MKV, HEVC 10-bit, AC-3 / E-AC-3 / DTS / TrueHD, AVI, WMV, FLAC, PGS play inside the app.
   //   TeleNovaNative.player = {v: 1, caps(), open(req) -> {id} | {error}, cmd(id, name, value)}; events: window
-  //   'tn-nplayer' {id, ev, ...} sent by the app. The app lays it over the page in the window with its own controls; the page's
-  //   subtitle lines (external / AI) that nativeplay.js draws in .np-cues are mirrored to it (op npCues).
+  //   'tn-nplayer' {id, ev, ...} sent by the app. 12.0: the picture lies UNDER the page, which is
+  //   see-through while it plays (html.nplay): every control and subtitle line is the page's own player.
   //   Extra command: cmd(id, 'subUrl', address) loads an external subtitle file into the player itself.
   var TNN = window.TeleNovaNative;
-  var npOpenId = null;
   TNN.player = {
     v: 1,
     caps: function () { return mh.postMessage({op: 'npCaps'}); },
@@ -164,46 +163,34 @@
       var tg = req.tg && req.tg.key ? {key: String(req.tg.key), size: Number(req.tg.size) || 0, mime: String(req.tg.mime || ''), name: String(req.tg.name || '')} : null;
       return mh.postMessage({op: 'npOpen', url: String(req.url || ''), at: Number(req.at) || 0, live: !!req.live, mime: String(req.mime || ''),
         headers: h, title: String(req.title || ''), paused: !!req.paused, tg: tg})
-        .then(function (r) { if (r && r.id != null) { npOpenId = r.id; lastCue = null; } return r || {error: 'source'}; },
+        .then(function (r) { return r || {error: 'source'}; },
           function () { return {error: 'source'}; });
-    },
-    // 11.17.0: the small popup of the next episode, over the film (web/player.js nextCard): {text, name, play, close} | null.
-    // Its buttons come back as the window event 'tn-nplayer-next' {play: true | false}
-    next: function (o) {
-      o = o || {};
-      return mh.postMessage({op: 'npNext', text: String(o.text || ''), name: String(o.name || ''), play: String(o.play || ''), close: String(o.close || '')}).catch(function () {});
     },
     cmd: function (id, name, value) {
       var v = value;
       if (v != null && typeof v !== 'number' && typeof v !== 'boolean') v = String(v);
-      if (name === 'close' && id === npOpenId) npOpenId = null;
       return mh.postMessage({op: 'npCmd', id: id, name: String(name || ''), value: v == null ? null : v}).catch(function () {});
     }
   };
-  // the page's own cue layer (web/nativeplay.js: div.np-cues), as plain text lines
-  var lastCue = null;
-  function cueText() {
-    var el = document.querySelector ? document.querySelector('.np-cues') : null;
-    if (!el) return '';
-    var html = String(el.innerHTML || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '');
-    return html.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
-  }
-  // 24/12: with the viewer's subtitle style of the page (web/subs.js cueCss: size / colour / box), as on iOS
-  function cueStyle() {
-    var o = {};
-    try { var S = self.TNSubs, c = S && typeof S.cueCss === 'function' ? S.cueCss() : null; if (c) { o.size = String(c.size || ''); o.color = String(c.color || ''); o.bg = String(c.bg || ''); } } catch (e) { /* no style */ }
-    return o;
-  }
-  function mirrorCues() {
-    if (npOpenId == null) return;
-    var t = cueText(), st = cueStyle(), key = t + '|' + JSON.stringify(st);
-    if (key === lastCue) return;
-    lastCue = key;
-    try { mh.postMessage({op: 'npCues', text: t, style: st}).catch(function () {}); } catch (e) { /* old app */ }
-  }
-  TNN.player._cueText = cueText;                    // (tests)
-  setInterval(mirrorCues, 200);
-  try { window.addEventListener('tn-np-cue', mirrorCues); } catch (e) { /* the timer */ }      // 11.17.0: a new line at once
+  // ---- 12.0: the player's full screen is the window's own. WebKit's element full screen moves the page into a window of its
+  // own, away from the picture that lies under it. The app says when the window enters / leaves full screen (its green
+  // button, Esc, Ctrl-Cmd-F), so the player's button shows the truth.
+  //   TeleNovaNative.fill(on) -> Promise;  TeleNovaNative.full = the window is in full screen now;  event 'tn-fill' {on}
+  TNN.full = false;
+  window.__tnFull = function (on) {
+    TNN.full = !!on;
+    try { window.dispatchEvent(new CustomEvent('tn-fill', {detail: {on: !!on}})); } catch (e) { /* page code */ }
+  };
+  TNN.fill = function (on) {
+    return mh.postMessage({op: 'fill', on: !!on}).then(function () { return true; }, function () { return false; });
+  };
+  var hadRoot = false;                              // the player closed in full screen: the window goes back to what it was
+  setInterval(function () {
+    var has = false;
+    try { has = !!document.querySelector('.pl-root'); } catch (e) { has = false; }
+    if (hadRoot && !has) { try { mh.postMessage({op: 'fill', on: false, gone: true}).catch(function () {}); } catch (e) { /* old app */ } }
+    hadRoot = has;
+  }, 400);
 
   // ---- 11.18.0: the sleep watch's Bluetooth sensor (HeartRate.swift; contract: src/qa/web/sleep/IOS.md) and the VPN
   //      question of the torrent settings (VpnCheck.swift) -----------------------------------------------------------

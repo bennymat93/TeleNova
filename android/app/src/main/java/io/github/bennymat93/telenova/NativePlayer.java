@@ -516,6 +516,7 @@ final class NativePlayer {
 
     void cmd(int which, String name, Object value) {
         if (which != id) return;
+        if ("fit".equals(name)) { cover = "cover".equals(String.valueOf(value)); fit(); return; }      // 12.0: "fill the screen"
         if (v != null) { vlcCmd(name, value); return; }
         if (p == null) return;
         switch (name) {
@@ -603,7 +604,7 @@ final class NativePlayer {
         if (W <= 0 || H <= 0) return;
         float r = (float) w / h;
         int vw = W, vh = Math.round(W / r);
-        if (vh > H) { vh = H; vw = Math.round(H * r); }
+        if (cover ? vh < H : vh > H) { vh = H; vw = Math.round(H * r); }      // (cover: the rest is cut at the screen's edge)
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) sv.getLayoutParams();
         lp.width = vw; lp.height = vh; lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
         lp.leftMargin = X + (W - vw) / 2; lp.topMargin = Y + (H - vh) / 2;
@@ -614,7 +615,7 @@ final class NativePlayer {
 
     void relayout() { ui.post(this::fit); }
 
-    private boolean full;
+    private boolean full, cover;
     /** the page's full screen covers the whole window (also the bar / cut-out margins): the picture follows it */
     void setFull(boolean on) { if (full != on) { full = on; relayout(); } }
 
