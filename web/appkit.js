@@ -225,7 +225,8 @@
   });
 
   // ---- the running titles outside the app
-  const shelfApi = () => { const n = nat(), s = n && n.shelf; return s && s.v >= 1 ? s : null; };
+  const isCar = () => { try { return /^(car|automotive)/.test(String(nat().device.type || '')); } catch (e) { return false; } };
+  const shelfApi = () => { const n = nat(), s = n && n.shelf; return s && s.v >= 1 && !isCar() ? s : null; };      // (a car's launcher has neither place)
   const shelfOn = () => TN.get('ak_shelf', 1) !== 0;
   let shelfLast = '';
   function shelfSync() {
