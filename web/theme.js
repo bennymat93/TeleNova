@@ -96,7 +96,7 @@
        grad: 'linear-gradient(180deg,rgba(127,166,255,.08) 0,transparent 40%)'})},
     {id: 'tiles', ver: 8, light: true, glass: 0, radius: [0, 2, 4, 6], font: FONT, fontD: FONT, motion: 0.8, flat: true,
      name: {he: 'רשת אריחים', en: 'Tile Grid', ru: 'Сетка плиток'},
-     desc: {he: 'אריחי צבע שטוחים וגדולים, הרבה מידע במסך', en: 'Big flat colour tiles, dense information', ru: 'Крупные плоские плитки, много информации'},
+     desc: {he: 'אריחים גדולים בגרדיאנט ענבר אחיד, הרבה מידע במסך', en: 'Big tiles in one amber gradient, dense information', ru: 'Крупные плитки в едином янтарном градиенте, много информации'},
      dark: pal({bg: '#101010', s1: '#181818', s2: '#202020', s3: '#2A2A2A', s4: '#353535', line: 'rgba(255,255,255,.10)', lineStrong: '#707070', rim: 'rgba(255,255,255,.06)',
        text: '#FFFFFF', text2: '#C8C8C8', text3: '#9A9A9A', accent: '#FF8C1A', accentHi: '#FFB066', accentLo: '#C96500', onAccent: '#1A0C00', accentText: '#FF9D3D', focus: '#FFFFFF',
        alt: '#2B9AF3', altHi: '#6BBBF7', ok: '#3CC86E', warn: '#F5B400', err: '#FF5A4F', info: '#2B9AF3', live: '#E81123', tint: '0,0,0', glassA: '.95', grad: 'none'}),

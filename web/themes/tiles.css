@@ -1,10 +1,9 @@
-/* Tile Grid - big flat colour tiles, square corners, dense information (tokens only). */
+/* Tile Grid - big tiles in one amber gradient, square corners, dense information (tokens only). */
 html[data-theme-pack="tiles"] .card,html[data-theme-pack="tiles"] .tile,html[data-theme-pack="tiles"] .hrow,html[data-theme-pack="tiles"] .chip,html[data-theme-pack="tiles"] .btn{border-radius:var(--r-xs);box-shadow:none}
 html[data-theme-pack="tiles"] .row{--gap:8px}
-html[data-theme-pack="tiles"] .tile:nth-child(6n+1){background:var(--hue-series)}html[data-theme-pack="tiles"] .tile:nth-child(6n+2){background:var(--hue-live)}
-html[data-theme-pack="tiles"] .tile:nth-child(6n+3){background:var(--hue-radio)}html[data-theme-pack="tiles"] .tile:nth-child(6n+4){background:var(--hue-ai)}
-html[data-theme-pack="tiles"] .tile:nth-child(6n+5){background:var(--hue-sports)}html[data-theme-pack="tiles"] .tile:nth-child(6n){background:var(--hue-links)}
-html[data-theme-pack="tiles"] .tile{color:var(--on-hue-ink);text-shadow:none}
-html[data-theme-pack="tiles"] .tile:nth-child(6n+1){color:var(--on-hue);text-shadow:var(--on-hue-shadow)}
-html[data-theme-pack="tiles"] .tile small{color:inherit}
+/* 11.18.1 (owner): one colour for every tile, a soft amber gradient on the tile and a full one on its icon plate,
+   instead of six hues by position. :nth-child(n) keeps the old rules' weight, so the V10 layers do not win over it. */
+html[data-theme-pack="tiles"] .tile:nth-child(n){background:linear-gradient(135deg,var(--accent-soft),transparent 75%),linear-gradient(135deg,var(--accent-soft),transparent 45%),var(--s2);color:var(--text);text-shadow:none;box-shadow:inset 0 0 0 1px var(--accent-soft)}
+html[data-theme-pack="tiles"] .tile:nth-child(n) small{color:var(--text2)}
+html[data-theme-pack="tiles"] .tile:nth-child(n) .ic{background:linear-gradient(135deg,var(--accent-hi),var(--accent) 55%,var(--accent-lo));color:var(--on-accent);box-shadow:none}
 html[data-theme-pack="tiles"] a:focus-visible,html[data-theme-pack="tiles"] button:focus-visible,html[data-theme-pack="tiles"][data-shell="tv"] .card:focus,html[data-theme-pack="tiles"][data-shell="tv"] .tile:focus{outline:3px solid var(--focus);outline-offset:0}
