@@ -186,6 +186,7 @@ def main():
         run('t_ha_login.js (Node)', [node, os.path.join(HERE, 't_ha_login.js')], quiet=True)
         run('t_freevid.js (Node)', [node, os.path.join(HERE, 't_freevid.js')], quiet=True)
         run('t_changelog.js (Node)', [node, os.path.join(HERE, 't_changelog.js')], quiet=True)
+        run('t_one_version.js (Node)', [node, os.path.join(HERE, 't_one_version.js')], quiet=True)
         run('t_ha_page.js (Node)', [node, os.path.join(HERE, 't_ha_page.js')], quiet=True)
         run('t_ha_design.js (Node)', [node, os.path.join(HERE, 't_ha_design.js')], quiet=True)
         run('t_remote_focus.js (Node)', [node, os.path.join(HERE, 't_remote_focus.js')], quiet=True)
