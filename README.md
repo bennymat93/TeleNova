@@ -259,9 +259,9 @@ The add-on ids are unchanged so that settings, history and favourites survive ev
 
 **Apps** (they show the web version, so a web update arrives with a refresh - no new install):
 
-- Android: [`BN-Stream-Android-11.18.0.apk`](https://github.com/bennymat93/TeleNova/releases/download/v11.18.0/BN-Stream-Android-11.18.0.apk) - one APK for phones, tablets,
+- Android: [`BN-Stream-Android-11.18.1.apk`](https://github.com/bennymat93/TeleNova/releases/download/v11.18.1/BN-Stream-Android-11.18.1.apk) - one APK for phones, tablets,
   Android TV and car units; a files screen for backups / exports. Details and what was verified: [`apk/README.md`](apk/README.md).
-- iPhone / iPad: [`ios/TeleNova-Web-11.18.0.ipa`](https://bennymat93.github.io/TeleNova/ios/TeleNova-Web-11.18.0.ipa),
+- iPhone / iPad: [`ios/TeleNova-Web-11.18.1.ipa`](https://bennymat93.github.io/TeleNova/ios/TeleNova-Web-11.18.1.ipa),
   **unsigned** - sign it yourself (Sideloadly / AltStore / your own certificate): [`ios/README-app.md`](ios/README-app.md).
   Built on GitHub Actions (`.github/workflows/ios-app.yml`); not run on a real device by us.
 
