@@ -439,6 +439,13 @@ def main():
         netcheck("every page draws, no new errors", lambda: page.js(JS_ROUTES, 200),
                  lambda rt: not D(rt).get("__err") and not D(rt).get("empty") and not D(rt).get("errs") and not D(rt).get("faults") and bool(D(rt).get("pages")))
         shot(outdir, "1b-after-pages")
+        # 12.0: every kind of file in the app's one player (the built-in copy only: the web/ of this commit)
+        folder = os.environ.get("TN_SAMPLES", "samples/_samples")
+        if BUNDLED and os.path.exists(os.path.join(folder, "index.json")):
+            import filetypes
+            rep["filetypes"] = filetypes.run(page, adb, folder, check)
+            print("file types, time to the first picture: " + json.dumps(rep["filetypes"]["startMs"]), flush=True)
+            shot(outdir, "1c-after-files")
         # 11.16.0: the torrent engine inside the app: its library loads, it starts, and an address nobody has ends by itself
         abi = adb("shell", "getprop", "ro.product.cpu.abi", check=False).strip()
         tor = page.js(JS_TORRENT, 60)

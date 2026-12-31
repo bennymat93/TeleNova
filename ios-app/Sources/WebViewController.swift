@@ -1518,10 +1518,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         for (let i = 0; i < 40 && !self.TN; i++) await wait(250);
         await wait(2000);
-        const names = ['mp4_h264_aac.mp4', 'mov_h264_aac.mov', 'mp4_hevc_aac.mp4', 'mkv_h264_aac.mkv', 'mkv_h264_ac3.mkv',
-          'mkv_h264_eac3.mkv', 'mkv_h264_dts.mkv', 'mkv_hevc_aac.mkv', 'mkv_hevc_eac3.mkv', 'mkv_h264_flac.mkv', 'avi_mpeg4_mp3.avi',
-          'ts_h264_aac.ts', 'webm_vp9_opus.webm', 'webm_vp8_opus.webm', 'audio.mp3', 'audio.flac', 'audio.m4a',
-          'mkv_hevc10_eac351.mkv', 'mkv_h264_dts51.mkv', 'mkv_hevc_2160p.mkv'];
+        const names = await fetch('_samples/index.json').then((r) => r.json()).catch(() => ['mp4_h264_aac.mp4']);
         const full = {'mkv_hevc10_eac351.mkv': 1, 'mkv_h264_dts51.mkv': 1, 'mkv_hevc_2160p.mkv': 1};
         const P = await TN.provider('player');
         const out = {compatSupported: null, results: []};

@@ -718,8 +718,7 @@ final class MacWebController: NSViewController, WKNavigationDelegate, WKUIDelega
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         for (let i = 0; i < 40 && !self.TN; i++) await wait(250);
         await wait(2000);
-        const names = ['mp4_h264_aac.mp4', 'mkv_h264_ac3.mkv', 'mkv_hevc_eac3.mkv', 'avi_mpeg4_mp3.avi', 'webm_vp9_opus.webm',
-          'mkv_hevc10_eac351.mkv', 'mkv_h264_dts51.mkv', 'mkv_hevc_2160p.mkv'];
+        const names = await fetch('_samples/index.json').then((r) => r.json()).catch(() => ['mp4_h264_aac.mp4']);
         const full = {'mkv_hevc10_eac351.mkv': 1, 'mkv_h264_dts51.mkv': 1, 'mkv_hevc_2160p.mkv': 1};
         const P = await TN.provider('player');
         const out = {results: []};

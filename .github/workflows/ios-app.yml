@@ -144,7 +144,7 @@ jobs:
           xcrun simctl terminate "$SIM_PHONE" "$BID" 2>/dev/null || true
           PDATA="$(xcrun simctl get_app_container "$SIM_PHONE" "$BID" data)"; rm -f "$PDATA/Documents/playtest.json"
           xcrun simctl launch "$SIM_PHONE" "$BID" -selftest -forceOffline -playtest
-          for i in $(seq 1 120); do [ -f "$PDATA/Documents/playtest.json" ] && break; sleep 3; done
+          for i in $(seq 1 240); do [ -f "$PDATA/Documents/playtest.json" ] && break; sleep 3; done
           cp "$PDATA/Documents/playtest.json" "$OUT/playtest-phone.json" 2>/dev/null && cat "$OUT/playtest-phone.json" || echo "NO PLAYTEST"
           # the audio chunks the AI-from-sound test would have sent to Gemini: must be real, playable sound
           for f in $(find "$PDATA/Documents" -name 'aichunk-*' 2>/dev/null); do

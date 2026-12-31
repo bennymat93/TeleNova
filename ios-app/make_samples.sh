@@ -22,15 +22,43 @@ mk avi_mpeg4_mp3.avi     -c:v mpeg4 -q:v 5 -c:a libmp3lame
 mk ts_h264_aac.ts        -c:v libx264 -pix_fmt yuv420p -c:a aac -f mpegts
 mk webm_vp9_opus.webm    -c:v libvpx-vp9 -b:v 300k -c:a libopus
 mk webm_vp8_opus.webm    -c:v libvpx -b:v 300k -c:a libopus
+# 12.0: the rest of what people have: old Windows / DVD / phone / camera files, the newest codecs, lossless sound
+mk wmv_wmv2_wma.wmv      -c:v wmv2 -b:v 800k -c:a wmav2
+mk mpg_mpeg2_mp2.mpg     -c:v mpeg2video -b:v 1500k -c:a mp2
+mk vob_mpeg2_ac3.vob     -c:v mpeg2video -b:v 1500k -c:a ac3 -ac 2 -f vob
+mk m2ts_h264_ac3.m2ts    -c:v libx264 -pix_fmt yuv420p -c:a ac3 -ac 2 -f mpegts -mpegts_m2ts_mode 1
+mk 3gp_mpeg4_aac.3gp     -c:v mpeg4 -q:v 5 -c:a aac -f 3gp
+mk flv_h264_aac.flv      -c:v libx264 -pix_fmt yuv420p -c:a aac
+mk flv_flv1_mp3.flv      -c:v flv1 -q:v 5 -c:a libmp3lame -ar 44100
+mk ogv_theora_vorbis.ogv -c:v libtheora -q:v 5 -c:a libvorbis
+mk avi_xvid_ac3.avi      -c:v mpeg4 -vtag XVID -bf 2 -q:v 5 -c:a ac3 -ac 2
+mk avi_msmpeg4_mp3.avi   -c:v msmpeg4 -q:v 5 -c:a libmp3lame
+mk mkv_h264_10bit.mkv    -c:v libx264 -pix_fmt yuv420p10le -c:a aac
+mk mkv_h264_truehd.mkv   -c:v libx264 -pix_fmt yuv420p -c:a truehd -strict -2 -ac 2
+mk mkv_h264_pcm.mkv      -c:v libx264 -pix_fmt yuv420p -c:a pcm_s16le
+mk mkv_h264_opus.mkv     -c:v libx264 -pix_fmt yuv420p -c:a libopus
+mk mkv_mpeg2_ac3.mkv     -c:v mpeg2video -b:v 1500k -c:a ac3 -ac 2
+mk mkv_av1_opus.mkv      -c:v libaom-av1 -cpu-used 8 -b:v 400k -pix_fmt yuv420p -c:a libopus
+mk mp4_av1_aac.mp4       -c:v libaom-av1 -cpu-used 8 -b:v 400k -pix_fmt yuv420p -c:a aac -movflags +faststart
+printf '1\n00:00:00,500 --> 00:00:05,000\nשורה ראשונה\n' > "$OUT/he.srt"
+ffmpeg -hide_banner -loglevel error -y $V $A -i "$OUT/he.srt" -map 0:v -map 1:a -map 2:s -c:v libx264 -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:s:0 language=heb -shortest "$OUT/mkv_h264_subs_he.mkv" || echo "could not make subs"
+rm -f "$OUT/he.srt"
 # the hard ones (owner's iPad: Real-Debrid / Telegram releases): 8 s each, must play to the end with sound
 V8="-f lavfi -i testsrc2=size=1920x1080:rate=24:duration=8"
 A51="-f lavfi -i sine=frequency=440:sample_rate=48000:duration=8"
 ffmpeg -hide_banner -loglevel error -y $V8 $A51 -c:v libx265 -pix_fmt yuv420p10le -x265-params log-level=error -c:a eac3 -ac 6 -shortest "$OUT/mkv_hevc10_eac351.mkv" || echo "could not make hevc10 eac3"
 ffmpeg -hide_banner -loglevel error -y $V8 $A51 -c:v libx264 -pix_fmt yuv420p -c:a dca -strict -2 -ac 6 -shortest "$OUT/mkv_h264_dts51.mkv" || echo "could not make dts"
-ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=3840x2160:rate=24:duration=8 $A51 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params log-level=error -c:a eac3 -ac 6 -shortest "$OUT/mkv_hevc_2160p.mkv" || echo "could not make 2160p"
+[ -n "${SMALL:-}" ] || ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=3840x2160:rate=24:duration=8 $A51 -c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -x265-params log-level=error -c:a eac3 -ac 6 -shortest "$OUT/mkv_hevc_2160p.mkv" || echo "could not make 2160p"
 ffmpeg -hide_banner -loglevel error -y $A -c:a libmp3lame "$OUT/audio.mp3" || true
 ffmpeg -hide_banner -loglevel error -y $A -c:a flac "$OUT/audio.flac" || true
 ffmpeg -hide_banner -loglevel error -y $A -c:a aac "$OUT/audio.m4a" || true
+ffmpeg -hide_banner -loglevel error -y $A -c:a libvorbis "$OUT/audio.ogg" || true
+ffmpeg -hide_banner -loglevel error -y $A -c:a libopus "$OUT/audio.opus" || true
+ffmpeg -hide_banner -loglevel error -y $A "$OUT/audio.wav" || true
+find "$OUT" -maxdepth 1 -type f -size 0 -delete
+# the list the play tests walk through
+( cd "$OUT" && ls -1 | grep -E '\.(mp4|mov|mkv|avi|ts|webm|wmv|mpg|vob|m2ts|3gp|flv|ogv|mp3|flac|m4a|ogg|opus|wav)$' | sed 's/.*/"&"/' | paste -sd, - | sed 's/^/[/; s/$/]/' > index.json )
+[ -n "${SMALL:-}" ] && exit 0
 ls -la "$OUT"
 # speech for the AI-from-sound test: a known English sentence (macOS say), as HLS (TS segments) and as MP4
 if command -v say >/dev/null 2>&1; then
