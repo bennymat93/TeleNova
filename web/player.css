@@ -312,3 +312,5 @@ html:not([data-shell="tv"]):not([data-shell="phone"]) .pl-root .pl-prow{min-heig
 html[data-shell=tv] .pl-root .pl-titles b{font-size:2.1rem}html[data-shell=tv] .pl-root .pl-titles span{font-size:1.6rem}html[data-shell=tv] .pl-root .pl-clock{font-size:1.7rem}
 html[data-shell=tv] .pl-root .pl-zs .pl-btn,html[data-shell=tv] .pl-root .pl-ze .pl-btn{height:6rem;min-width:7rem}html[data-shell=tv] .pl-root .pl-lbl{font-size:1.3rem}html[data-shell=tv] .pl-root .pl-ico{width:2.6rem;height:2.6rem}
 html[data-shell=tv] .pl-root .pl-epg,html[data-shell=tv] .pl-root .pl-seekrow{font-size:1.5rem}html[data-shell=tv] .pl-root .pl-live{font-size:1.3rem;padding:.35rem 1.1rem}
+/* the larger controls of a touch screen on its side stand higher: the subtitle grip above them */
+@media (pointer:coarse) and (min-width:601px) and (min-height:481px){.pl-root .pl-subgrip{bottom:max(var(--sub-pos,22%),166px)}.pl-root.pl-domcues .pl-subgrip{bottom:max(var(--dom-pos,22%),166px)}}

@@ -5576,7 +5576,7 @@
         s.dig = (String(s.dig || '') + k).slice(-4);
         flash(s.dig, 0);
         clearTimeout(s.digT);
-        s.digT = setTimeout(() => { const n = Number(s.dig), l = chList(); s.dig = ''; if (!alive() || !l) return; if (n >= 1 && n <= l.items.length) { const c2 = l.at(n - 1); chOpen(c2); flash(n + ' · ' + c2.title); } else flash('–'); }, 1300);
+        s.digT = setTimeout(() => { const n = Number(s.dig), l = chList(); s.dig = ''; if (!alive() || !l) return; if (n >= 1 && n <= l.items.length) { const c2 = l.pick(n - 1); chOpen(c2); flash(n + ' · ' + c2.title); } else flash('–'); }, 1300);
       }
     }
     PANELS.chans = {title: () => t('pl_ch_list'), draw(body) {
