@@ -23,7 +23,7 @@ const MODULES = ['remote/index.html', 'remote/remote.css', 'remote/remote.js', '
                  // V10 U2: the new shell (fetched only when the flag ui_v10 is on) and the three Rubik faces it uses
                  'v10.css', 'v10.js', 'cinema.css', 'cinema.js', 'apps.css', 'appkit.js', 'fonts/Heebo-he.woff2', 'fonts/Heebo-latin.woff2', 'fonts/Rubik-Regular.woff2', 'fonts/Rubik-Medium.woff2', 'fonts/Rubik-Bold.woff2',
                  // 7.0: the AI subtitle engine and what it loads (app.js loadAi), the pre-roll / track resolver, the prompts (11.6.0: + tmem.js)
-                 'aikeys.js', 'aicache.js', 'tmlib.js', 'tmem.js', 'tlib.js', 'audiofetch.js', 'subengine.js', 'freetr.js', 'subpos.js', 'airesolve.js', 'data/ai_prompts.json',
+                 'aikeys.js', 'aicache.js', 'tmlib.js', 'tmem.js', 'tlib.js', 'audiofetch.js', 'subengine.js', 'subfit.js', 'freetr.js', 'subpos.js', 'airesolve.js', 'data/ai_prompts.json',
                  // 7.1: the start controller (start within 5 s), Transfer & Sync, the Users owner lock UI
                  'startctl.js', 'skipintro.js', 'introfp.js',
                  // 9.0.x (4טז): the certain-only skip layers (shared store, intro DB, neighbour fingerprint)
