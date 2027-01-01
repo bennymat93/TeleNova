@@ -4,6 +4,9 @@
 #   ./make_samples.sh <web folder>
 set -euo pipefail
 OUT="$1/_samples"
+# one encode that never ends (a newer ffmpeg did, on the Mac runners) must not hold the whole run
+ffmpeg() { perl -e 'alarm shift; exec @ARGV' 120 "$(type -P ffmpeg)" -nostdin "$@"; }
+AV1="$(type -P ffmpeg >/dev/null && "$(type -P ffmpeg)" -hide_banner -encoders 2>/dev/null | grep -q libaom-av1 && echo "libaom-av1 -cpu-used 8" || echo "libsvtav1 -preset 10")"
 mkdir -p "$OUT"
 V="-f lavfi -i testsrc2=size=640x360:rate=25:duration=6"
 A="-f lavfi -i sine=frequency=440:sample_rate=48000:duration=6"
@@ -38,10 +41,10 @@ mk mkv_h264_truehd.mkv   -c:v libx264 -pix_fmt yuv420p -c:a truehd -strict -2 -a
 mk mkv_h264_pcm.mkv      -c:v libx264 -pix_fmt yuv420p -c:a pcm_s16le
 mk mkv_h264_opus.mkv     -c:v libx264 -pix_fmt yuv420p -c:a libopus
 mk mkv_mpeg2_ac3.mkv     -c:v mpeg2video -b:v 1500k -c:a ac3 -ac 2
-mk mkv_av1_opus.mkv      -c:v libaom-av1 -cpu-used 8 -b:v 400k -pix_fmt yuv420p -c:a libopus
-mk mp4_av1_aac.mp4       -c:v libaom-av1 -cpu-used 8 -b:v 400k -pix_fmt yuv420p -c:a aac -movflags +faststart
+mk mkv_av1_opus.mkv      -c:v $AV1 -b:v 400k -pix_fmt yuv420p -c:a libopus
+mk mp4_av1_aac.mp4       -c:v $AV1 -b:v 400k -pix_fmt yuv420p -c:a aac -movflags +faststart
 printf '1\n00:00:00,500 --> 00:00:05,000\nשורה ראשונה\n' > "$OUT/he.srt"
-ffmpeg -hide_banner -loglevel error -y $V $A -i "$OUT/he.srt" -map 0:v -map 1:a -map 2:s -c:v libx264 -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:s:0 language=heb -shortest "$OUT/mkv_h264_subs_he.mkv" || echo "could not make subs"
+ffmpeg -hide_banner -loglevel error -y $V $A -i "$OUT/he.srt" -map 0:v -map 1:a -map 2:s -c:v libx264 -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:s:0 language=heb -t 6 "$OUT/mkv_h264_subs_he.mkv" || echo "could not make subs"
 rm -f "$OUT/he.srt"
 # the hard ones (owner's iPad: Real-Debrid / Telegram releases): 8 s each, must play to the end with sound
 V8="-f lavfi -i testsrc2=size=1920x1080:rate=24:duration=8"

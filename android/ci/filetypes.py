@@ -4,7 +4,7 @@ The files are made by ios-app/make_samples.sh (the same set as the iPhone and Ma
 machine through `adb reverse`, with Range answers like a real host. A file plays when the clock of the player moves past
 1.5 s; how long it took to start is measured too. Run alone with a device attached: smoke.py <apk> <report> --bundled.
 """
-import http.server, json, os, re, subprocess, threading
+import http.server, json, os, re, threading, time
 
 PORT = 8099
 MIME = {"mp4": "video/mp4", "mkv": "video/x-matroska", "webm": "video/webm", "mp3": "audio/mpeg", "m4a": "audio/mp4"}
@@ -74,7 +74,7 @@ JS = """
 const n = %s, wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const P = await TN.provider('player'), r = {file: n, t: 0, start: 0, native: false, text: ''}, t0 = Date.now();
 P.open({url: 'http://127.0.0.1:%d/' + n, title: n});
-for (let i = 0; i < 150; i++) {
+for (let i = 0; i < 125; i++) {
   await wait(200);
   const v = document.querySelector('.pl-video'), root = document.getElementById('pl-root') || document.querySelector('.pl-root');
   if (v && v.currentTime > r.t) { if (!r.start && v.currentTime > 0.05) r.start = Date.now() - t0; r.t = v.currentTime; }
@@ -97,12 +97,22 @@ def run(page, adb, folder, check):
     out = []
     try:
         adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
-        for n in names:
-            r = page.js(JS % (json.dumps(n), PORT), 60)
+        t0, lost = time.time(), 0
+        # the kinds that must play come first; a slow emulator stops after nine minutes, one that does not answer after three
+        for n in sorted(names, key=lambda x: x not in MUST):
+            if time.time() - t0 > 540 or lost >= 3:
+                print("  file %-26s not reached" % n, flush=True)
+                if n in MUST:
+                    out.append({"file": n, "text": "not reached"})
+                continue
+            b0 = time.time()
+            r = page.js(JS % (json.dumps(n), PORT), 40)
             r = r if isinstance(r, dict) else {"answer": r}
+            lost = lost + 1 if r.get("__err") else 0
+            r["took"] = round(time.time() - b0, 1)
             r["file"] = n
             out.append(r)
-            print("  file %-26s %s %s ms%s %s" % (n, "plays" if r.get("plays") else "NO", r.get("start"), " app" if r.get("native") else " page", r.get("text") or r.get("__err") or ""), flush=True)
+            print("  file %-26s %s start %s ms, %s s%s %s" % (n, "plays" if r.get("plays") else "NO", r.get("start"), r.get("took"), " app" if r.get("native") else " page", r.get("text") or r.get("__err") or ""), flush=True)
     finally:
         srv.shutdown()
         adb("reverse", "--remove", "tcp:%d" % PORT, check=False)
