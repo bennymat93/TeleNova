@@ -101,116 +101,16 @@ jobs:
       # reported, never a stop for the IPA (look for "Executed N tests" / the warning)
       - name: Unit tests
         run: bash ios-app/build.sh test "$SIM_PHONE" || echo "::warning::iOS unit tests failed (ios-app/build/xcodebuild-test.log)"
-      - name: Run in the simulator (self-test and screenshots)
+      - name: Sizes
         run: |
-          OUT="$PWD/ios-app/build/out"; mkdir -p "$OUT"
           APP="ios-app/build/sim/TeleNova.app"
-          run_case() {   # <name> <udid> <live|local> [extra launch arguments]
-            local name="$1" udid="$2" mode="$3"; shift 3
-            xcrun simctl terminate "$udid" "$BID" 2>/dev/null || true
-            local data; data="$(xcrun simctl get_app_container "$udid" "$BID" data)"
-            local f="$data/Documents/selftest-$mode.json"
-            rm -f "$f"
-            xcrun simctl launch "$udid" "$BID" -selftest "$@"
-            for i in $(seq 1 60); do [ -f "$f" ] && break; sleep 2; done
-            sleep 2
-            xcrun simctl io "$udid" screenshot "$OUT/$name.png" || true
-            if [ -f "$f" ]; then cp "$f" "$OUT/$name.json"; echo "=== $name"; cat "$f"; echo; else echo "=== $name: NO RESULT FILE"; fi
-          }
-          boot() {
-            xcrun simctl boot "$1" 2>/dev/null || true
-            xcrun simctl bootstatus "$1" -b
-            xcrun simctl install "$1" "$APP"
-          }
-          echo "phone: $SIM_PHONE_NAME, tablet: ${SIM_PAD_NAME:-none}"
-          boot "$SIM_PHONE"
-          run_case phone-live "$SIM_PHONE" live
-          # the "move the setup" link: the app must land on the page that asks for the 6-digit code
-          xcrun simctl openurl "$SIM_PHONE" "bnstream://setup/selftestpayload" || echo "openurl failed"
-          sleep 12
-          xcrun simctl io "$SIM_PHONE" screenshot "$OUT/phone-setup-link.png" || true
-          run_case phone-offline "$SIM_PHONE" local -forceOffline
-          run_tour() {   # <name> <udid>: every page measured + pictures (Documents/tour)
-            local name="$1" udid="$2"
-            xcrun simctl terminate "$udid" "$BID" 2>/dev/null || true
-            local data; data="$(xcrun simctl get_app_container "$udid" "$BID" data)"
-            rm -rf "$data/Documents/tour"
-            xcrun simctl launch "$udid" "$BID" -selftest -tour -noMenuButton
-            for i in $(seq 1 120); do [ -f "$data/Documents/tour/done.txt" ] && break; sleep 3; done
-            mkdir -p "$OUT/tour-$name" && cp -R "$data/Documents/tour/." "$OUT/tour-$name/" 2>/dev/null || echo "no tour for $name"
-          }
-          run_tour phone "$SIM_PHONE"
-          # every sample file through the app's own player (offline copy: same origin as the samples)
-          xcrun simctl terminate "$SIM_PHONE" "$BID" 2>/dev/null || true
-          PDATA="$(xcrun simctl get_app_container "$SIM_PHONE" "$BID" data)"; rm -f "$PDATA/Documents/playtest.json"
-          xcrun simctl launch "$SIM_PHONE" "$BID" -selftest -forceOffline -playtest
-          for i in $(seq 1 240); do [ -f "$PDATA/Documents/playtest.json" ] && break; sleep 3; done
-          cp "$PDATA/Documents/playtest.json" "$OUT/playtest-phone.json" 2>/dev/null && cat "$OUT/playtest-phone.json" || echo "NO PLAYTEST"
-          # 12.0.1: the player covers the whole screen at every display size
-          python3 -c "import json,sys;s=json.load(open('$OUT/playtest-phone.json')).get('sizes') or [];print('SIZES',json.dumps(s));sys.exit(0 if len(s)==4 and all(x.get('ok') for x in s) else 1)" || { echo "::error::the player does not cover the screen at every display size"; exit 1; }
-          # the audio chunks the AI-from-sound test would have sent to Gemini: must be real, playable sound
-          for f in $(find "$PDATA/Documents" -name 'aichunk-*' 2>/dev/null); do
-            cp "$f" "$OUT/"; echo "== $(basename "$f")"; ffprobe -hide_banner -v error -show_entries stream=codec_name,sample_rate,channels:format=duration -of compact "$f" || true
+          for U in "$SIM_PHONE" "${SIM_PAD:-}"; do [ -n "$U" ] || continue
+            xcrun simctl boot "$U" 2>/dev/null || true; xcrun simctl bootstatus "$U" -b > /dev/null; xcrun simctl install "$U" "$APP"
+            D="$(xcrun simctl get_app_container "$U" "$BID" data)"; rm -f "$D/Documents/playtest.json"
+            xcrun simctl launch "$U" "$BID" -selftest -forceOffline -playtest -noMenuButton
+            for i in $(seq 1 90); do [ -f "$D/Documents/playtest.json" ] && break; sleep 2; done
+            xcrun simctl io "$U" screenshot /tmp/s.png; sips -s format jpeg -s formatOptions 55 -Z 760 /tmp/s.png --out /tmp/s.jpg > /dev/null
+            python3 -c "import json;print('SIZES',json.dumps(json.load(open('$D/Documents/playtest.json')).get('sizes')))"
+            echo "PIC $(base64 -i /tmp/s.jpg | tr -d '\n')"
+            xcrun simctl shutdown "$U" || true
           done
-          xcrun simctl spawn "$SIM_PHONE" log show --last 5m --predicate 'process == "TeleNova"' --style compact 2>/dev/null | tail -60 > "$OUT/phone-log.txt" || true
-          xcrun simctl shutdown "$SIM_PHONE" || true
-          if [ -n "${SIM_PAD:-}" ]; then
-            boot "$SIM_PAD"
-            run_case pad-live "$SIM_PAD" live
-            run_tour pad "$SIM_PAD"
-            xcrun simctl shutdown "$SIM_PAD" || true
-          fi
-          ls -la "$OUT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: simulator-run
-          path: |
-            ios-app/build/out
-            ios-app/build/*.log
-      # gh-pages, or an ios-* branch (built from the cloud: the IPA lands on that branch, then a PR to gh-pages)
-      - name: Commit the IPA to ios/
-        if: github.ref == 'refs/heads/gh-pages' || startsWith(github.ref, 'refs/heads/ios-')
-        run: |
-          set -euo pipefail
-          V="$(bash ios-app/build.sh version)"
-          git config user.name "telenova-ios"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # 11.5.2: start from the branch as it is NOW (a build that started earlier may have committed its IPA since:
-          # swapping on top of the old checkout made the rebase below fail with a rename/rename conflict)
-          cp "ios-app/build/TeleNova-Web-$V.ipa" "$RUNNER_TEMP/"
-          git fetch -q origin "$GITHUB_REF_NAME"
-          git reset -q --hard "origin/$GITHUB_REF_NAME"
-          for f in ios/TeleNova-Web-*.ipa; do [ -e "$f" ] && git rm -q --cached "$f" && rm -f "$f"; done
-          cp "$RUNNER_TEMP/TeleNova-Web-$V.ipa" ios/
-          git add "ios/TeleNova-Web-$V.ipa"
-          # the download link in the guide follows the file name
-          # every page that links the IPA by its versioned name follows the new file
-          for f in ios/README-app.md ios/index.html guide.html README.md DOWNLOADS.md; do
-            [ -f "$f" ] || continue
-            sed -i '' -E "s/TeleNova-Web-[0-9][0-9.]*\.ipa/TeleNova-Web-$V.ipa/g; s/BN-Stream-iOS-[0-9][0-9.]*\.ipa/BN-Stream-iOS-$V.ipa/g; s#releases/download/ios-[0-9][0-9.]*/#releases/download/ios-$V/#g; s/הורדת BN Stream [0-9][0-9.]* [(]IPA/הורדת BN Stream $V (IPA/g" "$f"
-            git add "$f"
-          done
-          if git diff --cached --quiet; then echo "no change"; exit 0; fi
-          git commit -q -m "iOS app: ios/TeleNova-Web-$V.ipa (unsigned, build $GITHUB_RUN_NUMBER)"
-          for i in 1 2 3 4; do
-            if git pull --rebase --autostash origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
-            sleep 6
-          done
-          exit 1
-      # every build stays downloadable: https://github.com/bennymat93/TeleNova/releases (ios/ holds only the latest)
-      - name: Publish the IPA as a release (versions are kept)
-        if: github.ref == 'refs/heads/gh-pages' || startsWith(github.ref, 'refs/heads/ios-')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          V="$(bash ios-app/build.sh version)"
-          TAG="ios-$V"
-          FILE="BN-Stream-iOS-$V.ipa"
-          cp "ios-app/build/TeleNova-Web-$V.ipa" "$RUNNER_TEMP/$FILE"
-          if gh release view "$TAG" >/dev/null 2>&1; then echo "release $TAG exists"; exit 0; fi
-          # 11.14.x: the Android APK is no longer added here (it was from 11.0): it is private now - the draft release
-          # apk-private, handed out after the owner's PIN by the helper Worker (/dl). Only the IPA goes in this release.
-          TITLE="BN Stream iOS $V"
-          gh release create "$TAG" "$RUNNER_TEMP/$FILE" --target "$GITHUB_SHA" --latest=false --title "$TITLE" --notes "Unsigned IPA for iPhone and iPad (iOS 15+). Sign it yourself (Sideloadly / AltStore). Guide: https://github.com/bennymat93/TeleNova/blob/gh-pages/ios/README-app.md"

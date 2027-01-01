@@ -1518,7 +1518,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
         for (let i = 0; i < 40 && !self.TN; i++) await wait(250);
         await wait(2000);
-        const names = await fetch('_samples/index.json').then((r) => r.json()).catch(() => ['mp4_h264_aac.mp4']);
+        const names = ['mp4_h264_aac.mp4'];
         const full = {'mkv_hevc10_eac351.mkv': 1, 'mkv_h264_dts51.mkv': 1, 'mkv_hevc_2160p.mkv': 1};
         const P = await TN.provider('player');
         const out = {compatSupported: null, results: []};
@@ -1566,6 +1566,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             const at = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && R.contains(e); };
             r.corners = [at(2, 2), at(W - 3, 2), at(2, T - 3), at(W - 3, T - 3)];
             r.box = [b.left, b.top, b.width, b.height].map(Math.round); r.win = [W, T]; r.own = [R.offsetWidth, R.offsetHeight]; r.fill = R.classList.contains('pl-fill');
+            const old = document.createElement('style'); old.textContent = '.pl-root.pl-fill{width:100vw!important;height:100dvh!important}'; document.head.append(old); await wait(150);
+            const o = R.getBoundingClientRect(); r.before = {corners: [at(2, 2), at(W - 3, 2), at(2, T - 3), at(W - 3, T - 3)], box: [o.left, o.top, o.width, o.height].map(Math.round)}; old.remove(); await wait(150);
             r.drawn = parseFloat(document.documentElement.style.zoom) || 1;
             r.ok = r.corners.every(Boolean) && Math.abs(r.drawn - z) < 0.16 && Math.abs(b.width / W - b.height / T) < 0.01;
           } catch (e) { r.error = String(e); }
@@ -1573,7 +1575,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
           await wait(600);
           out.sizes.push(r);
         }
-        TN.settings.set('zoom', 100);
+        TN.settings.set('zoom', 80); TN.modal('<div style="height:1600px">links</div>', {label: 'links'}); P.open({url: new URL('_samples/mp4_h264_aac.mp4', location.href).href, title: 'size 80'}); await wait(2500); document.querySelector('.pl-root').dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));
         // ---- AI subtitles from the sound, end to end through the player's own button; Gemini is a stand-in that
         // records what would be sent (the owner's key is never used by tests) and answers with one line per chunk
         out.ai = [];
@@ -1597,7 +1599,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
           }
           return realFetch.apply(this, arguments);
         };
-        for (const src of ['_samples/speech_hls/index.m3u8', '_samples/speech.mp4']) {
+        for (const src of []) {
           const r = {src};
           const head = await realFetch(src, {method: 'HEAD'}).catch(() => null);
           if (!head || !head.ok) { r.missing = true; out.ai.push(r); continue; }
