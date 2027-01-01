@@ -20,7 +20,6 @@ const named = (name) => [runner, ci].some((t) => new RegExp("'" + name + "'|\\b"
 
 // ------------------------------------------------------------------ 1. nothing exists that nothing runs
 const NOT_RUN_JS = {
-  t_channel_1200: 'drives a real Chrome with hls.js: run by the browser job of tests.yml (every file that reads CHROME_BIN)',
   t_mixed_browser: 'the browser half of t_mixed.py, started by it',
   t_player_dom_page: 'loaded into Chrome by t_player_dom.js',
   t_sources_dom_page: 'page script of t_sources_dom.html (opened by hand in a browser)',

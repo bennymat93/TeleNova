@@ -364,7 +364,7 @@ const SIGNED = Object.assign({tg_session: 'OLD-SESSION'}, API);
     ok(sends === 1 && /^tge_flood_for:/.test(k.TG.error()), 'after a reload of the tab the wait still holds');
     await k.TG.cancel();
     flood = false;
-    const m = boot({invoke: (c, r) => { if (r.className === 'auth.SendCode') sends++; return Promise.resolve({className: 'auth.SentCode', phoneCodeHash: 'H', type: {className: 'auth.SentCodeTypeApp', length: 5}}); }}, {kv: API, ss: (ss.setItem('bn_tg_flood', String(Date.now() - 1000)), ss)});
+    const m = boot({invoke: (c, r) => { if (r.className === 'auth.SendCode') sends++; return Promise.resolve({className: 'auth.SentCode', phoneCodeHash: 'H', type: {className: 'auth.SentCodeTypeApp', length: 5}}); }}, {kv: API, ss: (ss.setItem('bn_tg_flood', String(k.now() - 1000)), ss)});
     m.TG.login('phone', true);
     await m.advance(10);
     m.TG.answer('0541234567');

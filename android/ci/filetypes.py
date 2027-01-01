@@ -74,7 +74,7 @@ JS = """
 const n = %s, wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const P = await TN.provider('player'), r = {file: n, t: 0, start: 0, native: false, text: ''}, t0 = Date.now();
 P.open({url: 'http://127.0.0.1:%d/' + n, title: n});
-for (let i = 0; i < 125; i++) {
+for (let i = 0; i < 150; i++) {
   await wait(200);
   const v = document.querySelector('.pl-video'), root = document.getElementById('pl-root') || document.querySelector('.pl-root');
   if (v && v.currentTime > r.t) { if (!r.start && v.currentTime > 0.05) r.start = Date.now() - t0; r.t = v.currentTime; }
@@ -90,32 +90,34 @@ return r;
 """
 
 
-def run(page, adb, folder, check):
+LIMIT = 900       # seconds for all the files together: a page that stops answering must not eat the job
+
+
+def run(page, adb, folder, check, pkg):
     names = [n for n in json.load(open(os.path.join(folder, "index.json"))) if os.path.isfile(os.path.join(folder, n))]
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler(folder))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    out = []
+    out, end, late = [], time.time() + LIMIT, []
+    pid = lambda: adb("shell", "pidof", pkg, check=False).strip()
+    first = pid()
     try:
         adb("reverse", "tcp:%d" % PORT, "tcp:%d" % PORT)
-        t0, lost = time.time(), 0
-        # the kinds that must play come first; a slow emulator stops after nine minutes, one that does not answer after three
-        for n in sorted(names, key=lambda x: x not in MUST):
-            if time.time() - t0 > 540 or lost >= 3:
-                print("  file %-26s not reached" % n, flush=True)
-                if n in MUST:
-                    out.append({"file": n, "text": "not reached"})
+        for n in names:
+            if time.time() > end:
+                late.append(n)
                 continue
-            b0 = time.time()
-            r = page.js(JS % (json.dumps(n), PORT), 40)
+            r = page.js(JS % (json.dumps(n), PORT), 45)
             r = r if isinstance(r, dict) else {"answer": r}
-            lost = lost + 1 if r.get("__err") else 0
-            r["took"] = round(time.time() - b0, 1)
             r["file"] = n
             out.append(r)
-            print("  file %-26s %s start %s ms, %s s%s %s" % (n, "plays" if r.get("plays") else "NO", r.get("start"), r.get("took"), " app" if r.get("native") else " page", r.get("text") or r.get("__err") or ""), flush=True)
+            print("  file %-26s %s %s ms%s %s" % (n, "plays" if r.get("plays") else "NO", r.get("start"), " app" if r.get("native") else " page", r.get("text") or r.get("__err") or ""), flush=True)
     finally:
         srv.shutdown()
         adb("reverse", "--remove", "tcp:%d" % PORT, check=False)
+    last = pid()
+    check("file types: the app stayed open through all of them", bool(first) and first == last, {"pid": [first, last]})
+    if late:
+        check("file types: every file had its turn", False, {"not tried": late})
     bad = [r for r in out if not r.get("plays")]
     check("file types: all the common kinds play (%d of %d kinds)" % (len(out) - len(bad), len(out)),
           not [r for r in bad if r["file"] in MUST], {"no": [[r["file"], r.get("text") or r.get("__err") or r.get("t")] for r in bad]})

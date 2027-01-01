@@ -289,7 +289,7 @@ const SAY = () => { const a = document.activeElement; return a ? (a.title || a.i
       await p.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', {key: 'MediaTrackNext', bubbles: true, cancelable: true})));
       await p.waitForFunction((t) => navigator.mediaSession.metadata && navigator.mediaSession.metadata.title !== t, first, {timeout: 9000}).catch(() => {});
       const second = await title();
-      ok(second && second !== first && await p.evaluate((t) => document.getElementById('pl-root').querySelector('.pl-top b').textContent === t, second), 'G: the steering wheel\'s Next = the next channel (' + second + ')');
+      ok(second && second !== first && await p.evaluate((t) => (document.querySelector('.pl-root .pl-titles b') || {}).textContent === t, second), 'G: the steering wheel\'s Next = the next channel (' + second + ')');
       await p.keyboard.press('Escape');
       await p.waitForTimeout(600);
       ok(await title() === null, 'G: closing the channel clears the media session');

@@ -98,7 +98,9 @@ html:not(.lite):not([data-shell="tv"]) .pl-btn{filter:drop-shadow(0 1px 3px rgba
 /* the built-in engine draws its own subtitle box (compat.js, inline style): lifted above the toolbar while it shows */
 .pl-root:not(.pl-idle) .cp-cues{bottom:150px !important;bottom:max(16%,150px) !important}.pl-root:not(.pl-idle) .pl-cues{bottom:150px;bottom:max(14%,150px)}html.tv .pl-root:not(.pl-idle) .cp-cues,html[data-shell=tv] .pl-root:not(.pl-idle) .cp-cues{bottom:max(24%,170px) !important}html.tv .pl-root:not(.pl-idle) .pl-cues,html[data-shell=tv] .pl-root:not(.pl-idle) .pl-cues{bottom:max(24%,170px)}
 .pl-root.pl-prewait .pl-video{opacity:0}
-.pl-root.pl-fill{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw;height:100vh;height:100dvh;z-index:2147483000}
+/* 12.0.1: no 100vw / 100dvh here: the display size setting (html zoom, app.js applyZoom) scales those once more, so at 80 % the
+ * player covered 80 % of the screen. The four edges are the whole window at every size. */
+.pl-root.pl-fill{position:fixed;top:0;left:0;right:0;bottom:0;width:auto;height:auto;z-index:2147483000}
 .pl-dbg{position:absolute;top:64px;left:12px;max-width:70%;max-height:60%;overflow:hidden;margin:0;padding:8px 10px;background:#000c;color:#9f9;font:12px/1.35 ui-monospace,Consolas,monospace;border-radius:8px;pointer-events:none;white-space:pre-wrap;text-align:left}
 /* the app's own player (nativeplay.js sets html.nplay): its view is under a transparent page */
 html.nplay,html.nplay body{background:transparent!important}html.nplay .pl-root{background:transparent}html.nplay .pl-video{visibility:hidden}

@@ -33,10 +33,28 @@ final class VlcEngine {
     private long startAt;
     private boolean begun;                  // 11.17.0: this run of the file has reported Playing (libVLC drops a seek made before)
 
-    /** throws when the native library is missing for this ABI (x86 builds leave it out): the caller shows the error */
+    /** 12.0.0: is libVLC part of this install (x86 releases leave it out)? Cheap: looks for the file, loads nothing. */
+    static boolean present() {
+        try {
+            return ((dalvik.system.BaseDexClassLoader) VlcEngine.class.getClassLoader()).findLibrary("vlcjni") != null;
+        } catch (Throwable t) { return false; }
+    }
+
+    /** 12.0.0: loaded here before libVLC does it itself: when a library is missing or does not load, libVLC's own loader
+     *  ends the whole process (System.exit), so the app closed on every x86 device at the first file Media3 could not
+     *  play. Here the same failure is an ordinary error, thrown to NativePlayer.toVlc, and the page goes on. */
+    private static void load() {
+        if (!present()) throw new UnsatisfiedLinkError("no libVLC in this build");
+        try { System.loadLibrary("c++_shared"); } catch (UnsatisfiedLinkError e) { /* linked by the next one, or inside it */ }
+        System.loadLibrary("vlc");
+        System.loadLibrary("vlcjni");
+    }
+
+    /** throws when the native library is missing for this ABI (x86 releases leave it out) or does not load */
     VlcEngine(Context c, SurfaceView sv, Listener l) {
         this.l = l;
         if (lib == null) {
+            load();
             ArrayList<String> opt = new ArrayList<>();
             opt.add("--no-drop-late-frames");
             opt.add("--no-skip-frames");

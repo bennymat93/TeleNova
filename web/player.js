@@ -1183,7 +1183,10 @@
       playB.setAttribute('aria-label', t(pl ? 'pl_pause' : 'pl_play')); playB.title = t(pl ? 'pl_pause' : 'pl_play');
     }
     // the seek bar: mouse, touch, pen
-    const fracAt = (x) => { const r = seek.getBoundingClientRect(); return r.width ? Math.max(0, Math.min(1, (x - r.left) / r.width)) : 0; };
+    // 12.0.1: with the display size setting (html zoom) Safari gives boxes in the page's own px and a finger in the screen's:
+    // one screen px in the px of getBoundingClientRect (1 in Chrome, and wherever there is no zoom)
+    const ptrK = () => { const z = parseFloat(doc.documentElement.style.zoom) || 1, R = root.getBoundingClientRect(); return z !== 1 && G.innerWidth && Math.abs(R.width * z / G.innerWidth - 1) < 0.03 ? 1 / z : 1; };
+    const fracAt = (x) => { const r = seek.getBoundingClientRect(); return r.width ? Math.max(0, Math.min(1, (x * ptrK() - r.left) / r.width)) : 0; };
     function dragMove(x) { const f = fracAt(x), d = total(); s.seekTo = f * d; bubble.hidden = false; bubble.style.left = (f * 100) + '%'; bubble.textContent = clock(f * d); draw(); }
     function dragEnd() { seek.classList.remove('pl-drag'); if (!s.dragging) return; s.dragging = false; bubble.hidden = true; if (s.seekTo != null) seekTo(s.seekTo, true); poke(); }
     if (G.PointerEvent) {
@@ -1232,7 +1235,7 @@
       if (swallow) { swallow = false; return; }
       if (!panel.hidden) { closePanel(); return; }
       if (lastType === 'mouse') { toggle(); return; }
-      const now = Date.now(), r = root.getBoundingClientRect(), f = (e.clientX - r.left) / Math.max(1, r.width);
+      const now = Date.now(), r = root.getBoundingClientRect(), f = (e.clientX * ptrK() - r.left) / Math.max(1, r.width);
       const side = f < 0.35 ? -1 : f > 0.65 ? 1 : 0;
       // 11.15 INPUT: after a double tap on a side, each further tap on the same side within 0.7 s goes 10 s more (as in
       // the phone players people know); before, the third tap only showed / hid the controls
@@ -2003,7 +2006,7 @@
       let ahead = 0;
       try { for (let i = 0; i < v.buffered.length; i++) ahead = Math.max(ahead, v.buffered.end(i)); } catch (e) { /* none */ }
       // 6.1.5: no clearInterval here - the watchdog in start() handles the network case
-      if (v.currentTime < 0.3 && v.readyState >= 1 && ahead > 1.5) { if (++stuckN >= 4) { stuckN = 0; tryCompat(0); } } else stuckN = 0;
+      if (v.currentTime < 0.3 && v.readyState >= 1 && ahead > 1.5) { if (++stuckN >= 4) { stuckN = 0; tryCompat(0).then((ok) => { if (!ok && alive() && !s.failed && !s.compat && v.error) fail('media', {code: v.error.code}); }); } } else stuckN = 0;
     }, 2000);
     s.cleanup.push(() => clearInterval(stuckT));
 
@@ -3178,10 +3181,10 @@
     on(v, 'ended', () => { if (alive()) netPlay('pause'); });
     on(v, 'error', () => {
       if (!alive() || s.hls || !v.error) return;
+      // 12.0: another engine is already opening this file (engineNow found out that the browser cannot): the <video> giving up on
+      // it meanwhile says nothing new. It put the error card over the picture that began a moment later
+      if (s.compatBusy && !s.compat) return;
       if (s.chEng) { fail('media', {code: v.error.code}); return; }
-      // V12: the <video>'s own late "cannot play" while the built-in engine is already taking this file over: not that engine's
-      // failure (it took the engine down in the middle of its start, and the error card came up instead of the film)
-      if (s.compatBusy && G.MediaError && v.error instanceof G.MediaError) return;
       if (s.embed) { embedFail(); return; }           // the embedded player gave up (a removed video, embedding refused)
       // 6.1.5: a dropped connection on a plain file: the same link again after 1, 2, 4 s, from the same place
       if (v.error.code === 2 && !s.compat && !isHlsUrl(s.url, s.mime) && (s.netTries || 0) < 3) {
@@ -3368,7 +3371,8 @@
       if (!SP || !subPos.mask) return;
       const st = SP.get(), masked = st.mask === 'on' && !!S && !s.embed;
       // the video's own box inside the player (letterbox aware): the band and the line are % of the picture
-      const R = root.getBoundingClientRect(), vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+      // (12.0.1: in the page's own px, which the styles below are in: the box as drawn is another size under html zoom)
+      const B = root.getBoundingClientRect(), R = {width: root.offsetWidth || B.width, height: root.offsetHeight || B.height}, vw = v.videoWidth || 16, vh = v.videoHeight || 9;
       const sc = Math.min(R.width / vw, R.height / vh) || 0, ph = vh * sc || R.height, top0 = (R.height - ph) / 2;
       root.style.setProperty('--sub-pos', (top0 + ph * st.pos / 100) + 'px');
       subPos.grip.hidden = !subsOn();
@@ -5381,10 +5385,6 @@
     const chCan = () => !!(chan && typeof chan.step === 'function' && chan.step(1));
     const chList = () => { try { return chan && typeof chan.list === 'function' ? chan.list() : null; } catch (e) { return null; } };
     // what the last source left behind, before the next one (or the next channel) takes the picture
-    s.cleanup.push(() => {                         // the player closes: the source and its engine end with it (a Telegram broadcast is left)
-      if (feed && feed.stop) { try { feed.stop(); } catch (e) { /* ended */ } }
-      if (s.chEng) { const e = s.chEng; s.chEng = null; try { e.stop(); } catch (er) { /* gone */ } }
-    });
     function chClear() {
       s.wdGen = (s.wdGen || 0) + 1; s.linkGen++;
       if (s.stallFlush) s.stallFlush();
