@@ -146,6 +146,8 @@ jobs:
           xcrun simctl launch "$SIM_PHONE" "$BID" -selftest -forceOffline -playtest
           for i in $(seq 1 240); do [ -f "$PDATA/Documents/playtest.json" ] && break; sleep 3; done
           cp "$PDATA/Documents/playtest.json" "$OUT/playtest-phone.json" 2>/dev/null && cat "$OUT/playtest-phone.json" || echo "NO PLAYTEST"
+          # 12.0.1: the player covers the whole screen at every display size
+          python3 -c "import json,sys;s=json.load(open('$OUT/playtest-phone.json')).get('sizes') or [];print('SIZES',json.dumps(s));sys.exit(0 if len(s)==4 and all(x.get('ok') for x in s) else 1)" || { echo "::error::the player does not cover the screen at every display size"; exit 1; }
           # the audio chunks the AI-from-sound test would have sent to Gemini: must be real, playable sound
           for f in $(find "$PDATA/Documents" -name 'aichunk-*' 2>/dev/null); do
             cp "$f" "$OUT/"; echo "== $(basename "$f")"; ffprobe -hide_banner -v error -show_entries stream=codec_name,sample_rate,channels:format=duration -of compact "$f" || true

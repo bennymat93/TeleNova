@@ -146,3 +146,8 @@ jobs:
           done
           if [ ${#failed[@]} -ne 0 ]; then echo "FAILED: ${failed[*]}"; exit 1; fi
           echo "BROWSER TESTS OK"
+      # 12.0.1: Safari has its own rules for a zoomed page: the same test in Playwright's WebKit
+      - name: The player at every display size, in WebKit
+        run: |
+          cd "$RUNNER_TEMP/pw" && node node_modules/playwright-core/cli.js install --with-deps webkit > "$RUNNER_TEMP/webkit.log" 2>&1 || { tail -20 "$RUNNER_TEMP/webkit.log"; exit 1; }
+          cd "$GITHUB_WORKSPACE" && CHROME_BIN= WEBKIT=1 node src/qa/web/t_player_zoom_1201.js | tee "$RUNNER_TEMP/zoom.log"; grep -q ' OK (' "$RUNNER_TEMP/zoom.log"

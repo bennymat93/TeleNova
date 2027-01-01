@@ -94,7 +94,10 @@
     const at = (e) => (e.touches && e.touches[0] ? e.touches[0].clientY : e.clientY);
     const down = (e) => {
       const r = (video && video.getBoundingClientRect && video.getBoundingClientRect()) || {height: 0};
-      h = r.height || (G.innerHeight || 1); y0 = at(e); p0 = SP.get().pos;
+      h = r.height || (G.innerHeight || 1);
+      // 12.0.1: under html zoom (the display size setting) Safari measures a box in the page's px and a finger in the screen's
+      const z = parseFloat(G.document.documentElement.style.zoom) || 1; if (z !== 1 && Math.abs(h * z / (G.innerHeight || h) - 1) < 0.03) h *= z;
+      y0 = at(e); p0 = SP.get().pos;
       e.stopPropagation();
       // 11.14.0: the page-wide move/up listeners live only while the grip is held (a non-passive touchmove on the
       // window for the whole playback made every scroll on the page - the links panel too - wait for the main thread)
