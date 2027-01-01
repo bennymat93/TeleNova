@@ -126,10 +126,10 @@ jobs:
       - name: Playwright (drives the runner's own Chrome), WebTorrent, ffmpeg
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
-          npm init -y > /dev/null && npm i --no-audit --no-fund playwright-core@1.66.1 webtorrent@1.9.7 --ignore-scripts > /dev/null
+          npm init -y > /dev/null && npm i --no-audit --no-fund playwright-core@1.66.1 webtorrent@1.9.7 hls.js@1.5.13 --ignore-scripts > /dev/null
           command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
           printf '#!/bin/sh\nexec /usr/bin/google-chrome --no-sandbox "$@"\n' > chrome.sh && chmod +x chrome.sh
-          { echo "PW_DIR=$RUNNER_TEMP/pw"; echo "CHROME_BIN=$RUNNER_TEMP/pw/chrome.sh"; echo "WT_JS=$RUNNER_TEMP/pw/node_modules/webtorrent/webtorrent.min.js"; } >> "$GITHUB_ENV"
+          { echo "PW_DIR=$RUNNER_TEMP/pw"; echo "CHROME_BIN=$RUNNER_TEMP/pw/chrome.sh"; echo "HLS_JS=$RUNNER_TEMP/pw/node_modules/hls.js/dist/hls.min.js"; echo "WT_JS=$RUNNER_TEMP/pw/node_modules/webtorrent/webtorrent.min.js"; } >> "$GITHUB_ENV"
       - name: Every web test that opens a browser
         run: |
           set +e

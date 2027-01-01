@@ -3179,6 +3179,9 @@
     on(v, 'error', () => {
       if (!alive() || s.hls || !v.error) return;
       if (s.chEng) { fail('media', {code: v.error.code}); return; }
+      // V12: the <video>'s own late "cannot play" while the built-in engine is already taking this file over: not that engine's
+      // failure (it took the engine down in the middle of its start, and the error card came up instead of the film)
+      if (s.compatBusy && G.MediaError && v.error instanceof G.MediaError) return;
       if (s.embed) { embedFail(); return; }           // the embedded player gave up (a removed video, embedding refused)
       // 6.1.5: a dropped connection on a plain file: the same link again after 1, 2, 4 s, from the same place
       if (v.error.code === 2 && !s.compat && !isHlsUrl(s.url, s.mime) && (s.netTries || 0) < 3) {
@@ -5378,6 +5381,10 @@
     const chCan = () => !!(chan && typeof chan.step === 'function' && chan.step(1));
     const chList = () => { try { return chan && typeof chan.list === 'function' ? chan.list() : null; } catch (e) { return null; } };
     // what the last source left behind, before the next one (or the next channel) takes the picture
+    s.cleanup.push(() => {                         // the player closes: the source and its engine end with it (a Telegram broadcast is left)
+      if (feed && feed.stop) { try { feed.stop(); } catch (e) { /* ended */ } }
+      if (s.chEng) { const e = s.chEng; s.chEng = null; try { e.stop(); } catch (er) { /* gone */ } }
+    });
     function chClear() {
       s.wdGen = (s.wdGen || 0) + 1; s.linkGen++;
       if (s.stallFlush) s.stallFlush();
