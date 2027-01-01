@@ -115,7 +115,10 @@ guards it: `const P = self.TNPerf; P && P.mark('src_set');`
   `host` or as a note is cut down to its host name; long opaque strings and long numbers are dropped.
 - Views: the player's own panel (setting `player_debug` or `#pldebug=1`), and "Start timing" with Copy on the System
   status page.
-- Live channels mark their stages in `openChannel` (app.js) and in the channel sheet of `iptv.js`.
+- Live channels open in the player: `openChannel` / `openArchive` (app.js), `iptv.js` and `tglive.js` call
+  `player.open({live, chan, fav, ...})`. `o.chan` = the channel side: `list()` -> `{items, pick(i)}`, `step(n)`,
+  `epg()`, `day()`, `fav`, `logo`, `sub`;
+  `o.fav` = the heart of any title. No module draws a player of its own.
 
 **`window.TNEmbed` (embedplay.js)** - contract: `can(urlOrItem)` -> `{kind: 'youtube' | 'dailymotion', id}` or `null`;
 `create(kind, id, hostEl, {start, muted, lang})` -> Promise of an engine with `el, play, pause, seek, time, duration,
