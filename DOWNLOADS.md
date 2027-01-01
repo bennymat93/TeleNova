@@ -15,7 +15,7 @@
 קישורים ישירים לגרסה האחרונה (מהאתר, תמיד הקובץ העדכני):
 
 - iOS: https://bennymat93.github.io/TeleNova/ios/TeleNova-Web-<גרסה>.ipa
-- Android: https://github.com/bennymat93/TeleNova/releases/download/v12.0.0/BN-Stream-Android-12.0.0.apk
+- Android: https://github.com/bennymat93/TeleNova/releases/download/v12.0.1/BN-Stream-Android-12.0.1.apk
 
 איך זה מתעדכן:
 - **שחרור רשמי** - אחרי שהבנייה של iOS ושל Mac לגרסה הסתיימה, ממזגים ל-`gh-pages` קובץ הערות `releases/<גרסה>.md`
