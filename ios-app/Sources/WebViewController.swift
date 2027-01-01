@@ -1556,23 +1556,24 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         // ---- 12.0.1: the player over the links sheet at every display size (html zoom): it must cover the whole screen
         out.sizes = [];
         for (const z of [0.6, 0.8, 1, 1.2]) {
-          const r = {zoom: z}, H = document.documentElement;
+          const r = {zoom: z};
           try {
             TN.modal('<div style="height:1600px">links</div>', {label: 'links'});
-            H.style.zoom = z === 1 ? '' : String(z); H.style.setProperty('--uiz', String(z));
+            TN.settings.set('zoom', Math.round(z * 100));      // the real setting: a resize decides the size again from it
             P.open({url: new URL('_samples/mp4_h264_aac.mp4', location.href).href, title: 'size'});
             await wait(2500);
             const R = document.querySelector('.pl-root'), b = R.getBoundingClientRect(), W = innerWidth, T = innerHeight;
             const at = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && R.contains(e); };
             r.corners = [at(2, 2), at(W - 3, 2), at(2, T - 3), at(W - 3, T - 3)];
             r.box = [b.left, b.top, b.width, b.height].map(Math.round); r.win = [W, T]; r.own = [R.offsetWidth, R.offsetHeight]; r.fill = R.classList.contains('pl-fill');
-            r.ok = r.corners.every(Boolean) && Math.abs(b.width / W - b.height / T) < 0.01;
+            r.drawn = parseFloat(document.documentElement.style.zoom) || 1;
+            r.ok = r.corners.every(Boolean) && Math.abs(r.drawn - z) < 0.16 && Math.abs(b.width / W - b.height / T) < 0.01;
           } catch (e) { r.error = String(e); }
           try { P.close(); TN.closeModal(); } catch (e) { /* closed */ }
           await wait(600);
           out.sizes.push(r);
         }
-        document.documentElement.style.zoom = ''; document.documentElement.style.setProperty('--uiz', '1');
+        TN.settings.set('zoom', 100);
         // ---- AI subtitles from the sound, end to end through the player's own button; Gemini is a stand-in that
         // records what would be sent (the owner's key is never used by tests) and answers with one line per chunk
         out.ai = [];
